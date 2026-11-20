@@ -47,3 +47,5 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 ## Repository scope
 
 The pnpm workspace contains the Next.js dashboard and API scaffold in `apps/web`. Its current routes are the setup page and `GET /api/health`. The device API used for the hardware bench lives in `stub/`. The planned household dashboard, authenticated queue and Eve agent belong to the same Next.js application. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
+
+The proposed hosted security model and build order are in the [device and household access design](docs/hosted-access.md) and the [implementation sequence and unattended test plan](docs/implementation-sequence.md).

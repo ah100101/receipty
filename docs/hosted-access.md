@@ -1,0 +1,44 @@
+# Hosted access and printer ownership
+
+This is the proposed design for Printswarm on Vercel. Today the Next.js app is a scaffold. The optional connected firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+
+## Who gets access
+
+| Principal | How it gains access | Permitted actions |
+| --- | --- | --- |
+| Installer or Swarm admin | Authenticated admin session for this service | Enroll approved boards, replace or revoke a device identity |
+| Enrolled printer | Proof of possession of its registered private key | Poll, fetch and acknowledge its own jobs and check compatible firmware. An unclaimed device can request its own claim slip. |
+| Household owner | Redeem the printer's first claim and register a passkey | Use the household dashboard, print, invite or remove members and authorize a transfer |
+| Household member | Redeem an owner-issued invitation and register a passkey | Use the household apps and submit jobs to permitted printers |
+| Eve | The signed-in person's authorized application context | Use the same submission operation and household checks as the dashboard |
+
+A person can use the dashboard remotely after joining. Proximity is part of initial onboarding through a printed invitation. A forwarded photo of a valid, unused slip can be redeemed by whoever gets there first. We accept that tradeoff for the gift experience. The device requires no button press for account login or claim confirmation.
+
+## What the installer and device do
+
+1. An authorized installer obtains a short-lived, single-use enrollment grant for one board on the intended service. Publishing the source and firmware gives self-hosters the same software. Each service operator controls admission to their own instance.
+2. The board generates a random signing key pair and retains the private key in ordinary device flash. Over authenticated HTTPS it presents the grant, public key and proof of possession. The service consumes the grant atomically and registers the public key. The chip MAC is useful for inventory. Possession of a MAC supplies no proof of identity.
+3. At startup or when its session expires, the device signs a fresh server challenge bound to that device and service. Verify the signature, expiry and single use before issuing a short-lived device token. Use a maintained crypto implementation. Keep the token in RAM and renew automatically.
+4. Every device route validates the token, its intended use and the device's current enabled status. Revocation takes effect on the next request, including one made with a previously issued token. A copied bearer token can exercise its limited permissions while it remains valid. Exclude grants, tokens, private keys and claim URLs from application logs and analytics.
+
+The shared release contains no fleet secret. Ordinary flash keeps erase-and-reflash available, with private-key extraction still possible for someone with physical flash access. This design uses no eFuse programming. On device replacement or a full erase, revoke the old registration and enroll the replacement key. An ordinary Wi-Fi reset clears household network settings and preserves device identity and server-side ownership.
+
+## What the recipient sees
+
+1. The offline receipt joins the phone to the printer's setup network. Local Wi-Fi confirmation still works if the hosted service is down.
+2. Once online, an enrolled, unclaimed printer prints **Make this printer yours** with a separate claim QR for the real HTTPS dashboard. Opening the link displays a claim screen. Complete passkey registration and consume the claim atomically with assigning the first owner. Link previews or a simple GET must leave the claim usable.
+3. The dashboard remembers the person with a secure session cookie. When that session expires, the person uses their passkey from wherever they are. Ownership persists. If an unused claim expires, the unclaimed printer can issue a replacement, invalidating the earlier claim. Avoid printing new slips on every poll.
+4. The owner can request a fresh member invitation on paper. Bind it to the household, role and expiry, and consume it once. Removing a member takes effect on their next protected action. Reserve ownership transfer and lost-passkey recovery for explicit flows. Define and test a recovery path before adding other households. [Passkey overview](https://developers.google.com/identity/passkeys)
+
+## Queue enforcement
+
+The Next.js device routes are publicly reachable over HTTPS. Every protected handler authenticates before returning data or mutating queue state. The server derives the printer identity from the authenticated device session. A caller-supplied device ID cannot select another queue.
+
+| Operation | Server-side rule |
+| --- | --- |
+| Submit a job from the dashboard or Eve | Check current household membership and permission for the destination printer. Store that printer ID on the job. Support an idempotency key for submission retries. |
+| Poll or fetch | Select work for the authenticated printer. Atomically claim a queued job before streaming the server-rendered ESC/POS bytes. Apply printer scope to every job lookup, including direct downloads. |
+| Report delivery or failure | Match both printer and job, validate the state transition and accept a repeated identical report. USB acknowledgment records byte delivery. Physical paper output can still be uncertain. |
+| Lost acknowledgment or power during printing | Preserve the uncertain state for inspection. Require an intentional reprint before sending another physical copy. |
+
+**Acceptance test:** enroll A and B under different households. A can fetch and acknowledge A's job. A guessed ID for B yields no bytes and no state change. Revoke A while it holds a live token and verify its next poll fails while B continues printing. Test expired and reused challenges, simultaneous claims on one printed invitation, and member removal with an existing browser session. [Next.js authentication guidance](https://nextjs.org/docs/app/guides/authentication) · [OWASP object-level authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)
