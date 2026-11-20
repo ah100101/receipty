@@ -2,6 +2,8 @@
 
 Printswarm connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The printer itself guides first-time setup, even before the board has internet access.
 
+For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
+
 ## Bring your own hardware
 
 | Component | Tested or required for this profile |
@@ -20,7 +22,7 @@ From the repository root with Python package manager `uv` installed, run:
 uv run scripts/flash.py
 ```
 
-The first run downloads the pinned Python tools and PlatformIO toolchain. Connect one board by UART, or pass `--port PORT` to select one. This installs the local-only firmware profile. A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Printswarm's layout, a reflash retains the previously saved household network.
+Use the current checkout of main for the prebuilt installer. The historical v0.1 Git tag uses the original source-building installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.1 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. This installs the local-only firmware profile. A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Printswarm's layout, a reflash retains the previously saved household network.
 
 The firmware application is shared across devices. The installer reads the chip MAC, generates the setup password and pre-renders the matching paper instructions. Each board gets its own provisioning data. A Wi-Fi reset removes the saved home network and preserves that provisioning data.
 
@@ -44,4 +46,4 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 
 ## Repository scope
 
-The working components are the ESP32-S3 firmware, USB printer relay, installer and bench service. The planned hosted application in this same repository uses **Next.js** for the dashboard and API and runs **Eve inside that Next.js application** for the agent. Photo booth and household apps will submit to the shared print queue. The local device walkthrough can be tested independently today. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
+The pnpm workspace contains the Next.js dashboard and API scaffold in `apps/web`. Its current routes are the setup page and `GET /api/health`. The device API used for the hardware bench lives in `stub/`. The planned household dashboard, authenticated queue and Eve agent belong to the same Next.js application. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)

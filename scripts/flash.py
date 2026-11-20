@@ -1,15 +1,13 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "platformio==6.1.18", "qrcode==8.2"]
+# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2"]
 # ///
 """Install Printswarm on an 8 MB ESP32-S3 USB-host board over its UART port."""
 import argparse
 import csv
-import json
 import os
 import secrets
 import ssl
-import struct
 import subprocess
 import sys
 import tempfile
@@ -17,33 +15,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import esptool
+from firmware_bundle import SHIPPED, read_bundle
 from serial.tools import list_ports
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "stub"))
 from configure_setup import welcome_receipt
-
-
-def build_images():
-    command = [sys.executable, "-m", "platformio", "run", "-d", str(ROOT / "firmware"), "-e", "printswarm-s3"]
-    subprocess.run(command, check=True)
-    output = subprocess.check_output([*command, "-t", "idedata"], text=True)
-    metadata = next(json.loads(line) for line in output.splitlines() if line.startswith("{"))
-    images = {int(image["offset"], 0): Path(image["path"]) for image in metadata["extra"]["flash_images"]}
-    images[int(metadata["extra"]["application_offset"], 0)] = Path(metadata["prog_path"]).with_suffix(".bin")
-    partitions = {}
-    table = images[0x8000].read_bytes()
-    for offset in range(0, len(table), 32):
-        magic, _, _, address, size, label, _ = struct.unpack_from("<HBBII16sI", table, offset)
-        if magic != 0x50AA:
-            break
-        partitions[label.rstrip(b"\0").decode()] = (address, size)
-    for name, address in [("nvs", 0x9000), ("app0", 0x10000), ("app1", 0x340000), ("provision", 0x670000)]:
-        if partitions[name][0] != address:
-            raise ValueError(f"Unexpected {name} partition offset")
-    if images[0x10000].stat().st_size > min(partitions[name][1] for name in ("app0", "app1")):
-        raise ValueError("Application exceeds OTA slot size")
-    return images, partitions["provision"]
 
 
 def provision(directory, mac, service, size):
@@ -69,6 +46,8 @@ def provision(directory, mac, service, size):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bundle", type=Path, default=SHIPPED, help="prebuilt firmware directory")
+    parser.add_argument("--verify-only", action="store_true", help="check the bundle without accessing a serial port")
     parser.add_argument("--port", help="UART serial port (auto-selects a single attached USB serial port)")
     parser.add_argument("--service-url", help="HTTPS origin of your print service; omit for local-only setup")
     parser.add_argument("--ca-pem", type=Path, help="trusted service CA; set PRINTSWARM_DEVICE_SECRET for this board")
@@ -84,6 +63,10 @@ def main():
         ca = args.ca_pem.resolve()
         ssl.create_default_context(cafile=str(ca))
         service = (args.service_url.rstrip("/"), ca, token)
+    images, (offset, size) = read_bundle(args.bundle)
+    if args.verify_only:
+        print(f"Verified firmware bundle: {args.bundle}")
+        return
     port = args.port
     if not port:
         ports = [entry.device for entry in list_ports.comports() if entry.vid is not None]
@@ -91,7 +74,6 @@ def main():
             parser.error("Specify --port. USB serial ports found: " + (", ".join(ports) or "none"))
         port = ports[0]
 
-    images, (offset, size) = build_images()
     chip = esptool.detect_chip(port=port)
     try:
         if chip.CHIP_NAME != "ESP32-S3":
