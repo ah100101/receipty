@@ -90,3 +90,7 @@ The physical acceptance sequence is a deliberate BOOT-button reset, setup from t
 On the first physical BOOT-button test, the UART log reported “Home Wi-Fi cleared,” followed by a software reboot and 13,817 setup bytes accepted over USB. The setup network reopened at 192.168.4.1, and the operator confirmed the slip printed.
 
 During the first phone setup, UART recorded one Wi-Fi submission, a successful save and all 115 bytes of the local confirmation receipt accepted by USB. The operator then moved board power from the Mac to a 5 V wall charger and confirmed the expected quiet restart. During the second setup on charger power, the operator deliberately entered a wrong password. The phone returned to the setup form after about 25 seconds. After the correct credentials were entered, the printer produced the local connection receipt.
+
+## Prebuilt installer and workspace verification
+
+From a new local clone, the prebuilt installer verified the checked-in v0.1 bundle with an empty uv cache, without creating a PlatformIO installation or firmware build directory. A changed byte in a test copy of the application failed checksum validation. On the separate compiler path, a fresh PlatformIO toolchain built and packaged a custom bundle and the same installer verified it. The Next.js workspace passed a frozen install, type-check, production build and local smoke checks of the setup page and health route. These checkout checks did not write a physical board.
