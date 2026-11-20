@@ -1,0 +1,33 @@
+#ifdef PROVISIONED_DEVICE
+#include "device_config.h"
+#include <Preferences.h>
+
+String deviceServiceUrl, deviceRootPem, deviceToken, hotspotName, hotspotKey;
+uint8_t setupReceipt[24576];
+size_t setupReceiptLength;
+
+void loadDeviceConfig() {
+    Preferences factory;
+    if (!factory.begin("device", true, "provision")) {
+        Serial.println("Missing device provisioning. Run scripts/flash.py.");
+        ESP_ERROR_CHECK(ESP_ERR_NOT_FOUND);
+    }
+    hotspotName = factory.getString("hotspot");
+    hotspotKey = factory.getString("hotspot_key");
+    setupReceiptLength = factory.getBytesLength("welcome");
+    if (hotspotName.isEmpty() || hotspotKey.length() < 8 ||
+        !setupReceiptLength || setupReceiptLength > sizeof(setupReceipt) ||
+        factory.getBytes("welcome", setupReceipt, setupReceiptLength) != setupReceiptLength) {
+        ESP_ERROR_CHECK(ESP_ERR_INVALID_SIZE);
+    }
+    if (factory.isKey("url")) {
+        deviceServiceUrl = factory.getString("url");
+        deviceRootPem = factory.getString("ca");
+        deviceToken = factory.getString("token");
+        if (!deviceServiceUrl.startsWith("https://") || deviceRootPem.isEmpty() || deviceToken.isEmpty()) {
+            ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
+        }
+    }
+    factory.end();
+}
+#endif

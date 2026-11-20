@@ -1,0 +1,92 @@
+# Printswarm bench bring-up
+
+On this Mac the bench uses PlatformIO Core (`pio`), Python 3, `uvx` for esptool, and the cloudflared CLI for the HTTPS test.
+
+Use the UART port for power, flashing and logs. Keep the Rongta on its own 24 V supply. These steps cover the Freenove ESP32-S3-WROOM Board Lite and the USB receipt printer tested here. [Friction log](../FRICTION.md)
+
+## 1. Identify both devices
+
+1. Connect the powered printer directly to the Mac through its square-ended USB-B data cable. Run `ioreg -p IOUSB -w0`. This unit appears as `USB Receipt Printer`.
+2. Hold the ESP32 with the metal shield facing up and both USB-C sockets at the bottom. Connect the **right socket under BOOT / IO0** to the Mac with a data cable. Run `ls /dev/cu.*` and identify the new serial port. Set `PORT` to that path in your terminal. [Freenove wiring photo](https://docs.freenove.com/projects/fnk0099/en/latest/_images/Preface08.png)
+3. Run `uvx --from esptool esptool -p "$PORT" flash-id`. The tested chip reports ESP32-S3 with 8 MB flash and 8 MB PSRAM. For the device ID, read its MAC from the same output.
+
+## 2. Save the original firmware
+
+For this 8 MB board, use a new private backup directory and the default serial speed. Keep the verified backup before writing firmware.
+
+```sh
+umask 077
+backup_dir=$(mktemp -d "$HOME/freenove-backup.XXXXXX")
+uvx --from esptool esptool -p "$PORT" read-flash 0 0x800000 "$backup_dir/original.bin" &&
+uvx --from esptool esptool -p "$PORT" verify-flash 0 "$backup_dir/original.bin"
+```
+
+## 3. Prove USB text and raster printing
+
+1. Leave the UART cable in place. Move the printer cable's rectangular plug into a **USB-C male to USB-A female** adapter. Plug the adapter into the board's **left** socket. The borrowed USB-A to USB-B cable used here worked.
+2. From the repository root, run `pio run -d firmware -e freenove-s3 -t upload --upload-port "$PORT"`. A passing receipt reads “Printswarm: hello from ESP32-S3!” and the cutter fires.
+3. Run `pio run -d firmware -e freenove-s3-raster -t upload --upload-port "$PORT"`. Check all eight bands and the END footer. The test sends 73,746 bytes in transfers of up to 1,024 bytes. Both local test images print once per boot.
+
+## 4. Pull one receipt over HTTPS
+
+This bench stub serves a single fixed job. It binds to loopback. The temporary tunnel exposes only the stub. The Mac and board need internet access, and the board needs a 2.4 GHz network and time synchronization for certificate validation.
+
+1. Set the board's station MAC in `DEVICE_ID` (uppercase, colon separated). Export a random shared secret in the shell you will use to start the stub and configure the build.
+
+   ```sh
+   export PRINTSWARM_DEVICE_SECRET=$(openssl rand -hex 32)
+   bench_dir=$(mktemp -d)
+   python3 stub/server.py firmware/fixtures/raster.escpos "$bench_dir/job.db" "$DEVICE_ID" &
+   stub_pid=$!
+   ```
+
+2. Start `cloudflared tunnel --url http://127.0.0.1:18765` in another terminal. Copy its HTTPS URL. Inspect the certificate chain with `openssl s_client -connect HOST:443 -servername HOST -verify_return_error -CAfile /etc/ssl/cert.pem </dev/null`, substituting its hostname for HOST. Obtain the matching trusted root as a PEM file. The successful test used GTS Root R4. [Download the GTS Root R4 PEM](https://pki.goog/repo/certs/gtsr4.pem)
+3. Back in the first shell, run `python3 stub/configure_bench.py "$HTTPS_URL" "$ROOT_PEM"` with those variables set to the URL and PEM path. Enter Wi-Fi credentials locally. The generated header and build artifacts contain credentials and are excluded from version control.
+4. Run `pio run -d firmware -e freenove-s3-https -t upload --upload-port "$PORT"`. To watch serial logs, use `pio device monitor -p "$PORT" -b 115200`. The board polls every five seconds, downloads the job and sends a delivery acknowledgment after the full transfer.
+5. Check the eight bands, END footer and cut. Verify the server state with `sqlite3 "$bench_dir/job.db" 'SELECT state FROM job;'`. A passing protocol trace shows poll 200, download 200, acknowledgment 204, then idle poll 204. Stop the tunnel with Ctrl-C and stop the background stub with `kill "$stub_pid"` in the first shell.
+
+The stub claims the job before sending bytes. A lost acknowledgment or partial transfer cannot make the same database offer it again. A reset mid-delivery leaves the job in `delivering` for inspection. Start with a fresh database only when you intend another physical copy. The HTTPS test build keeps polling its configured endpoint while powered.
+
+## Verified bench result
+
+On November 18, 2026 the ESP32 pulled the job through a temporary public HTTPS tunnel, sent all 73,746 bytes to the Rongta over USB and acknowledged delivery. The operator confirmed paper output. SQLite recorded `delivered`, and subsequent polls returned HTTP 204.
+
+## 5. Set up home Wi-Fi from a phone
+
+1. Start the stub with a fresh job database and a Cloudflare tunnel as in section 4. Set the same device secret, HTTPS URL and trusted root PEM in the build shell.
+2. Generate the offline welcome receipt with `uv run --no-project --with qrcode python -B stub/configure_setup.py "$HTTPS_URL" "$ROOT_PEM" "$DEVICE_ID"`. It creates a private setup-network password and pre-renders its Wi-Fi join QR in an ignored build header. The home Wi-Fi credentials come from the phone.
+3. Flash with `pio run -d firmware -e freenove-s3-setup -t upload --upload-port "$PORT"`. On a board with no saved Printswarm network, the printer outputs one setup slip. Scan it with the phone camera and accept the prompt to join the printed network.
+4. Enter the home network name and password on the setup page. If the page does not open automatically, stay on the printed network and visit `http://192.168.4.1`. The board keeps the setup form available after a failed attempt and saves credentials in NVS after it joins the network.
+5. Verify the remote raster receipt and the server's delivered state. Disconnect UART power, reconnect it, and check that the board polls the same queue again using saved Wi-Fi. Keep the stub and tunnel running until that check finishes.
+
+The setup build tries saved Wi-Fi for 30 seconds at boot before offering setup again. The USB printer needs to be attached for the bench firmware to enter setup or start polling.
+
+On November 18, 2026 the phone submitted credentials through this setup flow. The board saved them, closed the hotspot, streamed the 73,746-byte job over USB and acknowledged delivery. After UART power was disconnected and restored, the board logged a power-on reset, reconnected using saved Wi-Fi and received HTTP 204 from the queue. The server recorded exactly one job download.
+
+## 6. Test the direct printer cable and OTA
+
+1. Keep the Rongta on its 24 V brick. Connect its USB-B socket to the Freenove's left OTG socket with the direct C-to-B cable. Connect UART on the right to the Mac. Keep the board powered through the whole update.
+2. Start the HTTPS tunnel and prepare the private setup header as in section 5. Build both application images against that same endpoint and secret with `pio run -d firmware -e freenove-s3-ota-baseline -e freenove-s3-ota-update`.
+3. Start the stub with a fresh job database and the release 2 image. Run this in the shell containing the exported device secret.
+
+   ```sh
+   python3 stub/server.py firmware/fixtures/raster.escpos "$bench_dir/job.db" "$DEVICE_ID" \
+     --ota-image firmware/.pio/build/freenove-s3-ota-update/firmware.bin --ota-version 2
+   ```
+
+4. Install **release 1** over UART with `pio run -d firmware -e freenove-s3-ota-baseline -t upload --upload-port "$PORT"`. Open the serial monitor. The board enumerates the printer, joins Wi-Fi and checks the authenticated HTTPS endpoint. Release 1 downloads the release 2 application to the other OTA partition, checks the transfer checksum and reboots.
+5. Check that serial shows release 2 on the other partition, saved Wi-Fi restored, a current-firmware response and all receipt bytes accepted. Confirm the receipt and cut on paper. Verify that SQLite recorded delivery. Stop the temporary tunnel and stub after verification.
+
+The firmware checks at startup and at one-minute intervals between jobs when it has no pending delivery report. This bench uses HTTPS server validation and an authenticated firmware route. Signed production releases and automatic boot-health rollback are separate from this test.
+
+On November 19, 2026 the direct USB-C to USB-B cable enumerated the Rongta before flashing. With the Mac powering UART, release 1 booted from app0, downloaded the 988,816-byte release 2 image over HTTPS and rebooted into app1. Release 2 reused saved Wi-Fi, received HTTP 304 on the version check, sent all 73,782 bytes of the labeled test receipt over USB, and acknowledged delivery. The operator confirmed the “direct USB cable test” heading on paper. The next queue poll returned HTTP 204.
+
+## Firmware v0.1 acceptance
+
+The repo-root command `uv run scripts/flash.py` installed the v0.1 candidate on the 8 MB Freenove without specifying its MAC or serial port. The board booted release counter 3, opened the provisioning partition, enumerated the Rongta on endpoint 0x01 and rejoined the previously saved Wi-Fi. This run used local-only provisioning. The release counter identifies an OTA build and is separate from a v0.1 release tag.
+
+The physical acceptance sequence is a deliberate BOOT-button reset, setup from the printed slip, a wrong-password retry, a local connection receipt, quiet reconnection after a power cycle and a second full setup on charger power. This walkthrough passed on the Freenove and Rongta kit on November 19, 2026.
+
+On the first physical BOOT-button test, the UART log reported “Home Wi-Fi cleared,” followed by a software reboot and 13,817 setup bytes accepted over USB. The setup network reopened at 192.168.4.1, and the operator confirmed the slip printed.
+
+During the first phone setup, UART recorded one Wi-Fi submission, a successful save and all 115 bytes of the local confirmation receipt accepted by USB. The operator then moved board power from the Mac to a 5 V wall charger and confirmed the expected quiet restart. During the second setup on charger power, the operator deliberately entered a wrong password. The phone returned to the setup form after about 25 seconds. After the correct credentials were entered, the printer produced the local connection receipt.
