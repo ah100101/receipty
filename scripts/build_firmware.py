@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["platformio==6.1.18"]
+# dependencies = ["platformio==6.1.18", "pip==25.3"]
 # ///
 """Compile the firmware and package it for the standard Printswarm installer."""
 import argparse

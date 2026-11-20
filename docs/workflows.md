@@ -22,7 +22,7 @@ When the authenticated service work begins, place device route handlers under `a
 | --- | --- | --- |
 | Firmware user | Git, uv, USB serial access | uv supplies a compatible Python (3.10–3.13), esptool 5.6.0, Espressif NVS generator 0.3.0, and qrcode 8.2. |
 | Web contributor | Git, Node 24 and pnpm 10.28.2 | The pnpm lockfile pins Next.js, React, React DOM, TypeScript and type packages. |
-| Firmware contributor | Same as firmware user | The build script installs PlatformIO 6.1.18. The firmware project selects Espressif32 6.12.0 and its framework and compiler packages. |
+| Firmware contributor | Same as firmware user | The build script installs PlatformIO 6.1.18 and pip 25.3 for its toolchain bootstrap. The firmware project selects Espressif32 6.12.0 and its framework and compiler packages. |
 | Remote bench operator | Firmware-user tools plus Python 3 for the stub, a reachable HTTPS endpoint and its trusted root | The bench service uses Python's standard library and SQLite. A temporary Cloudflare tunnel worked on the bench. |
 
 ## Install or reinstall a prebuilt release
