@@ -2,12 +2,15 @@
   "name": "printswarm",
   "private": true,
   "packageManager": "pnpm@10.28.2",
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "pnpm --filter @printswarm/web dev",
     "build": "pnpm --filter @printswarm/web build",
     "start": "pnpm --filter @printswarm/web start",
     "typecheck": "pnpm --filter @printswarm/web typecheck",
-    "flash": "uv run scripts/flash.py"
+    "flash": "uv run scripts/flash.py",
+    "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth"
   }
 }

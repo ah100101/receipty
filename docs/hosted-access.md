@@ -1,6 +1,6 @@
 # Hosted access and printer ownership
 
-This is the proposed design for Printswarm on Vercel. Today the Next.js app is a scaffold. The optional connected firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and an authenticated empty poll. These routes have been tested with software printers on local HTTPS. The optional connected firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
 
 ## Who gets access
 
@@ -22,6 +22,19 @@ A person can use the dashboard remotely after joining. Proximity is part of init
 4. Every device route validates the token, its intended use and the device's current enabled status. Revocation takes effect on the next request, including one made with a previously issued token. A copied bearer token can exercise its limited permissions while it remains valid. Exclude grants, tokens, private keys and claim URLs from application logs and analytics.
 
 The shared release contains no fleet secret. Ordinary flash keeps erase-and-reflash available, with private-key extraction still possible for someone with physical flash access. This design uses no eFuse programming. On device replacement or a full erase, revoke the old registration and enroll the replacement key. An ordinary Wi-Fi reset clears household network settings and preserves device identity and server-side ownership.
+
+## Local device protocol
+
+The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Apply `apps/web/db/device-auth.sql` once to an empty database. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
+
+| POST path under `/api/device/` | Request | Success |
+| --- | --- | --- |
+| `enroll` | JSON with `deviceId`, `grant`, `publicKey`, `signature` | 204, grant consumed |
+| `challenge` | JSON with `deviceId` | JSON with a challenge valid for one minute |
+| `session` | JSON with `deviceId`, `challenge`, `signature` | JSON with a bearer token valid for five minutes |
+| `poll` | Authorization header with the bearer token | 204, queue empty |
+
+For both proofs the device signs five UTF-8 fields separated by LF with no trailing LF: `printswarm-v1`, the configured service origin, the operation (`enroll` or `session`), the device UUID, and the grant or challenge. Use ECDSA P-256 with SHA-256, an uncompressed SPKI DER public key, and a DER signature. Send binary fields in unpadded base64url. On a lost enrollment response, a device that retained its ID and key can try the challenge exchange before requesting a new grant. Session renewal replaces the previous token. [Local verification command](workflows.md#verify-device-authentication-locally)
 
 ## What the recipient sees
 

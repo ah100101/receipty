@@ -1,14 +1,17 @@
 {
   "name": "@printswarm/web",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "verify:device-auth": "next build && node scripts/verify-device-auth.mjs"
   },
   "dependencies": {
     "next": "16.4.6",
+    "postgres": "3.4.9",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -16,6 +19,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "embedded-postgres": "18.7.0-beta.19",
     "typescript": "5.9.3"
   }
 }

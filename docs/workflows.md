@@ -14,7 +14,7 @@ stub/                     single-job service and offline setup-slip generator
 docs/                     operating instructions and bench evidence
 ```
 
-When the authenticated service work begins, place device route handlers under `apps/web/app/api/device/` and Eve's agent directory at `apps/web/agent/`. The existing firmware requests `/device/...` relative to its configured service URL. Configure a base ending in `/api` for those future routes, or supply equivalent routing. Keep the device bearer token separate from household user sign-in. Decide the authentication and storage dependencies when implementing that service.
+Device auth handlers live under `apps/web/app/api/device/`. The current prebuilt firmware still uses the bench bearer protocol. Its Wi-Fi onboarding can run independently of the new service.
 
 ## Dependencies by role
 
@@ -49,6 +49,17 @@ pnpm dev
 ```
 
 Open http://localhost:3000 for the setup page. Run `curl -fsS http://localhost:3000/api/health` to check the web process. This route reports the web service only. To test a production build, stop the dev server, then run `pnpm typecheck && pnpm build && pnpm start`. The scaffold runs locally without model credentials or a database.
+
+## Verify device authentication locally
+
+From the repo root with Node 24, pnpm and an OpenSSL CLI supporting `req -addext`, run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm verify:device-auth
+```
+
+The command builds Next.js and runs two software printer identities against the production handlers over HTTPS on loopback. It starts a temporary PostgreSQL cluster, trusts a temporary certificate inside the test client, and removes the database and certificate when the run finishes. The test issues and revokes grants through the operator CLI using credentials for that temporary database. A passing run prints four PASS lines. The expiry checks advance the stored deadlines in the test database.
 
 ## Customize firmware or prepare a release
 

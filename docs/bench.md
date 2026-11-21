@@ -104,3 +104,7 @@ The Rongta printed a setup slip with a Wi-Fi QR code before the operator entered
 The operator held BOOT for five seconds and released it. The Rongta printed the setup slip again. The operator retried several incorrect home Wi-Fi passwords, then confirmed the **Connected to Wi-Fi** receipt printed after entering the correct password.
 
 The clean-install walkthrough passed with the Mac supplying USB power through UART. The November 19 run separately verified repeat phone setup on a wall charger.
+
+## Local service authentication
+
+On November 21, 2026, two software printer identities enrolled and polled the production Next.js handlers on this Mac over loopback HTTPS with temporary PostgreSQL storage. Concurrent requests consumed each grant and challenge once. Expired sessions required a fresh challenge. Revocation denied the next poll while the other printer continued. The next hardware check is the ESP32 key and session exchange. [Repeat the test](workflows.md#verify-device-authentication-locally)
