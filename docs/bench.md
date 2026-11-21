@@ -94,3 +94,13 @@ During the first phone setup, UART recorded one Wi-Fi submission, a successful s
 ## Prebuilt installer and workspace verification
 
 From a new local clone, the prebuilt installer verified the checked-in v0.1 bundle with an empty uv cache, without creating a PlatformIO installation or firmware build directory. A changed byte in a test copy of the application failed checksum validation. On the separate compiler path, a fresh PlatformIO toolchain built and packaged a custom bundle and the same installer verified it. The Next.js workspace passed a frozen install, type-check, production build and local smoke checks of the setup page and health route. These checkout checks did not write a physical board.
+
+### Installation on fully erased hardware
+
+On November 20, 2026 we erased the bench Freenove and checked the digest of all 8,388,608 flash bytes against an image filled with `0xff`. From a clean local clone of `e405340`, we ran `uv run scripts/flash.py` with the Rongta powered and attached. The installer selected the board automatically, verified the prebuilt firmware and fresh device provisioning data, and reset the board. The full erase was a bench preparation step. The ordinary install starts with the flash command.
+
+The Rongta printed a setup slip with a Wi-Fi QR code before the operator entered home Wi-Fi credentials. Phone setup produced the local connection receipt. On the subsequent boot, UART reported “Saved Wi-Fi reconnected.”
+
+The operator held BOOT for five seconds and released it. The Rongta printed the setup slip again. The operator retried several incorrect home Wi-Fi passwords, then confirmed the **Connected to Wi-Fi** receipt printed after entering the correct password.
+
+The clean-install walkthrough passed with the Mac supplying USB power through UART. The November 19 run separately verified repeat phone setup on a wall charger.

@@ -1,6 +1,6 @@
 # From the bench to an unattended household printer
 
-This is a recommended sequence. Firmware v0.1 has passed the local setup walkthrough on the Freenove/Rongta kit. The prebuilt installer passed clean-checkout verification. A clean checkout flashed onto a fully erased or second physical board remains the first outstanding hardware check. [Bench evidence](bench.md) · [Access design](hosted-access.md)
+The v0.1 owner install passed on November 20, 2026. A clean clone flashed the prebuilt bundle onto the fully erased Freenove, and the operator completed Wi-Fi setup twice using the Rongta’s printed instructions. Device enrollment on the hosted service is the next milestone. [Bench evidence](bench.md#installation-on-fully-erased-hardware) · [Access design](hosted-access.md)
 
 | Order | Work | Evidence to collect before moving on |
 | --- | --- | --- |
