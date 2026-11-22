@@ -11,6 +11,7 @@
     "start": "pnpm --filter @printswarm/web start",
     "typecheck": "pnpm --filter @printswarm/web typecheck",
     "flash": "uv run scripts/flash.py",
-    "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth"
+    "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth",
+    "bench:device": "pnpm --filter @printswarm/web bench:device"
   }
 }

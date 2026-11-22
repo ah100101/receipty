@@ -55,7 +55,7 @@ try {
     "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", cert],
     { stdio: ["ignore", "ignore", "pipe"] });
   tls.setDefaultCACertificates([await readFile(cert, "utf8")]);
-  server = fork("scripts/test-https-server.mjs", [key, cert], { env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  server = fork("scripts/bench-https-server.mjs", [key, cert], { env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
   const origin = await new Promise((resolve, reject) => {
     server.once("message", resolve);
     server.once("exit", code => reject(new Error(`HTTPS service exited with code ${code}`)));

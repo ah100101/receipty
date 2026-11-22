@@ -11,6 +11,7 @@
 #ifdef PHONE_SETUP
 #ifdef PROVISIONED_DEVICE
 #include "device_config.h"
+#include "device_auth.h"
 #else
 #include "setup_config.h"
 #endif
@@ -226,6 +227,9 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
 #endif
         delay(250);
     }
+#ifdef PROVISIONED_DEVICE
+    if (!deviceId.isEmpty()) return runDeviceAuth();
+#endif
 #ifdef PRINTSWARM_RELEASE
     checkFirmwareUpdate();
     uint32_t lastUpdateCheck = millis();

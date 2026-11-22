@@ -61,6 +61,22 @@ pnpm verify:device-auth
 
 The command builds Next.js and runs two software printer identities against the production handlers over HTTPS on loopback. It starts a temporary PostgreSQL cluster, trusts a temporary certificate inside the test client, and removes the database and certificate when the run finishes. The test issues and revokes grants through the operator CLI using credentials for that temporary database. A passing run prints four PASS lines. The expiry checks advance the stored deadlines in the test database.
 
+## Test one ESP32 against a Mac on the LAN
+
+This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 image uses the earlier bearer protocol.
+
+1. From the repo root run `uv run scripts/build_firmware.py --output dist/lan-auth-candidate` once and verify it with `uv run scripts/flash.py --bundle dist/lan-auth-candidate --verify-only`.
+2. Run `pnpm bench:device` on the Mac. It resolves the Mac’s Bonjour name, binds HTTPS to its LAN IPv4 address on port 8443, verifies the health route, and prints the service origin and public CA path. Keep that terminal open. PostgreSQL listens on loopback. Stopping the bench removes its temporary registrations and certificates.
+3. Connect the powered printer to the left OTG port and the Mac to the right UART port. Type `grant` in the bench terminal immediately before installing. It prints a private file path for a ten-minute grant. In another terminal run the command below using the three values from this bench session.
+
+   ```sh
+   uv run scripts/flash.py --bundle dist/lan-auth-candidate \
+     --service-url "$BENCH_ORIGIN" --ca-pem "$BENCH_CA" --enrollment-file "$GRANT_FILE"
+   ```
+
+4. Verify the bench logs show health 200, enrollment 204, session 200 and poll 204. An initial challenge 401 is expected for a new registration. Reboot and verify another session and poll with the existing identity. After the five-minute session expires, observe a fresh challenge, session and successful poll.
+5. Type `revoke DEVICE_ID` in the bench terminal. Verify the next poll returns 401 and subsequent challenge requests are denied. Record observed results before typing `stop`. The device generates its signing key on first use and keeps it in provisioning flash. BOOT Wi-Fi reset preserves the key. A new installer run replaces provisioning and needs a new grant.
+
 ## Customize firmware or prepare a release
 
 | Scenario | Command or procedure |

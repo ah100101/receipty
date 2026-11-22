@@ -48,4 +48,6 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 
 The Next.js app in `apps/web` serves the setup page, health check, and device enrollment, session and poll routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The current hardware bench firmware uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The planned household dashboard, authenticated queue and Eve agent belong to the same Next.js application. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
 
+To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
+
 The proposed hosted security model and build order are in the [device and household access design](docs/hosted-access.md) and the [implementation sequence and unattended test plan](docs/implementation-sequence.md).

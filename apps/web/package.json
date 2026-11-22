@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "verify:device-auth": "next build && node scripts/verify-device-auth.mjs"
+    "verify:device-auth": "next build && node scripts/verify-device-auth.mjs",
+    "bench:device": "next build && node scripts/bench-device.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

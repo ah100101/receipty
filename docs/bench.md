@@ -108,3 +108,11 @@ The clean-install walkthrough passed with the Mac supplying USB power through UA
 ## Local service authentication
 
 On November 21, 2026, two software printer identities enrolled and polled the production Next.js handlers on this Mac over loopback HTTPS with temporary PostgreSQL storage. Concurrent requests consumed each grant and challenge once. Expired sessions required a fresh challenge. Revocation denied the next poll while the other printer continued. The next hardware check is the ESP32 key and session exchange. [Repeat the test](workflows.md#verify-device-authentication-locally)
+
+## LAN hardware authentication bench
+
+On November 21, 2026, the release-counter-4 candidate compiled for the Freenove profile and passed bundle checks. The installer generated provision images for offline, legacy bearer, and signed enrollment configurations. The Mac resolved its Bonjour name and verified its bench certificate and the Next.js health response on its LAN interface at port 8443. These checks precede the board-side TLS and enrollment check. [Hardware procedure](workflows.md#test-one-esp32-against-a-mac-on-the-lan)
+
+On November 22, 2026, the installer verified the candidate writes on the same 8 MB Freenove. On first boot, the board enumerated the Rongta, rejoined saved Wi-Fi, and reached the Mac’s HTTPS health endpoint by its Bonjour name. UART showed challenge 401, enroll 204, challenge 200, session 200, and poll 204. After a UART-triggered hardware reset, the same board reached its first authenticated poll in 4.1 seconds, with a fresh session and no second enrollment.
+
+The five-minute session expired naturally. At 306.8 seconds after reboot, the poll returned 401. The board signed a fresh challenge and returned to poll 204 at 313.3 seconds. The operator then revoked the temporary registration. The next poll returned 401 at 318.8 seconds, and the next two challenges also returned 401. The bench service was stopped. This run exercised the empty queue and issued no print job.

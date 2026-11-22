@@ -1,6 +1,6 @@
 # Hosted access and printer ownership
 
-This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and an authenticated empty poll. These routes have been tested with software printers on local HTTPS. The optional connected firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and an authenticated empty poll. Two software printers and the release-counter-4 ESP32 bench candidate have authenticated over local HTTPS. The shipped v0.1 firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
 
 ## Who gets access
 

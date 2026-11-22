@@ -5,6 +5,8 @@
 """Install Printswarm on an 8 MB ESP32-S3 USB-host board over its UART port."""
 import argparse
 import csv
+import json
+import re
 import os
 import secrets
 import ssl
@@ -35,9 +37,9 @@ def provision(directory, mac, service, size):
                           ["hotspot", "data", "string", ssid], ["hotspot_key", "data", "string", password],
                           ["welcome", "file", "binary", receipt]])
         if service:
-            url, ca, token = service
+            url, ca, fields = service
             writer.writerows([["url", "data", "string", url], ["ca", "file", "string", ca],
-                              ["token", "data", "string", token]])
+                              *[[key, "data", "string", value] for key, value in fields.items()]])
     image = directory / "factory.bin"
     subprocess.run([sys.executable, "-m", "esp_idf_nvs_partition_gen", "generate",
                     str(inputs), str(image), hex(size)], check=True, cwd=directory)
@@ -51,18 +53,33 @@ def main():
     parser.add_argument("--port", help="UART serial port (auto-selects a single attached USB serial port)")
     parser.add_argument("--service-url", help="HTTPS origin of your print service; omit for local-only setup")
     parser.add_argument("--ca-pem", type=Path, help="trusted service CA; set PRINTSWARM_DEVICE_SECRET for this board")
+    parser.add_argument("--enrollment-file", type=Path, help="private JSON from device-admin grant")
     args = parser.parse_args()
     service = None
-    if args.service_url or args.ca_pem:
+    if args.service_url or args.ca_pem or args.enrollment_file:
         url = urlsplit(args.service_url or "")
         if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or not args.ca_pem:
             parser.error("Provide --service-url https://HOST and --ca-pem FILE together")
-        token = os.environ.get("PRINTSWARM_DEVICE_SECRET", "")
-        if not token or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
-            parser.error("Set PRINTSWARM_DEVICE_SECRET to this device's printable bearer token")
+        if args.enrollment_file:
+            manifest = json.loads((args.bundle / "manifest.json").read_text())
+            if manifest.get("deviceAuth") != "p256-v1":
+                parser.error("Choose a firmware bundle with p256-v1 device authentication")
+            if url.path not in ("", "/"):
+                parser.error("Use the HTTPS origin without a path for device enrollment")
+            enrollment = json.loads(args.enrollment_file.read_text())
+            device_id = enrollment.get("deviceId", "")
+            grant = enrollment.get("grant", "")
+            if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", device_id) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant):
+                parser.error("Invalid device ID or grant in enrollment file")
+            fields = {"device_id": device_id, "grant": grant}
+        else:
+            token = os.environ.get("PRINTSWARM_DEVICE_SECRET", "")
+            if not token or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
+                parser.error("Set PRINTSWARM_DEVICE_SECRET for legacy bearer authentication")
+            fields = {"token": token}
         ca = args.ca_pem.resolve()
         ssl.create_default_context(cafile=str(ca))
-        service = (args.service_url.rstrip("/"), ca, token)
+        service = (args.service_url.rstrip("/"), ca, fields)
     images, (offset, size) = read_bundle(args.bundle)
     if args.verify_only:
         print(f"Verified firmware bundle: {args.bundle}")
