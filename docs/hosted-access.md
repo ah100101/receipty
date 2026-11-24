@@ -25,7 +25,7 @@ The shared release contains no fleet secret. Ordinary flash keeps erase-and-refl
 
 ## Local device protocol
 
-The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Apply `apps/web/db/device-auth.sql` once to an empty database. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
+The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after a successful Next.js build. Configure a separate database or Neon branch for each preview environment that deploys. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
 
 | POST path under `/api/device/` | Request | Success |
 | --- | --- | --- |

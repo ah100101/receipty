@@ -29,7 +29,7 @@ const cluster = new EmbeddedPostgres({
 });
 const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${port}/postgres`;
 const database = postgres(databaseUrl, { max: 1 });
-const env = { ...process.env, DATABASE_URL: databaseUrl, NEXT_TELEMETRY_DISABLED: "1" };
+const env = { ...process.env, DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl, NEXT_TELEMETRY_DISABLED: "1" };
 
 function admin(...args) {
   return execFileSync(process.execPath, ["scripts/device-admin.ts", ...args], { env, encoding: "utf8" });
@@ -47,7 +47,7 @@ try {
   process.umask(0o077);
   await cluster.initialise();
   await cluster.start();
-  await database.file("db/device-auth.sql");
+  execFileSync(process.execPath, ["scripts/migrate.mjs"], { env, stdio: "inherit" });
 
   const key = join(directory, "localhost.key");
   const cert = join(directory, "localhost.pem");

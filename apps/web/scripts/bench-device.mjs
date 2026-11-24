@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import tls from "node:tls";
 import EmbeddedPostgres from "embedded-postgres";
-import postgres from "postgres";
 
 process.umask(0o077);
 const hostname = execFileSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).trim() + ".local";
@@ -27,8 +26,7 @@ const cluster = new EmbeddedPostgres({
   onLog: message => { if (/FATAL|PANIC/.test(message)) process.stderr.write(message); },
 });
 const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${databasePort}/postgres`;
-const database = postgres(databaseUrl, { max: 1 });
-const env = { ...process.env, DATABASE_URL: databaseUrl, NEXT_TELEMETRY_DISABLED: "1" };
+const env = { ...process.env, DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl, NEXT_TELEMETRY_DISABLED: "1" };
 const ca = join(directory, "ca.pem");
 const cert = join(directory, "server.pem");
 const key = join(directory, "server.key");
@@ -52,7 +50,7 @@ try {
     "-days", "7", "-sha256", "-out", cert, "-extfile", "server.ext");
   await cluster.initialise();
   await cluster.start();
-  await database.file("db/device-auth.sql");
+  execFileSync(process.execPath, ["scripts/migrate.mjs"], { env, stdio: "inherit" });
   server = fork("scripts/bench-https-server.mjs", [key, cert, address, hostname, "8443"],
     { env, stdio: ["ignore", "inherit", "inherit", "ipc"] });
   const origin = await new Promise((resolve, reject) => {
@@ -88,7 +86,6 @@ try {
     server.kill();
     await stopped;
   }
-  await database.end();
   await cluster.stop();
   await rm(directory, { recursive: true, force: true });
 }
