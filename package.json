@@ -14,6 +14,8 @@
     "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth",
     "bench:device": "pnpm --filter @printswarm/web bench:device",
     "db:generate": "pnpm --filter @printswarm/web db:generate",
-    "db:migrate": "pnpm --filter @printswarm/web db:migrate"
+    "db:migrate": "pnpm --filter @printswarm/web db:migrate",
+    "verify:device-auth:hosted": "pnpm --filter @printswarm/web verify:device-auth:hosted",
+    "bench:hosted-relay": "pnpm --filter @printswarm/web bench:hosted-relay"
   }
 }

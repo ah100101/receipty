@@ -1,6 +1,6 @@
 # From the bench to an unattended household printer
 
-The v0.1 owner install passed on November 20, 2026. A clean clone flashed the prebuilt bundle onto the fully erased Freenove, and the operator completed Wi-Fi setup twice using the Rongta’s printed instructions. The physical ESP32 subsequently passed enrollment, reboot, session renewal and revocation against the Mac over LAN HTTPS. Repeating the same exchange against a stable hosted origin and durable database is the next milestone. [Bench evidence](bench.md#installation-on-fully-erased-hardware) · [Access design](hosted-access.md)
+The v0.1 owner install passed on November 20, 2026. A clean clone flashed the prebuilt bundle onto the fully erased Freenove, and the operator completed Wi-Fi setup twice using the Rongta’s printed instructions. The physical ESP32 subsequently passed enrollment, reboot, session renewal and revocation against the Mac over LAN HTTPS. On November 23, the board repeated the exchange against the protected Vercel origin and Neon through a temporary Mac relay. The next milestone is delivery of a real queued receipt. [Bench evidence](bench.md#installation-on-fully-erased-hardware) · [Access design](hosted-access.md)
 
 | Order | Work | Evidence to collect before moving on |
 | --- | --- | --- |

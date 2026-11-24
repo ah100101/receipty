@@ -10,7 +10,9 @@
     "verify:device-auth": "next build && node scripts/verify-device-auth.mjs",
     "bench:device": "next build && node scripts/bench-device.mjs",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=../../.env.local scripts/migrate.mjs"
+    "db:migrate": "node --env-file-if-exists=../../.env.local scripts/migrate.mjs",
+    "verify:device-auth:hosted": "node --env-file-if-exists=../../.env.local scripts/verify-hosted-device-auth.mjs",
+    "bench:hosted-relay": "node --env-file-if-exists=../../.env.local scripts/bench-hosted-relay.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

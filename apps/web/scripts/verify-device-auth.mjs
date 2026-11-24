@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, fork } from "node:child_process";
-import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import net from "node:net";
@@ -9,6 +9,7 @@ import { join } from "node:path";
 import tls from "node:tls";
 import EmbeddedPostgres from "embedded-postgres";
 import postgres from "postgres";
+import { createTestPrinterClient } from "./test-printer-client.mjs";
 
 async function availablePort() {
   const server = net.createServer().listen(0, "127.0.0.1");
@@ -31,17 +32,6 @@ const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${port}/postgres`
 const database = postgres(databaseUrl, { max: 1 });
 const env = { ...process.env, DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl, NEXT_TELEMETRY_DISABLED: "1" };
 
-function admin(...args) {
-  return execFileSync(process.execPath, ["scripts/device-admin.ts", ...args], { env, encoding: "utf8" });
-}
-
-function newPrinter() {
-  const { deviceId, grant } = JSON.parse(admin("grant"));
-  const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  return { deviceId, grant, privateKey: key.privateKey,
-    publicKey: key.publicKey.export({ format: "der", type: "spki" }).toString("base64url") };
-}
-
 let server;
 try {
   process.umask(0o077);
@@ -62,32 +52,7 @@ try {
     server.once("error", reject);
   });
 
-  function post(route, body, token) {
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return fetch(`${origin}/api/device/${route}`, { method: "POST", headers, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000) });
-  }
-  function proof(printer, operation, nonce) {
-    const message = ["printswarm-v1", origin, operation, printer.deviceId, nonce].join("\n");
-    return sign("sha256", Buffer.from(message), printer.privateKey).toString("base64url");
-  }
-  function enrollment(printer) {
-    const { deviceId, grant, publicKey } = printer;
-    return { deviceId, grant, publicKey, signature: proof(printer, "enroll", grant) };
-  }
-  async function sessionRequest(printer) {
-    const { deviceId } = printer;
-    const response = await post("challenge", { deviceId });
-    assert.equal(response.status, 200);
-    const { challenge } = await response.json();
-    return { deviceId, challenge, signature: proof(printer, "session", challenge) };
-  }
-  async function authenticate(printer) {
-    const response = await post("session", await sessionRequest(printer));
-    assert.equal(response.status, 200);
-    return (await response.json()).token;
-  }
+  const { admin, newPrinter, post, proof, enrollment, sessionRequest, authenticate } = createTestPrinterClient(origin, env);
 
   const first = newPrinter();
   const second = newPrinter();

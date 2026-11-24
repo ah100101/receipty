@@ -31,7 +31,7 @@ def package(images, output):
             path = directory / name
             shutil.copyfile(images[offset], path)
             checksums[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-        manifest = {"profile": "printswarm-s3-8mb", "deviceAuth": "p256-v1", "sha256": checksums}
+        manifest = {"profile": "printswarm-s3-8mb", "deviceAuth": "p256-v1", "benchRelay": True, "sha256": checksums}
         (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         read_bundle(directory)
         directory.rename(output)

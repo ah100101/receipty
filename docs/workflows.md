@@ -61,6 +61,12 @@ pnpm verify:device-auth
 
 The command builds Next.js and runs two software printer identities against the production handlers over HTTPS on loopback. It starts a temporary PostgreSQL cluster, trusts a temporary certificate inside the test client, and removes the database and certificate when the run finishes. The test issues and revokes grants through the operator CLI using credentials for that temporary database. A passing run prints four PASS lines. The expiry checks advance the stored deadlines in the test database.
 
+## Verify device authentication on a hosted deployment
+
+From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations. Set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin and `DATABASE_URL_UNPOOLED` to that deployment’s database in the gitignored root `.env.local`. For a Vercel deployment with protection enabled, set `VERCEL_AUTOMATION_BYPASS_SECRET` there too. The Mac sends the bypass header to that origin and refuses redirects.
+
+The test creates two temporary registrations through the operator CLI, enrolls both software printers, checks grant and challenge reuse, and waits five minutes for natural session expiry. It renews sessions, revokes one device while the other still polls, and removes the registrations it created. A passing run prints three PASS lines and a cleanup count. This exercises the empty-queue API and requires no hardware.
+
 ## Test one ESP32 against a Mac on the LAN
 
 This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 image uses the earlier bearer protocol.
@@ -76,6 +82,34 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 
 4. Verify the bench logs show health 200, enrollment 204, session 200 and poll 204. An initial challenge 401 is expected for a new registration. Reboot and verify another session and poll with the existing identity. After the five-minute session expires, observe a fresh challenge, session and successful poll.
 5. Type `revoke DEVICE_ID` in the bench terminal. Verify the next poll returns 401 and subsequent challenge requests are denied. Record observed results before typing `stop`. The device generates its signing key on first use and keeps it in provisioning flash. BOOT Wi-Fi reset preserves the key. A new installer run replaces provisioning and needs a new grant.
+
+## Test the hosted service through a Mac relay
+
+1. Set the hosted verification variables from the previous section. Run `pnpm bench:hosted-relay` on the Mac and keep it running. It binds HTTPS on the Mac’s LAN address and prints its Bonjour URL and a temporary public CA file. Each run creates a new CA. The relay forwards the health check and four device-auth routes to the configured origin, adds the deployment-protection header on the Mac, and logs timestamps, paths and HTTP statuses.
+2. In a second terminal, set `PRINTSWARM_BENCH_RELAY_URL` to the printed URL and `NODE_EXTRA_CA_CERTS` to the printed CA file. Run `pnpm verify:device-auth:hosted`. The software printers connect to the Mac, sign the hosted origin, and complete the five-minute expiry and revocation checks against the hosted database.
+3. Build a candidate with `uv run scripts/build_firmware.py --output dist/hosted-relay-candidate` (use a fresh output directory for each build). For the physical bench, save a fresh ten-minute grant in the relay’s private temporary directory. From the repo root run:
+
+   ```sh
+   GRANT_FILE="$(dirname "$NODE_EXTRA_CA_CERTS")/board-grant.json"
+   (umask 077; cd apps/web && node --env-file=../../.env.local scripts/device-admin.ts grant > "$GRANT_FILE")
+   ```
+
+   With the Rongta powered and its USB cable on OTG, run the installer using the canonical hosted origin for `HOSTED_ORIGIN`:
+
+   ```sh
+   uv run scripts/flash.py --bundle dist/hosted-relay-candidate \
+     --service-url "$HOSTED_ORIGIN" --bench-relay-url "$PRINTSWARM_BENCH_RELAY_URL" \
+     --ca-pem "$NODE_EXTRA_CA_CERTS" --enrollment-file "$GRANT_FILE"
+   ```
+
+4. Observe one enrollment and a successful poll, reset the board, and confirm a fresh session without re-enrollment. Leave it running past five minutes, verify renewal, then revoke its bench registration and confirm the next poll and challenge fail. From the repo root, revoke the device ID from the grant file:
+
+   ```sh
+   DEVICE_ID="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).deviceId' "$GRANT_FILE")"
+   (cd apps/web && node --env-file=../../.env.local scripts/device-admin.ts revoke "$DEVICE_ID")
+   ```
+
+   Stop the relay with Ctrl-C to close the port and remove its TLS files. A future relay run requires reprovisioning the board with the new CA.
 
 ## Customize firmware or prepare a release
 

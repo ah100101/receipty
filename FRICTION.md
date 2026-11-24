@@ -23,3 +23,9 @@ Record what happened, the fix that worked, and anything that still needs physica
 | Clean maintainer checkout | A fresh PlatformIO toolchain invokes pip when installing its bundled esptool dependencies. A uv environment with only PlatformIO failed during that bootstrap. | The source-build script explicitly includes pip. The prebuilt installer has a separate dependency set. |
 | Bench power cable | Moving the UART cable between the Mac and wall charger interrupted the phone walkthrough. | Keep Mac USB power for the clean-install walkthrough and record the power source. Standalone charger setup passed on November 19. |
 | Local auth check | The Mac had PostgreSQL client tools and a stopped Docker runtime. | The test starts its own loopback PostgreSQL cluster from a locked dev dependency and restores its packaged symlinks on startup. |
+
+## Hosted auth bench
+
+Vercel Authentication on all URLs redirects unauthenticated device requests before the Next.js handlers run. The Mac’s hosted verification command sends the automation bypass as a header only to the configured HTTPS origin and refuses redirects. With that header, the production health check returned 200 and Printswarm independently denied the unsigned poll with 401. The ESP32 firmware currently sends its own device credentials and has no deployment-protection credential.
+
+The signed proof includes the canonical service origin. Pointing a signer at the LAN URL alone produced 401. The bench installer now provisions the hosted signing origin and a separate HTTPS transport origin. The software client and Freenove both authenticated through the relay with the bypass on the Mac. Opening UART on this board can trigger a reset; the explicit reset in the bench notes was timed from the monitor’s reset request.

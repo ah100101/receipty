@@ -116,3 +116,25 @@ On November 21, 2026, the release-counter-4 candidate compiled for the Freenove 
 On November 22, 2026, the installer verified the candidate writes on the same 8 MB Freenove. On first boot, the board enumerated the Rongta, rejoined saved Wi-Fi, and reached the Mac’s HTTPS health endpoint by its Bonjour name. UART showed challenge 401, enroll 204, challenge 200, session 200, and poll 204. After a UART-triggered hardware reset, the same board reached its first authenticated poll in 4.1 seconds, with a fresh session and no second enrollment.
 
 The five-minute session expired naturally. At 306.8 seconds after reboot, the poll returned 401. The board signed a fresh challenge and returned to poll 204 at 313.3 seconds. The operator then revoked the temporary registration. The next poll returned 401 at 318.8 seconds, and the next two challenges also returned 401. The bench service was stopped. This run exercised the empty queue and issued no print job.
+
+## Hosted software-printer authentication
+
+On November 23, 2026 the production alias served commit `fbf0b8a`. The Vercel build used `pnpm build && pnpm db:migrate`, and Neon contained the device registration table and Drizzle migration record. The Mac supplied its deployment-protection credential on HTTPS requests. The health check returned 200 and an unsigned poll returned 401.
+
+Two temporary software printers enrolled and polled the empty queue (204). Reusing an enrollment grant or a consumed challenge returned 401. After the five-minute session expired naturally, the old token returned 401 and the same registered key obtained a new session and polled successfully. Revocation denied the first printer’s next poll and challenge while the second printer still received 204. The test removed both temporary registrations. This was a single-deployment software test. The Freenove and Rongta were not used. [Repeat the hosted test](workflows.md#verify-device-authentication-on-a-hosted-deployment)
+
+## Physical ESP32 against protected Vercel through the Mac
+
+On November 23, 2026 (Chicago time), the Freenove and powered Rongta used the direct USB-C–to–USB-B cable, with the Mac on UART. The Mac relayed HTTPS device requests to the production alias serving `fbf0b8a`. Only the relay sent the Vercel protection header. First, two software printers passed enrollment, natural session expiry and revocation through that relay. A separate check using the same grant and key returned 401 when signed for the LAN origin and 204 when signed for the hosted origin.
+
+The installer verified the bench firmware and provisioning writes. The relay observed the board’s first challenge return 401 and its enrollment return 204. The following observations use Mac UTC timestamps on November 24:
+
+| Event | Time (UTC) | Result |
+| --- | --- | --- |
+| UART reset requested | 04:37:51.043 | Saved Wi-Fi reconnected; the board obtained a fresh session without another enrollment. |
+| First authenticated poll after reset | 04:37:58.833 | 204, 7.79 seconds after reset. |
+| First poll rejected after natural expiry | 04:43:01.332 | 401. |
+| First successful poll after renewal | 04:43:08.492 | 204, 7.16 seconds after the rejected poll. |
+| Operator revocation completed | 04:43:09.621 | The next poll at 04:43:14.230 and next challenge at 04:43:19.966 both returned 401. |
+
+Neon showed the same registered public key and an invalidated session after revocation. The Mac closed UART and the relay and removed its temporary grant and TLS files. The board retains the bench candidate and saved Wi-Fi. The test used an empty queue and produced no job receipt. [Repeat the relay test](workflows.md#test-the-hosted-service-through-a-mac-relay)

@@ -4,6 +4,28 @@ Printswarm connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The
 
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
+## How a queued receipt reaches the printer (planned)
+
+The ESP32 starts every connection. If someone sends a receipt while the printer is unplugged, the job waits in Postgres. When the board comes back online, it asks the Next.js API on Vercel for work. The home router needs no incoming connection.
+
+1. **Register the board once.** An admin gives the installer a device ID and a one-time enrollment grant. On first enrollment, the ESP32 generates a key pair and keeps the private key in its flash. It sends the grant, its public key, and a signature to the API over HTTPS. The API verifies the signature, consumes the grant, and saves the public key against that device ID in Neon Postgres. Someone who downloads the firmware or knows the device ID still needs a valid grant to enroll a new board.
+2. **Authorize the person sending the receipt.** The owner claims the printer using a one-time QR code printed on paper and registers a passkey. Later, a household member can open the dashboard from anywhere and submit a photo or receipt. The API checks that the signed-in person may print to the selected printer. The photo booth and Eve use that same permission check. The service renders the document into final ESC/POS printer bytes and records a queued job for that printer.
+3. **Authenticate the board when it comes online.** The ESP32 requests a fresh challenge and signs it with its private key. The signature covers the challenge, the device ID, and the service it is contacting. The API checks the signature with the registered public key and issues a five-minute token. The board keeps the token in memory, sends it with its HTTPS requests, and signs a new challenge when the token expires.
+4. **Fetch only this printer’s job.** On every poll, download, and acknowledgment, the API looks up the token, checks its expiry and the device’s revocation status, and gets the printer ID from that registration. An empty poll returns HTTP `204`. When work is ready, the API reserves a job assigned to that printer and returns its job ID. The board requests the bytes. Even if printer A learns printer B’s job ID, the API checks the job’s assigned printer again before allowing A to download or acknowledge it.
+5. **Deliver the bytes and report the outcome.** The ESP32 streams the bytes over USB. The Rongta prints the raster and cuts the paper if the job includes a cut command. Once USB accepts the full transfer, the board acknowledges the job and the service records delivery. If power drops after bytes may have reached the printer, the service marks the outcome uncertain so the owner can choose whether to reprint. Retrying an acknowledgment for an already delivered job should never send the receipt again.
+
+The device token is a short-lived bearer credential. Anyone holding a copy could act as that printer until expiry or revocation. The board’s private signing key is what lets it obtain the next token. [Device protocol and household access design](docs/hosted-access.md)
+
+## What works on the bench today
+
+| Path tested | What we observed |
+| --- | --- |
+| **Hosted API → authenticated ESP32 poll** | The Freenove enrolled against the production Next.js API and Neon through a temporary HTTPS relay on the Mac. The Mac supplied the Vercel Deployment Protection credential. The ESP32 proved its own identity to Printswarm. After reboot it rejoined Wi-Fi and received an authenticated `204` in 7.8 seconds. It renewed after natural session expiry, and revocation denied its next poll and challenge. The hosted queue was empty throughout. [Hardware bench](docs/bench.md#physical-esp32-against-protected-vercel-through-the-mac) |
+| **Two devices using the hosted API** | Two simulated printers enrolled independently. Reused grants and challenges were rejected. Revoking one printer stopped its polls while the other continued to receive `204`. [Hosted auth bench](docs/bench.md#hosted-software-printer-authentication) |
+| **Queued bytes → ESP32 → paper** | A separate Python test service queued a fixed raster receipt. Using the earlier bearer-secret firmware, the ESP32 polled, downloaded the bytes, streamed them to the Rongta over USB, and acknowledged delivery. We saw the receipt and cut on paper, and the next poll was empty. [USB print bench](docs/bench.md#6-test-the-direct-printer-cable-and-ota) |
+
+**The next end-to-end test** is to queue a real job in the hosted service while the enrolled board is offline, reconnect it, see one receipt print and cut, then reboot and confirm there is no second copy. The hosted job queue, printer-scoped download and acknowledgment, and household claim and sign-in are still planned. Direct ESP32 access to the hosted API without the bench Mac also remains to be validated.
+
 ## Bring your own hardware
 
 | Component | Tested or required for this profile |
@@ -34,9 +56,9 @@ The firmware application is shared across devices. The installer reads the chip 
 4. Power-cycle the board. With home Wi-Fi available it reconnects quietly.
 5. To start over, hold **BOOT** for at least five seconds **while the board is running**, then release. The board forgets the household Wi-Fi, restarts and prints its setup slip again. Repeat from step 2. A short press leaves the network in place.
 
-## Run a print service
+## Run the single-job Python test service
 
-For remote jobs, flash with your service URL, CA certificate and per-device bearer secret. Set `PRINTSWARM_DEVICE_SECRET` in the environment and use the same secret on the service. The device ID is the chip's station MAC as uppercase colon-separated hex. The installer prints it. These credentials live in the device's provisioning partition, so the shared application image contains no household or service secrets.
+For this earlier printing test, flash with your service URL, CA certificate and per-device bearer secret. Set `PRINTSWARM_DEVICE_SECRET` in the environment and use the same secret on the service. The device ID is the chip's station MAC as uppercase colon-separated hex. The installer prints it. These credentials live in the device's provisioning partition, so the shared application image contains no household or service secrets.
 
 ```sh
 uv run scripts/flash.py --service-url "$HTTPS_URL" --ca-pem "$ROOT_PEM"
@@ -46,7 +68,7 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the setup page, health check, and device enrollment, session and poll routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The current hardware bench firmware uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The planned household dashboard, authenticated queue and Eve agent belong to the same Next.js application. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
+The Next.js app in `apps/web` serves the setup page, health check, and device enrollment, session and poll routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The planned household dashboard, authenticated queue and Eve agent belong to the same Next.js application. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
 
 To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
 

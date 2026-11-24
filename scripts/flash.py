@@ -54,7 +54,10 @@ def main():
     parser.add_argument("--service-url", help="HTTPS origin of your print service; omit for local-only setup")
     parser.add_argument("--ca-pem", type=Path, help="trusted service CA; set PRINTSWARM_DEVICE_SECRET for this board")
     parser.add_argument("--enrollment-file", type=Path, help="private JSON from device-admin grant")
+    parser.add_argument("--bench-relay-url", help="LAN HTTPS transport for a signed-auth bench; --service-url remains the signed origin")
     args = parser.parse_args()
+    if args.bench_relay_url and not args.enrollment_file:
+        parser.error("--bench-relay-url requires signed device enrollment")
     service = None
     if args.service_url or args.ca_pem or args.enrollment_file:
         url = urlsplit(args.service_url or "")
@@ -72,6 +75,14 @@ def main():
             if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", device_id) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant):
                 parser.error("Invalid device ID or grant in enrollment file")
             fields = {"device_id": device_id, "grant": grant}
+            if args.bench_relay_url:
+                relay = urlsplit(args.bench_relay_url)
+                if (relay.scheme != "https" or not relay.hostname or relay.username or relay.password
+                        or relay.query or relay.fragment or relay.path not in ("", "/")):
+                    parser.error("Use an HTTPS origin without a path for --bench-relay-url")
+                if not manifest.get("benchRelay"):
+                    parser.error("Choose a newly built firmware bundle with bench relay support")
+                fields["relay_url"] = args.bench_relay_url.rstrip("/")
         else:
             token = os.environ.get("PRINTSWARM_DEVICE_SECRET", "")
             if not token or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):

@@ -2,7 +2,7 @@
 #include "device_config.h"
 #include <Preferences.h>
 
-String deviceServiceUrl, deviceRootPem, deviceToken, deviceId, hotspotName, hotspotKey;
+String deviceServiceUrl, deviceTransportUrl, deviceRootPem, deviceToken, deviceId, hotspotName, hotspotKey;
 uint8_t setupReceipt[24576];
 size_t setupReceiptLength;
 
@@ -22,10 +22,11 @@ void loadDeviceConfig() {
     }
     if (factory.isKey("url")) {
         deviceServiceUrl = factory.getString("url");
+        deviceTransportUrl = factory.isKey("relay_url") ? factory.getString("relay_url") : deviceServiceUrl;
         deviceRootPem = factory.getString("ca");
         if (factory.isKey("device_id")) deviceId = factory.getString("device_id");
         else deviceToken = factory.getString("token");
-        if (!deviceServiceUrl.startsWith("https://") || deviceRootPem.isEmpty() || (deviceId.isEmpty() && deviceToken.isEmpty())) {
+        if (!deviceServiceUrl.startsWith("https://") || !deviceTransportUrl.startsWith("https://") || deviceRootPem.isEmpty() || (deviceId.isEmpty() && deviceToken.isEmpty())) {
             ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
         }
     }

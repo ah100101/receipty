@@ -57,7 +57,7 @@ static int serviceRequest(const char *path, const String &body, String *reply = 
     WiFiClientSecure tls;
     tls.setCACert(deviceRootPem.c_str());
     HTTPClient request;
-    if (!request.begin(tls, deviceServiceUrl + path)) return -1;
+    if (!request.begin(tls, deviceTransportUrl + path)) return -1;
     request.setTimeout(10000);
     request.useHTTP10(true);
     if (!token.isEmpty()) request.addHeader("Authorization", "Bearer " + token);
