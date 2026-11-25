@@ -1,1 +1,1 @@
-export { poll as POST } from "../../../../lib/device-auth";
+export { poll as POST } from "../../../../lib/print-queue";

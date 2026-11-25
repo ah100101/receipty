@@ -29,3 +29,25 @@ Record what happened, the fix that worked, and anything that still needs physica
 Vercel Authentication on all URLs redirects unauthenticated device requests before the Next.js handlers run. The Mac’s hosted verification command sends the automation bypass as a header only to the configured HTTPS origin and refuses redirects. With that header, the production health check returned 200 and Printswarm independently denied the unsigned poll with 401. The ESP32 firmware currently sends its own device credentials and has no deployment-protection credential.
 
 The signed proof includes the canonical service origin. Pointing a signer at the LAN URL alone produced 401. The bench installer now provisions the hosted signing origin and a separate HTTPS transport origin. The software client and Freenove both authenticated through the relay with the bypass on the Mac. Opening UART on this board can trigger a reset; the explicit reset in the bench notes was timed from the monitor’s reset request.
+
+## Hosted queue bench
+
+The Mac resolved its Bonjour hostname to both loopback and its LAN address. Taking the first IPv4 result prevented the relay from starting. The relay now selects a resolved address assigned to a non-loopback interface.
+
+The Vercel CLI supplied a development-scoped OIDC token even when `vercel env run` loaded production variables. The protected staged function published the fixed bench receipt using its own runtime identity. The operator key stays off the ESP32. Poll peeks with zero visibility timeout so only the download starts the two-minute lease. [Vercel Queues API](https://vercel.com/docs/queues/api)
+
+For the lost-acknowledgment test the relay must drop the request before forwarding it. Dropping only the HTTP response would allow the queue to record success. Use `--drop-first-ack` for one matching delivery. Start the UART monitor before publishing a job if you need its USB byte count. Opening the monitor reset this Freenove during the bench.
+
+The Mac relay set HTTP `Content-Length` on every download. Vercel served the same receipt to an HTTP/1.0 client with a close-delimited body and no length header. The ESP32 reported a successful download with size `-1` and left the job unacknowledged. The service now includes the ESC/POS byte count in `X-Printswarm-Bytes`. The firmware checks that count against HTTP length when both are present, accepts raw unencoded receipt bytes, and acknowledges only after USB accepts the declared length.
+
+The first direct hardware run loaded the Vercel bypass into RAM over UART. A reboot then needed operator input before a test could resume. The explicit test flash now provisions a separate revocable desk-board secret and the target HTTPS origin. Reboots keep using the board’s own signing key and the stored test bypass.
+
+## Rongta power loss
+
+With the Freenove still on Mac power, the Rongta power switch dropped its USB connection. The original board firmware kept polling the queue with the old printer handle. Both the download during the outage and the retry after printer power returned delivered 0 of 55 bytes to USB. Neither attempt was acknowledged. The signed-device polling loop now services USB attach/detach events before polling or taking a lease, releases the disconnected interface and claims the printer again when it returns.
+
+With the Rongta lid open and paper loaded, the API acknowledged the receipt before it appeared on paper. The operator saw exactly one cut slip on closing the lid. Use USB acceptance for the delivery timestamp and a physical observation for the print result. [Lid-open bench](docs/bench.md#receipt-with-the-rongta-lid-open)
+
+The Rongta also accepted a short job with the whole roll removed and the lid closed. The queue was already empty before reload. Reloading produced one marked slip without resubmitting. [Paper-out bench](docs/bench.md#receipt-with-the-rongta-out-of-paper)
+
+At normal speed USB accepted the entire 73,790-byte raster in under one second on retry. To interrupt a known partial transfer by hand, the bench build paced only the first attempt and logged its first successful chunk. A retry starts the receipt from the beginning, so a user may also find paper from the interrupted attempt. [Mid-transfer bench](docs/bench.md#power-loss-during-a-raster-transfer)

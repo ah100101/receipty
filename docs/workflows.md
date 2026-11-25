@@ -63,7 +63,7 @@ The command builds Next.js and runs two software printer identities against the 
 
 ## Verify device authentication on a hosted deployment
 
-From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations. Set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin and `DATABASE_URL_UNPOOLED` to that deployment’s database in the gitignored root `.env.local`. For a Vercel deployment with protection enabled, set `VERCEL_AUTOMATION_BYPASS_SECRET` there too. The Mac sends the bypass header to that origin and refuses redirects.
+From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations. Set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin and `DATABASE_URL_UNPOOLED` to that deployment’s database in the gitignored root `.env.local`. All hosted tests run with Vercel Deployment Protection enabled. Set `VERCEL_AUTOMATION_BYPASS_SECRET` on the process that connects to Vercel. This includes health checks and requests that deliberately omit Printswarm device credentials to check for HTTP 401. The Mac sends the bypass header to that origin and refuses redirects.
 
 The test creates two temporary registrations through the operator CLI, enrolls both software printers, checks grant and challenge reuse, and waits five minutes for natural session expiry. It renews sessions, revokes one device while the other still polls, and removes the registrations it created. A passing run prints three PASS lines and a cleanup count. This exercises the empty-queue API and requires no hardware.
 
@@ -85,7 +85,7 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 
 ## Test the hosted service through a Mac relay
 
-1. Set the hosted verification variables from the previous section. Run `pnpm bench:hosted-relay` on the Mac and keep it running. It binds HTTPS on the Mac’s LAN address and prints its Bonjour URL and a temporary public CA file. Each run creates a new CA. The relay forwards the health check and four device-auth routes to the configured origin, adds the deployment-protection header on the Mac, and logs timestamps, paths and HTTP statuses.
+1. Set the hosted verification variables from the previous section. Run `pnpm bench:hosted-relay` on the Mac and keep it running. It binds HTTPS on the Mac’s LAN address and prints its Bonjour URL and a temporary public CA file. Each run creates a new CA. The relay forwards the health check and the device routes for authentication and delivery to the configured origin, adds the deployment-protection header on the Mac, and logs timestamps, paths and HTTP statuses.
 2. In a second terminal, set `PRINTSWARM_BENCH_RELAY_URL` to the printed URL and `NODE_EXTRA_CA_CERTS` to the printed CA file. Run `pnpm verify:device-auth:hosted`. The software printers connect to the Mac, sign the hosted origin, and complete the five-minute expiry and revocation checks against the hosted database.
 3. Build a candidate with `uv run scripts/build_firmware.py --output dist/hosted-relay-candidate` (use a fresh output directory for each build). For the physical bench, save a fresh ten-minute grant in the relay’s private temporary directory. From the repo root run:
 
@@ -110,6 +110,57 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
    ```
 
    Stop the relay with Ctrl-C to close the port and remove its TLS files. A future relay run requires reprovisioning the board with the new CA.
+
+## Flash the desk board for protected Vercel tests
+
+Create a dedicated **Protection Bypass for Automation** in the Printswarm Vercel project. Give it a recognizable name so it can be revoked independently. Save its value as `PRINTSWARM_BENCH_BYPASS_SECRET` in the gitignored root `.env.local`. The operator’s existing bypass continues to serve the Mac tooling.
+
+Use a candidate bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`, a fresh signed enrollment file, and a trusted CA for the deployment. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact. `HOSTED_ORIGIN` is the canonical service origin used to verify its signature. If they match, omit `--service-url`.
+
+```sh
+uv run scripts/flash.py --test-flash "$TEST_ORIGIN" \
+  --bundle dist/test-flash-candidate --enrollment-file "$GRANT_FILE" \
+  --service-url "$HOSTED_ORIGIN" --ca-pem "$SERVICE_CA_PEM"
+```
+
+After boot or power loss the board reads its desk bypass from the provisioning partition and sends it over TLS to the selected deployment on each device request. It authenticates as a printer with its own key. The Mac can supply USB power. For a production install, omit `--test-flash`: the installer rewrites the provisioning partition without the test secret, even when the variable exists on the flashing computer. Revoke the dedicated Vercel secret before releasing the board from the bench. [Vercel automation bypass settings](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
+
+## Verify one hosted receipt
+
+1. Use a protected staged deployment in the same Vercel project with the service’s database and canonical signing origin. Set `PRINTSWARM_QUEUE_REGION=iad1` on the deployment. The Next.js function uses Vercel’s runtime OIDC to reach the regional queue. Use the same region across deployments for a given printer.
+2. Generate the bench publisher key with `node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))'` in a private terminal. Set the raw value in the operator environment as `PRINTSWARM_BENCH_PUBLISH_KEY`. Set only its SHA-256 hex digest as `PRINTSWARM_BENCH_PUBLISH_KEY_HASH` on the staged deployment. An unset hash disables the fixed-receipt publisher. Deploy with `vercel deploy --prod --skip-domain` to use the production-scoped database settings and keep the live domain on its existing release.
+3. Export `PRINTSWARM_BENCH_UPSTREAM_ORIGIN` as the staged HTTPS URL. With the database and bypass variables configured, run `cd apps/web` and `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs`. This creates two temporary registrations, publishes a fixed receipt and checks the bytes, cross-printer denial and final empty poll. It removes both test registrations.
+4. Start the Mac relay with the staged upstream. Create the physical board grant using the previous section. Before flashing, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-for DEVICE_ID` from `apps/web`, using the ID in the new grant. Flash the candidate, match the returned marker to the cut slip, then reset the board. Confirm a new session and an empty poll after reboot. Revoke the temporary registration and stop the relay when finished.
+
+To test a lost acknowledgment, start the relay with `cd apps/web && node --env-file=../../.env.local scripts/bench-hosted-relay.mjs --drop-first-ack`. Queue one receipt for the board. The relay closes the connection on the first acknowledgment matching the downloaded lease, before sending it upstream. Keep the board powered. After the two-minute lease, look for a second download, the same marker on both cut slips, a successful acknowledgment, and then an empty poll.
+
+To test expiry, leave the provisioned board offline from the service. From `apps/web`, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-expiry-pair-for DEVICE_ID` against the protected bench publisher. Record both markers. Wait at least 65 seconds after publication before bringing the board online with the bypass. Expect one cut slip with the seven-day marker, one acknowledgment, and an empty poll. This accelerates expiry for one bench message only.
+
+## Power-cycle the Rongta while the ESP32 stays online
+
+1. Use the protected desk-board setup. Open the UART monitor before the test and wait for a claimed USB printer interface and an empty authenticated poll. Opening UART on the Freenove can reset it.
+2. Switch off only the Rongta’s own power supply. Leave the printer USB cable connected to the ESP32 and keep the ESP32 powered from the Mac. Wait for the disconnect event.
+3. From `apps/web`, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-for DEVICE_ID`. Keep the printed marker from the command.
+4. Restore printer power. Without touching the ESP32 or reopening UART, check for a new USB printer interface, one matching cut slip, full USB byte acceptance, a successful acknowledgment and an empty poll. Check the UART trace for any intervening board reset.
+
+## Test a receipt with the lid open
+
+1. Begin with an empty authenticated poll, paper loaded, and both devices powered. Open the paper-roll lid and leave the roll in place.
+2. From `apps/web`, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-for DEVICE_ID` using the protected bench publisher. Keep the lid open while recording the marked job’s download, USB acceptance and acknowledgment.
+3. Close the lid with the paper end sticking out. Compare the cut slip with the submitted marker and check for one copy, one download and an empty queue. Record physical output separately from the API acknowledgment.
+
+## Test a receipt with the roll removed
+
+1. Start with both devices powered, the UART monitor running and an empty authenticated poll. Remove the whole paper roll and close the empty lid.
+2. Queue one marked job through the protected bench publisher using the same command as the lid test. Keep the roll out while recording whether USB accepts the transfer and whether the API receives an acknowledgment.
+3. Replace the roll in its original orientation with paper extending past the cutter. Close the lid and check the marker and number of cut slips. Compare the paper result with the UART trace for downloads, acknowledgments, retries and resets.
+
+## Interrupt a raster while USB is sending it
+
+1. Save the running application bundle and verify it with `scripts/flash.py --bundle BUNDLE --verify-only` through `uv run`. In a temporary bench build, add an 850 ms delay after each successful 1,024-byte USB transfer on the first receipt larger than 65,536 bytes. Log the first successful chunk. Keep the transfer result, reconnect and acknowledgment paths as shipped. Flash only the bench application to the board’s verified active app slot and attach UART before queuing.
+2. Use an operator-only publisher on a protected staged deployment to queue one copy of `firmware/fixtures/raster.escpos` for the enrolled board. Add a unique text header and matching END footer, with the sole cut command after the footer. Wait for the first confirmed USB chunk, then switch off only the printer. Check the USB total is greater than zero and less than the receipt length, and that the board withholds acknowledgment.
+3. Restore printer power and keep the ESP32 running. Allow the original lease to expire. Confirm the original job downloads again, USB accepts every byte, and the API acknowledges it once followed by an empty poll. Inspect the bands, matching footer and final cut. A partial first strip may remain.
+4. Restore the saved application image, preserving provisioning, and verify the board reauthenticates and polls an empty queue.
 
 ## Customize firmware or prepare a release
 

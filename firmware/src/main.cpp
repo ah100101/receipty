@@ -24,7 +24,12 @@
 #include "usb/usb_helpers.h"
 
 static usb_host_client_handle_t printerClient;
-static uint8_t attachedAddress;
+static uint8_t pendingDeviceAddress;
+static usb_device_handle_t activePrinter;
+static const usb_ep_desc_t *printerEndpoint;
+static uint8_t printerInterface;
+static bool printerDisconnected;
+static bool updatePrinterConnection(TickType_t waitTicks);
 static bool transferFinished;
 static bool transferSucceeded;
 
@@ -37,8 +42,9 @@ static void handleHostEvents(void *) {
 
 static void handleDeviceEvent(const usb_host_client_event_msg_t *event, void *) {
     if (event->event == USB_HOST_CLIENT_EVENT_NEW_DEV) {
-        attachedAddress = event->new_dev.address;
-    } else if (event->event == USB_HOST_CLIENT_EVENT_DEV_GONE) {
+        pendingDeviceAddress = event->new_dev.address;
+    } else if (event->event == USB_HOST_CLIENT_EVENT_DEV_GONE && event->dev_gone.dev_hdl == activePrinter) {
+        printerDisconnected = true;
         Serial.println("USB device disconnected.");
     }
 }
@@ -157,6 +163,14 @@ static int jobRequest(const String &path, const char *method, String *reply = nu
     return status;
 }
 
+static bool printHttpBody(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
+                          Stream &body, size_t length) {
+    return streamReceipt(printer, endpoint, length,
+        [&](uint8_t *destination, size_t, size_t count) {
+            return body.readBytes(destination, count) == count;
+        }) == ESP_OK;
+}
+
 static bool fetchAndPrint(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
                           const String &jobPath) {
     WiFiClientSecure tls;
@@ -169,11 +183,7 @@ static bool fetchAndPrint(usb_device_handle_t printer, const usb_ep_desc_t *endp
     Serial.printf("Job download HTTP %d, %d bytes.\n", status, length);
     if (status != 200 || length <= 0 ||
         request.header("Content-Type") != "application/octet-stream") return false;
-    auto *body = request.getStreamPtr();
-    return streamReceipt(printer, endpoint, length,
-        [&](uint8_t *destination, size_t, size_t count) {
-            return body->readBytes(destination, count) == count;
-        }) == ESP_OK;
+    return printHttpBody(printer, endpoint, *request.getStreamPtr(), length);
 }
 
 static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
@@ -228,7 +238,11 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
         delay(250);
     }
 #ifdef PROVISIONED_DEVICE
-    if (!deviceId.isEmpty()) return runDeviceAuth();
+    if (!deviceId.isEmpty()) {
+        return runDeviceAuth([] { return updatePrinterConnection(0); }, [](Stream &body, size_t length) {
+            return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, body, length);
+        });
+    }
 #endif
 #ifdef PRINTSWARM_RELEASE
     checkFirmwareUpdate();
@@ -271,9 +285,10 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
 }
 #endif
 
-static esp_err_t testPrinter(usb_device_handle_t printer) {
+static esp_err_t claimPrinter(usb_device_handle_t printer) {
     const usb_device_desc_t *device;
-    ESP_ERROR_CHECK(usb_host_get_device_descriptor(printer, &device));
+    esp_err_t result = usb_host_get_device_descriptor(printer, &device);
+    if (result != ESP_OK) return result;
     Serial.printf("USB device %04x:%04x\n", device->idVendor, device->idProduct);
 #ifndef PROVISIONED_DEVICE
     if (device->idVendor != 0x0fe6 || device->idProduct != 0x811e) {
@@ -283,7 +298,8 @@ static esp_err_t testPrinter(usb_device_handle_t printer) {
 
 #endif
     const usb_config_desc_t *configuration;
-    ESP_ERROR_CHECK(usb_host_get_active_config_descriptor(printer, &configuration));
+    result = usb_host_get_active_config_descriptor(printer, &configuration);
+    if (result != ESP_OK) return result;
     int interfaceOffset = 0;
     auto *descriptor = reinterpret_cast<const usb_standard_desc_t *>(configuration);
     while ((descriptor = usb_parse_next_descriptor_of_type(descriptor, configuration->wTotalLength,
@@ -300,13 +316,40 @@ static esp_err_t testPrinter(usb_device_handle_t printer) {
 
             Serial.printf("Printer bulk OUT endpoint 0x%02x, packet size %u.\n",
                           endpoint->bEndpointAddress, endpoint->wMaxPacketSize);
-            ESP_ERROR_CHECK(usb_host_interface_claim(printerClient, printer, interface->bInterfaceNumber, interface->bAlternateSetting));
-            esp_err_t result = sendTestReceipt(printer, endpoint);
-            ESP_ERROR_CHECK(usb_host_interface_release(printerClient, printer, interface->bInterfaceNumber));
+            result = usb_host_interface_claim(printerClient, printer, interface->bInterfaceNumber, interface->bAlternateSetting);
+            if (result == ESP_OK) {
+                printerInterface = interface->bInterfaceNumber;
+                printerEndpoint = endpoint;
+            }
             return result;
         }
     }
     return ESP_ERR_NOT_FOUND;
+}
+
+static void closePrinter() {
+    if (printerEndpoint) ESP_ERROR_CHECK(usb_host_interface_release(printerClient, activePrinter, printerInterface));
+    ESP_ERROR_CHECK(usb_host_device_close(printerClient, activePrinter));
+    printerEndpoint = nullptr;
+    activePrinter = nullptr;
+    printerDisconnected = false;
+}
+
+static bool updatePrinterConnection(TickType_t waitTicks) {
+    esp_err_t result = usb_host_client_handle_events(printerClient, waitTicks);
+    if (result != ESP_ERR_TIMEOUT) ESP_ERROR_CHECK(result);
+    if (printerDisconnected) closePrinter();
+    if (!activePrinter && pendingDeviceAddress) {
+        uint8_t address = pendingDeviceAddress;
+        pendingDeviceAddress = 0;
+        result = usb_host_device_open(printerClient, address, &activePrinter);
+        if (result == ESP_OK) {
+            result = claimPrinter(activePrinter);
+            if (result != ESP_OK) closePrinter();
+        }
+        if (result != ESP_OK) Serial.printf("Printer unavailable: %s.\n", esp_err_to_name(result));
+    }
+    return printerEndpoint != nullptr;
 }
 
 void setup() {
@@ -329,18 +372,14 @@ void setup() {
     if (xTaskCreate(handleHostEvents, "usb-host", 4096, nullptr, 3, nullptr) != pdPASS) {
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
-    while (!attachedAddress) {
+    Serial.println("USB host ready; waiting for printer.");
+    while (!updatePrinterConnection(pdMS_TO_TICKS(5000))) {
 #ifdef PROVISIONED_DEVICE
         applyRequestedWifiReset();
 #endif
-        Serial.println("USB host ready; waiting for printer.");
-        esp_err_t result = usb_host_client_handle_events(printerClient, pdMS_TO_TICKS(5000));
-        if (result != ESP_ERR_TIMEOUT) ESP_ERROR_CHECK(result);
     }
-    usb_device_handle_t printer;
-    ESP_ERROR_CHECK(usb_host_device_open(printerClient, attachedAddress, &printer));
-    esp_err_t result = testPrinter(printer);
-    ESP_ERROR_CHECK(usb_host_device_close(printerClient, printer));
+    esp_err_t result = sendTestReceipt(activePrinter, printerEndpoint);
+    closePrinter();
     Serial.printf("USB receipt test: %s. Reset board to repeat.\n", esp_err_to_name(result));
 }
 

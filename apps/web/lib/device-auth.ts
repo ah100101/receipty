@@ -92,12 +92,12 @@ export async function session(request: Request) {
   return updated.length ? Response.json({ token }, { headers: { "Cache-Control": "no-store" } }) : denied();
 }
 
-export async function poll(request: Request) {
+export async function authenticatedDeviceId(request: Request) {
   const match = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") ?? "");
-  if (!match) return denied();
+  if (!match) return null;
   const database = deviceDatabase();
   const rows = await database.select({ deviceId: registration.deviceId }).from(registration)
     .where(and(eq(registration.sessionHash, secretHash(match[1])), gt(registration.sessionExpiresAt, sql`now()`),
       isNull(registration.revokedAt)));
-  return rows.length ? new Response(null, { status: 204 }) : denied();
+  return rows[0]?.deviceId ?? null;
 }

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2"]
+# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2", "python-dotenv==1.2.1"]
 # ///
 """Install Printswarm on an 8 MB ESP32-S3 USB-host board over its UART port."""
 import argparse
@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import esptool
+from dotenv import dotenv_values
 from firmware_bundle import SHIPPED, read_bundle
 from serial.tools import list_ports
 
@@ -55,7 +56,18 @@ def main():
     parser.add_argument("--ca-pem", type=Path, help="trusted service CA; set PRINTSWARM_DEVICE_SECRET for this board")
     parser.add_argument("--enrollment-file", type=Path, help="private JSON from device-admin grant")
     parser.add_argument("--bench-relay-url", help="LAN HTTPS transport for a signed-auth bench; --service-url remains the signed origin")
+    parser.add_argument("--test-flash", metavar="HTTPS_ORIGIN",
+                        help="provision a dedicated Vercel bypass for this protected test deployment")
     args = parser.parse_args()
+    if args.test_flash is not None:
+        target = urlsplit(args.test_flash)
+        if (target.scheme != "https" or not target.hostname or target.username is not None
+                or target.password is not None or target.query or target.fragment or target.path not in ("", "/")):
+            parser.error("--test-flash requires a protected HTTPS deployment origin")
+        if args.bench_relay_url or not args.enrollment_file:
+            parser.error("--test-flash requires direct signed enrollment. Use --enrollment-file and omit --bench-relay-url")
+        if not args.service_url:
+            args.service_url = args.test_flash
     if args.bench_relay_url and not args.enrollment_file:
         parser.error("--bench-relay-url requires signed device enrollment")
     service = None
@@ -75,6 +87,17 @@ def main():
             if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", device_id) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant):
                 parser.error("Invalid device ID or grant in enrollment file")
             fields = {"device_id": device_id, "grant": grant}
+            if args.test_flash:
+                if not manifest.get("benchBypass"):
+                    parser.error("Choose a firmware bundle with persisted test-bypass support")
+                variable = "PRINTSWARM_BENCH_BYPASS_SECRET"
+                bypass = os.environ.get(variable)
+                if bypass is None:
+                    bypass = dotenv_values(ROOT / ".env.local", interpolate=False).get(variable)
+                if not bypass or not re.fullmatch(r"[A-Za-z0-9]{32}", bypass):
+                    parser.error(f"Set {variable} to the dedicated 32-character Vercel automation bypass")
+                fields["bench_url"] = args.test_flash.rstrip("/")
+                fields["bench_bypass"] = bypass
             if args.bench_relay_url:
                 relay = urlsplit(args.bench_relay_url)
                 if (relay.scheme != "https" or not relay.hostname or relay.username or relay.password

@@ -1,6 +1,12 @@
 # Hosted access and printer ownership
 
-This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and an authenticated empty poll. Two software printers and the release-counter-4 ESP32 bench candidate have authenticated over local HTTPS. The shipped v0.1 firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and authenticated polling, receipt download and acknowledgment through Vercel Queues. Two software printers and the release-counter-4 ESP32 bench candidate have authenticated over local HTTPS. The shipped v0.1 firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+
+## Hosted testing and production access
+
+Every request to a hosted Printswarm test deployment includes the Vercel automation bypass, including health checks, operator submissions and negative device-authentication tests. Keep Deployment Protection enabled for all test URLs. The Mac relay attaches the bypass on forwarded requests. For direct hardware tests the explicit test flash provisions a dedicated bypass for one HTTPS destination. The board can restart unattended, and the HTTP client refuses redirects. The normal installer omits the bypass. The shared application binary contains no bypass value. [Desk-board installer](workflows.md#flash-the-desk-board-for-protected-vercel-tests)
+
+Removing the bypass dependency is a **production rollout step**. During testing, keep the existing project and protected URLs. At production rollout, the device API must accept the printer’s own enrollment and session credentials. Household and group access to submit jobs remains an application-level permission check.
 
 ## Who gets access
 
@@ -32,7 +38,9 @@ The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials
 | `enroll` | JSON with `deviceId`, `grant`, `publicKey`, `signature` | 204, grant consumed |
 | `challenge` | JSON with `deviceId` | JSON with a challenge valid for one minute |
 | `session` | JSON with `deviceId`, `challenge`, `signature` | JSON with a bearer token valid for five minutes |
-| `poll` | Authorization header with the bearer token | 204, queue empty |
+| `poll` | Authorization header with the bearer token | 204 when empty, otherwise JSON with the next job ID |
+| `download` | Bearer token and JSON with `jobId` | ESC/POS bytes, `X-Printswarm-Bytes` with their exact length, and an `X-Printswarm-Lease` header for the 120-second lease |
+| `acknowledge` | Bearer token and JSON with `lease` | 204 after the queue acknowledges this delivery |
 
 For both proofs the device signs five UTF-8 fields separated by LF with no trailing LF: `printswarm-v1`, the configured service origin, the operation (`enroll` or `session`), the device UUID, and the grant or challenge. Use ECDSA P-256 with SHA-256, an uncompressed SPKI DER public key, and a DER signature. Send binary fields in unpadded base64url. On a lost enrollment response, a device that retained its ID and key can try the challenge exchange before requesting a new grant. Session renewal replaces the previous token. [Local verification command](workflows.md#verify-device-authentication-locally)
 
@@ -50,8 +58,8 @@ The Next.js device routes are publicly reachable over HTTPS. Every protected han
 | Operation | Server-side rule |
 | --- | --- |
 | Submit a job from the dashboard or Eve | Check current household membership and permission for the destination printer. Store that printer ID on the job. Support an idempotency key for submission retries. |
-| Poll or fetch | Select work for the authenticated printer. Atomically claim a queued job before streaming the server-rendered ESC/POS bytes. Apply printer scope to every job lookup, including direct downloads. |
+| Poll or fetch | Select work for the authenticated printer. Lease one message from the Vercel Queues topic selected from the device session before streaming the server-rendered ESC/POS bytes. Apply printer scope to every job lookup, including direct downloads. |
 | Report delivery or failure | Match both printer and job, validate the state transition and accept a repeated identical report. USB acknowledgment records byte delivery. Physical paper output can still be uncertain. |
-| Lost acknowledgment or power during printing | Preserve the uncertain state for inspection. Require an intentional reprint before sending another physical copy. |
+| Lost acknowledgment or power during printing | An unacknowledged job becomes eligible for redelivery after its lease expires. An occasional extra physical copy is acceptable. Messages expire seven days from submission. |
 
 **Acceptance test:** enroll A and B under different households. A can fetch and acknowledge A's job. A guessed ID for B yields no bytes and no state change. Revoke A while it holds a live token and verify its next poll fails while B continues printing. Test expired and reused challenges, simultaneous claims on one printed invitation, and member removal with an existing browser session. [Next.js authentication guidance](https://nextjs.org/docs/app/guides/authentication) · [OWASP object-level authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)

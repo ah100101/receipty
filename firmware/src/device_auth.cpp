@@ -4,6 +4,7 @@
 #include "phone_setup.h"
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <climits>
 #include <WiFiClientSecure.h>
 #include <cJSON.h>
 #include <esp_system.h>
@@ -53,15 +54,24 @@ static String signProof(mbedtls_pk_context &key, const char *operation, const St
     return base64Url(signature, size);
 }
 
-static int serviceRequest(const char *path, const String &body, String *reply = nullptr, const String &token = {}) {
-    WiFiClientSecure tls;
+static bool beginServiceRequest(HTTPClient &request, WiFiClientSecure &tls, const char *path, const String &token) {
+    static const char *protocols[] = {"http/1.1", nullptr};
+    tls.setAlpnProtocols(protocols);
     tls.setCACert(deviceRootPem.c_str());
-    HTTPClient request;
-    if (!request.begin(tls, deviceTransportUrl + path)) return -1;
+    if (!request.begin(tls, deviceTransportUrl + path)) return false;
+    request.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
     request.setTimeout(10000);
     request.useHTTP10(true);
+    if (!deviceBenchBypass.isEmpty()) request.addHeader("x-vercel-protection-bypass", deviceBenchBypass);
     if (!token.isEmpty()) request.addHeader("Authorization", "Bearer " + token);
     request.addHeader("Content-Type", "application/json");
+    return true;
+}
+
+static int serviceRequest(const char *path, const String &body, String *reply = nullptr, const String &token = {}) {
+    WiFiClientSecure tls;
+    HTTPClient request;
+    if (!beginServiceRequest(request, tls, path, token)) return -1;
     int status = body.isEmpty() ? request.GET() : request.POST(body);
     if (reply && status == 200) *reply = request.getString();
     Serial.printf("%s HTTP %d\n", path, status);
@@ -109,7 +119,57 @@ static bool openSession(mbedtls_pk_context &key, Preferences &storage, const Str
     return true;
 }
 
-esp_err_t runDeviceAuth() {
+static String jsonField(const char *name, const String &value) {
+    cJSON *object = cJSON_CreateObject();
+    char *encoded = cJSON_AddStringToObject(object, name, value.c_str()) ? cJSON_PrintUnformatted(object) : nullptr;
+    String result(encoded ? encoded : "");
+    cJSON_free(encoded);
+    cJSON_Delete(object);
+    return result;
+}
+
+// HTTP/1.0 may delimit a body by closing the connection. USB still needs an exact byte count.
+static int receiptLength(HTTPClient &request) {
+    if (request.header("Transfer-Encoding").length() ||
+        (request.hasHeader("Content-Encoding") && !request.header("Content-Encoding").equalsIgnoreCase("identity"))) return -1;
+    const int httpLength = request.getSize();
+    const String declared = request.header("X-Printswarm-Bytes");
+    if (declared.isEmpty()) return httpLength;
+    if (declared.length() > 10 || strspn(declared.c_str(), "0123456789") != declared.length()) return -1;
+    const long long length = strtoll(declared.c_str(), nullptr, 10);
+    if (length <= 0 || length > INT_MAX || (httpLength >= 0 && httpLength != length)) return -1;
+    return static_cast<int>(length);
+}
+
+static int deliverJob(const String &pollReply, const String &token, const PrintHttpBody &printBody) {
+    cJSON *json = cJSON_Parse(pollReply.c_str());
+    const char *rawId = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(json, "jobId"));
+    String id(rawId ? rawId : "");
+    cJSON_Delete(json);
+    if (id.isEmpty() || id.length() > 2048) return -1;
+    String lease;
+    {
+        WiFiClientSecure tls;
+        HTTPClient request;
+        if (!beginServiceRequest(request, tls, "/api/device/download", token)) return -1;
+        const char *headers[] = {"Content-Type", "X-Printswarm-Lease", "X-Printswarm-Bytes", "Transfer-Encoding", "Content-Encoding"};
+        request.collectHeaders(headers, sizeof(headers) / sizeof(headers[0]));
+        String payload = jsonField("jobId", id);
+        if (payload.isEmpty()) return -1;
+        int status = request.POST(payload);
+        int length = receiptLength(request);
+        Serial.printf("/api/device/download HTTP %d, %d bytes.\n", status, length);
+        if (status != 200) return status;
+        lease = request.header("X-Printswarm-Lease");
+        if (lease.isEmpty() || length <= 0 || request.header("Content-Type") != "application/octet-stream" ||
+            !printBody(*request.getStreamPtr(), length)) return -1;
+    }
+    String acknowledgment = jsonField("lease", lease);
+    if (acknowledgment.isEmpty()) return -1;
+    return serviceRequest("/api/device/acknowledge", acknowledgment, nullptr, token);
+}
+
+esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHttpBody &printBody) {
     Preferences storage;
     if (!storage.begin("device", false, "provision")) return ESP_FAIL;
     mbedtls_pk_context key;
@@ -131,8 +191,10 @@ esp_err_t runDeviceAuth() {
     for (;;) {
         applyRequestedWifiReset();
         if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
-        if (reachable && (token.length() || openSession(key, storage, publicKey, token))) {
-            int status = serviceRequest("/api/device/poll", "{}", nullptr, token);
+        if (reachable && printerReady() && (token.length() || openSession(key, storage, publicKey, token))) {
+            String reply;
+            int status = serviceRequest("/api/device/poll", "{}", &reply, token);
+            if (status == 200 && printerReady()) status = deliverJob(reply, token, printBody);
             if (status == 401) token = "";
             if (status == 204) retryDelay = 5000;
         }

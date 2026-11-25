@@ -2,7 +2,7 @@
 #include "device_config.h"
 #include <Preferences.h>
 
-String deviceServiceUrl, deviceTransportUrl, deviceRootPem, deviceToken, deviceId, hotspotName, hotspotKey;
+String deviceServiceUrl, deviceTransportUrl, deviceRootPem, deviceBenchBypass, deviceToken, deviceId, hotspotName, hotspotKey;
 uint8_t setupReceipt[24576];
 size_t setupReceiptLength;
 
@@ -23,6 +23,12 @@ void loadDeviceConfig() {
     if (factory.isKey("url")) {
         deviceServiceUrl = factory.getString("url");
         deviceTransportUrl = factory.isKey("relay_url") ? factory.getString("relay_url") : deviceServiceUrl;
+        if (factory.isKey("bench_url") || factory.isKey("bench_bypass")) {
+            deviceTransportUrl = factory.getString("bench_url");
+            deviceBenchBypass = factory.getString("bench_bypass");
+            if (!factory.isKey("device_id") || factory.isKey("relay_url") || deviceBenchBypass.length() != 32)
+                ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
+        }
         deviceRootPem = factory.getString("ca");
         if (factory.isKey("device_id")) deviceId = factory.getString("device_id");
         else deviceToken = factory.getString("token");

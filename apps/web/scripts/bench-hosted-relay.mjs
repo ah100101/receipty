@@ -8,17 +8,21 @@ import { join } from "node:path";
 import { createBenchCertificate } from "./bench-tls.mjs";
 
 process.umask(0o077);
-const origin = process.env.PRINTSWARM_SERVICE_ORIGIN;
+const origin = process.env.PRINTSWARM_BENCH_UPSTREAM_ORIGIN ?? process.env.PRINTSWARM_SERVICE_ORIGIN;
 const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin || !bypass)
   throw new Error("Set the canonical HTTPS origin and the Vercel automation bypass in the root .env.local");
 const hostname = execFileSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).trim() + ".local";
-const { address } = await lookup(hostname, { family: 4 });
-if (!Object.values(networkInterfaces()).flat().some(n => n.address === address && !n.internal))
+const localAddresses = Object.values(networkInterfaces()).flat().filter(n => !n.internal).map(n => n.address);
+const address = (await lookup(hostname, { family: 4, all: true })).find(n => localAddresses.includes(n.address))?.address;
+if (!address)
   throw new Error("The Mac's Bonjour name must resolve to a local network interface");
 const port = 8443;
 const directory = await mkdtemp(join(tmpdir(), "printswarm-relay-"));
-const paths = new Map([["/api/health", "GET"], ...["enroll", "challenge", "session", "poll"].map(name => ["/api/device/" + name, "POST"])]);
+const paths = new Map([["/api/health", "GET"], ...["enroll", "challenge", "session", "poll", "download", "acknowledge"].map(name => ["/api/device/" + name, "POST"])]);
+const dropFirstAcknowledgment = process.argv.includes("--drop-first-ack");
+let leaseToDrop;
+let acknowledgmentDropped = false;
 let server;
 try {
   const { key, cert, ca } = await createBenchCertificate(directory, hostname);
@@ -32,7 +36,7 @@ try {
       if (req.method === "POST") {
         if (req.headers["content-type"]?.split(";")[0] !== "application/json") { res.writeHead(415).end(); return; }
         headers["content-type"] = "application/json";
-        if (req.url === "/api/device/poll" && req.headers.authorization) headers.authorization = req.headers.authorization;
+        if (["/api/device/poll", "/api/device/download", "/api/device/acknowledge"].includes(req.url) && req.headers.authorization) headers.authorization = req.headers.authorization;
         const chunks = [];
         let bytes = 0;
         for await (const chunk of req) {
@@ -42,10 +46,27 @@ try {
         }
         body = Buffer.concat(chunks);
       }
+      if (leaseToDrop && req.url === "/api/device/acknowledge") {
+        let acknowledgment;
+        try { acknowledgment = JSON.parse(body.toString("utf8")); } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          res.writeHead(400).end(); return;
+        }
+        if (acknowledgment?.lease === leaseToDrop) {
+          leaseToDrop = undefined;
+          acknowledgmentDropped = true;
+          console.log(new Date().toISOString(), "Dropped first receipt acknowledgment before forwarding");
+          res.destroy(); return;
+        }
+      }
       const response = await fetch(origin + req.url, { method: req.method, headers, body, redirect: "error", signal: AbortSignal.timeout(10000) });
       const data = Buffer.from(await response.arrayBuffer());
       const responseHeaders = { "cache-control": "no-store", "content-length": data.length };
       if (response.headers.has("content-type")) responseHeaders["content-type"] = response.headers.get("content-type");
+      if (response.headers.has("x-printswarm-bytes")) responseHeaders["x-printswarm-bytes"] = response.headers.get("x-printswarm-bytes");
+      if (response.headers.has("x-printswarm-lease")) responseHeaders["x-printswarm-lease"] = response.headers.get("x-printswarm-lease");
+      if (dropFirstAcknowledgment && !acknowledgmentDropped && !leaseToDrop && req.url === "/api/device/download" && response.status === 200)
+        leaseToDrop = response.headers.get("x-printswarm-lease");
       res.writeHead(response.status, responseHeaders).end(data);
       console.log(new Date().toISOString(), req.url, response.status);
     } catch (error) {

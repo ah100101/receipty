@@ -12,6 +12,8 @@ const relay = process.env.PRINTSWARM_BENCH_RELAY_URL;
 if (relay && (new URL(relay).protocol !== "https:" || new URL(relay).origin !== relay))
   throw new Error("Set PRINTSWARM_BENCH_RELAY_URL to the bench HTTPS origin");
 const bypass = relay ? undefined : process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+if (!relay && !bypass)
+  throw new Error("Hosted tests require VERCEL_AUTOMATION_BYPASS_SECRET. The bench relay supplies it in relay mode.");
 const database = postgres(databaseUrl, { max: 1, connect_timeout: 10 });
 const { newPrinter, enrollment, sessionRequest, post, authenticate, admin } = createTestPrinterClient(
   origin, { ...process.env, DATABASE_URL: databaseUrl }, bypass, relay ?? origin,

@@ -138,3 +138,84 @@ The installer verified the bench firmware and provisioning writes. The relay obs
 | Operator revocation completed | 04:43:09.621 | The next poll at 04:43:14.230 and next challenge at 04:43:19.966 both returned 401. |
 
 Neon showed the same registered public key and an invalidated session after revocation. The Mac closed UART and the relay and removed its temporary grant and TLS files. The board retains the bench candidate and saved Wi-Fi. The test used an empty queue and produced no job receipt. [Repeat the relay test](workflows.md#test-the-hosted-service-through-a-mac-relay)
+
+## Hosted queue to paper
+
+On November 24, 2026, the protected staged Printswarm deployment used Neon for device authentication and Vercel Queues in `iad1` for receipt delivery. The production alias stayed on the prior deployment. The Mac supplied the deployment-protection header and powered the Freenove via UART. The Rongta used the direct USB-C to USB-B cable.
+
+| Check | Observation |
+| --- | --- |
+| Two software printers | B’s attempt to publish with its device token returned 401. B polled an empty topic and received 404 with zero bytes when requesting A’s actual job ID. A downloaded the exact ESC/POS bytes. B submitted A’s live lease and received 409. A acknowledged it with 204, then polled an empty topic. Both temporary software registrations were removed. |
+| One physical receipt | The operator queued marker `78FF01E9` before installing the new board registration. The ESP32 rejoined its saved Wi-Fi, enrolled, opened a session and fetched the receipt at 23:38:29 UTC. Its acknowledgment succeeded at 23:38:30 UTC. The operator confirmed one slip with the matching marker and a cut. |
+| Ordinary reboot | UART reset at 23:39:01 UTC. Wi-Fi reconnected, the board opened a new session with the registered key, and its first poll at 23:39:24 UTC returned 204. There was no second download. Revoking the bench registration returned 401 on the next poll and challenge. |
+
+The publisher requested 604,800 seconds of retention. Elapsed seven-day expiry and recovery from a lost acknowledgment were outside this run. [Repeat the hosted receipt bench](workflows.md#verify-one-hosted-receipt)
+
+## Lost acknowledgment and full-width hosted raster
+
+On November 24, 2026 the same Freenove, Rongta and direct USB cable ran the existing queue firmware with a fresh bench registration and saved Wi-Fi. The Mac powered UART and supplied deployment protection through the relay. All times below are UTC.
+
+| Exercise | Evidence |
+| --- | --- |
+| Drop the first acknowledgment | The first download of `8D125082` completed at 23:46:37.791. The relay closed the acknowledgment connection before forwarding it at 23:46:38.411. The board kept polling and downloaded the receipt again at 23:48:40.435, 122.6 seconds after the first download. The second acknowledgment returned 204. The operator confirmed two slips with the same marker. |
+| Reconnect with the completed job | Opening the UART monitor reset the board after the second acknowledgment. It rejoined Wi-Fi, opened another session and received an empty poll before the raster was submitted. |
+| Full-width raster and QR | A private staged copy of the bench publisher combined the repository’s 576-dot eight-band fixture with a rasterized QR, a marked footer and a cut command. The device-facing deployment and firmware stayed the same throughout both prints. A software client compared all 84,748 downloaded bytes with the prepared fixture. On the physical board UART recorded `USB accepted 84748 of 84748 bytes`, followed by HTTP 204 on acknowledgment. The operator confirmed one cut raster with eight bands and footer `END ACE8351C`. A phone decoded the printed QR to the expected example.org URL with fragment `#printswarm-ACE8351C`. The queue returned to empty and the temporary board registration was revoked. |
+
+[Repeat the acknowledgment test](workflows.md#verify-one-hosted-receipt)
+
+## Direct ESP32 to protected Vercel
+
+On November 24, 2026 the Freenove used home Wi-Fi to connect by TLS directly to a protected staged deployment. The Mac supplied power, serial monitoring and a one-time UART load of the existing Vercel automation bypass into board RAM. The Mac relay was stopped. The bench image allowed only the chosen HTTPS destination, verified its public certificate chain and refused redirects. The bypass alone reached Printswarm and received 401 on a poll without a device session.
+
+The board enrolled and leased receipt `2D9CF41B`. Its first HTTP/1.0 download returned 200 with no transport length. It sent nothing to USB and did not acknowledge. After the fix, on the same registration and queued job, the board downloaded the 55 bytes, reported USB acceptance of all 55 and received 204 on acknowledgment. The next poll was empty. The operator confirmed one matching cut slip.
+
+The board was reset to clear the bypass from RAM and its temporary registration was revoked. The deployed candidate and the local-only v0.1 installer are separate builds. A recipient can use the direct Wi-Fi transport once the service has an entry point for device authentication without the operator’s Vercel credential. [Download-length finding](../FRICTION.md#hosted-queue-bench)
+
+## Offline receipt expiry on the protected service
+
+On November 24, 2026 (Chicago time), the protected bench publisher queued `799E18ED` with 60 seconds of retention and `666E9CB2` with the normal seven days. Both publications succeeded at 23:59:37 UTC. The Freenove made its first job poll about 77 seconds later, after obtaining the Vercel bypass over UART, enrolling and opening its own device session over Wi-Fi. The Mac powered the board and the relay was off.
+
+The board downloaded one 55-byte receipt, reported USB acceptance of all 55 bytes, acknowledged it, and then polled an empty queue. The operator confirmed exactly one cut slip with the fresh marker `666E9CB2`. This exercises actual queue expiry with a shortened lifetime for one bench message. The seven-day setting was used for the fresh job. [Repeat this test](workflows.md#verify-one-hosted-receipt)
+
+## Direct test flash across an ESP32 reset
+
+On November 24, 2026 (Chicago time), the Freenove received the shared candidate application and a board-specific provisioning image via `--test-flash`. The dedicated desk-board bypass and the existing operator bypass each reached protected health. A poll carrying only the desk bypass returned 401. Both bypasses remained active in Vercel.
+
+The Freenove enrolled and polled the protected service. A subsequent UART RTS reset at 00:08:47 UTC restarted the board. A passive monitor observed Wi-Fi reconnection, a fresh signed session, a 55-byte receipt download, USB acceptance of all 55 bytes, a 204 acknowledgment, and an empty poll. The operator confirmed receipt `ACB6122E` on paper. The monitor supplied no credentials. The board used the direct printer cable and Mac USB power, with the relay off.
+
+Installer checks verified that the dedicated secret occurred only in the provisioning image for an explicit test flash. Local, regular signed-service and relay configurations omitted it even with the secret set in the checkout. None of the application or boot images contained either bypass. [Reproduce the test flash](workflows.md#flash-the-desk-board-for-protected-vercel-tests)
+
+## Printer power cycle with the ESP32 running
+
+On November 24, 2026 (Chicago time), the Rongta was switched off while the Freenove remained powered by the Mac and its printer cable stayed connected. The board used its stored bench bypass and its own device session against the protected service.
+
+| Stage | Observed outcome |
+| --- | --- |
+| Original firmware | Receipt `012242D9` was queued during the outage. USB accepted 0 of 55 bytes with the printer off, then 0 again on the two-minute retry after power returned. The device did not acknowledge either attempt. |
+| Updated firmware | Only the application image was flashed. With the updated board already connected and authenticated, the operator power-cycled the printer again. UART recorded disconnect at 02:14:31 UTC, then no job polls while the printer was absent. At 02:15:56 UTC the board detected the Rongta again and claimed bulk OUT endpoint `0x01`. There was no ESP32 reset or new session during this second cycle. |
+| Delivery | The board retrieved the original pending receipt, USB accepted all 55 bytes, the service acknowledged it at 02:16:00 UTC, and the next poll was empty. The operator confirmed one cut slip matching `012242D9`. |
+
+This test covered power loss between jobs. Paper-out, an open lid, and interruption during an active transfer are separate tests. [Repeat the power-cycle test](workflows.md#power-cycle-the-rongta-while-the-esp32-stays-online)
+
+## Receipt with the Rongta lid open
+
+On November 24, 2026 (Chicago time), the operator opened the Rongta’s paper-roll lid with the paper still loaded and both devices powered. The protected bench publisher queued marker `3739F5AB` after the operator confirmed the lid was open. With the lid still open, the ESP32 downloaded the receipt, USB accepted all 55 bytes at 02:18:43 UTC, and the API acknowledged delivery at 02:18:44 UTC. The operator then closed the lid and confirmed exactly one matching cut slip. The board recorded one download and returned to empty polls without a reset.
+
+The Rongta held this receipt until its lid closed. A successful acknowledgment timestamps USB acceptance. Paper output happened later. This run covered one short receipt with the paper loaded and printer power continuous. [Repeat the lid test](workflows.md#test-a-receipt-with-the-lid-open)
+
+## Receipt with the Rongta out of paper
+
+On November 24, 2026 (Chicago time), the operator removed the whole roll and closed the empty lid. Both the Rongta and the ESP32 stayed powered. The protected bench publisher queued `4B444877` at 02:20:41 UTC. With the roll still out, USB accepted all 55 bytes at 02:20:44 UTC, the API acknowledged the job at 02:20:45 UTC, and the next poll was empty.
+
+After reloading the roll and closing the lid, the operator confirmed exactly one matching cut slip. The trace showed one download and one acknowledgment, with no reset or second submission. This verifies recovery for one short receipt while printer power stays on. [Repeat the paper-out test](workflows.md#test-a-receipt-with-the-roll-removed)
+
+## Power loss during a raster transfer
+
+On November 24, 2026 (Chicago time), the protected publisher queued one 73,790-byte receipt marked `5C71AE42`. A temporary firmware build slowed only the first transfer so the operator could switch off the Rongta after USB accepted the first chunk. The Mac kept the ESP32 powered.
+
+| Attempt | USB and queue result |
+| --- | --- |
+| Printer switched off mid-transfer | USB accepted 14,336 of 73,790 bytes. The device recorded a disconnect and withheld acknowledgment. |
+| Printer switched back on | The same running ESP32 reclaimed the printer. After the two-minute lease expired, it downloaded the original receipt again and sent all 73,790 bytes from the beginning at normal speed. The API accepted the only acknowledgment at 02:26:24 UTC and the next poll was empty. |
+
+The operator confirmed all eight bands, the footer `END 5C71AE42` and the final cut on the recovered copy. After restoring the previous application image, the board rejoined saved Wi-Fi, opened a fresh device session through the protected endpoint and polled an empty queue. [Repeat the mid-transfer test](workflows.md#interrupt-a-raster-while-usb-is-sending-it)
