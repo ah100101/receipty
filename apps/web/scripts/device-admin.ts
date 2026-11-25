@@ -1,7 +1,10 @@
 import { eq, sql } from "drizzle-orm";
-import { deviceRegistration } from "../db/schema.ts";
+import { scopedRegistration } from "../db/schema.ts";
 import { randomUUID } from "node:crypto";
 import { deviceDatabase, randomSecret, secretHash } from "../lib/device-store.ts";
+
+import { printerScope } from "../lib/printer-environment.ts";
+const deviceRegistration = scopedRegistration(printerScope());
 
 const [command, deviceId] = process.argv.slice(2);
 const database = deviceDatabase();

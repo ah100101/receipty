@@ -12,7 +12,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env.local scripts/migrate.mjs",
     "verify:device-auth:hosted": "node --env-file-if-exists=../../.env.local scripts/verify-hosted-device-auth.mjs",
-    "bench:hosted-relay": "node --env-file-if-exists=../../.env.local scripts/bench-hosted-relay.mjs"
+    "bench:hosted-relay": "node --env-file-if-exists=../../.env.local scripts/bench-hosted-relay.mjs",
+    "dev:printers": "node scripts/dev-printers.mjs",
+    "test:printers": "node --test scripts/test-virtual-printer.mjs"
   },
   "dependencies": {
     "@vercel/oidc": "4.0.9",
@@ -20,7 +22,8 @@
     "next": "16.4.6",
     "postgres": "3.4.9",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -28,6 +31,7 @@
     "@types/react-dom": "^19.0.0",
     "drizzle-kit": "0.31.11",
     "embedded-postgres": "18.7.0-beta.19",
+    "jsqr": "^1.4.0",
     "typescript": "5.9.3"
   }
 }

@@ -1,8 +1,11 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import { deviceRegistration } from "../../../../db/schema";
+import { scopedRegistration } from "../../../../db/schema";
 import { deviceDatabase, secretHash } from "../../../../lib/device-store";
 import { queueRequest } from "../../../../lib/print-queue";
+
+import { printerScope } from "../../../../lib/printer-environment";
+const deviceRegistration = scopedRegistration(printerScope());
 
 // Only enabled on the staged operator bench, for one fixed receipt format.
 export async function POST(request: Request) {

@@ -51,3 +51,7 @@ With the Rongta lid open and paper loaded, the API acknowledged the receipt befo
 The Rongta also accepted a short job with the whole roll removed and the lid closed. The queue was already empty before reload. Reloading produced one marked slip without resubmitting. [Paper-out bench](docs/bench.md#receipt-with-the-rongta-out-of-paper)
 
 At normal speed USB accepted the entire 73,790-byte raster in under one second on retry. To interrupt a known partial transfer by hand, the bench build paced only the first attempt and logged its first successful chunk. A retry starts the receipt from the beginning, so a user may also find paper from the interrupted attempt. [Mid-transfer bench](docs/bench.md#power-loss-during-a-raster-transfer)
+
+## Virtual printer qualification
+
+The original hosted QR is a different payload from the repository’s eight-band raster. Its exact bytes were recovered from the staged bench publisher. The physical board’s provisioned transport host points at a specific deployment, so printing a known fixture there checks paper fidelity while a new preview exercises the candidate service. Record both targets. Build-time migrations also need deployment-specific registration tables when two builds share the same preview database. Queue isolation alone leaves bearer sessions in a shared table. [Comparison](docs/bench.md#virtual-and-physical-receipt-comparison)

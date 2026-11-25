@@ -30,6 +30,10 @@ The device token is a short-lived bearer credential. Anyone holding a copy could
 
 The fixed-receipt publisher is operator-only. For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-desk-board-for-protected-vercel-tests) stores a dedicated Vercel bypass in the desk board’s provisioning partition so it can reboot unattended. Every hosted test uses the Vercel bypass, including device-auth denial checks. Production rollout is where devices switch to their own credentials alone. Household claims and passkey sign-in are still ahead. The checked-in v0.1 installer is the local-only release.
 
+## Develop with a virtual printer
+
+Run `pnpm dev:printers` from a Vercel-linked checkout and open `http://localhost:3417/dev/printers`. On a protected preview, open `/dev/printers` on that deployment. Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls the real queue and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
+
 ## Bring your own hardware
 
 | Component | Tested or required for this profile |

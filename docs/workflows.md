@@ -43,6 +43,8 @@ From a fresh clone, install the prebuilt firmware with `uv run scripts/flash.py 
 
 ## Develop the web app
 
+Use [the virtual printer workflow](virtual-printer-plan.md) to exercise a local app or protected preview with the real queue and inspect the resulting paper.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev

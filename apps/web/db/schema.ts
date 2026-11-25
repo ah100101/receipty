@@ -1,6 +1,6 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { pgSchema, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-export const deviceRegistration = pgTable("device_registration", {
+const columns = () => ({
   deviceId: uuid("device_id").primaryKey(),
   grantHash: text("grant_hash").unique("device_registration_grant_hash_key"),
   grantExpiresAt: timestamp("grant_expires_at", { withTimezone: true }).notNull(),
@@ -11,3 +11,9 @@ export const deviceRegistration = pgTable("device_registration", {
   sessionExpiresAt: timestamp("session_expires_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
 });
+
+export const deviceRegistration = pgTable("device_registration", columns());
+
+export function scopedRegistration(schema: string | undefined) {
+  return schema ? pgSchema(schema).table("device_registration", columns()) : deviceRegistration;
+}

@@ -219,3 +219,15 @@ On November 24, 2026 (Chicago time), the protected publisher queued one 73,790-b
 | Printer switched back on | The same running ESP32 reclaimed the printer. After the two-minute lease expired, it downloaded the original receipt again and sent all 73,790 bytes from the beginning at normal speed. The API accepted the only acknowledgment at 02:26:24 UTC and the next poll was empty. |
 
 The operator confirmed all eight bands, the footer `END 5C71AE42` and the final cut on the recovered copy. After restoring the previous application image, the board rejoined saved Wi-Fi, opened a fresh device session through the protected endpoint and polled an empty queue. [Repeat the mid-transfer test](workflows.md#interrupt-a-raster-while-usb-is-sending-it)
+
+## Virtual and physical receipt comparison
+
+On November 24, 2026 (Chicago time), localhost and protected Vercel previews accepted the original 84,748-byte QR fixture with SHA-256 `56eea214140b6fab486087dfecf874192cc3e4a8b0a95dabccbb7cfdcd212c1e`. The PNG matched all 576 × 1,024 dots in the eight bands. An independent reader decoded the QR to `https://example.org/#printswarm-ACE8351C`. Chrome exercised Start printer, Print eight bands, paper display and pause on local and preview.
+
+| Physical reference | Firmware image SHA-256 and observation |
+| --- | --- |
+| Direct USB confirmation for this comparison | Desk image `8c6ff6a6012acfb4d78f686b6597f3406738b5cf3a59dc70c2af76a4c591e13a`. On November 25 UTC, download returned 200 at 03:03:05. USB accepted 84,748 of 84,748 at 03:03:06, acknowledgment returned 204 at 03:03:07 and the next poll was empty. The operator confirmed the eight bands, matching QR, footer and cut. The board kept its provisioned origin and firmware. Opening the UART monitor rebooted the board before the test. |
+| Earlier marked raster and dropped acknowledgment | Queue candidate `c6f6216dc27c3e8ed3b48b1e260a8bf0adec56968a9a21cce28e29eb4fa8587f`. The Mac relay supplied deployment protection for these earlier tests. |
+| Earlier mid-transfer power loss | Paced first-attempt image `6ec943622a97a4115099d696993b0fe157264e070b77963006f87b540fbd9d49`. The observed 14,336-byte prefix is the simulator’s injected disconnect point. The invariant is withholding acknowledgment after a partial transfer and restarting from byte zero. |
+
+Local and preview fault runs exercised both sides of a lost acknowledgment, retry after a partial transfer, actual expiry and recovery of buffered short slips. Two protected builds on one Neon preview database enrolled distinct keys using the same device UUID. Each printed from its own queue. The other deployment's bearer returned 401, a cross-queue download returned 404 with zero bytes, a foreign lease acknowledgment returned 409 and the intended acknowledgment succeeded. [Repeat the virtual checks](virtual-printer-plan.md#run-the-end-to-end-checks)

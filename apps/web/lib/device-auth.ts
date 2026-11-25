@@ -1,8 +1,11 @@
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
-import { deviceRegistration as registration } from "../db/schema";
+import { scopedRegistration } from "../db/schema";
 import { createPublicKey, verify } from "node:crypto";
 import { deviceDatabase, randomSecret, secretHash } from "./device-store";
 
+import { deviceOrigin, printerScope } from "./printer-environment";
+
+const registration = scopedRegistration(printerScope());
 const secretPattern = /^[A-Za-z0-9_-]{43}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -27,8 +30,7 @@ async function readDeviceRequest(request: Request): Promise<DeviceRequest | null
 function validProof(publicKey: unknown, signature: unknown, operation: string, deviceId: string, nonce: string) {
   if (typeof publicKey !== "string" || !/^[A-Za-z0-9_-]{122}$/.test(publicKey)) return false;
   if (typeof signature !== "string" || !/^[A-Za-z0-9_-]{10,96}$/.test(signature)) return false;
-  const origin = process.env.PRINTSWARM_SERVICE_ORIGIN;
-  if (!origin) throw new Error("Device authentication requires PRINTSWARM_SERVICE_ORIGIN");
+  const origin = deviceOrigin();
   let key;
   try {
     key = createPublicKey({ key: Buffer.from(publicKey, "base64url"), format: "der", type: "spki" });
