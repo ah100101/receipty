@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ListTodo, Menu, Plus, Printer as PrinterIcon, ReceiptText, RotateCcw } from "lucide-react";
 import { Disclosure } from "./disclosure";
@@ -12,16 +12,32 @@ import { associatedPrinters, hasGroupAccess } from "@/lib/prototype/data";
 import type { PersonId } from "@/lib/prototype/fixtures";
 import type { ReactNode } from "react";
 
-function Navigation({ close, children }: { close: () => void; children?: ReactNode }) {
-  const { data, viewer, mode, owned, name, scenario } = useReview();
+function Navigation({ close, children }: { close?: () => void; children?: ReactNode }) {
+  const { data, viewer, mode, owned, name, scenario, query } = useReview();
   const path = usePathname();
+  const [intendedHref, setIntendedHref] = useState<string>();
+  const isList = /^(?:\/todo(?:\/|$)|\/printers\/[^/]+\/todo(?:\/|$))/.test(path);
+  const groupBase = path.match(/^\/groups\/[^/]+/)?.[0];
+  const personId = path.match(/^\/groups\/[^/]+\/people\/([^/]+)/)?.[1] ?? query.get("fromPerson");
+  const activeDestination = isList
+    ? "/todo"
+    : groupBase && personId
+      ? groupBase + "/people/" + personId
+      : (groupBase ?? path.match(/^\/printers\/[^/]+/)?.[0]);
+  const sidebarDestination =
+    mode === "service" && activeDestination?.startsWith("/printers/")
+      ? activeDestination + "/console"
+      : activeDestination;
   function item(href: string, content: ReactNode) {
     return (
       <ReviewLink
         key={href}
         className="nav-item"
         href={href}
-        aria-current={path === href ? "page" : undefined}
+        prefetch={intendedHref === href ? null : false}
+        onMouseEnter={() => setIntendedHref(href)}
+        onFocus={() => setIntendedHref(href)}
+        aria-current={path === href ? "page" : sidebarDestination === href ? "location" : undefined}
       >
         {content}
       </ReviewLink>
@@ -45,17 +61,19 @@ function Navigation({ close, children }: { close: () => void; children?: ReactNo
           !event.shiftKey &&
           !event.altKey
         )
-          close();
+          close?.();
       }}
     >
-      <div className="brand">
-        <PrinterIcon size={25} strokeWidth={2.25} />
-        Printswarm
-      </div>
+      {close && (
+        <div className="brand">
+          <PrinterIcon size={25} strokeWidth={2.25} />
+          Printswarm
+        </div>
+      )}
       <div className="nav-body">
         {children && <section className="nav-context">{children}</section>}
         <section>
-          <h2>Your printer</h2>
+          <h2>{owned.length > 1 ? "Your printers" : "Your printer"}</h2>
           {owned.map((p) =>
             item(
               "/printers/" + p.id + (mode === "service" ? "/console" : ""),
@@ -99,11 +117,15 @@ function Navigation({ close, children }: { close: () => void; children?: ReactNo
               {Array.from(peers)
                 .filter((id) => id !== viewer)
                 .map((id) => {
-                  const group = availableGroups.find((g) =>
+                  const sharedGroups = availableGroups.filter((g) =>
                     data.printers.some(
                       (p) => p.members.includes(id) && g.printerIds.includes(p.id),
                     ),
-                  )!;
+                  );
+                  const group =
+                    sharedGroups.find(
+                      (group) => id === personId && "/groups/" + group.id === groupBase,
+                    ) ?? sharedGroups[0];
                   const label = data.profiles[id]?.name ?? people[id];
                   return item(
                     "/groups/" + group.id + "/people/" + id,
@@ -134,11 +156,39 @@ function Navigation({ close, children }: { close: () => void; children?: ReactNo
     </nav>
   );
 }
+export function DesktopNavigation() {
+  return (
+    <div className="desktop-sidebar">
+      <Navigation />
+    </div>
+  );
+}
+
 export function NavigationTrigger({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // CSS owns the breakpoint. Dismiss a modal drawer when its trigger leaves the layout.
+    const observer = new ResizeObserver(() => {
+      if (trigger.current && !trigger.current.getClientRects().length) setOpen(false);
+    });
+    if (trigger.current) observer.observe(trigger.current);
+    return () => observer.disconnect();
+  }, [open]);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open navigation" />}>
+      <SheetTrigger
+        render={
+          <Button
+            ref={trigger}
+            className="drawer-trigger"
+            variant="ghost"
+            size="icon"
+            aria-label="Open navigation"
+          />
+        }
+      >
         <Menu size={20} />
       </SheetTrigger>
       <SheetContent side="right" className="navigation-sheet">

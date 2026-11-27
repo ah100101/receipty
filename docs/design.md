@@ -109,9 +109,11 @@ Rules:
 
 **Layout**
 
-Use a single reading column on phones and desktops. Printer chats, groups and DMs use the same identity and title row with the navigation menu on the right. On detail screens, place a small parent link opposite the menu and the page heading below it. Keep status and instructions with the content they describe. Align the header and content to the same column, up to 720 px wide. The wordmark, account switcher and review tools live inside the navigation drawer.
+Below 1024 px, use the single reading column and navigation drawer. Printer chats, groups and DMs share an identity and title row. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 
-On the private agent screen, place the pixel token symbol and the numeric monthly limit (5) together beside the header menu. Use the same token symbol for balances and usage. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
+At 1024 px and wider, keep the workspace sidebar visible with printers, groups, people and account access. Place destination settings in the page header. Group and DM history use a keyboard-selectable slip list beside the paper and its delivery details. Keep the composer below the list. Center private conversations within a readable measure. Give the booth a large live stage with its controls beside it. Lay out independent settings sections, printer jobs and connections, and personal and shared lists side by side.
+
+On the private agent screen, place the pixel token symbol and the numeric monthly limit (5) together in the header. Use the same token symbol for balances and usage. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
 
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 

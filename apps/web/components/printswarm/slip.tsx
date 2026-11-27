@@ -27,6 +27,7 @@ function Elements({
       case "photo":
         return element.src ? (
           <img
+            loading="lazy"
             className="paper-photo"
             key={index}
             src={element.src}

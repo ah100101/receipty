@@ -42,10 +42,17 @@ async function walkthrough(run, activeBrowser = browser) {
     await page.locator("h1").waitFor();
   };
   const btn = (name) => page.getByRole("button", { name, exact: true });
+  async function openNavigation() {
+    if (!(await page.getByRole("navigation", { name: "Workspace" }).isVisible())) {
+      await btn("Open navigation").click();
+    }
+  }
   async function select(name, value) {
     if (["Viewing as", "Scenario", "Mode"].includes(name)) {
-      await btn("Open navigation").click();
-      await page.getByText("Review tools", { exact: true }).click();
+      await openNavigation();
+      const nav = page.getByRole("navigation", { name: "Workspace" });
+      if (!(await nav.getByRole("combobox", { name, exact: true }).isVisible()))
+        await nav.getByText("Review tools", { exact: true }).click();
     }
     await page.getByRole("combobox", { name, exact: true }).selectOption(value);
   }
@@ -56,7 +63,7 @@ async function walkthrough(run, activeBrowser = browser) {
     await btn("Done").click();
   }
   try {
-    await run({ go, page, btn, select, chooseRecipients });
+    await run({ go, page, btn, select, chooseRecipients, openNavigation });
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
@@ -75,7 +82,10 @@ test("review context and mobile navigation", () =>
     await page.setViewportSize({ width: 390, height: 844 });
     await btn("Open navigation").click();
     await page.getByRole("dialog").waitFor();
-    await page.getByText("Review tools", { exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Workspace" })
+      .getByText("Review tools", { exact: true })
+      .click();
     assert.equal(await page.getByRole("combobox", { name: "Viewing as" }).inputValue(), "jo");
     await page.keyboard.press("Escape");
     await go("/groups/friday-friends");
@@ -89,6 +99,59 @@ test("review context and mobile navigation", () =>
       assert.equal(await item.locator("svg[aria-hidden=true]").count(), 1);
     }
     await page.keyboard.press("Escape");
+  }));
+
+test("desktop history, sidebar and mobile drawer share one workspace and preserve the draft on resize", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await go("/groups/friday-friends");
+    const sidebar = page.getByRole("navigation", { name: "Workspace" });
+    const history = page.getByRole("group", { name: "Select a slip to read" });
+    const reader = page.locator("#slip-reading-pane");
+    await sidebar.getByRole("link", { name: "Friday Friends", exact: true }).waitFor();
+    assert.equal(await btn("Open navigation").count(), 0);
+    const [navBox, indexBox, readerBox] = await Promise.all([
+      sidebar.boundingBox(),
+      history.boundingBox(),
+      reader.boundingBox(),
+    ]);
+    assert.ok(navBox.x + navBox.width <= indexBox.x && indexBox.x + indexBox.width <= readerBox.x);
+    assert.equal(await reader.locator(".feed-item:visible").count(), 1);
+    const input = page.getByRole("textbox", { name: "Slip text" });
+    await input.fill("Save this draft through resize");
+    const slips = history.getByRole("radio");
+    await slips.first().focus();
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await slips.nth(1).isChecked(), true);
+    await reader
+      .locator(".feed-item:visible .slip header")
+      .getByText("Photo Booth", { exact: true })
+      .waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await btn("Open navigation").waitFor();
+    assert.equal(await sidebar.count(), 0);
+    assert.ok((await reader.locator(".feed-item:visible").count()) > 1);
+    await btn("Open navigation").click();
+    await page.getByRole("dialog").waitFor();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(await sidebar.count(), 1);
+    assert.equal(await slips.nth(1).isChecked(), true);
+    assert.equal(await input.inputValue(), "Save this draft through resize");
+    await page.getByRole("link", { name: "Group settings", exact: true }).click();
+    await page.getByRole("heading", { name: "Group settings", exact: true }).waitFor();
+    assert.equal(
+      await sidebar
+        .getByRole("link", { name: "Friday Friends", exact: true })
+        .getAttribute("aria-current"),
+      "location",
+    );
+    await sidebar.getByRole("link", { name: "To-do", exact: true }).click();
+    const personal = await page
+      .getByRole("heading", { name: "Personal", exact: true })
+      .boundingBox();
+    const shared = await page.getByRole("heading", { name: "Shared", exact: true }).boundingBox();
+    assert.ok(personal.y === shared.y && personal.x < shared.x);
   }));
 
 test("service console, revocation and consent", () =>
@@ -115,27 +178,33 @@ test("service console, revocation and consent", () =>
   }));
 
 test("group sends, named destinations and removal", () =>
-  walkthrough(async ({ go, page, btn, chooseRecipients }) => {
+  walkthrough(async ({ go, page, btn, openNavigation, chooseRecipients }) => {
     await go("/groups/friday-friends?viewer=alex&scenario=quiet");
     await page.getByRole("textbox", { name: "Slip text" }).fill("Save me a seat at lunch");
     await btn("Print 4 slips").click();
     await btn("Print now").click();
-    await page.getByText("Save me a seat at lunch", { exact: true }).first().waitFor();
+    await page
+      .locator(".feed-item[data-selected=true]")
+      .getByText("Save me a seat at lunch", { exact: true })
+      .waitFor();
     await chooseRecipients(["pip", "fig"]);
     await page.getByRole("textbox", { name: "Slip text" }).fill("Just two copies");
     await btn("Print 2 slips").click();
     await btn("Print now").click();
-    await btn("Open navigation").click();
+    await openNavigation();
     await page.getByRole("link", { name: "Morgan", exact: true }).click();
     await page.waitForURL("**/people/morgan**");
     await page.getByRole("textbox", { name: "Slip text" }).fill("A book for Morgan");
     await btn("Print 2 slips").click();
     await btn("Print now").click();
-    await page.getByText("A book for Morgan", { exact: true }).first().waitFor();
-    await btn("Open navigation").click();
+    await page
+      .locator(".feed-item[data-selected=true]")
+      .getByText("A book for Morgan", { exact: true })
+      .waitFor();
+    await openNavigation();
     await page.getByRole("link", { name: "Friday Friends", exact: true }).click();
     await page.waitForURL("**/groups/friday-friends?**");
-    await btn("Open navigation").click();
+    await openNavigation();
     await page.getByRole("link", { name: "Group settings", exact: true }).click();
     await btn("Remove fig").click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove fig", exact: true }).click();
@@ -180,7 +249,7 @@ test("booth copies, stopping, retakes and kept photos", () =>
   }));
 
 test("private chat and shared approval", () =>
-  walkthrough(async ({ go, page, btn, select }) => {
+  walkthrough(async ({ go, page, btn, openNavigation, select }) => {
     await go("/printers/pip");
     await page.getByLabel("Message pip").fill("Print a tomato toast recipe");
     await btn("Send").click();
@@ -189,7 +258,7 @@ test("private chat and shared approval", () =>
     await page.getByLabel("Message pip").fill("Send Friday Friends: Lunch at noon");
     await btn("Send").click();
     await btn("Print to 4 printers").waitFor();
-    await btn("Open navigation").click();
+    await openNavigation();
     const nav = page.getByRole("navigation", { name: "Workspace" });
     assert.equal(await nav.locator("summary").filter({ hasText: "Last print" }).count(), 0);
     assert.equal(await nav.getByRole("link", { name: /approval/i }).count(), 0);
@@ -445,13 +514,13 @@ test("mobile group setup keeps both tabs above the form and carries the chosen p
   }));
 
 test("To-do opens from navigation and respects printer membership in both modes", () =>
-  walkthrough(async ({ go, page, btn, select }) => {
+  walkthrough(async ({ go, page, btn, openNavigation, select }) => {
     await go("/printers/pip?viewer=morgan");
     await btn("Add media").click();
     await page.getByRole("menu").waitFor();
     assert.equal(await page.getByRole("menuitem").count(), 2);
     await page.keyboard.press("Escape");
-    await btn("Open navigation").click();
+    await openNavigation();
     await page.getByRole("link", { name: "To-do", exact: true }).click();
     await page.waitForURL("**/todo?viewer=morgan");
     await page.getByText("New list", { exact: true }).click();
@@ -461,7 +530,7 @@ test("To-do opens from navigation and respects printer membership in both modes"
     await page.waitForURL("**/printers/lantern/todo/**");
     await go("/todo?mode=service");
     await page.waitForURL("**/printers/pip/console**");
-    await btn("Open navigation").click();
+    await openNavigation();
     assert.equal(await page.getByRole("link", { name: "To-do", exact: true }).count(), 0);
   }));
 

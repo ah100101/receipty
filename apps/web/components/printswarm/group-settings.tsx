@@ -43,7 +43,7 @@ export function GroupSettings({ groupId }: { groupId: string }) {
   return (
     <Workspace>
       <PageHeader title="Group settings" back={{ href: base, parent: group.name }} />
-      <div className="content detail-content">
+      <div className="content detail-content group-settings-content">
         <form
           className="profile-form"
           onSubmit={(e) => {

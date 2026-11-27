@@ -47,7 +47,7 @@ Each control comes from exactly one library. The feed `Composer` is built on sha
 
 ## Route map
 
-Every route works at 390 px (phone) and from 1280 px (centered desktop column with a navigation drawer). Path segments are stable ids, never names, because printers and groups can be renamed and display names can repeat. Fixture ids are readable (`pip`, `friday-friends`) but are treated as opaque.
+Every route works at 390 px (phone) and from 1024 px (persistent workspace navigation and task-specific desktop layouts). Path segments are stable ids, never names, because printers and groups can be renamed and display names can repeat. Fixture ids are readable (`pip`, `friday-friends`) but are treated as opaque.
 
 **Service mode** (`PRINTSWARM_MODE=service`, built first):
 
@@ -110,7 +110,7 @@ Build these once, in `components/printswarm/`.
 | Component | Used by |
 | --- | --- |
 | `PrinterTile`, `PrinterName`, `GroupMosaic`, `Avatar` | Everywhere |
-| `AppShell` and a shared destination header with a navigation drawer | All hub, console and settings pages |
+| `AppShell` and a shared destination header, mobile drawer and desktop sidebar | All hub, console and settings pages |
 | `Slip`, rendered from a print document, with the jagged edge | Feed, Booth, Camera, approvals, reply, slip gallery |
 | `FeedItem` and `DeliveryLine` with all six states from `design.md` | Feeds, console job list, Eve tool results |
 | `Composer` with a media menu with labelled icons and a separate print settings control | Feeds and Eve chat |
@@ -122,7 +122,7 @@ Fixture slips are draft print documents: a JSON composition of the elements in `
 
 ## Review tools
 
-Open navigation and expand **Review tools** on any prototype page.
+Expand **Review tools** in the desktop sidebar or the mobile navigation drawer on any prototype page.
 
 1. **Viewing as:** Alex, Morgan, Jo, Sam, Jane or Riley. Switching changes the nav, permissions and reply outcomes.
 2. **Scenario:** fig in quiet hours, lantern offline, Eve budget used up, invite expired, claim expired.

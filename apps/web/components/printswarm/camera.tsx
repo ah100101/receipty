@@ -509,33 +509,35 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                 </div>
               )}
             </div>
-            {error && (
-              <p role="status" className="text-meta">
-                {error}
-              </p>
-            )}
-            <div className="actions">
-              {camera === "idle" || camera === "starting" ? (
-                <>
-                  <Button onClick={startCamera} disabled={camera === "starting"}>
-                    Enable camera
+            <div className="camera-controls">
+              {error && (
+                <p role="status" className="text-meta">
+                  {error}
+                </p>
+              )}
+              <div className="actions">
+                {camera === "idle" || camera === "starting" ? (
+                  <>
+                    <Button onClick={startCamera} disabled={camera === "starting"}>
+                      Enable camera
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    disabled={!total || stage === "shooting" || (camera === "ready" && !frameReady)}
+                    onClick={shoot}
+                  >
+                    {stage === "shooting" ? "Capturing…" : "Take photo"}
                   </Button>
-                </>
-              ) : (
-                <Button
-                  disabled={!total || stage === "shooting" || (camera === "ready" && !frameReady)}
-                  onClick={shoot}
-                >
-                  {stage === "shooting" ? "Capturing…" : "Take photo"}
-                </Button>
+                )}
+              </div>
+              {options}
+              {data.captures[captureKey] && (
+                <Disclosure title="Last kept capture">
+                  <Slip document={data.captures[captureKey]} />
+                </Disclosure>
               )}
             </div>
-            {options}
-            {data.captures[captureKey] && (
-              <Disclosure title="Last kept capture">
-                <Slip document={data.captures[captureKey]} />
-              </Disclosure>
-            )}
           </>
         )}
       </div>

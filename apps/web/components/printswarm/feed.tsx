@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { getGroupFeed, feedTime, printAvailability } from "@/lib/prototype/data";
 import { people, PROTOTYPE_NOW, type FeedEntry, type Delivery } from "@/lib/prototype/fixtures";
@@ -43,7 +43,7 @@ export function FeedHeader(props: Destination) {
     />
   );
 }
-export function FeedItem({ entry }: { entry: FeedEntry }) {
+function FeedItem({ entry, selected }: { entry: FeedEntry; selected: boolean }) {
   const { data, scenario } = useReview();
   if (entry.event) return <p className="join-line text-meta">{entry.event}</p>;
   const deliveries = entry.deliveries.map((delivery): Delivery => {
@@ -73,7 +73,7 @@ export function FeedItem({ entry }: { entry: FeedEntry }) {
     })
     .join(" · ");
   return (
-    <article className="feed-item">
+    <article className="feed-item" data-selected={selected}>
       <Slip
         document={entry.document}
         printer={data.printers.find((p) => p.id === entry.document.printerId)}
@@ -114,6 +114,8 @@ export function FeedItem({ entry }: { entry: FeedEntry }) {
 }
 export function FeedHistory(props: Destination) {
   const { group, data, viewer, owned, allowed } = useDestination(props);
+  const reader = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<{ id: string; newest: string }>();
   if (!group || !allowed) return null;
   const feed = getGroupFeed(
     data.feed,
@@ -122,13 +124,77 @@ export function FeedHistory(props: Destination) {
     owned,
     props.personId as keyof typeof people | undefined,
   );
+  const firstSlip = feed.find((entry) => !entry.event);
+  const selectedId =
+    selection?.newest === firstSlip?.id && feed.some((entry) => entry.id === selection?.id)
+      ? selection?.id
+      : firstSlip?.id;
   return (
-    <div className="content feed-history" tabIndex={0} role="region" aria-label="Print history">
-      {feed.length ? (
-        feed.map((entry) => <FeedItem key={entry.id} entry={entry} />)
-      ) : (
-        <p className="empty-feed">No slips yet.</p>
+    <div className="feed-workspace" data-has-slips={Boolean(firstSlip)}>
+      {firstSlip && (
+        <section className="history-index" aria-labelledby="history-title">
+          <h2 id="history-title">Print history</h2>
+          <fieldset>
+            <legend className="sr-only">Select a slip to read</legend>
+            {feed.map((entry) => {
+              if (entry.event)
+                return (
+                  <p className="history-event" key={entry.id}>
+                    {entry.event}
+                  </p>
+                );
+              const author = data.profiles[entry.author]?.name ?? people[entry.author];
+              const excerpt = entry.document.elements.find(
+                (element) => element.type === "text" || element.type === "heading",
+              );
+              return (
+                <label className="history-row" key={entry.id}>
+                  <input
+                    className="sr-only"
+                    type="radio"
+                    name="selected-slip"
+                    aria-controls="slip-reading-pane"
+                    checked={selectedId === entry.id}
+                    onChange={() => {
+                      setSelection({ id: entry.id, newest: firstSlip.id });
+                      reader.current?.scrollTo({ top: 0 });
+                    }}
+                  />
+                  <Avatar
+                    name={author}
+                    image={data.profiles[entry.author]?.avatar}
+                    color={data.printers.find((p) => p.members.includes(entry.author))?.color}
+                  />
+                  <span className="history-excerpt">
+                    <strong>{author}</strong>
+                    <span>
+                      {excerpt && "text" in excerpt ? excerpt.text : entry.document.title}
+                    </span>
+                  </span>
+                  <small>{feedTime(entry.created)}</small>
+                </label>
+              );
+            })}
+          </fieldset>
+        </section>
       )}
+      <div
+        ref={reader}
+        id="slip-reading-pane"
+        className="content feed-history"
+        tabIndex={0}
+        role="region"
+        aria-label="Printed slips"
+      >
+        {firstSlip && <h2 className="reader-heading">Selected slip</h2>}
+        {feed.length ? (
+          feed.map((entry) => (
+            <FeedItem key={entry.id} entry={entry} selected={selectedId === entry.id} />
+          ))
+        ) : (
+          <p className="empty-feed">No slips yet.</p>
+        )}
+      </div>
     </div>
   );
 }

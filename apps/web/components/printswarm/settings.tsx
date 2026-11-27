@@ -71,77 +71,79 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
             toast.success("Printer updated");
           }}
         />
-        <QuietHours
-          key={[printerId, viewer, scenario].join("/")}
-          printer={printer}
-          scenario={scenario}
-        />
-        <Disclosure
-          title={
-            <>
-              People at this printer <small>{printer.members.length}</small>
-            </>
-          }
-        >
-          {printer.members.map((id) => (
-            <div className="row" key={id}>
-              <Avatar color={printer.color} name={people[id]} image={data.profiles[id]?.avatar} />
-              {data.profiles[id]?.name ?? people[id]}
+        <div className="printer-preferences">
+          <QuietHours
+            key={[printerId, viewer, scenario].join("/")}
+            printer={printer}
+            scenario={scenario}
+          />
+          <Disclosure
+            title={
+              <>
+                People at this printer <small>{printer.members.length}</small>
+              </>
+            }
+          >
+            {printer.members.map((id) => (
+              <div className="row" key={id}>
+                <Avatar color={printer.color} name={people[id]} image={data.profiles[id]?.avatar} />
+                {data.profiles[id]?.name ?? people[id]}
+              </div>
+            ))}
+            <div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  submitSlip({
+                    document: invite,
+                    destinations: [printerId],
+                    viewer,
+                    scenario,
+                  });
+                  setIssued(true);
+                  toast.success("Member invite queued");
+                }}
+              >
+                Print a member invite
+              </Button>
             </div>
-          ))}
-          <div>
-            <Button
-              variant="outline"
-              onClick={() => {
-                submitSlip({
-                  document: invite,
-                  destinations: [printerId],
-                  viewer,
-                  scenario,
-                });
-                setIssued(true);
-                toast.success("Member invite queued");
-              }}
-            >
-              Print a member invite
-            </Button>
-          </div>
-          <Disclosure title="Preview member invite">
-            <Slip document={invite} printer={printer} />
+            <Disclosure title="Preview member invite">
+              <Slip document={invite} printer={printer} />
+            </Disclosure>
+            {issued && (
+              <ReviewLink className="text-link" href={href}>
+                Open member invite
+              </ReviewLink>
+            )}
+            <p className="text-meta">
+              {printer.members.length === 1
+                ? "You’re its only member. Leaving ends your access to this printer."
+                : "Other people at this printer keep their access."}
+            </p>
+            <div>
+              <Confirm
+                trigger="Leave printer"
+                title={"Leave " + printer.name + "?"}
+                description="You will lose access to this printer, its shared lists and groups you belong to only through it."
+                confirm={"Leave " + printer.name}
+                onConfirm={() => {
+                  setLeft(viewer);
+                  updateReview((s) => ({
+                    ...s,
+                    printers: s.printers.map((p) =>
+                      p.id === printerId
+                        ? {
+                            ...p,
+                            members: p.members.filter((id) => id !== viewer),
+                          }
+                        : p,
+                    ),
+                  }));
+                }}
+              />
+            </div>
           </Disclosure>
-          {issued && (
-            <ReviewLink className="text-link" href={href}>
-              Open member invite
-            </ReviewLink>
-          )}
-          <p className="text-meta">
-            {printer.members.length === 1
-              ? "You’re its only member. Leaving ends your access to this printer."
-              : "Other people at this printer keep their access."}
-          </p>
-          <div>
-            <Confirm
-              trigger="Leave printer"
-              title={"Leave " + printer.name + "?"}
-              description="You will lose access to this printer, its shared lists and groups you belong to only through it."
-              confirm={"Leave " + printer.name}
-              onConfirm={() => {
-                setLeft(viewer);
-                updateReview((s) => ({
-                  ...s,
-                  printers: s.printers.map((p) =>
-                    p.id === printerId
-                      ? {
-                          ...p,
-                          members: p.members.filter((id) => id !== viewer),
-                        }
-                      : p,
-                  ),
-                }));
-              }}
-            />
-          </div>
-        </Disclosure>
+        </div>
       </div>
     </Workspace>
   );

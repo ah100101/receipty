@@ -46,7 +46,7 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
           </ReviewLink>
         }
       />
-      <div className="content">
+      <div className="content console-content">
         <p className="text-meta">
           <PrinterName printer={printer} /> · {status}
         </p>
@@ -127,7 +127,7 @@ function CopyButton({ value }: { value: string }) {
   );
 }
 export function AgentConnections({ printerId }: { printerId: string }) {
-  const { data, owned, scenario } = useReview();
+  const { data, owned, scenario, mode } = useReview();
   const [tokenName, setTokenName] = useState("");
   const [token, setToken] = useState("");
   const printer = owned.find((p) => p.id === printerId);
@@ -143,6 +143,7 @@ export function AgentConnections({ printerId }: { printerId: string }) {
         back={{
           href: "/printers/" + printerId + "/console",
           parent: "Printer console",
+          showOnDesktop: mode !== "service",
         }}
       />
       <div className="content detail-content connection-settings">

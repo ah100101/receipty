@@ -16,12 +16,15 @@ export function PageHeader({
 }: {
   title: ReactNode;
   icon?: ReactNode;
-  back?: { href: string; parent: string };
+  back?: { href: string; parent: string; showOnDesktop?: boolean };
   action?: ReactNode;
   menu?: ReactNode;
 }) {
   return (
-    <header className={back ? "page-header detail-header" : "page-header"}>
+    <header
+      className={back ? "page-header detail-header" : "page-header"}
+      data-desktop-back={back?.showOnDesktop}
+    >
       {back && (
         <ReviewLink className="header-back" href={back.href} aria-label={"Back to " + back.parent}>
           <ArrowLeft aria-hidden="true" />
@@ -31,6 +34,7 @@ export function PageHeader({
       {!back && icon}
       <h1>{title}</h1>
       <div className="header-actions">
+        {menu && <div className="desktop-context">{menu}</div>}
         {action}
         <NavigationTrigger>{menu}</NavigationTrigger>
       </div>
