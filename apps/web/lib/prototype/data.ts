@@ -82,7 +82,7 @@ export function initialData() {
     captures: {} as Record<string, PrintDocument>,
     media: {} as Record<
       string,
-      { owner: PersonId; printerId: string; groupId?: string; personId?: PersonId; clips: string[] }
+      { owner: PersonId; printerId: string; groupId?: string; personId?: PersonId; clips: (string | null)[]; notice?: string }
     >,
     invites: {} as Record<string, { groupId: string; expires: number }>,
   };

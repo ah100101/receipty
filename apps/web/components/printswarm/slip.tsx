@@ -85,7 +85,7 @@ export function Slip({
   origin?: string;
 }) {
   return (
-    <article className="slip" data-draft={draft}>
+    <article className="slip" data-draft={draft} data-theme={document.theme}>
       <header>
         <strong>{document.title}</strong>
         {printer ? (

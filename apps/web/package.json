@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/prepare-booth-runtime.mjs",
     "dev": "next dev",
     "build": "node --env-file-if-exists=../../.env.local --run build:next",
     "start": "next start",
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@mediapipe/tasks-vision": "1.2.3",
     "@vercel/oidc": "4.0.9",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

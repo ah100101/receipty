@@ -9,6 +9,7 @@ export function PrintCountdown({
   destinations,
   summary,
   children,
+  preview,
   onPrint,
   onStop,
 }: {
@@ -16,6 +17,7 @@ export function PrintCountdown({
   destinations: Printer[];
   summary: string;
   children?: ReactNode;
+  preview?: ReactNode;
   onPrint: () => void;
   onStop: () => void;
 }) {
@@ -31,26 +33,30 @@ export function PrintCountdown({
     const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [paused, seconds]);
+  const choices = children && (
+    <div
+      onFocusCapture={() => setPaused(true)}
+      onPointerDownCapture={() => setPaused(true)}
+      onChangeCapture={() => setPaused(true)}
+    >
+      {children}
+    </div>
+  );
   return (
     <section className="countdown stack">
       <div className="countdown-paper">
-        <div className="countdown-preview" role="region" aria-label="Slip preview" tabIndex={0}>
-          <Slip document={document} />
-        </div>
+        {preview ?? (
+          <div className="countdown-preview" role="region" aria-label="Slip preview" tabIndex={0}>
+            <Slip document={document} />
+          </div>
+        )}
         <div className="stack compact">
           <p>{summary}</p>
           <p className="text-meta">{destinations.map((printer) => printer.name).join(", ")}</p>
         </div>
+        {preview && choices}
       </div>
-      {children && (
-        <div
-          onFocusCapture={() => setPaused(true)}
-          onPointerDownCapture={() => setPaused(true)}
-          onChangeCapture={() => setPaused(true)}
-        >
-          {children}
-        </div>
-      )}
+      {!preview && choices}
       <div className="row between countdown-status">
         <strong role="status">{paused ? "Paused" : "Printing in " + seconds}</strong>
         {!paused && (

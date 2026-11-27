@@ -12,7 +12,7 @@ import { submitSlip } from "./destination";
 import { readImage } from "./image-file";
 import { clockTime, keepsakeAge } from "@/lib/prototype/data";
 import { day, hour, people, PROTOTYPE_NOW } from "@/lib/prototype/fixtures";
-import type { PrintDocument } from "@/lib/prototype/print-document";
+import { BoothKeepsake } from "./booth-keepsake";
 export function Reply({ messageCode }: { messageCode: string }) {
   const { viewer, scenario, name, data, owned, query, mode } = useReview();
   const [text, setText] = useState("");
@@ -191,49 +191,8 @@ export function Digest({ digestCode }: { digestCode: string }) {
     </Workspace>
   );
 }
-async function downloadStrip(doc: PrintDocument) {
-  const photos = doc.elements.filter((e) => e.type === "photo");
-  const canvas = document.createElement("canvas");
-  canvas.width = 576;
-  canvas.height = 104 + photos.length * 416;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser cannot prepare the download.");
-  const theme = getComputedStyle(document.body);
-  context.fillStyle = theme.getPropertyValue("--slip");
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = theme.getPropertyValue("--ink");
-  context.font = "24px monospace";
-  context.fillText(doc.title, 24, 45);
-  for (const [index, photo] of photos.entries()) {
-    const y = 72 + index * 416;
-    if (photo.src) {
-      const image = new Image();
-      image.src = photo.src;
-      await image.decode();
-      context.drawImage(image, 24, y, 528, 396);
-    } else {
-      context.fillStyle = theme.getPropertyValue("--paper-deep");
-      context.fillRect(24, y, 528, 396);
-      context.fillStyle = theme.getPropertyValue("--ink");
-      context.fillText(photo.description, 44, y + 192);
-    }
-  }
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Could not export the photos."))),
-      "image/png",
-    ),
-  );
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "printswarm-keepsake.png";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export function Keepsake({ keepsakeCode }: { keepsakeCode: string }) {
   const { data, scenario, viewer, owned, mode, query, name } = useReview();
-  const [error, setError] = useState("");
   const media = data.media[keepsakeCode];
   const doc =
     data.captures[keepsakeCode] ??
@@ -275,51 +234,17 @@ export function Keepsake({ keepsakeCode }: { keepsakeCode: string }) {
             )}
           </div>
         ) : (
-          <>
-            <div className="stack">
-              <h2>{doc.title}</h2>
-              <div className="keepsake-photos">
-                {doc.elements
-                  .filter((e) => e.type === "photo")
-                  .map((f, i) =>
-                    f.src ? (
-                      <img key={i} alt={f.description} width="320" height="240" src={f.src} />
-                    ) : (
-                      <div key={i} className="frame-placeholder">
-                        {f.description}
-                      </div>
-                    ),
-                  )}
-              </div>
-              {media?.clips.map((src, i) => (
-                <video
-                  key={src}
-                  controls
-                  playsInline
-                  muted
-                  src={src}
-                  aria-label={"Motion for frame " + (i + 1)}
-                />
-              ))}
-              <p className="text-meta">
-                {age < 48 * hour
-                  ? "The printed code opens these photos for 48 hours."
-                  : "Signed in with access to this destination."}
-              </p>
-              <Button
-                onClick={async () => {
-                  try {
-                    await downloadStrip(doc);
-                  } catch (reason) {
-                    setError(String(reason));
-                  }
-                }}
-              >
-                Download photos
-              </Button>
-              {error && <p role="alert">{error}</p>}
-            </div>
-          </>
+          <BoothKeepsake
+            key={keepsakeCode}
+            document={doc}
+            clips={media?.clips}
+            notice={media?.notice}
+            access={
+              age < 48 * hour
+                ? "The printed code opens these photos for 48 hours."
+                : "Signed in with access to this destination."
+            }
+          />
         )}
       </div>
     </Workspace>

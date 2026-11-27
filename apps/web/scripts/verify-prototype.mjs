@@ -144,15 +144,21 @@ test("group sends, named destinations and removal", () =>
 
 test("booth copies, stopping, retakes and kept photos", () =>
   walkthrough(async ({ go, page, btn, select }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
     await go("/groups/friday-friends/booth");
-    await page.getByText("Print options", { exact: true }).click();
     await btn("Use sample frames").click();
     await btn("Take 3 shots").click();
     await btn("Pause").click();
     await page.getByText("4 slips", { exact: true }).first().waitFor();
-    await page.getByText("Print options", { exact: true }).click();
+    assert.equal(
+      await page.getByRole("group", { name: "Your three photos" }).locator("img").count(),
+      3,
+    );
+    assert.equal(await page.locator(".countdown .paper-caption").count(), 0);
+    await btn("Print settings").click();
     await select("We’re at this printer", "biscuit");
     await btn("Compliment").click();
+    await btn("Done").click();
     await page.getByText("6 slips · 3 strips at biscuit", { exact: true }).first().waitFor();
     await btn("Stop").click();
     await btn("Retake").click();
@@ -301,6 +307,82 @@ test("a permitted camera captures real pixels, prints on timeout and releases th
     }, cameraBrowser);
   } finally {
     await cameraBrowser.close();
+  }
+});
+
+test("booth camera switches devices, captures square poses and keeps motion with the matching photo", async () => {
+  const boothBrowser = await chromium.launch({
+    channel: process.env.PRINTSWARM_BROWSER_CHANNEL,
+    args: ["--use-fake-device-for-media-stream=device-count=2", "--use-fake-ui-for-media-stream"],
+  });
+  try {
+    await walkthrough(async ({ go, page, btn }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const assets = [];
+      page.on("request", (request) => {
+        if (/\/booth\/(runtime\/|face_landmarker)/.test(request.url())) assets.push(request.url());
+      });
+      await go("/printers/pip/booth?scenario=budget");
+      await page.waitForFunction(() => document.querySelector("video")?.videoWidth > 0);
+      assert.equal(await btn("Roast").count(), 0);
+      assert.equal(assets.length, 0);
+      const original = await page.evaluateHandle(
+        () => document.querySelector("video").srcObject.getVideoTracks()[0],
+      );
+      const firstId = await original.evaluate((track) => track.getSettings().deviceId);
+      await btn("Switch camera").click();
+      await page.waitForFunction((firstId) => {
+        const video = document.querySelector("video");
+        return (
+          video?.videoWidth &&
+          video.srcObject?.getVideoTracks()[0]?.getSettings().deviceId !== firstId
+        );
+      }, firstId);
+      assert.equal(await original.evaluate((track) => track.readyState), "ended");
+      await btn("Silly").click();
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[aria-label="Take 3 shots"]:enabled') &&
+          document.querySelector("canvas") &&
+          document.querySelector("button[aria-pressed=true]")?.textContent?.includes("Silly"),
+      );
+      assert.ok(assets.length >= 2);
+      const track = await page.evaluateHandle(
+        () => document.querySelector("video").srcObject.getVideoTracks()[0],
+      );
+      await btn("Take 3 shots").click();
+      await page.getByText("Pose 1 of 3 in 3", { exact: true }).waitFor({ state: "attached" });
+      await page.getByRole("group", { name: "Your three photos" }).waitFor();
+      await btn("Print settings").click();
+      await btn("Done").click();
+      await page.getByRole("status").filter({ hasText: "Paused" }).waitFor();
+      const photos = page.getByRole("group", { name: "Your three photos" }).locator("img");
+      assert.equal(await photos.count(), 3);
+      const originals = await photos.evaluateAll((images) =>
+        images.map((image) => {
+          if (image.naturalWidth !== 720 || image.naturalHeight !== 720)
+            throw new Error("Expected a square booth photo");
+          return image.src;
+        }),
+      );
+      assert.equal(new Set(originals).size, 3);
+      assert.equal(await track.evaluate((track) => track.readyState), "ended");
+      await btn("Stop").click();
+      await btn("Keep without printing").click();
+      await page.waitForURL("**/keepsake/**");
+      assert.equal(await page.locator("figcaption").count(), 0);
+      assert.equal(await page.locator("video").count(), 0, "reduced motion starts on photos");
+      await btn("Motion").click();
+      await page.waitForFunction(
+        () => [...document.querySelectorAll("video")].filter((v) => v.readyState >= 2).length === 3,
+      );
+      assert.deepEqual(
+        await page.locator("video").evaluateAll((videos) => videos.map((v) => v.poster)),
+        originals,
+      );
+    }, boothBrowser);
+  } finally {
+    await boothBrowser.close();
   }
 });
 
@@ -502,19 +584,19 @@ test("the agent header opens monthly allowance details without disturbing the dr
   walkthrough(async ({ go, page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     for (const [scenario, used, remaining] of [
-      ["normal", "$1.25", "$3.75"],
-      ["empty", "$0", "$5"],
-      ["budget", "$5", "$0"],
+      ["normal", "1.25", "3.75"],
+      ["empty", "0", "5"],
+      ["budget", "5", "0"],
     ]) {
       await go("/printers/pip?scenario=" + scenario);
       const prompt = page.getByRole("textbox", { name: "Message pip" });
       await prompt.fill("Keep this draft");
       const header = page.locator(".page-header");
       const trigger = header.getByRole("button", {
-        name: "Monthly token allowance, $5",
+        name: "Monthly token allowance, 5 tokens",
         exact: true,
       });
-      assert.equal(await trigger.innerText(), "$5");
+      assert.equal(await trigger.innerText(), "5");
       const menu = header.getByRole("button", { name: "Open navigation" });
       const [triggerBox, menuBox] = await Promise.all([trigger.boundingBox(), menu.boundingBox()]);
       assert.ok(triggerBox.width >= 44 && triggerBox.height >= 44);
@@ -522,8 +604,9 @@ test("the agent header opens monthly allowance details without disturbing the dr
       await trigger.focus();
       await page.keyboard.press("Enter");
       const details = page.getByRole("dialog", { name: "Monthly token allowance", exact: true });
-      await details.getByText(used + " of $5 used", { exact: true }).waitFor();
+      await details.getByText(used + " of 5 used", { exact: true }).waitFor();
       await details.getByText(remaining + " remaining", { exact: true }).waitFor();
+      assert.ok(!(await details.innerText()).includes("$"));
       await details.getByText("Renews December 1", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await details.waitFor({ state: "hidden" });

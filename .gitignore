@@ -10,3 +10,5 @@ next-env.d.ts
 /dist/
 
 .vercel/
+
+/apps/web/public/booth/runtime/

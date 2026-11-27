@@ -1,10 +1,22 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera as CameraIcon } from "lucide-react";
+import { Camera as CameraIcon, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogTitle,
+  DialogContent,
+  DialogClose,
+} from "@/components/ui/dialog";
+import {
+  BoothViewfinder,
+  CaptionMood,
+  type BoothPreferences,
+  type CaptionTone,
+} from "./booth-viewfinder";
+import boothStyle from "./booth.module.css";
 import { Choice, Unavailable } from "./common";
 import { Disclosure } from "./disclosure";
 import { PageHeader, Workspace } from "./shell-parts";
@@ -18,11 +30,20 @@ import type { PaperElement, PrintDocument } from "@/lib/prototype/print-document
 
 type Frame = { src?: string; description: string; clip?: string };
 export function CameraSession(props: Destination & { kind: "camera" | "booth" }) {
-  const { allowed, viewer, scenario, owned } = useDestination(props);
+  const { allowed, viewer, scenario, owned, query } = useDestination(props);
   if (!allowed) return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
   return (
     <Capture
-      key={[viewer, scenario, props.groupId, props.printerId, props.kind].join("/")}
+      key={[
+        viewer,
+        scenario,
+        props.groupId,
+        props.printerId,
+        props.kind,
+        query.get("fromPerson"),
+        query.get("to"),
+        query.get("printers"),
+      ].join("/")}
       {...props}
     />
   );
@@ -31,17 +52,20 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
   const { viewer, name, scenario, owned, targets, group, query, base, printer, data } =
     useDestination(props);
   const router = useRouter();
-  const booth = props.kind === "booth",
-    count = booth ? 3 : 1;
+  const booth = props.kind === "booth";
   const sender = printer ?? owned.find((p) => group?.printerIds.includes(p.id))!;
-  const [person, setPerson] = useState(query.get("to") as PersonId | null);
-  const initialIds = query.get("printers")?.split(",") ?? targets.map((p) => p.id);
-  const [ids, setIds] = useState(initialIds);
+  const fromPerson = query.get("fromPerson");
+  const dm =
+    group && fromPerson && Object.hasOwn(people, fromPerson) ? (fromPerson as PersonId) : null;
+  const [person, setPerson] = useState(dm ?? (query.get("to") as PersonId | null));
+  const [ids, setIds] = useState<string[] | null>(query.get("printers")?.split(",") ?? null);
+  const settingsPanel = useRef<HTMLDivElement>(null);
   const recipients = targets.filter((p) =>
-    person ? p.members.includes(person) : ids.includes(p.id),
+    person ? p.members.includes(person) : ids === null || ids.includes(p.id),
   );
   const [party, setParty] = useState("");
-  const [tone, setTone] = useState("Roast");
+  const boothPreferences = useRef<BoothPreferences>(undefined);
+  const [tone, setTone] = useState<CaptionTone>("Roast");
   const [camera, setCamera] = useState<"idle" | "starting" | "ready" | "unavailable">("idle");
   const [frames, setFrames] = useState<Frame[]>([]);
   const [stage, setStage] = useState<"capture" | "shooting" | "review" | "countdown">("capture");
@@ -99,8 +123,8 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     if (stage === "capture" && camera === "ready" && video.current)
       video.current.srcObject = stream.current;
   }, [stage, camera]);
-  async function takeFrame(index: number): Promise<Frame> {
-    const description = booth ? "Booth frame " + (index + 1) : "Camera photo";
+  async function takeFrame(): Promise<Frame> {
+    const description = "Camera photo";
     const live = video.current;
     if (camera === "unavailable") return { description };
     if (!live?.videoWidth)
@@ -145,18 +169,12 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
   async function shoot() {
     setFrames([]);
     setStage("shooting");
-    const next: Frame[] = [];
     try {
-      for (let i = 0; i < count; i++) {
-        if (i) await new Promise((resolve) => window.setTimeout(resolve, 450));
-        if (!mounted.current) return;
-        const frame = await takeFrame(i);
-        if (!mounted.current) return;
-        next.push(frame);
-        setFrames([...next]);
-      }
+      const frame = await takeFrame();
+      if (!mounted.current) return;
+      setFrames([frame]);
       setCaptureId(crypto.randomUUID());
-      setStage(booth ? "countdown" : "review");
+      setStage("review");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Capture failed. Try again.");
       setStage("capture");
@@ -172,22 +190,24 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     " " +
     (total === 1 ? "slip" : "slips") +
     (partyPrinter ? " · 3 strips at " + partyPrinter.name : "");
-  const elements: PaperElement[] = (
-    frames.length
-      ? frames
-      : Array.from({ length: count }, (_, i) => ({
-          description: booth ? "Booth frame " + (i + 1) : "Camera photo",
-          src: undefined,
-        }))
-  ).map((f) => ({ type: "photo", src: f.src, description: f.description }));
-  if (booth && scenario !== "budget" && frames.length)
-    elements.push({
-      type: "caption",
-      text:
-        tone === "Roast"
-          ? "The Table Committee. Three meetings, zero decisions."
-          : "The Sunday Regulars. Always room for one more.",
-    });
+  const captions =
+    tone === "Roast"
+      ? [
+          "The committee comes to order.",
+          "Someone has a very strong opinion.",
+          "Three meetings. Zero decisions.",
+        ]
+      : [
+          "The Sunday regulars.",
+          "The best seats are next to each other.",
+          "Always room for one more.",
+        ];
+  const elements: PaperElement[] = frames.flatMap((frame, index): PaperElement[] => {
+    const photo: PaperElement = { type: "photo", src: frame.src, description: frame.description };
+    return booth && scenario !== "budget"
+      ? [photo, { type: "caption", text: captions[index] }]
+      : [photo];
+  });
   if (booth && captureId)
     elements.push({
       type: "qr",
@@ -205,12 +225,8 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     printerId: sender.id,
     elements,
   };
-  const captureKey = (data.freshAccounts.includes(viewer) ? "new/" : "") + viewer + base;
-  const sourcePerson = query.get("fromPerson");
-  const home =
-    group && sourcePerson && Object.hasOwn(people, sourcePerson)
-      ? base + "/people/" + sourcePerson
-      : base;
+  const home = dm ? base + "/people/" + dm : base;
+  const captureKey = (data.freshAccounts.includes(viewer) ? "new/" : "") + viewer + home;
   function keep(print: boolean) {
     stopCamera();
     unkeptClips.current.clear();
@@ -224,7 +240,8 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
           personId: person ?? undefined,
           groupId: group?.id,
           printerId: sender.id,
-          clips: frames.flatMap((f) => (f.clip ? [f.clip] : [])),
+          clips: frames.map((f) => f.clip ?? null),
+          notice: booth && error ? error : undefined,
         },
       },
     }));
@@ -240,6 +257,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
       : undefined;
     if (print)
       submitSlip({
+        id: "send-" + captureId,
         document: doc,
         partyDocuments,
         destinations: recipients.map((p) => p.id),
@@ -251,112 +269,166 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
         action: booth ? "printed a booth strip" : "printed a photo",
         privateOwner: group ? undefined : viewer,
       });
-    router.push(reviewHref(home, query));
+    router.push(
+      reviewHref(
+        booth && !print && (!person || person === viewer) ? "/keepsake/" + captureId : home,
+        query,
+      ),
+    );
   }
-  const options = (group || booth || camera === "idle") && (
-    <Disclosure
-      title={
-        <>
-          <span>Print options</span>
-          <small>
-            {person
-              ? people[person]
-              : group && recipients.length === targets.length
-                ? group.name
-                : recipients.map((printer) => printer.name).join(", ") || "Choose printers"}
-          </small>
-        </>
-      }
-    >
-      <div className="stack">
-        {group && (
-          <fieldset className="capture-destinations">
-            <legend>Printers</legend>
-            <div>
+  const destinationLabel = person
+    ? people[person]
+    : group && recipients.length === targets.length
+      ? group.name
+      : recipients.map((printer) => printer.name).join(", ") || "Choose printers";
+  const optionsFields = (
+    <div className="stack">
+      {group && !dm && (
+        <div className="recipient-picker">
+          <Choice
+            label="Recipients"
+            value={person ?? (ids === null ? "everyone" : "printers")}
+            onChange={(choice) => {
+              setPerson(
+                choice === "everyone" || choice === "printers" ? null : (choice as PersonId),
+              );
+              setIds(choice === "printers" ? [] : null);
+            }}
+          >
+            <option value="everyone">Everyone in {group.name}</option>
+            <option value="printers">Choose printers…</option>
+            <optgroup label="People">
+              {Array.from(new Set(targets.flatMap((printer) => printer.members))).map((id) => (
+                <option key={id} value={id}>
+                  {data.profiles[id]?.name ?? people[id]}
+                </option>
+              ))}
+            </optgroup>
+          </Choice>
+          {!person && ids && (
+            <fieldset className="printer-checklist">
+              <legend className="sr-only">Choose printers</legend>
               {targets.map((printer) => (
                 <label key={printer.id}>
-                  <Checkbox
-                    checked={recipients.some((item) => item.id === printer.id)}
-                    onCheckedChange={(checked) => {
-                      const selected = recipients.map((item) => item.id);
-                      setIds(
-                        checked
-                          ? [...selected, printer.id]
-                          : selected.filter((id) => id !== printer.id),
-                      );
-                      setPerson(null);
-                    }}
-                  />
                   <PrinterTile printer={printer} size={20} />
                   <PrinterName printer={printer} />
+                  <input
+                    type="checkbox"
+                    aria-label={printer.name}
+                    checked={ids.includes(printer.id)}
+                    onChange={(event) =>
+                      setIds(
+                        event.target.checked
+                          ? [...ids, printer.id]
+                          : ids.filter((id) => id !== printer.id),
+                      )
+                    }
+                  />
                 </label>
               ))}
-            </div>
-          </fieldset>
-        )}
-        {group && (
+            </fieldset>
+          )}
+        </div>
+      )}
+      {booth && (
+        <>
           <Choice
-            label="Address to"
-            value={person ?? ""}
-            onChange={(id) => setPerson((id as PersonId) || null)}
+            label="We’re at this printer"
+            value={partyPrinter ? party : ""}
+            onChange={setParty}
           >
-            <option value="">Selected printers</option>
-            {Array.from(new Set(targets.flatMap((p) => p.members))).map((id) => (
-              <option key={id} value={id}>
-                {people[id]}
+            <option value="">No party printer</option>
+            {recipients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
           </Choice>
-        )}
-        {booth && (
-          <>
-            <Choice
-              label="We’re at this printer"
-              value={partyPrinter ? party : ""}
-              onChange={setParty}
-            >
-              <option value="">No party printer</option>
-              {recipients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Choice>
-            {scenario !== "budget" && (
-              <ToggleGroup
-                aria-label="Caption mode"
-                value={[tone]}
-                onValueChange={(values) => {
-                  if (values[0]) setTone(values[0]);
-                }}
-              >
-                {["Roast", "Compliment"].map((t) => (
-                  <ToggleGroupItem key={t} value={t}>
-                    {t}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            )}
-          </>
-        )}
-        {camera === "idle" && (
-          <Button variant="ghost" onClick={() => setCamera("unavailable")}>
-            Use sample frames
-          </Button>
-        )}
-      </div>
-    </Disclosure>
+          {scenario !== "budget" && stage !== "capture" && (
+            <CaptionMood tone={tone} onChange={setTone} />
+          )}
+        </>
+      )}
+      {!booth && camera === "idle" && (
+        <Button variant="ghost" onClick={() => setCamera("unavailable")}>
+          Use sample frames
+        </Button>
+      )}
+    </div>
   );
+  const options = booth ? (
+    <Dialog>
+      <DialogTrigger
+        render={
+          <Button variant="ghost" size="icon" title="Print settings" aria-label="Print settings" />
+        }
+      >
+        <SlidersHorizontal aria-hidden="true" />
+      </DialogTrigger>
+      <DialogContent
+        className="print-options-dialog"
+        showCloseButton={false}
+        ref={settingsPanel}
+        initialFocus={(interaction) => (interaction === "keyboard" ? true : settingsPanel.current)}
+        onPointerDownCapture={(event) => {
+          event.currentTarget.dataset.pointerFocus = "";
+        }}
+        onKeyDownCapture={(event) => {
+          delete event.currentTarget.dataset.pointerFocus;
+        }}
+      >
+        <DialogTitle>Print settings</DialogTitle>
+        <div className="print-settings-fields">
+          {optionsFields}
+          <p className="text-meta">{group && !dm ? summary : destinationLabel + " · " + summary}</p>
+        </div>
+        <DialogClose render={<Button disabled={!total} />}>Done</DialogClose>
+      </DialogContent>
+    </Dialog>
+  ) : (
+    (group || camera === "idle") && (
+      <Disclosure
+        title={
+          <>
+            <span>Print options</span>
+            <small>{destinationLabel}</small>
+          </>
+        }
+      >
+        {optionsFields}
+      </Disclosure>
+    )
+  );
+  const photos =
+    booth && frames.length ? (
+      <div className={boothStyle.contact} role="group" aria-label="Your three photos">
+        <div>
+          {frames.map((frame) => (
+            <img
+              key={frame.description}
+              alt={frame.description}
+              src={frame.src}
+              width={240}
+              height={240}
+            />
+          ))}
+        </div>
+        <div className={boothStyle.flowers} aria-hidden="true">
+          ✿ ✿
+        </div>
+      </div>
+    ) : undefined;
   return (
     <Workspace>
       <PageHeader
         title={booth ? "Photo Booth" : "Camera"}
-        back={{ href: home, parent: group?.name ?? sender.name }}
+        back={{ href: home, parent: dm ? people[dm] : (group?.name ?? sender.name) }}
       />
-      <div className="content">
+      <div className={"content" + (booth && stage !== "capture" ? " " + boothStyle.finish : "")}>
         {stage === "countdown" ? (
           <PrintCountdown
             document={doc}
+            preview={photos}
             destinations={recipients}
             summary={summary}
             onPrint={() => keep(true)}
@@ -366,7 +438,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
           </PrintCountdown>
         ) : stage === "review" ? (
           <div className="stack">
-            <Slip document={doc} />
+            {photos ?? <Slip document={doc} />}
             <div className="actions">
               <Button onClick={() => setStage("countdown")} disabled={!total}>
                 Print {summary}
@@ -393,6 +465,26 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
             </div>
             {options}
           </div>
+        ) : booth ? (
+          <BoothViewfinder
+            initial={boothPreferences.current}
+            mood={<CaptionMood tone={tone} onChange={setTone} />}
+            budgetUsed={scenario === "budget"}
+            settings={options}
+            hasPrinters={total > 0}
+            onCapture={(captured, notice, preferences) => {
+              boothPreferences.current = preferences;
+              const photos = captured.map(({ src, description, motion }) => {
+                const clip = motion && URL.createObjectURL(motion);
+                if (clip) unkeptClips.current.add(clip);
+                return { src, description, clip };
+              });
+              setFrames(photos);
+              setError(notice);
+              setCaptureId(crypto.randomUUID());
+              setStage("countdown");
+            }}
+          />
         ) : (
           <>
             <div className="viewfinder">
@@ -423,11 +515,6 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                 {error}
               </p>
             )}
-            {scenario === "budget" && booth && (
-              <p className="text-meta">
-                Caption budget used up. Your strip prints with clean photos.
-              </p>
-            )}
             <div className="actions">
               {camera === "idle" || camera === "starting" ? (
                 <>
@@ -440,11 +527,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                   disabled={!total || stage === "shooting" || (camera === "ready" && !frameReady)}
                   onClick={shoot}
                 >
-                  {stage === "shooting"
-                    ? "Capturing " + Math.min(frames.length + 1, count) + " of " + count
-                    : booth
-                      ? "Take 3 shots"
-                      : "Take photo"}
+                  {stage === "shooting" ? "Capturing…" : "Take photo"}
                 </Button>
               )}
             </div>

@@ -475,6 +475,13 @@ nav[aria-label="Workspace"] {
   filter: grayscale(1);
   margin-block: 4px;
 }
+.slip[data-theme="strip"] :is(.paper-photo, .frame-placeholder) {
+  aspect-ratio: 1;
+  height: auto;
+}
+.slip[data-theme="strip"] .paper-caption {
+  margin-block: 6px 14px;
+}
 .frame-placeholder {
   background: var(--paper-deep);
   border: 1px dashed var(--rule-slip);
@@ -956,20 +963,6 @@ progress {
 .page-header h1 > .font-printer {
   font-size: 1.25rem;
 }
-.keepsake-photos {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.keepsake-photos img {
-  width: 100%;
-  aspect-ratio: 4/3;
-  object-fit: cover;
-}
-.keepsake-photos .frame-placeholder {
-  font-size: 0.8125rem;
-  text-align: center;
-}
 .gallery-paper {
   overflow-x: auto;
   padding-bottom: 4px;
@@ -1215,25 +1208,7 @@ progress {
   }
 }
 
-.capture-destinations {
-  min-width: 0;
-}
-.capture-destinations legend {
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-.capture-destinations > div {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 12px;
-}
-.capture-destinations label {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 8px;
-  cursor: pointer;
-}
+
 .delivery .font-printer,
 .nav-item {
   overflow-wrap: anywhere;
@@ -1278,6 +1253,17 @@ progress {
 .capture-hint {
   color: var(--ink-muted);
   font-size: 0.8125rem;
+}
+.token-amount {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25em;
+  font-variant-numeric: tabular-nums;
+}
+.token-amount svg {
+  width: 0.9em;
+  height: 0.9em;
+  align-self: center;
 }
 button.allowance-trigger[data-size] {
   min-width: 44px;

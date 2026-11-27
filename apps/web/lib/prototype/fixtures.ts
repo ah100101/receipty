@@ -129,7 +129,7 @@ const booth: PrintDocument = {
   audience: "Compliment mode",
   printerId: "biscuit",
   theme: "strip",
-  elements: [1, 2, 3].map((shot) => ({ type: "photo", description: "Booth frame " + shot })),
+  elements: [1, 2, 3].map((shot) => ({ type: "photo", src: "/booth/lemons-" + shot + ".webp", description: "Kitchen still life, pose " + shot })),
 };
 booth.elements.push(
   { type: "caption", text: "Three frames from our kitchen table." },

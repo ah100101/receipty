@@ -111,7 +111,7 @@ Rules:
 
 Use a single reading column on phones and desktops. Printer chats, groups and DMs use the same identity and title row with the navigation menu on the right. On detail screens, place a small parent link opposite the menu and the page heading below it. Keep status and instructions with the content they describe. Align the header and content to the same column, up to 720 px wide. The wordmark, account switcher and review tools live inside the navigation drawer.
 
-On the private agent screen, place a pixel token and the $5 monthly limit together beside the header menu. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
+On the private agent screen, place the pixel token symbol and the numeric monthly limit (5) together beside the header menu. Use the same token symbol for balances and usage. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
 
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
@@ -210,6 +210,12 @@ This is the default ending for any flow that produces something to print: Photo 
 - There are two exits: "Print now" (primary) and "Stop" (secondary). Stop keeps the capture so nothing is lost.
 - When the countdown ends, the flow returns to the feed and the new slip appears there with its delivery lines.
 - With `prefers-reduced-motion`, the bar does not animate. The number still counts down.
+
+### Photo Booth
+
+Keep the shared back link and menu around the booth. Inside, follow the local Out of Character camera station. Place Roast / Compliment and Nice / Silly above a square, taped butter-paper frame on a dotted sage stage. Put the terracotta shutter at thumb height with print settings beside it. Mirror only the front-facing preview. One press counts down three poses, with a shorter countdown after the first. Respect reduced motion when flashing the shutter.
+
+Show the three photographs together during the print countdown. Reveal captions on the delivered strip and its color keepsake. Use the same square crop for the preview, silent clips, paper and download. The print settings and party copies follow the destination the photographer opened.
 
 ### Approval card
 
