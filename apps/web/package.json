@@ -15,7 +15,8 @@
     "bench:hosted-relay": "node --env-file-if-exists=../../.env.local scripts/bench-hosted-relay.mjs",
     "dev:printers": "node scripts/dev-printers.mjs",
     "test:printers": "node --test scripts/test-virtual-printer.mjs",
-    "build:next": "next build"
+    "build:next": "next build",
+    "verify:prototype": "node --env-file-if-exists=../../.env.local --test scripts/verify-prototype.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -42,6 +43,7 @@
     "drizzle-kit": "0.31.11",
     "embedded-postgres": "18.7.0-beta.19",
     "jsqr": "^1.4.0",
+    "playwright": "^1.65.1",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
     "typescript": "5.9.3"

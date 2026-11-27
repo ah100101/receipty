@@ -2,7 +2,11 @@
 
 Build the Printswarm web app as a clickable, static prototype inside `apps/web`, so we can review real pages on a phone and a laptop before any of it is wired to accounts, Neon, Queues or Eve. Every screen follows the [Paper Route design language](design.md) and the [product scope](product-scope.md). The canvas mockups are a starting point, not the spec. When a page disagrees with the scope, the scope wins and `design.md` gets updated.
 
-**Status:** planned, reviewed adversarially on November 26, 2026 against the scope and for technical feasibility. Not started.
+**Implementation status** — All seven phases are implemented on `paper-route-static-app`. The setup page links to the prototype when enabled. Open `/printers/pip` for the private chat, `/groups/friday-friends` for the print feed, or `/review/slips` for all 13 paper designs.
+
+For a local review, set `PRINTSWARM_PROTOTYPE=1` in the repository root’s `.env.local` and run `pnpm dev`. The browser walkthroughs run against a running app with `pnpm verify:prototype`. Install Chromium once with `pnpm --filter @printswarm/web exec playwright install chromium`, or set `PRINTSWARM_BROWSER_CHANNEL=chrome` to use installed Chrome. Set `PRINTSWARM_REVIEW_URL` to test a different origin.
+
+The walkthroughs simulate passkeys and use locally held fixtures. Real phone camera permissions, iOS Safari and scanning printed QRs still need a device walkthrough.
 
 ## What "static" means here
 
@@ -128,7 +132,7 @@ A small bar at the bottom of every prototype page.
 How the state works:
 
 - Viewer, scenario and mode are query parameters, so a link reproduces what the reviewer saw. Every internal link goes through `ReviewLink` so they're never dropped.
-- A client `ReviewStateProvider` in the prototype layout reads them once, inside `<Suspense>`. Without Suspense, `useSearchParams` fails the production build even though dev works.
+- The server layout and each page await the request-time prototype guard before rendering fixtures. Interactive leaves read the router’s query context and subscribe to browser memory through `useSyncExternalStore`. The layout stays on the server. These routes render their controls on the initial request without a Suspense fallback.
 - Pages read fixtures in client components. Server pages don't read `searchParams`.
 - Interaction state (sends, edits, approvals, replies) is in memory and resets on reload.
 

@@ -1,40 +1,152 @@
-import { day, fixtureFeed, groups, hour, lists, printers, PROTOTYPE_NOW, type DeliveryState, type FeedEntry, type Group, type PersonId, type Printer } from "./fixtures";
+import {
+  day,
+  fixtureFeed,
+  groups,
+  hour,
+  lists,
+  printers,
+  PROTOTYPE_NOW,
+  type DeliveryState,
+  type FeedEntry,
+  type Group,
+  type PersonId,
+  type Printer,
+} from "./fixtures";
 import { messageDocument, type PrintDocument } from "./print-document";
-export type Connection = { id: string; name: string; kind: "MCP" | "Token"; printerId: string };
-export type Approval = { personId?: PersonId; id: string; owner: PersonId; printerId: string; groupId: string; destinations: string[]; document: PrintDocument; deadline: number; outcome?: string };
-export type ChatTurn = { jobId?: string; role: "user" | "assistant"; text: string; approvalId?: string; document?: PrintDocument };
+export type Connection = {
+  fixture?: boolean;
+  id: string;
+  name: string;
+  kind: "MCP" | "Token";
+  printerId: string;
+};
+export type Approval = {
+  personId?: PersonId;
+  id: string;
+  owner: PersonId;
+  printerId: string;
+  groupId: string;
+  destinations: string[];
+  document: PrintDocument;
+  deadline: number;
+  outcome?: string;
+};
+export type ChatTurn = {
+  jobId?: string;
+  role: "user" | "assistant";
+  text: string;
+  approvalId?: string;
+  document?: PrintDocument;
+};
 export type ReviewData = ReturnType<typeof initialData>;
 export function initialData() {
-  return { pendingInvite:"", freshAccounts:[] as PersonId[], printers, groups, feed: fixtureFeed, lists, connections: printers.flatMap(printer =>
-    [{ id: "claude", name: "Claude Code", kind: "MCP" }, { id: "weather", name: "Morning weather", kind: "Token" }].map(agent => ({ ...agent, printerId: printer.id }) as Connection)),
-    approvals: { friday: {id:"friday",printerId:"pip",owner:"alex",groupId:"friday-friends",destinations:groups[0].printerIds,document:messageDocument("Saturday market","To Friday Friends","pip","Meet by the bread stall at ten?"),deadline:PROTOTYPE_NOW+hour} } as Record<string, Approval>, chats: {} as Record<string, ChatTurn[]>, replies: {} as Record<string, {text:string; image:string; author:PersonId}>,
-    profiles: {} as Partial<Record<PersonId, { name: string; avatar?: string; passkeys: string[] }>>, sharedDigests: [] as string[],
-    claims: {} as Record<string, PersonId>, captures: {} as Record<string, PrintDocument>, media: {} as Record<string,{owner:PersonId; printerId:string; groupId?:string; personId?:PersonId; clips:string[]}>, invites: {} as Record<string, { groupId: string; expires: number }>,
+  return {
+    pendingInvite: "",
+    freshAccounts: [] as PersonId[],
+    printers,
+    groups,
+    feed: fixtureFeed,
+    lists,
+    connections: printers.flatMap((printer) =>
+      [
+        { id: "claude", name: "Claude Code", kind: "MCP" },
+        { id: "weather", name: "Morning weather", kind: "Token" },
+      ].map((agent) => ({ ...agent, fixture: true, printerId: printer.id }) as Connection),
+    ),
+    approvals: {
+      friday: {
+        id: "friday",
+        printerId: "pip",
+        owner: "alex",
+        groupId: "friday-friends",
+        destinations: groups[0].printerIds,
+        document: messageDocument(
+          "Saturday market",
+          "To Friday Friends",
+          "pip",
+          "Meet by the bread stall at ten?",
+        ),
+        deadline: PROTOTYPE_NOW + hour,
+      },
+    } as Record<string, Approval>,
+    chats: {} as Record<string, ChatTurn[]>,
+    replies: {} as Record<string, { text: string; image: string; author: PersonId }>,
+    profiles: {} as Partial<
+      Record<PersonId, { name: string; avatar?: string; passkeys: string[] }>
+    >,
+    sharedDigests: [] as string[],
+    claims: {} as Record<string, PersonId>,
+    captures: {} as Record<string, PrintDocument>,
+    media: {} as Record<
+      string,
+      { owner: PersonId; printerId: string; groupId?: string; personId?: PersonId; clips: string[] }
+    >,
+    invites: {} as Record<string, { groupId: string; expires: number }>,
   };
 }
 export function associatedPrinters(all: Printer[], viewer: PersonId, scenario: string) {
-  return scenario === "no-printer" ? [] : all.filter(printer => printer.members.includes(viewer));
+  return ["no-printer", "guest"].includes(scenario)
+    ? []
+    : all.filter((printer) => printer.members.includes(viewer));
 }
 export function hasGroupAccess(group: Group, owned: Printer[]) {
-  return owned.some(printer => group.printerIds.includes(printer.id));
+  return owned.some((printer) => group.printerIds.includes(printer.id));
 }
-export function getGroupFeed(feed: FeedEntry[], group: Group, viewer: PersonId, owned: Printer[], personId?: PersonId) {
+export function getGroupFeed(
+  feed: FeedEntry[],
+  group: Group,
+  viewer: PersonId,
+  owned: Printer[],
+  personId?: PersonId,
+) {
   if (!hasGroupAccess(group, owned)) return [];
-  return feed.filter(entry => entry.groupId === group.id && (!personId || entry.personId === personId) && (!entry.personId || entry.personId === viewer || entry.author === viewer));
+  return feed.filter(
+    (entry) =>
+      entry.groupId === group.id &&
+      (!entry.subset ||
+        entry.author === viewer ||
+        owned.some(
+          (p) =>
+            group.printerIds.includes(p.id) && entry.deliveries.some((d) => d.printerId === p.id),
+        )) &&
+      (!personId || entry.personId === personId) &&
+      (!entry.personId || entry.personId === viewer || entry.author === viewer),
+  );
 }
 export function printState(printer: Printer, scenario: string): DeliveryState {
   if (printer.quiet || (scenario === "quiet" && printer.id === "fig")) return "held";
   if (scenario === "offline" && printer.id === "lantern") return "offline";
   return "queued";
 }
-export const deliveryCopy: Record<DeliveryState, string> = { queued: "Waiting to print", held: "Napping, prints at 6:00 PM", offline: "Offline, will print when back", printed: "Printed 12:02 PM", failed: "Didn’t print the first time", expired: "Expired after 7 days" };
+export const deliveryCopy: Record<DeliveryState, string> = {
+  queued: "Waiting to print",
+  held: "Napping, prints at 6:00 PM",
+  offline: "Offline, will print when back",
+  printed: "Printed 12:02 PM",
+  failed: "Didn’t print the first time",
+  expired: "Expired after 7 days",
+};
 export function clockTime(instant: number) {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(instant);
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/Chicago",
+  }).format(instant);
 }
 export function feedTime(instant: number) {
-  return PROTOTYPE_NOW - instant < 12 * hour ? clockTime(instant) : new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/Chicago" }).format(instant);
+  return PROTOTYPE_NOW - instant < 12 * hour
+    ? clockTime(instant)
+    : new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/Chicago" }).format(
+        instant,
+      );
 }
 export function keepsakeAge(scenario: string) {
-  const captureTime = PROTOTYPE_NOW - (scenario === "expired-keepsake" ? 31 * day : ["late-keepsake","signed-in-late"].includes(scenario) ? 3 * day : hour);
+  const captureTime =
+    PROTOTYPE_NOW -
+    (scenario === "expired-keepsake"
+      ? 31 * day
+      : ["late-keepsake", "signed-in-late"].includes(scenario)
+        ? 3 * day
+        : hour);
   return PROTOTYPE_NOW - captureTime;
 }

@@ -13,6 +13,11 @@ export type PrintDocument = {
   elements: PaperElement[];
 };
 
-export function messageDocument(title: string, audience: string, printerId: string, body: string): PrintDocument {
+export function messageDocument(
+  title: string,
+  audience: string,
+  printerId: string,
+  body: string,
+): PrintDocument {
   return { title, audience, printerId, theme: "message", elements: [{ type: "text", text: body }] };
 }
