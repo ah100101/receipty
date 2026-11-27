@@ -5,9 +5,9 @@ export type Approval = { personId?: PersonId; id: string; owner: PersonId; print
 export type ChatTurn = { jobId?: string; role: "user" | "assistant"; text: string; approvalId?: string; document?: PrintDocument };
 export type ReviewData = ReturnType<typeof initialData>;
 export function initialData() {
-  return { printers, groups, feed: fixtureFeed, lists, connections: printers.flatMap(printer =>
+  return { pendingInvite:"", freshAccounts:[] as PersonId[], printers, groups, feed: fixtureFeed, lists, connections: printers.flatMap(printer =>
     [{ id: "claude", name: "Claude Code", kind: "MCP" }, { id: "weather", name: "Morning weather", kind: "Token" }].map(agent => ({ ...agent, printerId: printer.id }) as Connection)),
-    approvals: { friday: {id:"friday",printerId:"pip",owner:"alex",groupId:"friday-friends",destinations:groups[0].printerIds,document:messageDocument("Saturday market","To Friday Friends","pip","Meet by the bread stall at ten?"),deadline:PROTOTYPE_NOW+hour} } as Record<string, Approval>, chats: {} as Record<string, ChatTurn[]>, replies: {} as Record<string, string>,
+    approvals: { friday: {id:"friday",printerId:"pip",owner:"alex",groupId:"friday-friends",destinations:groups[0].printerIds,document:messageDocument("Saturday market","To Friday Friends","pip","Meet by the bread stall at ten?"),deadline:PROTOTYPE_NOW+hour} } as Record<string, Approval>, chats: {} as Record<string, ChatTurn[]>, replies: {} as Record<string, {text:string; image:string; author:PersonId}>,
     profiles: {} as Partial<Record<PersonId, { name: string; avatar?: string; passkeys: string[] }>>, sharedDigests: [] as string[],
     claims: {} as Record<string, PersonId>, captures: {} as Record<string, PrintDocument>, media: {} as Record<string,{owner:PersonId; printerId:string; groupId?:string; personId?:PersonId; clips:string[]}>, invites: {} as Record<string, { groupId: string; expires: number }>,
   };
@@ -35,6 +35,6 @@ export function feedTime(instant: number) {
   return PROTOTYPE_NOW - instant < 12 * hour ? clockTime(instant) : new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/Chicago" }).format(instant);
 }
 export function keepsakeAge(scenario: string) {
-  const captureTime = PROTOTYPE_NOW - (scenario === "expired-keepsake" ? 31 * day : scenario === "late-keepsake" ? 3 * day : hour);
+  const captureTime = PROTOTYPE_NOW - (scenario === "expired-keepsake" ? 31 * day : ["late-keepsake","signed-in-late"].includes(scenario) ? 3 * day : hour);
   return PROTOTYPE_NOW - captureTime;
 }

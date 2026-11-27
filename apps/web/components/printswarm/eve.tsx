@@ -35,7 +35,7 @@ export function EveChat({printerId}:{printerId:string}){
 }
 function Thread({printerId}:{printerId:string}){
   const {data,viewer,scenario,name,owned,printer,base}=useDestination({printerId});
-  const key=viewer+"/"+printerId;
+  const key=(data.freshAccounts.includes(viewer)?"new/":"")+viewer+"/"+printerId;
   const turns=data.chats[key] ?? [];
   const [prompt,setPrompt]=useState("");
   const [pending,setPending]=useState<PrintDocument>();
