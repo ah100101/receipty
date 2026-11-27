@@ -11,7 +11,7 @@ import { Choice, Unavailable } from "./common";
 import { PrinterName, PrinterTile } from "./identity";
 import { ReviewLink, reviewHref, updateReview, useReview } from "./review";
 import { submitSlip } from "./destination";
-import { readImage } from "./image-file";
+import { PhotoPicker } from "./photo-picker";
 import { messageDocument } from "@/lib/prototype/print-document";
 import { day, people, PROTOTYPE_NOW, type Printer } from "@/lib/prototype/fixtures";
 
@@ -250,7 +250,6 @@ function GroupEntry() {
   const router = useRouter();
   const [chosenPrinter, setPrinterId] = useState("");
   const [image, setImage] = useState("");
-  const [error, setError] = useState("");
   const [readingPhoto, setReadingPhoto] = useState(false);
   const printer = owned.find((p) => p.id === chosenPrinter) ?? owned[0];
   if (mode === "service" || scenario === "guest" || !printer)
@@ -279,39 +278,17 @@ function GroupEntry() {
                 router.push(reviewHref("/groups/" + id, query));
               }}
             >
-              <label className="group-photo">
-                <input
-                  className="sr-only"
-                  type="file"
-                  accept="image/*"
-                  disabled={readingPhoto}
-                  aria-label="Group photo"
-                  onChange={async (event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (!file) return;
-                    setReadingPhoto(true);
-                    setError("");
-                    try {
-                      setImage(await readImage(file));
-                    } catch (reason) {
-                      setError(String(reason));
-                    } finally {
-                      setReadingPhoto(false);
-                    }
-                  }}
-                />
-                <span className="photo-tile">
-                  {image ? (
-                    <img src={image} width="52" height="52" alt="" />
-                  ) : (
-                    <ImagePlus aria-hidden="true" />
-                  )}
-                </span>
-                <span>
-                  {readingPhoto ? "Reading photo…" : image ? "Change photo" : "Add group photo"}
-                </span>
-              </label>
+              <PhotoPicker
+                label={image ? "Change group photo" : "Add group photo"}
+                onPhoto={setImage}
+                onReadingChange={setReadingPhoto}
+              >
+                {image ? (
+                  <img src={image} width="52" height="52" alt="" />
+                ) : (
+                  <ImagePlus aria-hidden="true" />
+                )}
+              </PhotoPicker>
               <label className="field">
                 Group name
                 <Input
@@ -338,11 +315,6 @@ function GroupEntry() {
                     <PrinterTile printer={printer} size={20} />
                     <PrinterName printer={printer} />
                   </span>
-                </p>
-              )}
-              {error && (
-                <p role="alert" className="error">
-                  {error}
                 </p>
               )}
               <Button type="submit" disabled={readingPhoto}>

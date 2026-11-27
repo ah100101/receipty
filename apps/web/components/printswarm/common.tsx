@@ -15,12 +15,14 @@ import { PageHeader } from "./shell-parts";
 import { ReviewLink } from "./review";
 export function Confirm({
   trigger,
+  triggerLabel,
   title,
   description,
   confirm,
   onConfirm,
 }: {
   trigger: string;
+  triggerLabel?: string;
   title: string;
   description: string;
   confirm: string;
@@ -28,7 +30,9 @@ export function Confirm({
 }) {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" />}>{trigger}</DialogTrigger>
+      <DialogTrigger render={<Button variant="outline" aria-label={triggerLabel} />}>
+        {trigger}
+      </DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

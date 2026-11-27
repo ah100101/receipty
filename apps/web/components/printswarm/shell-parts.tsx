@@ -15,19 +15,15 @@ export function PageHeader({
 }: {
   title: ReactNode;
   icon?: ReactNode;
-  back?: { href: string; label: string };
+  back?: { href: string; parent: string };
   menu?: ReactNode;
 }) {
   return (
-    <header className="page-header">
+    <header className={back ? "page-header detail-header" : "page-header"}>
       {back && (
-        <ReviewLink
-          className="header-back"
-          href={back.href}
-          aria-label={back.label}
-          title={back.label}
-        >
+        <ReviewLink className="header-back" href={back.href} aria-label={"Back to " + back.parent}>
           <ArrowLeft aria-hidden="true" />
+          <span>{back.parent}</span>
         </ReviewLink>
       )}
       {!back && icon}

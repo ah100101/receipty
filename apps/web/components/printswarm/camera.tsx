@@ -351,7 +351,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     <Workspace>
       <PageHeader
         title={booth ? "Photo Booth" : "Camera"}
-        back={{ href: home, label: "Back to " + (group?.name ?? sender.name) }}
+        back={{ href: home, parent: group?.name ?? sender.name }}
       />
       <div className="content">
         {stage === "countdown" ? (

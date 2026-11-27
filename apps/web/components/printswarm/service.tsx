@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Cable, Copy as CopyIcon, KeyRound, Settings, Terminal } from "lucide-react";
+import { Cable, Copy as CopyIcon, KeyRound, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Choice, Confirm, Unavailable } from "./common";
@@ -93,7 +93,11 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
                   delivery={
                     printer.quietHours !== undefined && (state === "queued" || state === "held")
                       ? { printerId, ...availability }
-                      : { printerId, state, resumeAt: state === "held" ? "18:00" : undefined }
+                      : {
+                          printerId,
+                          state,
+                          resumeAt: state === "held" ? "18:00" : undefined,
+                        }
                   }
                 />
               </div>
@@ -136,20 +140,19 @@ export function AgentConnections({ printerId }: { printerId: string }) {
     <Workspace>
       <PageHeader
         title="Connect my agent"
-        back={{ href: "/printers/" + printerId + "/console", label: "Back to printer console" }}
-        icon={<Cable />}
+        back={{
+          href: "/printers/" + printerId + "/console",
+          parent: "Printer console",
+        }}
       />
-      <div className="content">
+      <div className="content detail-content connection-settings">
         <section className="stack">
-          <div className="row">
-            <Terminal size={20} />
-            <h2>Connect with MCP</h2>
-          </div>
+          <h2>Connect with MCP</h2>
 
           <code>{command}</code>
           <div className="actions">
             <CopyButton value={command} />
-            <ReviewLink className="button primary" href={"/connect/consent?printer=" + printerId}>
+            <ReviewLink className="button" href={"/connect/consent?printer=" + printerId}>
               Review consent
             </ReviewLink>
           </div>
@@ -164,7 +167,8 @@ export function AgentConnections({ printerId }: { printerId: string }) {
                   <small className="text-meta block">{c.kind}</small>
                 </span>
                 <Confirm
-                  trigger={"Revoke " + c.name}
+                  trigger="Revoke"
+                  triggerLabel={"Revoke " + c.name}
                   title={"Revoke " + c.name + "?"}
                   description={"This connection loses access to " + printer.name + "."}
                   confirm="Revoke connection"
@@ -201,14 +205,13 @@ export function AgentConnections({ printerId }: { printerId: string }) {
             setTokenName("");
           }}
         >
-          <div className="row">
-            <KeyRound size={20} />
-            <h2>Script token</h2>
-          </div>
+          <h2>Script token</h2>
           <label className="field">
             Token name
             <Input
               required
+              pattern={".*\\S.*"}
+              title="Enter a name for this token."
               name="tokenName"
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
@@ -216,7 +219,8 @@ export function AgentConnections({ printerId }: { printerId: string }) {
             />
           </label>
           <div>
-            <Button variant="outline" type="submit">
+            <Button type="submit">
+              <KeyRound aria-hidden="true" />
               Create token
             </Button>
           </div>

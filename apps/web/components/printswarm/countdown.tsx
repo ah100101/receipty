@@ -34,7 +34,9 @@ export function PrintCountdown({
   return (
     <section className="countdown stack">
       <div className="countdown-paper">
-        <Slip document={document} />
+        <div className="countdown-preview" role="region" aria-label="Slip preview" tabIndex={0}>
+          <Slip document={document} />
+        </div>
         <div className="stack compact">
           <p>{summary}</p>
           <p className="text-meta">{destinations.map((printer) => printer.name).join(", ")}</p>

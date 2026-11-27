@@ -79,7 +79,7 @@ Every route works at 390 px (phone) and from 1280 px (centered desktop column wi
 | `/groups/[groupId]/people/[personId]` | Slips addressed to one person | Morgan at two printers gets one slip at each, one reply total |
 | `/groups/[groupId]/booth`, `/printers/[printerId]/booth` | Photo Booth for that destination: three shots, then the print countdown | Everyone (4 slips), party printer picked (6 slips), compliment mode, retake, stopped, budget used up (clean photos, no captions or invented names), camera refused (placeholder frames) |
 | `/groups/[groupId]/camera`, `/printers/[printerId]/camera` | Camera with retake and review, then the print countdown | Accepted, retaken, kept without printing |
-| `/todo`, `/printers/[printerId]/todo`, `/printers/[printerId]/todo/[listId]` | Personal and printer-shared lists, tags, print a list | Personal, shared, a name tag that grants no access |
+| `/todo`, `/todo/today`, `/printers/[printerId]/todo`, `/printers/[printerId]/todo/[listId]` | Personal and printer-shared lists, tags, a personal daily checklist, filtered paper slips | Personal, shared, a name tag that grants no access |
 | `/groups/[groupId]/settings` | Name, image, printers, remove dialog, print invite with its lifetime | Remove fig, remove the founding printer, choose 60, 14 or 1 days |
 | `/account` | Display name, avatar, passkeys, sign out | One passkey, two passkeys |
 
@@ -115,7 +115,7 @@ Build these once, in `components/printswarm/`.
 | `FeedItem` and `DeliveryLine` with all six states from `design.md` | Feeds, console job list, Eve tool results |
 | `Composer` with a media menu with labelled icons and a separate print settings control | Feeds and Eve chat |
 | `PrintCountdown` | Booth, Camera, Eve own-printer prints, composer sends |
-| `ApprovalCard` | Shared approval route, linked from Eve |
+| `ApprovalCard` | Inline in the requesting chat and on the shared approval route |
 | `ReviewLink` | Every internal link, so the viewer and scenario stay in the URL |
 
 Fixture slips are draft print documents: a JSON composition of the elements in `product-scope.md` (photo, caption, heading, text, tag, labelled QR, divider, rows and stacks) plus a theme. The draft type lives in `lib/prototype/print-document.ts` and is replaced by the versioned public schema when the renderer is built.

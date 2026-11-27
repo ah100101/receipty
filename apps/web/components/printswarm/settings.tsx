@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { KeyRound } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Confirm, Unavailable } from "./common";
@@ -14,7 +14,7 @@ import { QuietHours } from "./quiet-hours";
 import { PrinterIdentityForm } from "./printer-identity-form";
 import { Avatar, PrinterName, PrinterTile } from "./identity";
 import { submitSlip } from "./destination";
-import { readImage } from "./image-file";
+import { PhotoPicker } from "./photo-picker";
 import { messageDocument } from "@/lib/prototype/print-document";
 import { people } from "@/lib/prototype/fixtures";
 
@@ -52,7 +52,7 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
         title="Printer settings"
         back={{
           href: "/printers/" + printerId + (mode === "service" ? "/console" : ""),
-          label: "Back to " + printer.name,
+          parent: mode === "service" ? "Printer console" : printer.name,
         }}
       />
       <div className="content settings-content">
@@ -160,6 +160,7 @@ function AccountForm() {
   };
   const [draftName, setDraftName] = useState(profile.name);
   const [image, setImage] = useState(profile.avatar);
+  const [readingPhoto, setReadingPhoto] = useState(false);
   if (scenario === "guest")
     return (
       <>
@@ -176,13 +177,10 @@ function AccountForm() {
     );
   return (
     <Workspace>
-      <PageHeader
-        title="Account"
-        icon={<Avatar name={name} image={profile.avatar} color={owned[0]?.color} />}
-      />
-      <div className="content">
+      <PageHeader title="Account" />
+      <div className="content account-content">
         <form
-          className="stack"
+          className="profile-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (!draftName.trim()) return;
@@ -196,6 +194,13 @@ function AccountForm() {
             toast.success("Profile saved");
           }}
         >
+          <PhotoPicker
+            label="Change profile photo"
+            onPhoto={setImage}
+            onReadingChange={setReadingPhoto}
+          >
+            <Avatar name={draftName || profile.name} image={image} color={owned[0]?.color} />
+          </PhotoPicker>
           <label className="field">
             Display name
             <Input
@@ -206,32 +211,18 @@ function AccountForm() {
               onChange={(e) => setDraftName(e.target.value)}
             />
           </label>
-          <label className="field">
-            Avatar
-            <Input
-              type="file"
-              name="avatar"
-              accept="image/*"
-              onChange={async (e) => {
-                if (e.target.files?.[0])
-                  try {
-                    setImage(await readImage(e.target.files[0]));
-                  } catch (reason) {
-                    toast.error(String(reason));
-                  }
-              }}
-            />
-          </label>
           <Button
             type="submit"
             disabled={
-              !draftName.trim() || (draftName.trim() === profile.name && image === profile.avatar)
+              readingPhoto ||
+              !draftName.trim() ||
+              (draftName.trim() === profile.name && image === profile.avatar)
             }
           >
             Save profile
           </Button>
         </form>
-        <section className="stack">
+        <section className="account-section">
           <h2>Passkeys</h2>
           {profile.passkeys.map((key) => (
             <div key={key} className="row">
@@ -256,20 +247,22 @@ function AccountForm() {
                   }))
                 }
               >
-                Add passkey
+                <Plus aria-hidden="true" /> Add passkey
               </Button>
             </div>
           )}
         </section>
-        <Disclosure title="Your printers">
+        <section className="account-section">
+          <h2>Your printers</h2>
           {owned.map((printer) => (
             <ReviewLink
-              className="nav-item"
+              className="settings-link"
               key={printer.id}
               href={"/printers/" + printer.id + "/settings"}
             >
               <PrinterTile printer={printer} />
               <PrinterName printer={printer} />
+              <ChevronRight aria-hidden="true" />
             </ReviewLink>
           ))}
           {!owned.length && (
@@ -277,13 +270,13 @@ function AccountForm() {
               Claim a printer
             </ReviewLink>
           )}
-        </Disclosure>
-        <div>
+        </section>
+        <div className="account-exit">
           <Button
-            variant="ghost"
+            variant="outline"
             onClick={() => router.replace(reviewHref("/account", query, { scenario: "guest" }))}
           >
-            Sign out
+            <LogOut aria-hidden="true" /> Sign out
           </Button>
         </div>
       </div>

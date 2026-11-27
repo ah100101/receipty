@@ -51,7 +51,8 @@ async function walkthrough(run, activeBrowser = browser) {
   }
   async function chooseRecipients(names) {
     await btn("Print settings").click();
-    for (const name of names) await btn(name).click();
+    await select("Recipients", "printers");
+    for (const name of names) await page.getByRole("checkbox", { name, exact: true }).check();
     await btn("Done").click();
   }
   try {
@@ -181,10 +182,14 @@ test("private chat and shared approval", () =>
     await page.getByText("Sent to the print queue.").waitFor();
     await page.getByLabel("Message pip").fill("Send Friday Friends: Lunch at noon");
     await btn("Send").click();
-    await page.getByRole("link", { name: "Open shared approval" }).click();
-    await page.waitForURL("**/approvals/**");
+    await btn("Print to 4 printers").waitFor();
+    await btn("Open navigation").click();
+    const nav = page.getByRole("navigation", { name: "Workspace" });
+    assert.equal(await nav.getByRole("link", { name: /Last print|approval/i }).count(), 0);
+    await page.keyboard.press("Escape");
     await select("Viewing as", "morgan");
     await page.waitForURL("**viewer=morgan");
+    await page.getByRole("link", { name: /From Alex.*Review slip/ }).click();
     await btn("Print to 4 printers").click();
     await page.getByRole("heading", { name: "Approved by Morgan" }).waitFor();
     assert.equal(await page.getByText("Here’s the slip for your printer.").count(), 0);
@@ -235,16 +240,13 @@ test("claim, paper reply permissions and keepsake download", () =>
 test("shared lists, leaving, passkeys and slip gallery", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/printers/pip/todo/kitchen");
-    await page.getByLabel("Task name").fill("Buy lemons");
-    await page.getByLabel("Tag (optional)").fill("Morgan");
+    await page.getByLabel("Task name").fill("Buy lemons #Morgan");
     await btn("Add task").click();
     await page.getByRole("checkbox", { name: "Buy lemons" }).click();
     await select("Viewing as", "morgan");
     await page.waitForURL("**viewer=morgan");
-    assert.equal(
-      await page.getByRole("checkbox", { name: "Buy lemons" }).getAttribute("aria-checked"),
-      "true",
-    );
+    await page.getByRole("button", { name: /^Completed/ }).click();
+    assert.equal(await page.getByRole("checkbox", { name: "Buy lemons" }).isChecked(), true);
     await go("/printers/pip/settings");
     await page.locator("summary").filter({ hasText: "People at this printer" }).click();
     await btn("Leave printer").click();
@@ -307,8 +309,7 @@ test("a phone author can preview an addressed slip, change its audience and keep
     await go("/groups/friday-friends");
     await page.getByLabel("Slip text").fill("Coffee on Saturday?");
     await btn("Print settings").click();
-    await page.getByRole("combobox", { name: "Address someone" }).fill("Morgan");
-    await page.getByRole("option", { name: "Morgan", exact: true }).click();
+    await select("Recipients", "morgan");
     await select("Reply window", "4");
     await page.getByText("Preview slip", { exact: true }).click();
     const preview = page.getByRole("dialog");
@@ -322,7 +323,7 @@ test("a phone author can preview an addressed slip, change its audience and keep
     );
     await btn("Print 2 slips").click();
     await btn("Print settings").click();
-    await btn("Everyone").click();
+    await select("Recipients", "everyone");
     await btn("Done").click();
     await page.getByRole("status").filter({ hasText: "Paused" }).waitFor();
     await btn("Stop").click();
@@ -348,8 +349,9 @@ test("mobile group setup keeps both tabs above the form and carries the chosen p
     await btn("Create group").click();
     await page.getByRole("heading", { name: "Sunday table" }).waitFor();
     await btn("Print settings").click();
-    await btn("lantern").waitFor();
-    assert.equal(await btn("pip").count(), 0);
+    await select("Recipients", "printers");
+    await page.getByRole("checkbox", { name: "lantern" }).waitFor();
+    assert.equal(await page.getByRole("checkbox", { name: "pip" }).count(), 0);
   }));
 
 test("To-do opens from navigation and respects printer membership in both modes", () =>
@@ -383,7 +385,6 @@ test("a printer's shared name, icon and quiet range follow it across screens", (
     await btn("Shuffle name").click();
     assert.notEqual(await page.getByLabel("Printer and agent name").inputValue(), first);
     await page.getByLabel("Printer and agent name").fill("sprig");
-    await page.getByText("Appearance and voice", { exact: true }).click();
     await page.getByRole("radio", { name: "teal", exact: true }).check();
     await page.getByRole("radio", { name: "leaf", exact: true }).check();
     await btn("Save changes").click();
@@ -422,4 +423,100 @@ test("a printer's shared name, icon and quiet range follow it across screens", (
     await quiet.click();
     await btn("Clear schedule").click();
     await quiet.filter({ hasText: "Off" }).waitFor();
+  }));
+
+test("a list can capture multiple tasks, undo edits and print the filtered checklist", () =>
+  walkthrough(async ({ go, page, btn, select }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await go("/printers/pip/todo/kitchen");
+    await page
+      .getByRole("textbox", { name: "Task name" })
+      .fill("Buy lemons #Market\nBuy thyme #Market\nPost letter");
+    await btn("Add 3 tasks").click();
+    await select("Filter by tag", "Market");
+    const lemons = page.getByRole("checkbox", {
+      name: "Buy lemons",
+      exact: true,
+    });
+    await lemons.click();
+    await btn("Undo").click();
+    assert.equal(await lemons.isChecked(), false);
+    await btn("Edit Buy thyme").click();
+    await btn("Delete task").click();
+    await btn("Undo").click();
+    await btn("Edit Buy thyme").click();
+    await page.getByRole("textbox", { name: "Task", exact: true }).fill("Buy mint");
+    await btn("Save task").click();
+    await btn("Print list").click();
+    const slip = page.locator(".countdown .slip");
+    await slip.getByText("[ ] Buy mint · Market", { exact: true }).waitFor();
+    assert.doesNotMatch(await slip.innerText(), /Post letter|Soak the beans/);
+    await btn("Stop").click();
+    await select("Filter by tag", "");
+    await page.getByRole("checkbox", { name: "Post letter" }).waitFor();
+  }));
+
+test("the account photo updates, sign out works, and a named token can be created", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go("/account");
+    await page.getByRole("link", { name: "pip", exact: true }).waitFor();
+    await page.getByLabel("Change profile photo").setInputFiles({
+      name: "portrait.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S9sAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    await page.getByLabel("Display name").fill("Alex Green");
+    await btn("Save profile").click();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Alex Green" }).locator("img").waitFor();
+    await page.keyboard.press("Escape");
+    await btn("Sign out").click();
+    await page.getByRole("heading", { name: "Signed out" }).waitFor();
+    await go("/printers/pip/connect");
+    await page.getByLabel("Token name").fill("Kitchen calendar");
+    await btn("Create token").click();
+    await page
+      .locator("code")
+      .filter({ hasText: /^prototype_/ })
+      .waitFor();
+    await page.getByRole("link", { name: "Back to Printer console" }).click();
+    await page.getByRole("heading", { name: "Printer console" }).waitFor();
+    await go("/groups/friday-friends/people/morgan");
+    assert.equal(await page.locator(".page-header .header-back").count(), 0);
+    await go("/printers/pip");
+    await page.getByText("Daily token budget", { exact: false }).waitFor();
+    assert.equal(await page.locator(".token-budget strong").innerText(), "$5");
+  }));
+
+test("Today prints across lists, keeps selections private, and completes the original task", () =>
+  walkthrough(async ({ go, page, btn, select }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go("/todo");
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await btn("Choose tasks").click();
+    await page.getByRole("checkbox", { name: "Return the library book" }).check();
+    await page.getByRole("checkbox", { name: "Pick up sourdough" }).check();
+    await btn("Done").click();
+    await btn("Print my day").click();
+    const slip = page.locator(".countdown .slip");
+    await slip.getByText("My errands", { exact: true }).waitFor();
+    await slip.getByText("Kitchen list", { exact: true }).waitFor();
+    await slip.getByText("Open my day", { exact: true }).waitFor();
+    await btn("Print now").click();
+    await page.getByRole("checkbox", { name: "Pick up sourdough" }).click();
+    await page.getByRole("link", { name: "Back to To-do" }).click();
+    await page.getByRole("link", { name: /Kitchen list/ }).click();
+    await page.getByRole("button", { name: /^Completed/ }).click();
+    assert.equal(await page.getByRole("checkbox", { name: "Pick up sourdough" }).isChecked(), true);
+    await page.getByRole("link", { name: "Back to To-do" }).click();
+    await page.getByRole("link", { name: "Today", exact: true }).click();
+    await select("Viewing as", "morgan");
+    await btn("Choose tasks").waitFor();
+    assert.equal(await page.getByRole("checkbox").count(), 0);
+    await go("/todo/today?plan=alex%2F2026-11-26&viewer=morgan");
+    await page.getByRole("heading", { name: "Access unavailable" }).waitFor();
   }));

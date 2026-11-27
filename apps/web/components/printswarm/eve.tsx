@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, History, Printer as PrinterIcon, Settings, Stamp } from "lucide-react";
+import { ArrowUp, Printer as PrinterIcon, Settings } from "lucide-react";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Disclosure } from "./disclosure";
+import { ApprovalCard } from "./approval";
 import { ComposerMenu } from "./composer-menu";
 import { DeliveryLine } from "./delivery";
 import { PrintCountdown } from "./countdown";
@@ -19,12 +20,7 @@ import { ReviewLink, updateReview } from "./review";
 import { submitSlip, useDestination } from "./destination";
 import { Slip } from "./slip";
 export function EveHeader({ printerId }: { printerId: string }) {
-  const { allowed, printer, base, owned, data, viewer, scenario } = useDestination({ printerId });
-  const fresh = data.freshAccounts.includes(viewer);
-  const turns = data.chats[(fresh ? "new/" : "") + viewer + "/" + printerId] ?? [];
-  const linkedApprovals = new Set(turns.map((turn) => turn.approvalId));
-  const previousRecipe =
-    !fresh && !turns.length && viewer === "alex" && printerId === "pip" && scenario === "normal";
+  const { allowed, printer, base, owned } = useDestination({ printerId });
   if (!allowed || !printer)
     return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
   return (
@@ -42,32 +38,6 @@ export function EveHeader({ printerId }: { printerId: string }) {
             <PrinterIcon aria-hidden="true" />
             Printer console
           </ReviewLink>
-          {previousRecipe && (
-            <Disclosure
-              title={
-                <>
-                  <History aria-hidden="true" />
-                  Last print
-                </>
-              }
-            >
-              <Slip document={recipe} />
-            </Disclosure>
-          )}
-          {Object.values(data.approvals)
-            .filter(
-              (approval) => approval.printerId === printerId && !linkedApprovals.has(approval.id),
-            )
-            .map((approval) => (
-              <ReviewLink
-                className="nav-item"
-                key={approval.id}
-                href={base + "/approvals/" + approval.id}
-              >
-                <Stamp aria-hidden="true" />
-                {approval.document.title} · {approval.outcome ?? "Pending approval"}
-              </ReviewLink>
-            ))}
         </>
       }
     />
@@ -82,6 +52,10 @@ function Thread({ printerId }: { printerId: string }) {
   const { data, viewer, scenario, name, owned, printer, base } = useDestination({ printerId });
   const key = (data.freshAccounts.includes(viewer) ? "new/" : "") + viewer + "/" + printerId;
   const turns = data.chats[key] ?? [];
+  const sharedRequests = Object.values(data.approvals).filter(
+    (approval) =>
+      approval.printerId === printerId && approval.owner !== viewer && !approval.outcome,
+  );
   const [prompt, setPrompt] = useState("");
   const [pending, setPending] = useState<PrintDocument>();
   const tail = useRef<HTMLDivElement>(null);
@@ -171,7 +145,7 @@ function Thread({ printerId }: { printerId: string }) {
   return (
     <>
       <div className="content chat-history">
-        {!turns.length && !ownMedia.length && (
+        {!turns.length && !ownMedia.length && !sharedRequests.length && (
           <div className="chat-empty">
             <p>
               {scenario === "budget"
@@ -180,6 +154,16 @@ function Thread({ printerId }: { printerId: string }) {
             </p>
           </div>
         )}
+        {sharedRequests.map((approval) => (
+          <ReviewLink
+            className="shared-request"
+            key={approval.id}
+            href={base + "/approvals/" + approval.id}
+          >
+            <span>{approval.document.title}</span>
+            <span className="text-link">Review slip</span>
+          </ReviewLink>
+        ))}
         <div role="log" aria-label="Private conversation" className="stack">
           {turns.map((t, i) => (
             <Message align={t.role === "user" ? "end" : "start"} key={i}>
@@ -190,7 +174,7 @@ function Thread({ printerId }: { printerId: string }) {
                     <BubbleContent>{t.text}</BubbleContent>
                   </Bubble>
                 ) : (
-                  <p>{t.text}</p>
+                  !t.approvalId && <p>{t.text}</p>
                 )}
                 {t.document && (
                   <Disclosure title="Print result" open>
@@ -203,10 +187,8 @@ function Thread({ printerId }: { printerId: string }) {
                         ))}
                   </Disclosure>
                 )}
-                {t.approvalId && (
-                  <ReviewLink className="text-link" href={base + "/approvals/" + t.approvalId}>
-                    Open shared approval
-                  </ReviewLink>
+                {t.approvalId && data.approvals[t.approvalId] && (
+                  <ApprovalCard approval={data.approvals[t.approvalId]} />
                 )}
               </MessageContent>
             </Message>
@@ -282,6 +264,22 @@ function Thread({ printerId }: { printerId: string }) {
             </Button>
           </form>
         )}
+        <p className="token-budget">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="currentColor"
+            aria-hidden="true"
+            shapeRendering="crispEdges"
+          >
+            <path
+              fillRule="evenodd"
+              d="M5 1h6v2h2v2h2v6h-2v2h-2v2H5v-2H3v-2H1V5h2V3h2zm0 3v1H4v6h1v1h6v-1h1V5h-1V4zM6 6h4v1H9v3H7V7H6z"
+            />
+          </svg>
+          Daily token budget <strong>$5</strong>
+        </p>
       </div>
     </>
   );

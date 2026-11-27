@@ -16,22 +16,29 @@ export function FeedHeader(props: Destination) {
   const { group, allowed, data, base, owned } = useDestination(props);
   if (!group || !allowed)
     return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
-  const person =
-    props.personId && Object.hasOwn(people, props.personId)
-      ? people[props.personId as keyof typeof people]
-      : undefined;
+  const personId = props.personId as keyof typeof people | undefined;
+  const person = personId && (data.profiles[personId]?.name ?? people[personId]);
   return (
     <PageHeader
       icon={
-        person ? <Avatar name={person} /> : <GroupMosaic group={group} printers={data.printers} />
+        person ? (
+          <Avatar
+            name={person}
+            image={personId && data.profiles[personId]?.avatar}
+            color={data.printers.find((p) => personId && p.members.includes(personId))?.color}
+          />
+        ) : (
+          <GroupMosaic group={group} printers={data.printers} />
+        )
       }
       title={person ?? group.name}
-      back={person ? { href: base, label: "Back to " + group.name } : undefined}
       menu={
-        <ReviewLink className="nav-item" href={base + "/settings"}>
-          <Settings aria-hidden="true" />
-          Group settings
-        </ReviewLink>
+        !person && (
+          <ReviewLink className="nav-item" href={base + "/settings"}>
+            <Settings aria-hidden="true" />
+            Group settings
+          </ReviewLink>
+        )
       }
     />
   );
@@ -120,7 +127,7 @@ export function FeedHistory(props: Destination) {
       {feed.length ? (
         feed.map((entry) => <FeedItem key={entry.id} entry={entry} />)
       ) : (
-        <p>Your first slip will appear here.</p>
+        <p className="empty-feed">No slips yet.</p>
       )}
     </div>
   );

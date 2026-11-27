@@ -49,6 +49,7 @@ export function initialData() {
     groups,
     feed: fixtureFeed,
     lists,
+    dailyPlans: {} as Record<string, string[]>,
     connections: printers.flatMap((printer) =>
       [
         { id: "claude", name: "Claude Code", kind: "MCP" },
@@ -90,6 +91,12 @@ export function associatedPrinters(all: Printer[], viewer: PersonId, scenario: s
   return ["no-printer", "guest"].includes(scenario)
     ? []
     : all.filter((printer) => printer.members.includes(viewer));
+}
+export function accessibleLists(data: ReviewData, viewer: PersonId, printers: Printer[]) {
+  return data.lists.filter((list) =>
+    printers.some((printer) => printer.id === list.printerId) &&
+    (!list.owner || (list.owner === viewer && !!list.fresh === data.freshAccounts.includes(viewer))),
+  );
 }
 export function hasGroupAccess(group: Group, owned: Printer[]) {
   return owned.some((printer) => group.printerIds.includes(printer.id));

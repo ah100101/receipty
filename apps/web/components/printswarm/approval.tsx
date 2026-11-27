@@ -9,7 +9,7 @@ import { PageHeader, Workspace } from "./shell-parts";
 import { Unavailable } from "./common";
 import { updateReview, useReview } from "./review";
 import { submitSlip } from "./destination";
-function ApprovalCard({ approval }: { approval: Approval }) {
+export function ApprovalCard({ approval }: { approval: Approval }) {
   const { data, viewer, scenario, owned, mode } = useReview();
   if (mode === "service" || scenario === "guest" || !owned.some((p) => p.id === approval.printerId))
     return <Unavailable />;
@@ -105,7 +105,10 @@ export function ApprovalPage({ printerId, approvalId }: { printerId: string; app
     <Workspace>
       <PageHeader
         title="Print approval"
-        back={{ href: "/printers/" + printerId, label: "Back to printer" }}
+        back={{
+          href: "/printers/" + printerId,
+          parent: owned.find((p) => p.id === printerId)!.name,
+        }}
       />
       <div className="content">
         <ApprovalCard approval={approval} />

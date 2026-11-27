@@ -109,7 +109,7 @@ Rules:
 
 **Layout**
 
-Use a single reading column on phones and desktops. Use one title row with the navigation menu on the right. A detail screen has a back arrow on the left. Keep status and instructions with the content they describe. Align the header and content to the same column, up to 720 px wide. The wordmark, account switcher and review tools live inside the navigation drawer.
+Use a single reading column on phones and desktops. Printer chats, groups and DMs use the same identity and title row with the navigation menu on the right. On detail screens, place a small parent link opposite the menu and the page heading below it. Keep status and instructions with the content they describe. Align the header and content to the same column, up to 720 px wide. The wordmark, account switcher and review tools live inside the navigation drawer.
 
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
@@ -162,20 +162,30 @@ Keep the additions menu, text field and primary send or print action on one line
 
 The `+` menu contains media actions, each with a labelled Lucide icon. Group authors use the sliders button for recipients, the reply window and the slip preview. To-do opens from navigation. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
 
+The mobile print-settings sheet aligns its two native selectors to the same edges. Reveal individual printer checkboxes when a sender chooses a subset. A direct message retains its recipient. Show one focus indicator for keyboard navigation.
+
+### To-do
+
+The list index separates personal and shared lists. Each row shows upcoming tasks and remaining work. Today is a personal selection across accessible lists. Completing a task there updates the source list. Capture multiple tasks by pasting one per line, optionally ending each with a tag. Keep completed tasks behind a single disclosure and offer Undo when checking off or deleting a task.
+
+Print the tasks visible under the current tag and completion filter. The paper QR opens the original live list. Today prints one pocket checklist grouped by source list, with a code for that account and day.
+
 ### Expandable sections
 
 A native disclosure has a full-width keyboard-focusable row, a trailing chevron and a 44 px minimum target. Align the expanded fields to the summary. A delivery breakdown uses a compact inset so individual printers read as part of the same receipt.
 
+The private agent composer shows a small pixel token and a read-only daily budget. The static preview shows a $5 daily allowance.
+
 ### Printer settings
 
-Show the printer tile beside its editable name. A shuffled suggestion stays in the draft until saved. The tile previews the selected colour and pixel icon. Quiet hours use daily start and end times in the printer’s local time zone and may span midnight.
+Show the printer tile beside its editable name. Keep colour, icon and voice visible together. A shuffled suggestion stays in the draft until saved. The tile previews the selected colour and pixel icon. Quiet hours use daily start and end times in the printer’s local time zone and may span midnight.
 
 ### Buttons
 
 | Kind | Look | Use |
 | --- | --- | --- |
 | Primary | Accent fill, white Figtree 600, pill, 44 px tall | One per screen |
-| Secondary | Quiet text, 44 px target | Tools, Print invite |
+| Secondary | Fine outline, 44 px target | Standalone actions such as Add passkey and Sign out |
 | Selected | `--ink` fill, `--slip` text | Selected chip or navigation item |
 | Destructive | Deadline-red fill, white text | Only inside a confirmation dialog |
 | Icon | 44 px target, visible focus, `aria-label` | Header and composer |
@@ -201,7 +211,7 @@ This is the default ending for any flow that produces something to print: Photo 
 
 ### Approval card
 
-Used for Eve's social sends. It shows only the proposed slip and the destinations, never the chat that produced it. It has two buttons, "Print to 4 printers" (primary) and "Don't send", plus a meta line with the approval deadline.
+Render approvals for Eve’s social sends in the originating thread. Other members can review the proposed slip from the printer page. The drawer contains destinations and tools. It shows only the proposed slip and the destinations, never the chat that produced it. It has two buttons, "Print to 4 printers" (primary) and "Don't send", plus a meta line with the approval deadline.
 
 ## Voice and copy
 

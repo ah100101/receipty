@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PrinterTile } from "./identity";
-import { Disclosure } from "./disclosure";
 import type { Printer } from "@/lib/prototype/fixtures";
 
 const nameIdeas = [
@@ -129,7 +128,7 @@ export function PrinterIdentityForm({
       <span className="sr-only" role="status">
         {announcement}
       </span>
-      <Disclosure title={editVoice ? "Appearance and voice" : "Appearance"}>
+      <div className="identity-fields">
         <fieldset className="identity-choices">
           <legend>Printer colour</legend>
           <div className="palette">
@@ -178,7 +177,7 @@ export function PrinterIdentityForm({
             />
           </label>
         )}
-      </Disclosure>
+      </div>
       <div className="actions">
         <Button type="submit" disabled={!normalizedName || (!skip && !changed)}>
           {submitLabel}

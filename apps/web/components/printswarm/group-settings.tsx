@@ -12,13 +12,15 @@ import { day, people, PROTOTYPE_NOW } from "@/lib/prototype/fixtures";
 import { messageDocument } from "@/lib/prototype/print-document";
 import { Slip } from "./slip";
 import { toast } from "sonner";
-import { readImage } from "./image-file";
+import { PhotoPicker } from "./photo-picker";
 export function GroupSettings({ groupId }: { groupId: string }) {
   const { group, targets, allowed, owned, data, viewer, scenario, base } = useDestination({
     groupId,
   });
   const [days, setDays] = useState("60");
   const [code, setCode] = useState("");
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const [image, setImage] = useState<string>();
   if (!group || !allowed) return <Unavailable />;
   const sender = owned.find((p) => group.printerIds.includes(p.id))!;
   const invite = messageDocument(
@@ -40,45 +42,35 @@ export function GroupSettings({ groupId }: { groupId: string }) {
   }
   return (
     <Workspace>
-      <PageHeader
-        icon={<GroupMosaic group={group} printers={data.printers} />}
-        title="Group settings"
-        back={{ href: base, label: "Back to " + group.name }}
-      />
-      <div className="content">
+      <PageHeader title="Group settings" back={{ href: base, parent: group.name }} />
+      <div className="content detail-content">
         <form
-          className="stack"
+          className="profile-form"
           onSubmit={(e) => {
             e.preventDefault();
             const name = String(new FormData(e.currentTarget).get("name")).trim();
             if (name) {
-              changeGroup({ name });
-              toast.success("Group name saved");
+              changeGroup({ name, image: image ?? group.image });
+              toast.success("Group updated");
             }
           }}
         >
+          <PhotoPicker
+            label="Change group photo"
+            onPhoto={setImage}
+            onReadingChange={setReadingPhoto}
+          >
+            <GroupMosaic
+              group={{ ...group, image: image ?? group.image }}
+              printers={data.printers}
+            />
+          </PhotoPicker>
           <label className="field">
             Group name
             <Input name="name" required defaultValue={group.name} />
           </label>
-          <label className="field">
-            Group image
-            <Input
-              type="file"
-              accept="image/*"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file)
-                  try {
-                    changeGroup({ image: await readImage(file) });
-                  } catch (error) {
-                    toast.error(String(error));
-                  }
-              }}
-            />
-          </label>
-          <Button variant="outline" type="submit">
-            Save name
+          <Button variant="outline" type="submit" disabled={readingPhoto}>
+            Save changes
           </Button>
         </form>
         <section>

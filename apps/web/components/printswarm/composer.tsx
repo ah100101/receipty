@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Check, SlidersHorizontal, Printer as PrinterIcon } from "lucide-react";
+import { SlidersHorizontal, Printer as PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { readImage } from "./image-file";
 import { ComposerMenu } from "./composer-menu";
@@ -13,13 +13,6 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
 import { Choice } from "./common";
 import { PrintCountdown } from "./countdown";
 import { Slip } from "./slip";
@@ -35,9 +28,10 @@ export function Composer(props: Destination) {
   return <ComposeForm key={scope.viewer + scope.home} {...props} />;
 }
 function ComposeForm(props: Destination) {
-  const { viewer, name, scenario, owned, group, targets, base } = useDestination(props);
+  const { data, viewer, name, scenario, owned, group, targets, base } = useDestination(props);
   const [body, setBody] = useState("");
   const [photo, setPhoto] = useState("");
+  const settingsPanel = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [ids, setIds] = useState<string[] | null>(null);
   const [person, setPerson] = useState<PersonId | undefined>(props.personId as PersonId);
@@ -49,15 +43,16 @@ function ComposeForm(props: Destination) {
   const selected = targets.filter((p) =>
     person ? p.members.includes(person) : ids === null || ids.includes(p.id),
   );
+  const personName = (id: PersonId) => data.profiles[id]?.name ?? people[id];
   const label = person
-    ? people[person]
+    ? personName(person)
     : ids === null
       ? group!.name
       : selected.map((p) => p.name).join(", ");
-  const defaultAudience = props.personId ? people[props.personId as PersonId] : group!.name;
+  const defaultAudience = props.personId ? personName(props.personId as PersonId) : group!.name;
   function documentFor(text: string, code?: string) {
     const doc = messageDocument(
-      person ? "For " + people[person] + " · From " + name : "From " + name,
+      person ? "For " + personName(person) + " · From " + name : "From " + name,
       "To " + label,
       sender.id,
       text,
@@ -96,66 +91,6 @@ function ComposeForm(props: Destination) {
     setError("");
   }
   const options = Array.from(new Set(targets.flatMap((p) => p.members)));
-  const audience = (
-    <div className="stack compact">
-      <Button
-        variant="ghost"
-        className="recipient-option"
-        aria-pressed={!person && ids === null}
-        onClick={() => {
-          setIds(null);
-          setPerson(undefined);
-        }}
-      >
-        Everyone {!person && ids === null && <Check />}
-      </Button>
-      {targets.map((printer) => {
-        const availability = printAvailability(printer, scenario);
-        const active = !person && !!ids?.includes(printer.id);
-        return (
-          <Button
-            key={printer.id}
-            className="recipient-option"
-            variant="ghost"
-            aria-label={printer.name}
-            aria-pressed={active}
-            onClick={() => {
-              setPerson(undefined);
-              setIds((old) =>
-                old?.includes(printer.id)
-                  ? old.filter((id) => id !== printer.id)
-                  : [...(old ?? []), printer.id],
-              );
-            }}
-          >
-            <PrinterTile printer={printer} size={20} held={availability.state !== "queued"} />
-            <PrinterName printer={printer} />
-            {availability.state !== "queued" && (
-              <span className="text-meta">{deliveryStatus(availability)}</span>
-            )}
-            {active && <Check />}
-          </Button>
-        );
-      })}
-      <Combobox
-        items={options}
-        value={person ?? null}
-        itemToStringLabel={(id) => people[id]}
-        onValueChange={(value) => setPerson(value ?? undefined)}
-      >
-        <ComboboxInput aria-label="Address someone" placeholder="Address a person…" />
-        <ComboboxContent>
-          <ComboboxList>
-            {(id: PersonId) => (
-              <ComboboxItem key={id} value={id}>
-                {people[id]}
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-    </div>
-  );
   return (
     <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
       <div className="composer-dock">
@@ -282,29 +217,97 @@ function ComposeForm(props: Destination) {
             )}
           </div>
         )}
-        <DialogContent className="print-options-dialog" showCloseButton={false}>
+        <DialogContent
+          ref={settingsPanel}
+          initialFocus={(interaction) =>
+            interaction === "keyboard" ? true : settingsPanel.current
+          }
+          className="print-options-dialog"
+          showCloseButton={false}
+        >
           <DialogTitle>Print settings</DialogTitle>
-          <fieldset className="audience-field">
-            <legend>Recipients</legend>
-            {audience}
-          </fieldset>
-          <Choice
-            label="Reply window"
-            value={String(replyHours)}
-            onChange={(value) => setReplyHours(Number(value))}
-          >
-            <option value="0">Off</option>
-            {[1, 4, 12, 24].map((hours) => (
-              <option key={hours} value={hours}>
-                {hours} hours
-              </option>
-            ))}
-          </Choice>
-          {!pending && (body.trim() || photo) && (
-            <Disclosure title="Preview slip">
-              <Slip document={draft} />
-            </Disclosure>
-          )}
+          <div className="print-settings-fields">
+            {props.personId ? (
+              <p className="fixed-recipient">
+                <span>Recipient</span>
+                {personName(props.personId as PersonId)}
+              </p>
+            ) : (
+              <div className="recipient-picker">
+                <Choice
+                  label="Recipients"
+                  value={person ?? (ids === null ? "everyone" : "printers")}
+                  onChange={(value) => {
+                    setPerson(
+                      value === "everyone" || value === "printers"
+                        ? undefined
+                        : (value as PersonId),
+                    );
+                    setIds(value === "printers" ? [] : null);
+                  }}
+                >
+                  <option value="everyone">Everyone in {group!.name}</option>
+                  <option value="printers">Choose printers…</option>
+                  <optgroup label="People">
+                    {options.map((id) => (
+                      <option key={id} value={id}>
+                        {personName(id)}
+                      </option>
+                    ))}
+                  </optgroup>
+                </Choice>
+                {!person && ids !== null && (
+                  <fieldset className="printer-checklist">
+                    <legend className="sr-only">Choose printers</legend>
+                    {targets.map((printer) => {
+                      const availability = printAvailability(printer, scenario);
+                      return (
+                        <label key={printer.id}>
+                          <PrinterTile printer={printer} held={availability.state !== "queued"} />
+                          <span>
+                            <PrinterName printer={printer} />
+                            {availability.state !== "queued" && (
+                              <small>{deliveryStatus(availability)}</small>
+                            )}
+                          </span>
+                          <input
+                            type="checkbox"
+                            aria-label={printer.name}
+                            checked={ids.includes(printer.id)}
+                            onChange={(event) => {
+                              const checked = event.target.checked;
+                              setIds((current) =>
+                                checked
+                                  ? [...(current ?? []), printer.id]
+                                  : (current ?? []).filter((id) => id !== printer.id),
+                              );
+                            }}
+                          />
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                )}
+              </div>
+            )}
+            <Choice
+              label="Reply window"
+              value={String(replyHours)}
+              onChange={(value) => setReplyHours(Number(value))}
+            >
+              <option value="0">Off</option>
+              {[1, 4, 12, 24].map((hours) => (
+                <option key={hours} value={hours}>
+                  {hours} {hours === 1 ? "hour" : "hours"}
+                </option>
+              ))}
+            </Choice>
+            {!pending && (body.trim() || photo) && (
+              <Disclosure title="Preview slip">
+                <Slip document={draft} />
+              </Disclosure>
+            )}
+          </div>
           <DialogClose render={<Button disabled={!selected.length} />}>Done</DialogClose>
         </DialogContent>
       </div>
