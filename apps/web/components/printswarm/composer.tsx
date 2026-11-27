@@ -219,6 +219,12 @@ function ComposeForm(props: Destination) {
         )}
         <DialogContent
           ref={settingsPanel}
+          onPointerDownCapture={(event) => {
+            event.currentTarget.dataset.pointerFocus = "";
+          }}
+          onKeyDownCapture={(event) => {
+            delete event.currentTarget.dataset.pointerFocus;
+          }}
           initialFocus={(interaction) =>
             interaction === "keyboard" ? true : settingsPanel.current
           }

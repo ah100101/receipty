@@ -1734,6 +1734,10 @@ button[data-variant="default"]:disabled {
   min-height: 44px;
   font-weight: 600;
 }
+.print-options-dialog[data-pointer-focus] select:focus-visible {
+  outline: none;
+  border-color: var(--ink-muted);
+}
 [data-slot="dialog-content"].print-options-dialog:focus-visible {
   outline: none;
 }

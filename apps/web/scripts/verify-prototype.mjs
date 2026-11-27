@@ -185,7 +185,8 @@ test("private chat and shared approval", () =>
     await btn("Print to 4 printers").waitFor();
     await btn("Open navigation").click();
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    assert.equal(await nav.getByRole("link", { name: /Last print|approval/i }).count(), 0);
+    assert.equal(await nav.locator("summary").filter({ hasText: "Last print" }).count(), 0);
+    assert.equal(await nav.getByRole("link", { name: /approval/i }).count(), 0);
     await page.keyboard.press("Escape");
     await select("Viewing as", "morgan");
     await page.waitForURL("**viewer=morgan");
@@ -309,7 +310,14 @@ test("a phone author can preview an addressed slip, change its audience and keep
     await go("/groups/friday-friends");
     await page.getByLabel("Slip text").fill("Coffee on Saturday?");
     await btn("Print settings").click();
+    const recipients = page.getByRole("combobox", { name: "Recipients" });
+    await recipients.click();
     await select("Recipients", "morgan");
+    assert.equal(await recipients.evaluate((el) => getComputedStyle(el).outlineStyle), "none");
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('select[aria-label="Reply window"]:focus-visible'),
+    );
     await select("Reply window", "4");
     await page.getByText("Preview slip", { exact: true }).click();
     const preview = page.getByRole("dialog");

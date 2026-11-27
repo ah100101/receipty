@@ -170,6 +170,8 @@ The list index separates personal and shared lists. Each row shows upcoming task
 
 Print the tasks visible under the current tag and completion filter. The paper QR opens the original live list. Today prints one pocket checklist grouped by source list, with a code for that account and day.
 
+The daily view follows Things’ approach to planning across projects. Multi-line capture draws on Todoist’s paste-to-add interaction, and shared completion follows the behaviour of Apple Reminders. [Things Today](https://culturedcode.com/things/support/articles/4001304/) · [Todoist bulk entry](https://www.todoist.com/help/todoist/features/add-or-manage-multiple-tasks-in-todoist-PcPoskdUp) · [Reminders shared lists](https://support.apple.com/en-ca/guide/iphone/iph2a8f9121e/ios)
+
 ### Expandable sections
 
 A native disclosure has a full-width keyboard-focusable row, a trailing chevron and a 44 px minimum target. Align the expanded fields to the summary. A delivery breakdown uses a compact inset so individual printers read as part of the same receipt.
@@ -211,7 +213,7 @@ This is the default ending for any flow that produces something to print: Photo 
 
 ### Approval card
 
-Render approvals for Eve’s social sends in the originating thread. Other members can review the proposed slip from the printer page. The drawer contains destinations and tools. It shows only the proposed slip and the destinations, never the chat that produced it. It has two buttons, "Print to 4 printers" (primary) and "Don't send", plus a meta line with the approval deadline.
+Render approvals for Eve’s social sends in the originating thread. Other members can review the proposed slip from the printer page. The drawer contains destinations and tools. The shared approval shows the proposed slip, destinations, and two buttons, "Print to 4 printers" (primary) and "Don't send", plus a meta line with the approval deadline.
 
 ## Voice and copy
 
