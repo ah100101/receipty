@@ -50,8 +50,7 @@ async function walkthrough(run, activeBrowser = browser) {
     await page.getByRole("combobox", { name, exact: true }).selectOption(value);
   }
   async function chooseRecipients(names) {
-    await btn("More print actions").click();
-    await page.getByRole("menuitem", { name: "Recipients", exact: true }).click();
+    await btn("Print settings").click();
     for (const name of names) await btn(name).click();
     await btn("Done").click();
   }
@@ -81,10 +80,12 @@ test("review context and mobile navigation", () =>
     await go("/groups/friday-friends");
     assert.equal(await page.getByText("Printswarm", { exact: true }).count(), 0);
     assert.equal(await page.getByRole("link", { name: "Camera", exact: true }).count(), 0);
-    await btn("More print actions").click();
+    await btn("Add media").click();
     await page.getByRole("menu").waitFor();
-    for (const label of ["Camera", "Photo Booth", "To-do"]) {
-      assert.equal(await page.getByRole("menuitem", { name: label, exact: true }).count(), 1);
+    assert.equal(await page.getByRole("menuitem").count(), 3);
+    for (const label of ["Attach photo", "Camera", "Photo Booth"]) {
+      const item = page.getByRole("menuitem", { name: label, exact: true });
+      assert.equal(await item.locator("svg[aria-hidden=true]").count(), 1);
     }
     await page.keyboard.press("Escape");
   }));
@@ -133,7 +134,8 @@ test("group sends, named destinations and removal", () =>
     await btn("Open navigation").click();
     await page.getByRole("link", { name: "Friday Friends", exact: true }).click();
     await page.waitForURL("**/groups/friday-friends?**");
-    await page.getByRole("link", { name: "Group settings", exact: true }).first().click();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Group settings", exact: true }).click();
     await btn("Remove fig").click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove fig", exact: true }).click();
     assert.equal(await btn("Remove fig").count(), 0);
@@ -165,7 +167,7 @@ test("booth copies, stopping, retakes and kept photos", () =>
     await btn("Take photo").click();
     await btn("Keep without printing").click();
     await page.waitForURL("**/groups/friday-friends");
-    await btn("More print actions").click();
+    await btn("Add media").click();
     await page.getByRole("menuitem", { name: "Camera", exact: true }).click();
     await page.getByText("Last kept capture").waitFor();
   }));
@@ -173,11 +175,11 @@ test("booth copies, stopping, retakes and kept photos", () =>
 test("private chat and shared approval", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/printers/pip");
-    await page.getByLabel("Message Eve").fill("Print a tomato toast recipe");
+    await page.getByLabel("Message pip").fill("Print a tomato toast recipe");
     await btn("Send").click();
     await btn("Print now").click();
     await page.getByText("Sent to the print queue.").waitFor();
-    await page.getByLabel("Message Eve").fill("Send Friday Friends: Lunch at noon");
+    await page.getByLabel("Message pip").fill("Send Friday Friends: Lunch at noon");
     await btn("Send").click();
     await page.getByRole("link", { name: "Open shared approval" }).click();
     await page.waitForURL("**/approvals/**");
@@ -190,7 +192,7 @@ test("private chat and shared approval", () =>
     await btn("Don’t send").click();
     await page.getByRole("heading", { name: "Not sent" }).waitFor();
     await go("/printers/pip?scenario=budget");
-    await page.getByLabel("Message Eve").fill("Just ordinary paper");
+    await page.getByLabel("Message pip").fill("Just ordinary paper");
     await btn("Print my words").click();
     await btn("Print now").click();
   }));
@@ -201,7 +203,7 @@ test("claim, paper reply permissions and keepsake download", () =>
     await page.getByRole("link", { name: "Claim this printer" }).click();
     await select("Account", "new");
     await btn("Create passkey and claim").click();
-    await page.getByLabel("Printer name").fill("poppy");
+    await page.getByLabel("Printer and agent name").fill("poppy");
     await btn("Save and continue").click();
     await page.waitForURL("**/printers/pebble**");
     await go("/printers/pip/member-invites/household?viewer=jo");
@@ -244,6 +246,7 @@ test("shared lists, leaving, passkeys and slip gallery", () =>
       "true",
     );
     await go("/printers/pip/settings");
+    await page.locator("summary").filter({ hasText: "People at this printer" }).click();
     await btn("Leave printer").click();
     await page.getByRole("dialog").getByRole("button", { name: "Leave pip" }).click();
     await page.getByText("You left pip.").waitFor();
@@ -302,20 +305,12 @@ test("a phone author can preview an addressed slip, change its audience and keep
   walkthrough(async ({ go, page, btn, select }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await go("/groups/friday-friends");
-    const more = btn("More print actions");
-    async function openAction(name) {
-      await more.click();
-      await page.getByRole("menuitem", { name, exact: true }).click();
-    }
     await page.getByLabel("Slip text").fill("Coffee on Saturday?");
-    await openAction("Recipients");
+    await btn("Print settings").click();
     await page.getByRole("combobox", { name: "Address someone" }).fill("Morgan");
     await page.getByRole("option", { name: "Morgan", exact: true }).click();
-    await btn("Done").click();
-    await openAction("Reply window");
-    await select("Accept replies for", "4");
-    await btn("Done").click();
-    await openAction("Preview slip");
+    await select("Reply window", "4");
+    await page.getByText("Preview slip", { exact: true }).click();
     const preview = page.getByRole("dialog");
     await preview.getByText("For Morgan · From Alex", { exact: true }).waitFor();
     await preview.getByText("Coffee on Saturday?", { exact: true }).waitFor();
@@ -323,14 +318,107 @@ test("a phone author can preview an addressed slip, change its audience and keep
     await page.keyboard.press("Escape");
     await preview.waitFor({ state: "hidden" });
     await page.waitForFunction(
-      () => document.activeElement?.getAttribute("aria-label") === "More print actions",
+      () => document.activeElement?.getAttribute("aria-label") === "Print settings",
     );
     await btn("Print 2 slips").click();
-    await btn("Change recipients").click();
+    await btn("Print settings").click();
     await btn("Everyone").click();
     await btn("Done").click();
     await page.getByRole("status").filter({ hasText: "Paused" }).waitFor();
     await btn("Stop").click();
     assert.equal(await page.getByLabel("Slip text").inputValue(), "Coffee on Saturday?");
     await btn("Print 4 slips").waitFor();
+  }));
+
+test("mobile group setup keeps both tabs above the form and carries the chosen printer", () =>
+  walkthrough(async ({ go, page, btn, select }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await go("/groups/new?viewer=morgan");
+    const tabs = page.getByRole("tablist");
+    const groupName = page.getByLabel("Group name");
+    const tabBox = await tabs.boundingBox();
+    const nameBox = await groupName.boundingBox();
+    assert.ok(nameBox.y >= tabBox.y + tabBox.height && nameBox.width >= 270);
+    await groupName.fill("Sunday table");
+    await select("Starting printer", "lantern");
+    await page.getByRole("tab", { name: "Join", exact: true }).click();
+    await page.getByRole("link", { name: "Open sample invite" }).waitFor();
+    await page.getByRole("tab", { name: "Create", exact: true }).click();
+    assert.equal(await groupName.inputValue(), "Sunday table");
+    await btn("Create group").click();
+    await page.getByRole("heading", { name: "Sunday table" }).waitFor();
+    await btn("Print settings").click();
+    await btn("lantern").waitFor();
+    assert.equal(await btn("pip").count(), 0);
+  }));
+
+test("To-do opens from navigation and respects printer membership in both modes", () =>
+  walkthrough(async ({ go, page, btn, select }) => {
+    await go("/printers/pip?viewer=morgan");
+    await btn("Add media").click();
+    await page.getByRole("menu").waitFor();
+    assert.equal(await page.getByRole("menuitem").count(), 2);
+    await page.keyboard.press("Escape");
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "To-do", exact: true }).click();
+    await page.waitForURL("**/todo?viewer=morgan");
+    await page.getByText("New list", { exact: true }).click();
+    await page.getByLabel("List name").fill("Weekend baking");
+    await select("Printer", "lantern");
+    await btn("Create list").click();
+    await page.waitForURL("**/printers/lantern/todo/**");
+    await go("/todo?mode=service");
+    await page.waitForURL("**/printers/pip/console**");
+    await btn("Open navigation").click();
+    assert.equal(await page.getByRole("link", { name: "To-do", exact: true }).count(), 0);
+  }));
+
+test("a printer's shared name, icon and quiet range follow it across screens", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go("/printers/pip/settings");
+    await btn("Shuffle name").click();
+    const first = await page.getByLabel("Printer and agent name").inputValue();
+    assert.notEqual(first, "pip");
+    await btn("Shuffle name").click();
+    assert.notEqual(await page.getByLabel("Printer and agent name").inputValue(), first);
+    await page.getByLabel("Printer and agent name").fill("sprig");
+    await page.getByText("Appearance and voice", { exact: true }).click();
+    await page.getByRole("radio", { name: "teal", exact: true }).check();
+    await page.getByRole("radio", { name: "leaf", exact: true }).check();
+    await btn("Save changes").click();
+    const quiet = page.locator("summary").filter({ hasText: "Quiet hours" });
+    await quiet.click();
+    await page.getByLabel("From", { exact: true }).fill("18:00");
+    await page.getByLabel("Until", { exact: true }).fill("18:00");
+    await btn("Save quiet hours").click();
+    await page.getByRole("alert").filter({ hasText: "Choose a different end time" }).waitFor();
+    await page.getByLabel("Until", { exact: true }).fill("12:45");
+    await btn("Save quiet hours").click();
+    await quiet.filter({ hasText: "6:00 PM – 12:45 PM" }).waitFor();
+    await page.getByRole("link", { name: "Back to sprig" }).click();
+    await page.getByRole("heading", { name: "sprig" }).waitFor();
+    await page.getByLabel("Message sprig").fill("Tea at three");
+    await btn("Send").click();
+    await btn("Print now").click();
+    await page.getByText("Napping, prints at 12:45 PM", { exact: true }).waitFor();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Printer console", exact: true }).click();
+    await page
+      .getByText(/Napping, prints at 12:45 PM/)
+      .first()
+      .waitFor();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Printer settings", exact: true }).click();
+    await quiet.click();
+    await page.getByLabel("Until", { exact: true }).fill("12:05");
+    await btn("Save quiet hours").click();
+    await quiet.filter({ hasText: "12:05 PM" }).waitFor();
+    await page.getByRole("link", { name: "Back to sprig" }).click();
+    await page.getByText("Printed 12:05 PM", { exact: true }).waitFor();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Printer settings", exact: true }).click();
+    await quiet.click();
+    await btn("Clear schedule").click();
+    await quiet.filter({ hasText: "Off" }).waitFor();
   }));

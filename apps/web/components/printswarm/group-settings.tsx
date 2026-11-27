@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Choice, Confirm, Unavailable } from "./common";
+import { Disclosure } from "./disclosure";
 import { PageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, updateReview } from "./review";
 import { useDestination, submitSlip } from "./destination";
@@ -42,12 +43,7 @@ export function GroupSettings({ groupId }: { groupId: string }) {
       <PageHeader
         icon={<GroupMosaic group={group} printers={data.printers} />}
         title="Group settings"
-        subtitle={group.name}
-        action={
-          <ReviewLink className="text-link" href={base}>
-            Feed
-          </ReviewLink>
-        }
+        back={{ href: base, label: "Back to " + group.name }}
       />
       <div className="content">
         <form
@@ -164,10 +160,9 @@ export function GroupSettings({ groupId }: { groupId: string }) {
           >
             Print invite
           </Button>
-          <details className="disclosure">
-            <summary>Preview group invite</summary>
+          <Disclosure title="Preview group invite">
             <Slip document={invite} />
-          </details>
+          </Disclosure>
           {code && (
             <ReviewLink className="text-link" href={"/group-invites/" + code}>
               Open printed invite

@@ -1,11 +1,17 @@
 "use client";
 import { useRef, useState } from "react";
-import { Check, Printer as PrinterIcon } from "lucide-react";
+import { Check, SlidersHorizontal, Printer as PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { readImage } from "./image-file";
 import { ComposerMenu } from "./composer-menu";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Disclosure } from "./disclosure";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Combobox,
@@ -20,7 +26,7 @@ import { Slip } from "./slip";
 import { PrinterTile, PrinterName } from "./identity";
 import { type Destination, submitSlip, useDestination } from "./destination";
 import { messageDocument } from "@/lib/prototype/print-document";
-import { clockTime, printState, deliveryCopy } from "@/lib/prototype/data";
+import { clockTime, printAvailability, deliveryStatus } from "@/lib/prototype/data";
 import { hour, people, PROTOTYPE_NOW, type PersonId } from "@/lib/prototype/fixtures";
 
 export function Composer(props: Destination) {
@@ -38,7 +44,7 @@ function ComposeForm(props: Destination) {
   const [replyHours, setReplyHours] = useState(0);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState<"Recipients" | "Reply window" | "Slip preview" | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const sender = owned.find((p) => group!.printerIds.includes(p.id))!;
   const selected = targets.filter((p) =>
     person ? p.members.includes(person) : ids === null || ids.includes(p.id),
@@ -104,7 +110,7 @@ function ComposeForm(props: Destination) {
         Everyone {!person && ids === null && <Check />}
       </Button>
       {targets.map((printer) => {
-        const printerState = printState(printer, scenario);
+        const availability = printAvailability(printer, scenario);
         const active = !person && !!ids?.includes(printer.id);
         return (
           <Button
@@ -122,10 +128,10 @@ function ComposeForm(props: Destination) {
               );
             }}
           >
-            <PrinterTile printer={printer} size={20} held={printerState !== "queued"} />
+            <PrinterTile printer={printer} size={20} held={availability.state !== "queued"} />
             <PrinterName printer={printer} />
-            {printerState !== "queued" && (
-              <span className="text-meta">{deliveryCopy[printerState]}</span>
+            {availability.state !== "queued" && (
+              <span className="text-meta">{deliveryStatus(availability)}</span>
             )}
             {active && <Check />}
           </Button>
@@ -151,159 +157,157 @@ function ComposeForm(props: Destination) {
     </div>
   );
   return (
-    <div className="composer-dock">
-      {pending ? (
-        <PrintCountdown
-          document={draft}
-          destinations={selected}
-          summary={person || ids === null ? copy + " · " + label : copy}
-          onStop={() => setPending("")}
-          onPrint={() => {
-            submitSlip({
-              id: pending,
-              document: draft,
-              destinations: selected.map((p) => p.id),
-              viewer,
-              scenario,
-              groupId: group!.id,
-              personId: person,
-              deadline: replyHours ? PROTOTYPE_NOW + replyHours * hour : undefined,
-            });
-            setPending("");
-            setPhoto("");
-            edit("");
-          }}
-        >
-          <Button variant="ghost" onClick={() => setPanel("Recipients")}>
-            Change recipients
-          </Button>
-        </PrintCountdown>
-      ) : (
-        <div>
-          {(replyHours > 0 || label !== defaultAudience) && (
-            <p className="compose-context">
-              {[
-                label !== defaultAudience ? "To " + (label || "no printers") : "",
-                replyHours ? "Replies open for " + replyHours + "h" : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          )}
-
-          <input
-            ref={fileInput}
-            className="sr-only"
-            tabIndex={-1}
-            type="file"
-            accept="image/*"
-            aria-label="Photo attachment"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file)
-                try {
-                  setPhoto(await readImage(file));
-                  setError("");
-                } catch (reason) {
-                  setError(String(reason));
-                }
-            }}
-          />
-          {photo && (
-            <div className="attachment row">
-              <img src={photo} width="44" height="44" alt="Attached photo" />
-              <Button variant="ghost" onClick={() => setPhoto("")}>
-                Remove photo
-              </Button>
-            </div>
-          )}
-          <form
-            className="composer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!selected.length) {
-                setPanel("Recipients");
-                return;
-              }
-              if (body.trim() || photo) setPending("send-" + crypto.randomUUID());
+    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+      <div className="composer-dock">
+        {pending ? (
+          <PrintCountdown
+            document={draft}
+            destinations={selected}
+            summary={person || ids === null ? copy + " · " + label : copy}
+            onStop={() => setPending("")}
+            onPrint={() => {
+              submitSlip({
+                id: pending,
+                document: draft,
+                destinations: selected.map((p) => p.id),
+                viewer,
+                scenario,
+                groupId: group!.id,
+                personId: person,
+                deadline: replyHours ? PROTOTYPE_NOW + replyHours * hour : undefined,
+              });
+              setPending("");
+              setPhoto("");
+              edit("");
             }}
           >
-            <ComposerMenu base={base} suffix={suffix} todoHref={"/printers/" + sender.id + "/todo"}>
-              <DropdownMenuItem onClick={() => setPanel("Recipients")}>Recipients</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => fileInput.current?.click()}>
-                Attach photo
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setPanel("Reply window")}>
-                Reply window
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!body.trim() && !photo}
-                onClick={() => setPanel("Slip preview")}
-              >
-                Preview slip
-              </DropdownMenuItem>
-            </ComposerMenu>
-            <Textarea
-              rows={1}
-              name="message"
-              aria-label="Slip text"
-              value={body}
-              onChange={(e) => edit(e.target.value)}
-              placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"}
+            <DialogTrigger render={<Button variant="ghost" />}>
+              <SlidersHorizontal aria-hidden="true" />
+              Print settings
+            </DialogTrigger>
+          </PrintCountdown>
+        ) : (
+          <div>
+            {(replyHours > 0 || label !== defaultAudience) && (
+              <p className="compose-context">
+                {[
+                  label !== defaultAudience ? "To " + (label || "no printers") : "",
+                  replyHours ? "Replies open for " + replyHours + "h" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+
+            <input
+              ref={fileInput}
+              className="sr-only"
+              tabIndex={-1}
+              type="file"
+              accept="image/*"
+              aria-label="Photo attachment"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file)
+                  try {
+                    setPhoto(await readImage(file));
+                    setError("");
+                  } catch (reason) {
+                    setError(String(reason));
+                  }
+              }}
             />
-            <Button
-              size="icon"
-              type="submit"
-              aria-label={copy}
-              title={copy}
-              disabled={!body.trim() && !photo}
+            {photo && (
+              <div className="attachment row">
+                <img src={photo} width="44" height="44" alt="Attached photo" />
+                <Button variant="ghost" onClick={() => setPhoto("")}>
+                  Remove photo
+                </Button>
+              </div>
+            )}
+            <form
+              className="composer"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!selected.length) {
+                  setSettingsOpen(true);
+                  return;
+                }
+                if (body.trim() || photo) setPending("send-" + crypto.randomUUID());
+              }}
             >
-              <PrinterIcon />
-            </Button>
-          </form>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
+              <ComposerMenu
+                base={base}
+                suffix={suffix}
+                onAttach={() => fileInput.current?.click()}
+              />
+              <Textarea
+                rows={1}
+                name="message"
+                aria-label="Slip text"
+                value={body}
+                onChange={(e) => edit(e.target.value)}
+                placeholder={
+                  label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"
+                }
+              />
+              <DialogTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Print settings"
+                    title="Print settings"
+                  />
+                }
+              >
+                <SlidersHorizontal aria-hidden="true" />
+              </DialogTrigger>
+              <Button
+                size="icon"
+                type="submit"
+                aria-label={copy}
+                title={copy}
+                disabled={!body.trim() && !photo}
+              >
+                <PrinterIcon />
+              </Button>
+            </form>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+        <DialogContent className="print-options-dialog" showCloseButton={false}>
+          <DialogTitle>Print settings</DialogTitle>
+          <fieldset className="audience-field">
+            <legend>Recipients</legend>
+            {audience}
+          </fieldset>
+          <Choice
+            label="Reply window"
+            value={String(replyHours)}
+            onChange={(value) => setReplyHours(Number(value))}
+          >
+            <option value="0">Off</option>
+            {[1, 4, 12, 24].map((hours) => (
+              <option key={hours} value={hours}>
+                {hours} hours
+              </option>
+            ))}
+          </Choice>
+          {!pending && (body.trim() || photo) && (
+            <Disclosure title="Preview slip">
+              <Slip document={draft} />
+            </Disclosure>
           )}
-        </div>
-      )}
-      <Dialog
-        open={panel !== null}
-        onOpenChange={(open) => {
-          if (!open) setPanel(null);
-        }}
-      >
-        <DialogContent showCloseButton={panel === "Slip preview"}>
-          <DialogTitle>{panel}</DialogTitle>
-          {panel === "Recipients" && audience}
-          {panel === "Reply window" && (
-            <Choice
-              label="Accept replies for"
-              value={String(replyHours)}
-              onChange={(value) => setReplyHours(Number(value))}
-            >
-              <option value="0">Off</option>
-              {[1, 4, 12, 24].map((hours) => (
-                <option key={hours} value={hours}>
-                  {hours} hours
-                </option>
-              ))}
-            </Choice>
-          )}
-          {panel === "Slip preview" ? (
-            <Slip document={draft} />
-          ) : (
-            <Button
-              disabled={panel === "Recipients" && !selected.length}
-              onClick={() => setPanel(null)}
-            >
-              Done
-            </Button>
-          )}
+          <DialogClose render={<Button disabled={!selected.length} />}>Done</DialogClose>
         </DialogContent>
-      </Dialog>
-    </div>
+      </div>
+    </Dialog>
   );
 }

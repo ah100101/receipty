@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera as CameraIcon, Images } from "lucide-react";
+import { Camera as CameraIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Choice, Unavailable } from "./common";
+import { Disclosure } from "./disclosure";
 import { PageHeader, Workspace } from "./shell-parts";
 import { PrintCountdown } from "./countdown";
-import { ReviewLink, reviewHref, updateReview } from "./review";
+import { reviewHref, updateReview } from "./review";
 import { PrinterTile, PrinterName } from "./identity";
 import { Slip } from "./slip";
 import { useDestination, submitSlip, type Destination } from "./destination";
@@ -252,34 +254,45 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     router.push(reviewHref(home, query));
   }
   const options = (group || booth || camera === "idle") && (
-    <details className="disclosure">
-      <summary>Print options</summary>
+    <Disclosure
+      title={
+        <>
+          <span>Print options</span>
+          <small>
+            {person
+              ? people[person]
+              : group && recipients.length === targets.length
+                ? group.name
+                : recipients.map((printer) => printer.name).join(", ") || "Choose printers"}
+          </small>
+        </>
+      }
+    >
       <div className="stack">
-        {camera === "idle" && (
-          <Button variant="ghost" onClick={() => setCamera("unavailable")}>
-            Use sample frames
-          </Button>
-        )}
         {group && (
-          <div className="actions" aria-label="Destinations">
-            {targets.map((p) => (
-              <Button
-                className="chip"
-                key={p.id}
-                variant="outline"
-                aria-pressed={recipients.some((item) => item.id === p.id)}
-                onClick={() => {
-                  setPerson(null);
-                  setIds((old) =>
-                    old.includes(p.id) ? old.filter((id) => id !== p.id) : [...old, p.id],
-                  );
-                }}
-              >
-                <PrinterTile printer={p} size={20} />
-                <PrinterName printer={p} />
-              </Button>
-            ))}
-          </div>
+          <fieldset className="capture-destinations">
+            <legend>Printers</legend>
+            <div>
+              {targets.map((printer) => (
+                <label key={printer.id}>
+                  <Checkbox
+                    checked={recipients.some((item) => item.id === printer.id)}
+                    onCheckedChange={(checked) => {
+                      const selected = recipients.map((item) => item.id);
+                      setIds(
+                        checked
+                          ? [...selected, printer.id]
+                          : selected.filter((id) => id !== printer.id),
+                      );
+                      setPerson(null);
+                    }}
+                  />
+                  <PrinterTile printer={printer} size={20} />
+                  <PrinterName printer={printer} />
+                </label>
+              ))}
+            </div>
+          </fieldset>
         )}
         {group && (
           <Choice
@@ -326,20 +339,19 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
             )}
           </>
         )}
+        {camera === "idle" && (
+          <Button variant="ghost" onClick={() => setCamera("unavailable")}>
+            Use sample frames
+          </Button>
+        )}
       </div>
-    </details>
+    </Disclosure>
   );
   return (
     <Workspace>
       <PageHeader
         title={booth ? "Photo Booth" : "Camera"}
-        subtitle={group?.name ?? sender.name}
-        icon={booth ? <Images /> : <CameraIcon />}
-        action={
-          <ReviewLink className="text-link" href={home}>
-            Back
-          </ReviewLink>
-        }
+        back={{ href: home, label: "Back to " + (group?.name ?? sender.name) }}
       />
       <div className="content">
         {stage === "countdown" ? (
@@ -438,10 +450,9 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
             </div>
             {options}
             {data.captures[captureKey] && (
-              <details>
-                <summary>Last kept capture</summary>
+              <Disclosure title="Last kept capture">
                 <Slip document={data.captures[captureKey]} />
-              </details>
+              </Disclosure>
             )}
           </>
         )}

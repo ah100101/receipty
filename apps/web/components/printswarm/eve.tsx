@@ -1,25 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Ellipsis, Printer as PrinterIcon } from "lucide-react";
+import { ArrowUp, History, Printer as PrinterIcon, Settings, Stamp } from "lucide-react";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Disclosure } from "./disclosure";
 import { ComposerMenu } from "./composer-menu";
 import { DeliveryLine } from "./delivery";
 import { PrintCountdown } from "./countdown";
@@ -34,7 +20,6 @@ import { submitSlip, useDestination } from "./destination";
 import { Slip } from "./slip";
 export function EveHeader({ printerId }: { printerId: string }) {
   const { allowed, printer, base, owned, data, viewer, scenario } = useDestination({ printerId });
-  const [showLastPrint, setShowLastPrint] = useState(false);
   const fresh = data.freshAccounts.includes(viewer);
   const turns = data.chats[(fresh ? "new/" : "") + viewer + "/" + printerId] ?? [];
   const linkedApprovals = new Set(turns.map((turn) => turn.approvalId));
@@ -46,47 +31,43 @@ export function EveHeader({ printerId }: { printerId: string }) {
     <PageHeader
       title={<PrinterName printer={printer} />}
       icon={<PrinterTile size={40} printer={printer} />}
-      action={
+      menu={
         <>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon" aria-label="Printer options" />}
-            >
-              <Ellipsis />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem render={<ReviewLink href={base + "/settings"} />}>
-                Printer settings
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<ReviewLink href={base + "/console"} />}>
-                Printer console
-              </DropdownMenuItem>
-              {previousRecipe && (
-                <DropdownMenuItem onClick={() => setShowLastPrint(true)}>
+          <h2>{printer.name}</h2>
+          <ReviewLink className="nav-item" href={base + "/settings"}>
+            <Settings aria-hidden="true" />
+            Printer settings
+          </ReviewLink>
+          <ReviewLink className="nav-item" href={base + "/console"}>
+            <PrinterIcon aria-hidden="true" />
+            Printer console
+          </ReviewLink>
+          {previousRecipe && (
+            <Disclosure
+              title={
+                <>
+                  <History aria-hidden="true" />
                   Last print
-                </DropdownMenuItem>
-              )}
-              {Object.values(data.approvals)
-                .filter(
-                  (approval) =>
-                    approval.printerId === printerId && !linkedApprovals.has(approval.id),
-                )
-                .map((approval) => (
-                  <DropdownMenuItem
-                    key={approval.id}
-                    render={<ReviewLink href={base + "/approvals/" + approval.id} />}
-                  >
-                    {approval.document.title} · {approval.outcome ?? "Pending approval"}
-                  </DropdownMenuItem>
-                ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Dialog open={showLastPrint} onOpenChange={setShowLastPrint}>
-            <DialogContent>
-              <DialogTitle>Last print</DialogTitle>
+                </>
+              }
+            >
               <Slip document={recipe} />
-            </DialogContent>
-          </Dialog>
+            </Disclosure>
+          )}
+          {Object.values(data.approvals)
+            .filter(
+              (approval) => approval.printerId === printerId && !linkedApprovals.has(approval.id),
+            )
+            .map((approval) => (
+              <ReviewLink
+                className="nav-item"
+                key={approval.id}
+                href={base + "/approvals/" + approval.id}
+              >
+                <Stamp aria-hidden="true" />
+                {approval.document.title} · {approval.outcome ?? "Pending approval"}
+              </ReviewLink>
+            ))}
         </>
       }
     />
@@ -212,24 +193,15 @@ function Thread({ printerId }: { printerId: string }) {
                   <p>{t.text}</p>
                 )}
                 {t.document && (
-                  <Trace>
-                    <TraceCollapsible defaultOpen>
-                      <TraceCollapsibleTrigger>
-                        <TraceLine>
-                          <TraceTitle>Print result</TraceTitle>
-                        </TraceLine>
-                      </TraceCollapsibleTrigger>
-                      <TraceCollapsibleContent>
-                        <Slip document={t.document} />
-                        {t.jobId &&
-                          data.feed
-                            .find((e) => e.id === t.jobId)
-                            ?.deliveries.map((d) => (
-                              <DeliveryLine key={d.printerId} delivery={d} printer={printer!} />
-                            ))}
-                      </TraceCollapsibleContent>
-                    </TraceCollapsible>
-                  </Trace>
+                  <Disclosure title="Print result" open>
+                    <Slip document={t.document} />
+                    {t.jobId &&
+                      data.feed
+                        .find((e) => e.id === t.jobId)
+                        ?.deliveries.map((d) => (
+                          <DeliveryLine key={d.printerId} delivery={d} printer={printer!} />
+                        ))}
+                  </Disclosure>
                 )}
                 {t.approvalId && (
                   <ReviewLink className="text-link" href={base + "/approvals/" + t.approvalId}>
@@ -289,14 +261,16 @@ function Thread({ printerId }: { printerId: string }) {
               } else ask(prompt);
             }}
           >
-            <ComposerMenu base={base} todoHref={base + "/todo"} />
+            <ComposerMenu base={base} />
             <Textarea
               rows={1}
-              aria-label="Message Eve"
+              aria-label={"Message " + printer!.name}
               name="prompt"
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder={scenario === "budget" ? "Write a slip…" : "Message Eve…"}
+              placeholder={
+                scenario === "budget" ? "Write a slip…" : "Message " + printer!.name + "…"
+              }
             />
             <Button
               size="icon"

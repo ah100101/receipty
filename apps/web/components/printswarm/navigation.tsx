@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, Plus, Printer as PrinterIcon, ReceiptText, RotateCcw } from "lucide-react";
+import { ListTodo, Menu, Plus, Printer as PrinterIcon, ReceiptText, RotateCcw } from "lucide-react";
+import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -11,7 +12,7 @@ import { associatedPrinters, hasGroupAccess } from "@/lib/prototype/data";
 import type { PersonId } from "@/lib/prototype/fixtures";
 import type { ReactNode } from "react";
 
-function Navigation({ close }: { close?: () => void }) {
+function Navigation({ close, children }: { close: () => void; children?: ReactNode }) {
   const { data, viewer, mode, owned, name, scenario } = useReview();
   const path = usePathname();
   function item(href: string, content: ReactNode) {
@@ -21,7 +22,6 @@ function Navigation({ close }: { close?: () => void }) {
         className="nav-item"
         href={href}
         aria-current={path === href ? "page" : undefined}
-        onClick={close}
       >
         {content}
       </ReviewLink>
@@ -34,12 +34,26 @@ function Navigation({ close }: { close?: () => void }) {
       .flatMap((p) => p.members),
   );
   return (
-    <nav aria-label="Workspace">
+    <nav
+      aria-label="Workspace"
+      onClickCapture={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("a[href]") &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey
+        )
+          close();
+      }}
+    >
       <div className="brand">
         <PrinterIcon size={25} strokeWidth={2.25} />
         Printswarm
       </div>
       <div className="nav-body">
+        {children && <section className="nav-context">{children}</section>}
         <section>
           <h2>Your printer</h2>
           {owned.map((p) =>
@@ -55,10 +69,18 @@ function Navigation({ close }: { close?: () => void }) {
         </section>
         {mode !== "service" && (
           <>
+            {owned.length > 0 &&
+              item(
+                "/todo",
+                <>
+                  <ListTodo aria-hidden="true" />
+                  To-do
+                </>,
+              )}
             <section>
               <div className="nav-label">
                 <h2>Groups</h2>
-                <ReviewLink aria-label="Create a group" href="/groups/new" onClick={close}>
+                <ReviewLink aria-label="Create or join a group" href="/groups/new">
                   <Plus size={16} />
                 </ReviewLink>
               </div>
@@ -112,16 +134,16 @@ function Navigation({ close }: { close?: () => void }) {
     </nav>
   );
 }
-export function NavigationTrigger() {
+export function NavigationTrigger({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open navigation" />}>
         <Menu size={20} />
       </SheetTrigger>
-      <SheetContent side="left" className="navigation-sheet">
+      <SheetContent side="right" className="navigation-sheet">
         <SheetTitle className="sr-only">Navigation</SheetTitle>
-        <Navigation close={() => setOpen(false)} />
+        <Navigation close={() => setOpen(false)}>{children}</Navigation>
       </SheetContent>
     </Sheet>
   );
@@ -134,7 +156,7 @@ export function ReviewEnvironment() {
   useEffect(() => {
     if (mode !== "service") return;
     if (
-      /^\/groups(?:\/|$)|^\/(group-invites|reply|digest|keepsake)\/|^\/printers\/[^/]+(?:$|\/(?:approvals|booth|camera|todo)(?:\/|$))/.test(
+      /^\/todo(?:\/|$)|^\/groups(?:\/|$)|^\/(group-invites|reply|digest|keepsake)\/|^\/printers\/[^/]+(?:$|\/(?:approvals|booth|camera|todo)(?:\/|$))/.test(
         path,
       )
     ) {
@@ -188,8 +210,7 @@ function ReviewTools({ close }: { close?: () => void }) {
     );
   }
   return (
-    <details className="review-options">
-      <summary>Review tools</summary>
+    <Disclosure className="review-options" title="Review tools">
       <div className="stack compact">
         {select("Viewing as", "viewer", viewer, people)}
         {select("Scenario", "scenario", scenario, reviewScenarios)}
@@ -198,10 +219,10 @@ function ReviewTools({ close }: { close?: () => void }) {
           <RotateCcw />
           Reset
         </Button>
-        <ReviewLink href="/review/slips" className="nav-item" onClick={close}>
+        <ReviewLink href="/review/slips" className="nav-item">
           <ReceiptText size={18} /> Slip gallery
         </ReviewLink>
       </div>
-    </details>
+    </Disclosure>
   );
 }

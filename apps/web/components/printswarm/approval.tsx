@@ -7,7 +7,7 @@ import { PrinterName, PrinterTile } from "./identity";
 import { Slip } from "./slip";
 import { PageHeader, Workspace } from "./shell-parts";
 import { Unavailable } from "./common";
-import { ReviewLink, updateReview, useReview } from "./review";
+import { updateReview, useReview } from "./review";
 import { submitSlip } from "./destination";
 function ApprovalCard({ approval }: { approval: Approval }) {
   const { data, viewer, scenario, owned, mode } = useReview();
@@ -105,13 +105,10 @@ export function ApprovalPage({ printerId, approvalId }: { printerId: string; app
     <Workspace>
       <PageHeader
         title="Print approval"
-        subtitle={data.groups.find((group) => group.id === approval.groupId)?.name}
+        back={{ href: "/printers/" + printerId, label: "Back to printer" }}
       />
       <div className="content">
         <ApprovalCard approval={approval} />
-        <ReviewLink className="text-link" href={"/printers/" + printerId}>
-          Back to printer
-        </ReviewLink>
       </div>
     </Workspace>
   );

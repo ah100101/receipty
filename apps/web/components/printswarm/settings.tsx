@@ -5,17 +5,19 @@ import { toast } from "sonner";
 import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Choice, Confirm, Unavailable } from "./common";
+import { Confirm, Unavailable } from "./common";
+import { Disclosure } from "./disclosure";
 import { PageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, useReview, reviewHref, updateReview } from "./review";
 import { Slip } from "./slip";
-import { QuietHours } from "./service";
+import { QuietHours } from "./quiet-hours";
+import { PrinterIdentityForm } from "./printer-identity-form";
 import { Avatar, PrinterName, PrinterTile } from "./identity";
 import { submitSlip } from "./destination";
 import { readImage } from "./image-file";
 import { messageDocument } from "@/lib/prototype/print-document";
 import { people } from "@/lib/prototype/fixtures";
-const colors = ["blue", "amber", "green", "violet", "teal", "rose", "olive", "slate"];
+
 export function PrinterSettings({ printerId }: { printerId: string }) {
   const { data, owned, scenario, viewer, mode } = useReview();
   const printer = owned.find((p) => p.id === printerId);
@@ -24,11 +26,11 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
   if (left === viewer)
     return (
       <>
-        <PageHeader
-          title="Printer settings"
-          subtitle={"You left " + data.printers.find((p) => p.id === printerId)?.name + "."}
-        />
+        <PageHeader title="Printer settings" />
         <div className="content">
+          <p role="status">
+            {"You left " + data.printers.find((p) => p.id === printerId)?.name + "."}
+          </p>
           <ReviewLink className="text-link" href="/account">
             Open account
           </ReviewLink>
@@ -48,39 +50,39 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
     <Workspace>
       <PageHeader
         title="Printer settings"
-        icon={<PrinterTile printer={printer} size={40} />}
-        subtitle={<PrinterName printer={printer} />}
-        action={
-          <ReviewLink
-            className="text-link"
-            href={"/printers/" + printerId + (mode === "service" ? "/console" : "")}
-          >
-            Back
-          </ReviewLink>
-        }
+        back={{
+          href: "/printers/" + printerId + (mode === "service" ? "/console" : ""),
+          label: "Back to " + printer.name,
+        }}
       />
-      <div className="content">
-        <section className="stack">
-          <QuietHours printer={printer} />
-          <Choice
-            label="Printer colour"
-            value={printer.color}
-            onChange={(color) =>
-              updateReview((s) => ({
-                ...s,
-                printers: s.printers.map((p) => (p.id === printerId ? { ...p, color } : p)),
-              }))
-            }
-          >
-            {colors.map((color) => (
-              <option key={color} value={color}>
-                {color}
-              </option>
-            ))}
-          </Choice>
-        </section>
-        <section className="stack">
-          <h2>People at this printer</h2>
+      <div className="content settings-content">
+        <PrinterIdentityForm
+          key={printer.id + viewer}
+          printer={printer}
+          printers={data.printers}
+          nameLabel={mode === "service" ? "Printer name" : "Printer and agent name"}
+          editVoice={mode !== "service" && scenario !== "budget"}
+          submitLabel="Save changes"
+          onSave={(identity) => {
+            updateReview((s) => ({
+              ...s,
+              printers: s.printers.map((p) => (p.id === printer.id ? { ...p, ...identity } : p)),
+            }));
+            toast.success("Printer updated");
+          }}
+        />
+        <QuietHours
+          key={[printerId, viewer, scenario].join("/")}
+          printer={printer}
+          scenario={scenario}
+        />
+        <Disclosure
+          title={
+            <>
+              People at this printer <small>{printer.members.length}</small>
+            </>
+          }
+        >
           {printer.members.map((id) => (
             <div className="row" key={id}>
               <Avatar color={printer.color} name={people[id]} image={data.profiles[id]?.avatar} />
@@ -104,18 +106,15 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
               Print a member invite
             </Button>
           </div>
-          <details className="disclosure">
-            <summary>Preview member invite</summary>
+          <Disclosure title="Preview member invite">
             <Slip document={invite} printer={printer} />
-          </details>
+          </Disclosure>
           {issued && (
             <ReviewLink className="text-link" href={href}>
               Open member invite
             </ReviewLink>
           )}
-        </section>
-        <section className="stack">
-          <p>
+          <p className="text-meta">
             {printer.members.length === 1
               ? "You’re its only member. Leaving ends your access to this printer."
               : "Other people at this printer keep their access."}
@@ -142,7 +141,7 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
               }}
             />
           </div>
-        </section>
+        </Disclosure>
       </div>
     </Workspace>
   );
@@ -262,8 +261,7 @@ function AccountForm() {
             </div>
           )}
         </section>
-        <details className="disclosure">
-          <summary>Your printers</summary>
+        <Disclosure title="Your printers">
           {owned.map((printer) => (
             <ReviewLink
               className="nav-item"
@@ -279,7 +277,7 @@ function AccountForm() {
               Claim a printer
             </ReviewLink>
           )}
-        </details>
+        </Disclosure>
         <div>
           <Button
             variant="ghost"

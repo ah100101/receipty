@@ -7,7 +7,7 @@ export default async function SlipGallery() {
   await requirePrototype();
   return (
     <Workspace>
-      <PageHeader title="Slip gallery" subtitle="13 print documents · 576-dot paper" />
+      <PageHeader title="Slip gallery" />
       <div className="content gallery">
         {slipGallery.map((item) => (
           <section key={item.name}>

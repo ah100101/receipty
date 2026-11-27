@@ -1,30 +1,38 @@
-import { NavigationTrigger } from "./navigation";
 import type { ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { NavigationTrigger } from "./navigation";
+import { ReviewLink } from "./review";
+
 export function Workspace({ children }: { children: ReactNode }) {
   return <div className="main-column">{children}</div>;
 }
+
 export function PageHeader({
   title,
-  subtitle,
   icon,
-  action,
+  back,
+  menu,
 }: {
   title: ReactNode;
-  subtitle?: ReactNode;
   icon?: ReactNode;
-  action?: ReactNode;
+  back?: { href: string; label: string };
+  menu?: ReactNode;
 }) {
   return (
     <header className="page-header">
-      <NavigationTrigger />
-      <div className="heading-text">
-        <div className="heading-line">
-          {icon}
-          <h1>{title}</h1>
-        </div>
-        {subtitle && <p className="text-meta">{subtitle}</p>}
-      </div>
-      {action && <div className="header-action">{action}</div>}
+      {back && (
+        <ReviewLink
+          className="header-back"
+          href={back.href}
+          aria-label={back.label}
+          title={back.label}
+        >
+          <ArrowLeft aria-hidden="true" />
+        </ReviewLink>
+      )}
+      {!back && icon}
+      <h1>{title}</h1>
+      <NavigationTrigger>{menu}</NavigationTrigger>
     </header>
   );
 }

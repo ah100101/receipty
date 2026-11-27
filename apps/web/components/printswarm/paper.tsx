@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Disclosure } from "./disclosure";
 import { PageHeader, Workspace } from "./shell-parts";
 import { Unavailable } from "./common";
 import { Slip } from "./slip";
@@ -50,20 +51,17 @@ export function Reply({ messageCode }: { messageCode: string }) {
   const visible = !someoneElse && scenario !== "guest" && (eligible || entry.author === viewer);
   return (
     <Workspace>
-      <PageHeader
-        title="Reply"
-        subtitle={
-          visible
-            ? "From " + people[entry.author] + " · Replies until " + clockTime(entry.deadline!)
-            : undefined
-        }
-      />
+      <PageHeader title="Reply" />
       <div className="content">
         {visible && (
-          <details className="disclosure">
-            <summary>Original slip</summary>
+          <p className="text-meta">
+            From {people[entry.author]} · Replies until {clockTime(entry.deadline!)}
+          </p>
+        )}
+        {visible && (
+          <Disclosure title="Original slip">
             <Slip document={entry.document} />
-          </details>
+          </Disclosure>
         )}
         {reason ? (
           <section className="stack">
@@ -152,7 +150,7 @@ export function Digest({ digestCode }: { digestCode: string }) {
   const shared = data.sharedDigests.includes(digestCode);
   return (
     <Workspace>
-      <PageHeader title="Reply digest" subtitle="Supper together · 2 replies" />
+      <PageHeader title="Reply digest" />
       <div className="content">
         <section className="stack">
           <h2>Who’s coming to supper?</h2>

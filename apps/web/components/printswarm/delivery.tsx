@@ -1,4 +1,4 @@
-import { clockTime, deliveryCopy } from "@/lib/prototype/data";
+import { deliveryStatus } from "@/lib/prototype/data";
 import type { Delivery, Printer } from "@/lib/prototype/fixtures";
 import { PrinterName, PrinterTile } from "./identity";
 export function DeliveryLine({ delivery, printer }: { delivery: Delivery; printer: Printer }) {
@@ -11,9 +11,7 @@ export function DeliveryLine({ delivery, printer }: { delivery: Delivery; printe
       />
       <PrinterName printer={printer} />
       <span className="text-meta">
-        {delivery.printedAt
-          ? "Printed " + clockTime(delivery.printedAt)
-          : deliveryCopy[delivery.state]}
+        {deliveryStatus(delivery)}
         {(delivery.copies ?? 1) > 1 && " · " + delivery.copies + " strips"}
       </span>
     </div>

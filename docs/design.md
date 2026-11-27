@@ -109,7 +109,7 @@ Rules:
 
 **Layout**
 
-Use a single reading column on phones and desktops. Cap its width at 720 px and keep the destination, its title and one navigation trigger in the same header. The wordmark, account switcher and review tools live inside the navigation drawer.
+Use a single reading column on phones and desktops. Use one title row with the navigation menu on the right. A detail screen has a back arrow on the left. Keep status and instructions with the content they describe. Align the header and content to the same column, up to 720 px wide. The wordmark, account switcher and review tools live inside the navigation drawer.
 
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
@@ -160,7 +160,15 @@ One row per printer: tile, printer name in a 64 px column, meta status. Use only
 
 Keep the additions menu, text field and primary send or print action on one line. Let the field grow as the author writes. The primary action has an accessible name that describes the outcome, such as “Print 4 slips”.
 
-Open secondary actions from `+`. Group authors can attach a photo, change recipients, set a reply window or preview the slip. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
+The `+` menu contains media actions, each with a labelled Lucide icon. Group authors use the sliders button for recipients, the reply window and the slip preview. To-do opens from navigation. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
+
+### Expandable sections
+
+A native disclosure has a full-width keyboard-focusable row, a trailing chevron and a 44 px minimum target. Align the expanded fields to the summary. A delivery breakdown uses a compact inset so individual printers read as part of the same receipt.
+
+### Printer settings
+
+Show the printer tile beside its editable name. A shuffled suggestion stays in the draft until saved. The tile previews the selected colour and pixel icon. Quiet hours use daily start and end times in the printer’s local time zone and may span midnight.
 
 ### Buttons
 

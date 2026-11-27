@@ -1,57 +1,17 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Cable, Copy as CopyIcon, KeyRound, Settings2, Terminal } from "lucide-react";
+import { Cable, Copy as CopyIcon, KeyRound, Settings, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Choice, Confirm, Unavailable } from "./common";
 import { PageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, updateReview, useReview } from "./review";
 import { PrinterName, PrinterTile } from "./identity";
 import { DeliveryLine } from "./delivery";
-import { printState } from "@/lib/prototype/data";
-import { type DeliveryState, type Printer } from "@/lib/prototype/fixtures";
+import { printAvailability, deliveryStatus } from "@/lib/prototype/data";
+import { type DeliveryState } from "@/lib/prototype/fixtures";
 
-export function QuietHours({ printer }: { printer: Printer }) {
-  const { scenario } = useReview();
-  return (
-    <label className="list-row">
-      <span>
-        Quiet hours
-        <small className="text-meta block">
-          {printer.quiet ? "Napping until 6:00 PM" : "Accept incoming paper"}
-        </small>
-      </span>
-      <Switch
-        aria-label="Quiet hours"
-        checked={printer.quiet}
-        onCheckedChange={(quiet) =>
-          updateReview((data) => ({
-            ...data,
-            printers: data.printers.map((p) => (p.id === printer.id ? { ...p, quiet } : p)),
-            feed: data.feed.map((job) =>
-              !job.id.startsWith("send-")
-                ? job
-                : {
-                    ...job,
-                    deliveries: job.deliveries.map((delivery) =>
-                      delivery.printerId === printer.id &&
-                      (delivery.state === "held" || delivery.state === "queued")
-                        ? {
-                            ...delivery,
-                            state: printState({ ...printer, quiet }, scenario),
-                          }
-                        : delivery,
-                    ),
-                  },
-            ),
-          }))
-        }
-      />
-    </label>
-  );
-}
 const jobSamples: [string, DeliveryState][] = [
   ["Morning weather", "queued"],
   ["Saturday market", "held"],
@@ -64,12 +24,13 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
   const { data, owned, scenario } = useReview();
   const printer = owned.find((p) => p.id === printerId);
   if (!printer || scenario === "guest") return <Unavailable />;
-  const state = printState(printer, scenario);
+  const availability = printAvailability(printer, scenario);
+  const { state } = availability;
   const status =
     state === "offline"
       ? "Offline since 2:14 PM"
       : state === "held"
-        ? "Napping, prints at 6:00 PM"
+        ? deliveryStatus(availability)
         : scenario === "stale"
           ? "Last check-in was yesterday"
           : "Online · Last check-in at 12:05 PM";
@@ -78,22 +39,17 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
       <PageHeader
         title="Printer console"
         icon={<PrinterTile size={40} printer={printer} held={state !== "queued"} />}
-        subtitle={
-          <>
-            <PrinterName printer={printer} /> · {status}
-          </>
-        }
-        action={
-          <ReviewLink
-            className="button"
-            aria-label="Printer settings"
-            href={"/printers/" + printerId + "/settings"}
-          >
-            <Settings2 size={18} />
+        menu={
+          <ReviewLink className="nav-item" href={"/printers/" + printerId + "/settings"}>
+            <Settings aria-hidden="true" />
+            Printer settings
           </ReviewLink>
         }
       />
       <div className="content">
+        <p className="text-meta">
+          <PrinterName printer={printer} /> · {status}
+        </p>
         <section className="stack">
           <div className="row">
             <Cable />
@@ -132,7 +88,14 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
             jobSamples.map(([name, state]) => (
               <div key={name} className="list-row job">
                 <span>{name}</span>
-                <DeliveryLine printer={printer} delivery={{ printerId, state }} />
+                <DeliveryLine
+                  printer={printer}
+                  delivery={
+                    printer.quietHours !== undefined && (state === "queued" || state === "held")
+                      ? { printerId, ...availability }
+                      : { printerId, state, resumeAt: state === "held" ? "18:00" : undefined }
+                  }
+                />
               </div>
             ))
           )}
@@ -173,11 +136,7 @@ export function AgentConnections({ printerId }: { printerId: string }) {
     <Workspace>
       <PageHeader
         title="Connect my agent"
-        subtitle={
-          <>
-            <PrinterName printer={printer} />
-          </>
-        }
+        back={{ href: "/printers/" + printerId + "/console", label: "Back to printer console" }}
         icon={<Cable />}
       />
       <div className="content">

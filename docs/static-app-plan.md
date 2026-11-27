@@ -35,7 +35,7 @@ The production origin serves the bench printer and the device API, so it must ne
 
 1. **Next.js 16.4 App Router**, already in `apps/web` with React 19.3. Read the bundled docs in `node_modules/next/dist/docs/` before writing routes.
 2. **Tailwind CSS v4.** Install `tailwindcss`, `@tailwindcss/postcss` and `postcss`, then add `postcss.config.mjs` and `app/globals.css` with `@import "tailwindcss";`. The tokens from `design.md` become CSS variables there, and the type roles become utilities (`text-title`, `text-section`, `text-body`, `text-meta`, `font-printer`, `font-slip`).
-3. **shadcn/ui** for every control: button, input, select, combobox (destination picker), toggle group (Roast/Compliment), switch (quiet hours), tabs, dropdown menu, dialog, sheet and toast (sonner).
+3. **shadcn/ui** for every control: button, input, select, combobox (destination picker), toggle group (Roast/Compliment), time inputs (quiet hours), tabs, dropdown menu, dialog, sheet and toast (sonner).
    - Add `"paths": {"@/*": ["./*"]}` to `apps/web/tsconfig.json` first, then run `pnpm dlx shadcn@latest init` from `apps/web`.
    - Init asks for one primitive library: Radix, Base UI or React Aria. Pick one and use only that.
    - Restyle through the variable mapping in `design.md`, with no default shadows.
@@ -74,12 +74,12 @@ Every route works at 390 px (phone) and from 1280 px (centered desktop column wi
 | --- | --- | --- |
 | `/printers/[printerId]` | Private Eve chat with the printer persona | Empty, own-printer print with countdown, group send waiting for approval, budget used up (ordinary printing still works) |
 | `/printers/[printerId]/approvals/[approvalId]` | Approval for any member of the initiating printer: only the slip, destinations, copies and deadline | Pending, approved, "Don't send", approved by someone else (one submission), requester lost access on recheck, past the approval deadline |
-| `/printers/[printerId]/settings` | Quiet hours, people at the printer, print a member invite, leave the printer | Sole member, two members, after leaving |
+| `/printers/[printerId]/settings` | Rename or shuffle the shared printer and agent name, personalize its appearance, schedule quiet hours, manage members and leave | Sole member, two members, after leaving |
 | `/groups/[groupId]` | Group print feed and composer | Normal, fig in quiet hours, lantern offline, subset send, addressed slip, "Ask for replies" with a deadline, "pip joined Friday Friends" line, new member viewing history from before they joined (no reply action) |
 | `/groups/[groupId]/people/[personId]` | Slips addressed to one person | Morgan at two printers gets one slip at each, one reply total |
 | `/groups/[groupId]/booth`, `/printers/[printerId]/booth` | Photo Booth for that destination: three shots, then the print countdown | Everyone (4 slips), party printer picked (6 slips), compliment mode, retake, stopped, budget used up (clean photos, no captions or invented names), camera refused (placeholder frames) |
 | `/groups/[groupId]/camera`, `/printers/[printerId]/camera` | Camera with retake and review, then the print countdown | Accepted, retaken, kept without printing |
-| `/printers/[printerId]/todo`, `/printers/[printerId]/todo/[listId]` | Personal and printer-shared lists, tags, print a list | Personal, shared, a name tag that grants no access |
+| `/todo`, `/printers/[printerId]/todo`, `/printers/[printerId]/todo/[listId]` | Personal and printer-shared lists, tags, print a list | Personal, shared, a name tag that grants no access |
 | `/groups/[groupId]/settings` | Name, image, printers, remove dialog, print invite with its lifetime | Remove fig, remove the founding printer, choose 60, 14 or 1 days |
 | `/account` | Display name, avatar, passkeys, sign out | One passkey, two passkeys |
 
@@ -113,7 +113,7 @@ Build these once, in `components/printswarm/`.
 | `AppShell` and a shared destination header with a navigation drawer | All hub, console and settings pages |
 | `Slip`, rendered from a print document, with the jagged edge | Feed, Booth, Camera, approvals, reply, slip gallery |
 | `FeedItem` and `DeliveryLine` with all six states from `design.md` | Feeds, console job list, Eve tool results |
-| `Composer` with recipients and reply window in the `+` menu | Feeds and Eve chat |
+| `Composer` with a media menu with labelled icons and a separate print settings control | Feeds and Eve chat |
 | `PrintCountdown` | Booth, Camera, Eve own-printer prints, composer sends |
 | `ApprovalCard` | Shared approval route, linked from Eve |
 | `ReviewLink` | Every internal link, so the viewer and scenario stay in the URL |

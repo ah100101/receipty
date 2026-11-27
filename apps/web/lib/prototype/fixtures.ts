@@ -12,6 +12,7 @@ export const people = {
   riley: "Riley",
 } as const;
 export type PersonId = keyof typeof people;
+export type QuietRange = { start: string; end: string };
 export type Printer = {
   id: string;
   name: string;
@@ -19,7 +20,7 @@ export type Printer = {
   icon: string;
   members: PersonId[];
   voice: string;
-  quiet: boolean;
+  quietHours?: QuietRange | null;
 };
 export const printers: Printer[] = [
   {
@@ -29,7 +30,6 @@ export const printers: Printer[] = [
     icon: "pip",
     members: ["alex", "morgan"],
     voice: "Thoughtful, with a soft spot for recipes.",
-    quiet: false,
   },
   {
     id: "biscuit",
@@ -38,7 +38,6 @@ export const printers: Printer[] = [
     icon: "biscuit",
     members: ["jo", "sam"],
     voice: "A generous kitchen companion.",
-    quiet: false,
   },
   {
     id: "lantern",
@@ -47,7 +46,6 @@ export const printers: Printer[] = [
     icon: "lantern",
     members: ["jane", "morgan"],
     voice: "Warm and curious.",
-    quiet: false,
   },
   {
     id: "fig",
@@ -56,7 +54,6 @@ export const printers: Printer[] = [
     icon: "fig",
     members: ["riley"],
     voice: "Quietly observant.",
-    quiet: false,
   },
   {
     id: "folio",
@@ -65,9 +62,8 @@ export const printers: Printer[] = [
     icon: "folio",
     members: [],
     voice: "",
-    quiet: false,
   },
-  { id: "leaf", name: "leaf", color: "olive", icon: "leaf", members: [], voice: "", quiet: false },
+  { id: "leaf", name: "leaf", color: "olive", icon: "leaf", members: [], voice: "" },
 ];
 export type Group = { id: string; name: string; printerIds: string[]; image?: string };
 export const groups: Group[] = [
@@ -83,6 +79,7 @@ export type Delivery = {
   printerId: string;
   state: DeliveryState;
   printedAt?: number;
+  resumeAt?: string;
   documents?: PrintDocument[];
   copies?: number;
 };
@@ -159,6 +156,7 @@ export const fixtureFeed: FeedEntry[] = [
     deliveries: friday.printerIds.map((printerId, i) => ({
       printerId,
       state: i === 3 ? "held" : "printed",
+      resumeAt: i === 3 ? "18:00" : undefined,
     })),
   },
   {

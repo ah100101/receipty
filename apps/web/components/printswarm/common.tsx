@@ -77,8 +77,9 @@ export function Unavailable({
 }) {
   return (
     <>
-      <PageHeader title="Access unavailable" subtitle={message} />
+      <PageHeader title="Access unavailable" />
       <div className="content">
+        <p>{message}</p>
         <ReviewLink className="text-link" href={home ?? "/account"}>
           Open {home ? "printer console" : "account"}
         </ReviewLink>

@@ -1,6 +1,6 @@
 "use client";
 import { useReview } from "./review";
-import { hasGroupAccess, printState } from "@/lib/prototype/data";
+import { hasGroupAccess, printAvailability } from "@/lib/prototype/data";
 import { PROTOTYPE_NOW, type FeedEntry, type PersonId } from "@/lib/prototype/fixtures";
 import type { PrintDocument } from "@/lib/prototype/print-document";
 import { updateReview } from "./review";
@@ -63,7 +63,7 @@ export function submitSlip(input: {
       action: input.action ?? "sent a slip",
       deliveries: targets.map((p) => ({
         printerId: p.id,
-        state: printState(p, input.scenario),
+        ...printAvailability(p, input.scenario),
         copies: input.copies?.[p.id],
         documents: input.partyDocuments?.[p.id],
       })),

@@ -6,7 +6,9 @@ import {
   lists,
   printers,
   PROTOTYPE_NOW,
+  type Delivery,
   type DeliveryState,
+  type QuietRange,
   type FeedEntry,
   type Group,
   type PersonId,
@@ -113,14 +115,49 @@ export function getGroupFeed(
       (!entry.personId || entry.personId === viewer || entry.author === viewer),
   );
 }
-export function printState(printer: Printer, scenario: string): DeliveryState {
-  if (printer.quiet || (scenario === "quiet" && printer.id === "fig")) return "held";
-  if (scenario === "offline" && printer.id === "lantern") return "offline";
-  return "queued";
+const printerClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "America/Chicago",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export function quietHoursFor(printer: Printer, scenario: string): QuietRange | null {
+  if (printer.quietHours !== undefined) return printer.quietHours;
+  return scenario === "quiet" && printer.id === "fig" ? { start: "12:00", end: "18:00" } : null;
 }
-export const deliveryCopy: Record<DeliveryState, string> = {
+export function printAvailability(
+  printer: Printer,
+  scenario: string,
+  instant = PROTOTYPE_NOW,
+): Pick<Delivery, "state" | "resumeAt"> {
+  const range = quietHoursFor(printer, scenario);
+  if (range) {
+    const time = printerClock.format(instant);
+    const quiet =
+      range.start < range.end
+        ? time >= range.start && time < range.end
+        : time >= range.start || time < range.end;
+    if (quiet) return { state: "held", resumeAt: range.end };
+  }
+  return {
+    state: scenario === "offline" && printer.id === "lantern" ? "offline" : "queued",
+    resumeAt: undefined,
+  };
+}
+export function localTimeLabel(time: string) {
+  const [hours, minutes] = time.split(":");
+  return (Number(hours) % 12 || 12) + ":" + minutes + (Number(hours) < 12 ? " AM" : " PM");
+}
+export function deliveryStatus(delivery: Pick<Delivery, "state" | "resumeAt" | "printedAt">) {
+  if (delivery.state === "printed" && delivery.printedAt)
+    return "Printed " + clockTime(delivery.printedAt);
+  if (delivery.state === "held" && delivery.resumeAt)
+    return "Napping, prints at " + localTimeLabel(delivery.resumeAt);
+  return deliveryCopy[delivery.state];
+}
+const deliveryCopy: Record<DeliveryState, string> = {
   queued: "Waiting to print",
-  held: "Napping, prints at 6:00 PM",
+  held: "Napping",
   offline: "Offline, will print when back",
   printed: "Printed 12:02 PM",
   failed: "Didn’t print the first time",

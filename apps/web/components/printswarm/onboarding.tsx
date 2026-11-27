@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { ImagePlus, ScanQrCode } from "lucide-react";
+import { PrinterIdentityForm } from "./printer-identity-form";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageHeader, Workspace } from "./shell-parts";
 import { Choice, Unavailable } from "./common";
@@ -21,7 +22,6 @@ const gift: Printer = {
   icon: "fig",
   members: [],
   voice: "A curious little printer with a warm voice.",
-  quiet: false,
 };
 export function Claim({ claimCode, passkey = false }: { claimCode: string; passkey?: boolean }) {
   const { data, scenario, viewer, name, mode, query } = useReview();
@@ -138,71 +138,34 @@ export function Welcome({ printerId }: { printerId: string }) {
   const { owned, scenario, mode, query, data } = useReview();
   const router = useRouter();
   const printer = owned.find((p) => p.id === printerId);
-  const [name, setName] = useState(printer?.name ?? "");
-  const [icon, setIcon] = useState(printer?.icon ?? "pip");
-  const [voice, setVoice] = useState(printer?.voice ?? "");
   if (!printer || scenario === "guest") return <Unavailable />;
   const destination = data.pendingInvite
     ? "/group-invites/" + data.pendingInvite
     : "/printers/" + printerId + (mode === "service" ? "/console" : "");
   return (
     <Workspace>
-      <PageHeader
-        title="Make this printer yours"
-        icon={<PrinterTile printer={{ ...printer, icon }} size={40} />}
-      />
-      <div className="content">
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
+      <PageHeader title="Make this printer yours" />
+      <div className="content settings-content">
+        <PrinterIdentityForm
+          key={printerId}
+          printer={printer}
+          printers={data.printers}
+          nameLabel={mode === "service" ? "Printer name" : "Printer and agent name"}
+          editVoice={mode !== "service" && scenario !== "budget"}
+          submitLabel="Save and continue"
+          skip={
+            <ReviewLink className="text-link" href={destination}>
+              Skip for now
+            </ReviewLink>
+          }
+          onSave={(identity) => {
             updateReview((s) => ({
               ...s,
-              printers: s.printers.map((p) =>
-                p.id === printerId
-                  ? {
-                      ...p,
-                      name: name.trim().toLowerCase(),
-                      icon,
-                      voice: scenario === "budget" ? p.voice : voice,
-                    }
-                  : p,
-              ),
+              printers: s.printers.map((p) => (p.id === printerId ? { ...p, ...identity } : p)),
             }));
             router.push(reviewHref(destination, query));
           }}
-        >
-          <label className="field">
-            Printer name
-            <Input
-              name="printerName"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <Choice label="Pixel icon" value={icon} onChange={setIcon}>
-            {["pip", "biscuit", "lantern", "fig", "folio", "leaf"].map((id) => (
-              <option key={id}>{id}</option>
-            ))}
-          </Choice>
-          {mode !== "service" &&
-            (scenario === "budget" ? (
-              <p>Your printer will use its default voice.</p>
-            ) : (
-              <label className="field">
-                Voice prompt (optional)
-                <Textarea value={voice} onChange={(e) => setVoice(e.target.value)} name="persona" />
-              </label>
-            ))}
-          <div className="actions">
-            <Button type="submit">Save and continue</Button>
-            <ReviewLink className="button" href={destination}>
-              Skip for now
-            </ReviewLink>
-          </div>
-        </form>
+        />
       </div>
     </Workspace>
   );
@@ -279,73 +242,123 @@ export function MemberInvite({
   );
 }
 export function NewGroup() {
+  const { viewer } = useReview();
+  return <GroupEntry key={viewer} />;
+}
+function GroupEntry() {
   const { owned, query, mode, scenario } = useReview();
   const router = useRouter();
-  const [printerId, setPrinterId] = useState(owned[0]?.id ?? "");
+  const [chosenPrinter, setPrinterId] = useState("");
   const [image, setImage] = useState("");
+  const [groupName, setGroupName] = useState("");
   const [error, setError] = useState("");
-  if (mode === "service" || scenario === "guest" || !owned.length)
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const printer = owned.find((p) => p.id === chosenPrinter) ?? owned[0];
+  if (mode === "service" || scenario === "guest" || !printer)
     return <Unavailable message="Claim a printer to create or join a group." />;
   return (
     <Workspace>
-      <PageHeader title="Create or join a group" />
-      <div className="content">
+      <PageHeader title="Groups" />
+      <div className="content group-entry">
         <Tabs defaultValue="create">
-          <TabsList>
+          <TabsList aria-label="Group action">
             <TabsTrigger value="create">Create</TabsTrigger>
-            <TabsTrigger value="scan">Scan invite</TabsTrigger>
+            <TabsTrigger value="join">Join</TabsTrigger>
           </TabsList>
           <TabsContent value="create">
             <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = String(new FormData(e.currentTarget).get("name")).trim();
-                if (!name) return;
+              className="group-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!groupName.trim() || readingPhoto) return;
                 const id = crypto.randomUUID();
                 updateReview((s) => ({
                   ...s,
-                  groups: [...s.groups, { id, name, image, printerIds: [printerId] }],
+                  groups: [
+                    ...s.groups,
+                    { id, name: groupName.trim(), image, printerIds: [printer.id] },
+                  ],
                 }));
                 router.push(reviewHref("/groups/" + id, query));
               }}
             >
-              <label className="field">
-                Group name
-                <Input name="name" required placeholder="Sunday supper…" />
-              </label>
-              <label className="field">
-                Group image (optional)
-                <Input
+              <label className="group-photo">
+                <input
+                  className="sr-only"
                   type="file"
                   accept="image/*"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (file)
-                      try {
-                        setImage(await readImage(file));
-                      } catch (reason) {
-                        setError(String(reason));
-                      }
+                  disabled={readingPhoto}
+                  aria-label="Group photo"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file) return;
+                    setReadingPhoto(true);
+                    setError("");
+                    try {
+                      setImage(await readImage(file));
+                    } catch (reason) {
+                      setError(String(reason));
+                    } finally {
+                      setReadingPhoto(false);
+                    }
                   }}
                 />
+                <span className="photo-tile">
+                  {image ? (
+                    <img src={image} width="52" height="52" alt="" />
+                  ) : (
+                    <ImagePlus aria-hidden="true" />
+                  )}
+                </span>
+                <span>
+                  {readingPhoto ? "Reading photo…" : image ? "Change photo" : "Add group photo"}
+                </span>
               </label>
-              <Choice label="Founding printer" value={printerId} onChange={setPrinterId}>
-                {owned.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Choice>
-              {error && <p role="alert">{error}</p>}
-              <Button type="submit">Create group</Button>
+              <label className="field">
+                Group name
+                <Input
+                  name="name"
+                  autoComplete="off"
+                  required
+                  placeholder="Sunday supper…"
+                  value={groupName}
+                  onChange={(event) => setGroupName(event.target.value)}
+                />
+              </label>
+              {owned.length > 1 ? (
+                <Choice label="Starting printer" value={printer.id} onChange={setPrinterId}>
+                  {owned.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Choice>
+              ) : (
+                <p className="starting-printer">
+                  Starting printer{" "}
+                  <span>
+                    <PrinterTile printer={printer} size={20} />
+                    <PrinterName printer={printer} />
+                  </span>
+                </p>
+              )}
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" disabled={!groupName.trim() || readingPhoto}>
+                Create group
+              </Button>
             </form>
           </TabsContent>
-          <TabsContent value="scan">
-            <div className="stack">
-              <h2>Scan a printed group invite</h2>
-              <p>Open the code with your phone’s camera, or try the Friday Friends sample slip.</p>
-              <ReviewLink className="button" href="/group-invites/friday-friends">
+          <TabsContent value="join">
+            <div className="join-invite">
+              <ScanQrCode aria-hidden="true" />
+              <h2>Scan your invitation</h2>
+              <p>Point your phone’s camera at the QR code on a printed group invite.</p>
+              <ReviewLink className="text-link" href="/group-invites/friday-friends">
                 Open sample invite
               </ReviewLink>
             </div>
@@ -413,7 +426,7 @@ export function GroupInvite({ groupInviteCode }: { groupInviteCode: string }) {
   }
   return (
     <Workspace>
-      <PageHeader title={group.name} subtitle="Group invitation" />
+      <PageHeader title={group.name} />
       <div className="content">
         <section className="stack">
           {expired ? (

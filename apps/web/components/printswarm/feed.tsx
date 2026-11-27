@@ -1,8 +1,9 @@
 "use client";
 import { useEffect } from "react";
-import { Settings2 } from "lucide-react";
-import { getGroupFeed, feedTime } from "@/lib/prototype/data";
+import { Settings } from "lucide-react";
+import { getGroupFeed, feedTime, printAvailability } from "@/lib/prototype/data";
 import { people, PROTOTYPE_NOW, type FeedEntry, type Delivery } from "@/lib/prototype/fixtures";
+import { Disclosure } from "./disclosure";
 import { PageHeader } from "./shell-parts";
 import { GroupMosaic, Avatar } from "./identity";
 import { ReviewLink, updateReview, useReview } from "./review";
@@ -25,10 +26,11 @@ export function FeedHeader(props: Destination) {
         person ? <Avatar name={person} /> : <GroupMosaic group={group} printers={data.printers} />
       }
       title={person ?? group.name}
-      subtitle={person ? group.name : undefined}
-      action={
-        <ReviewLink className="button" aria-label="Group settings" href={base + "/settings"}>
-          <Settings2 size={18} />
+      back={person ? { href: base, label: "Back to " + group.name } : undefined}
+      menu={
+        <ReviewLink className="nav-item" href={base + "/settings"}>
+          <Settings aria-hidden="true" />
+          Group settings
         </ReviewLink>
       }
     />
@@ -38,13 +40,16 @@ export function FeedItem({ entry }: { entry: FeedEntry }) {
   const { data, scenario } = useReview();
   if (entry.event) return <p className="join-line text-meta">{entry.event}</p>;
   const deliveries = entry.deliveries.map((delivery): Delivery => {
-    const state =
-      scenario === "offline" && delivery.printerId === "lantern"
-        ? "offline"
-        : scenario === "quiet" && delivery.printerId === "fig"
-          ? "held"
-          : delivery.state;
-    return { ...delivery, state };
+    const printer = data.printers.find((printer) => printer.id === delivery.printerId);
+    if (
+      printer &&
+      !entry.id.startsWith("send-") &&
+      ((scenario === "offline" && printer.id === "lantern") ||
+        (scenario === "quiet" && printer.id === "fig" && printer.quietHours === undefined))
+    ) {
+      return { ...delivery, ...printAvailability(printer, scenario) };
+    }
+    return delivery;
   });
   const labels = {
     printed: "printed",
@@ -72,8 +77,11 @@ export function FeedItem({ entry }: { entry: FeedEntry }) {
           {entry.action} · {feedTime(entry.created)}
         </p>
         {deliveries.length > 0 && (
-          <details className="delivery-details">
-            <summary aria-label={"Delivery details: " + summary}>{summary}</summary>
+          <Disclosure
+            className="delivery-details"
+            title={summary}
+            label={"Delivery details: " + summary}
+          >
             <div className="delivery-list">
               {deliveries.map((d) => {
                 const printer = data.printers.find((p) => p.id === d.printerId)!;
@@ -81,18 +89,17 @@ export function FeedItem({ entry }: { entry: FeedEntry }) {
                   <div key={printer.id}>
                     <DeliveryLine printer={printer} delivery={d} />
                     {d.documents && (
-                      <details className="party-strips">
-                        <summary>View party strips</summary>
+                      <Disclosure className="party-strips" title="View party strips">
                         {d.documents.map((doc, i) => (
                           <Slip key={i} document={doc} />
                         ))}
-                      </details>
+                      </Disclosure>
                     )}
                   </div>
                 );
               })}
             </div>
-          </details>
+          </Disclosure>
         )}
       </div>
     </article>
