@@ -10,15 +10,22 @@ Removing the bypass dependency is a **production rollout step**. During testing,
 
 ## Who gets access
 
+The printer console, claims and external-client authorization are available in both planned deployment modes. The operator enables Eve and social features in full mode. See the [approved architecture](architecture.md#identity-and-authorization) for grant lifetimes, client onboarding and the relationship between the two modes.
+
 | Principal | How it gains access | Permitted actions |
 | --- | --- | --- |
 | Installer or Swarm admin | Authenticated admin session for this service | Enroll approved boards, replace or revoke a device identity |
 | Enrolled printer | Proof of possession of its registered private key | Poll, fetch and acknowledge its own jobs and check compatible firmware. An unclaimed device can request its own claim slip. |
-| Household owner | Redeem the printer's first claim and register a passkey | Use the household dashboard, print, invite or remove members and authorize a transfer |
-| Household member | Redeem an owner-issued invitation and register a passkey | Use the household apps and submit jobs to permitted printers |
-| Eve | The signed-in person's authorized application context | Use the same submission operation and household checks as the dashboard |
+| Person making the first claim | Redeem the printer's first claim and register a passkey | Join the printer, manage their connections and use the console. In full mode they can also use the social features and invite or join groups. |
+| Person joining a shared printer | Redeem a printer-member invitation and authenticate | Use the same mode-specific features as the first person and manage their own connections. |
+| Built-in Eve | The signed-in person's authorized application context | Use the app's authorized submission operation and approved social features |
+| External agent or REST client | A revocable user grant tied to one printer and its current ownership | Preview, submit and inspect the status of jobs submitted under that grant. Group actions belong to the full app. |
 
-A person can use the dashboard remotely after joining. Proximity is part of initial onboarding through a printed invitation. A forwarded photo of a valid, unused slip can be redeemed by whoever gets there first. We accept that tradeoff for the gift experience. The device requires no button press for account login or claim confirmation.
+A person can use the dashboard remotely after joining. The first-owner claim is single-use. A group invitation is reusable for its issuance-time lifetime (60 days by default). Anyone associated with a printer may use an unexpired slip, including to rejoin after removal. There is no group-invite revocation control. Destroying the paper cannot invalidate a photo of it. Record one membership per printer. The device requires no button press for account login or claim confirmation.
+
+A group contains printers. Members can rename their group and change its image. A current member may read retained shared printer/group history predating their membership. Someone may voluntarily leave a shared printer. Other users at that printer cannot remove them. Personal to-dos, named-recipient messages and private Eve chats keep their individual access rules. For a direct send to someone with several eligible printers in the group, address all of those printers. The QR reply endpoint checks the signed-in account, intended audience and deadline and accepts one reply per person per message across all copies. Any current member of the initiating printer can approve a social send drafted by Eve. Use the requester's identity for data access and recheck both people's authority before submitting. [Product scope](product-scope.md#people-printers-and-groups)
+
+For group removal, verify that the acting person currently participates through a printer in the selected group and that the target printer belongs to that same group. Every current member has this authority, including when removing the printer that created the group. Require explicit confirmation naming the printer, the group and the effect on its users. Remove only the target printer’s membership in that group. The group continues when its creator leaves and needs no successor.
 
 ## What the installer and device do
 
@@ -28,6 +35,8 @@ A person can use the dashboard remotely after joining. Proximity is part of init
 4. Every device route validates the token, its intended use and the device's current enabled status. Revocation takes effect on the next request, including one made with a previously issued token. A copied bearer token can exercise its limited permissions while it remains valid. Exclude grants, tokens, private keys and claim URLs from application logs and analytics.
 
 The shared release contains no fleet secret. Ordinary flash keeps erase-and-reflash available, with private-key extraction still possible for someone with physical flash access. This design uses no eFuse programming. On device replacement or a full erase, revoke the old registration and enroll the replacement key. An ordinary Wi-Fi reset clears household network settings and preserves device identity and server-side ownership.
+
+For the planned ownership reset, anyone at the running board can hold BOOT for 30 seconds and release it. The enrolled board authenticates the release with its device credentials. The service retires the old household's deliveries before accepting a fresh claim. The five-second gesture continues to change Wi-Fi only. [Reset and offline handoff requirements](product-scope.md#unboxing-ownership-and-starting-over)
 
 ## Local device protocol
 
@@ -49,7 +58,7 @@ For both proofs the device signs five UTF-8 fields separated by LF with no trail
 1. The offline receipt joins the phone to the printer's setup network. Local Wi-Fi confirmation still works if the hosted service is down.
 2. Once online, an enrolled, unclaimed printer prints **Make this printer yours** with a separate claim QR for the real HTTPS dashboard. Opening the link displays a claim screen. Complete passkey registration and consume the claim atomically with assigning the first owner. Link previews or a simple GET must leave the claim usable.
 3. The dashboard remembers the person with a secure session cookie. When that session expires, the person uses their passkey from wherever they are. Ownership persists. If an unused claim expires, the unclaimed printer can issue a replacement, invalidating the earlier claim. Avoid printing new slips on every poll.
-4. The owner can request a fresh member invitation on paper. Bind it to the household, role and expiry, and consume it once. Removing a member takes effect on their next protected action. Reserve ownership transfer and lost-passkey recovery for explicit flows. Define and test a recovery path before adding other households. [Passkey overview](https://developers.google.com/identity/passkeys)
+4. An associated person can invite someone to share a printer by printing a printer-member invitation. Keep this credential separate from a group slip and consume the printer-member invite once. Give an existing member a way to leave the printer themselves. A fresh invite lets a new account access that printer's retained shared history. Keep the previous account's personal data separate. [Passkey overview](https://developers.google.com/identity/passkeys)
 
 ## Queue enforcement
 
@@ -57,9 +66,9 @@ The Next.js device routes are publicly reachable over HTTPS. Every protected han
 
 | Operation | Server-side rule |
 | --- | --- |
-| Submit a job from the dashboard or Eve | Check current household membership and permission for the destination printer. Store that printer ID on the job. Support an idempotency key for submission retries. |
+| Submit a job | For a social send, check first-party application authority, the person's printer association, and the selected group destinations. For an external REST or MCP grant, enforce its single printer and current user access even if the request names a group or calls a social route. Record the authorized destination on each job and support an idempotency key for retries. |
 | Poll or fetch | Select work for the authenticated printer. Lease one message from the Vercel Queues topic selected from the device session before streaming the server-rendered ESC/POS bytes. Apply printer scope to every job lookup, including direct downloads. |
 | Report delivery or failure | Match both printer and job, validate the state transition and accept a repeated identical report. USB acknowledgment records byte delivery. Physical paper output can still be uncertain. |
 | Lost acknowledgment or power during printing | An unacknowledged job becomes eligible for redelivery after its lease expires. An occasional extra physical copy is acceptable. Messages expire seven days from submission. |
 
-**Acceptance test:** enroll A and B under different households. A can fetch and acknowledge A's job. A guessed ID for B yields no bytes and no state change. Revoke A while it holds a live token and verify its next poll fails while B continues printing. Test expired and reused challenges, simultaneous claims on one printed invitation, and member removal with an existing browser session. [Next.js authentication guidance](https://nextjs.org/docs/app/guides/authentication) · [OWASP object-level authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)
+**Acceptance test:** enroll A and B under different households. A can fetch and acknowledge A's job. A guessed ID for B yields no bytes and no state change. Revoke A while it holds a live token and verify its next poll fails while B continues printing. Test expired and reused challenges, simultaneous claims on one printed invitation, and loss of access after a person voluntarily leaves a printer while signed in. [Next.js authentication guidance](https://nextjs.org/docs/app/guides/authentication) · [OWASP object-level authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)
