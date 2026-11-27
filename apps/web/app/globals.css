@@ -1096,7 +1096,7 @@ progress {
   border-color: var(--ink-muted);
   box-shadow: none;
 }
-.agent-input textarea {
+.agent-input [data-slot="input-group-control"] {
   min-height: 44px;
   max-height: min(24dvh, 180px);
   resize: none;
