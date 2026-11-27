@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Choice, Confirm, Unavailable } from "./common";
 import { PageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, useReview, reviewHref, updateReview } from "./review";
-import { QuietHours } from "./service";
 import { Slip } from "./slip";
+import { QuietHours } from "./service";
 import { Avatar, PrinterName, PrinterTile } from "./identity";
 import { submitSlip } from "./destination";
 import { readImage } from "./image-file";
@@ -45,17 +45,7 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
   );
   invite.elements.push({ type: "qr", href, label: "Join this printer" });
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Member invite</h2>
-          <Slip document={invite} printer={printer} />
-          <ReviewLink className="text-link" href={"/printers/" + printerId + "/console"}>
-            Printer console
-          </ReviewLink>
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title="Printer settings"
         icon={<PrinterTile printer={printer} size={40} />}
@@ -70,7 +60,7 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
         }
       />
       <div className="content">
-        <section className="card stack">
+        <section className="stack">
           <QuietHours printer={printer} />
           <Choice
             label="Printer colour"
@@ -101,7 +91,12 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
             <Button
               variant="outline"
               onClick={() => {
-                submitSlip({ document: invite, destinations: [printerId], viewer, scenario });
+                submitSlip({
+                  document: invite,
+                  destinations: [printerId],
+                  viewer,
+                  scenario,
+                });
                 setIssued(true);
                 toast.success("Member invite queued");
               }}
@@ -109,14 +104,17 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
               Print a member invite
             </Button>
           </div>
+          <details className="disclosure">
+            <summary>Preview member invite</summary>
+            <Slip document={invite} printer={printer} />
+          </details>
           {issued && (
             <ReviewLink className="text-link" href={href}>
               Open member invite
             </ReviewLink>
           )}
         </section>
-        <section className="rule-section stack">
-          <h2>Leave this printer</h2>
+        <section className="stack">
           <p>
             {printer.members.length === 1
               ? "You’re its only member. Leaving ends your access to this printer."
@@ -134,7 +132,10 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
                   ...s,
                   printers: s.printers.map((p) =>
                     p.id === printerId
-                      ? { ...p, members: p.members.filter((id) => id !== viewer) }
+                      ? {
+                          ...p,
+                          members: p.members.filter((id) => id !== viewer),
+                        }
                       : p,
                   ),
                 }));
@@ -153,13 +154,17 @@ export function Account() {
 function AccountForm() {
   const { data, viewer, owned, name, scenario, query } = useReview();
   const router = useRouter();
-  const profile = data.profiles[viewer] ?? { name, passkeys: ["This device"], avatar: undefined };
+  const profile = data.profiles[viewer] ?? {
+    name,
+    passkeys: ["This device"],
+    avatar: undefined,
+  };
   const [draftName, setDraftName] = useState(profile.name);
   const [image, setImage] = useState(profile.avatar);
   if (scenario === "guest")
     return (
       <>
-        <PageHeader title="Signed out" subtitle="Your printer account" />
+        <PageHeader title="Signed out" />
         <div className="content">
           <ReviewLink
             className="button"
@@ -171,32 +176,14 @@ function AccountForm() {
       </>
     );
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Your printers</h2>
-          {owned.map((p) => (
-            <ReviewLink className="row" key={p.id} href={"/printers/" + p.id + "/settings"}>
-              <PrinterTile printer={p} />
-              <PrinterName printer={p} />
-            </ReviewLink>
-          ))}
-          {!owned.length && (
-            <ReviewLink href="/claim/kitchen" className="text-link">
-              Claim a printer
-            </ReviewLink>
-          )}
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title="Account"
-        subtitle="Profile and sign-in"
         icon={<Avatar name={name} image={profile.avatar} color={owned[0]?.color} />}
       />
       <div className="content">
         <form
-          className="card stack"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             if (!draftName.trim()) return;
@@ -236,7 +223,14 @@ function AccountForm() {
               }}
             />
           </label>
-          <Button type="submit">Save profile</Button>
+          <Button
+            type="submit"
+            disabled={
+              !draftName.trim() || (draftName.trim() === profile.name && image === profile.avatar)
+            }
+          >
+            Save profile
+          </Button>
         </form>
         <section className="stack">
           <h2>Passkeys</h2>
@@ -255,7 +249,10 @@ function AccountForm() {
                     ...s,
                     profiles: {
                       ...s.profiles,
-                      [viewer]: { ...profile, passkeys: [...profile.passkeys, "Second passkey"] },
+                      [viewer]: {
+                        ...profile,
+                        passkeys: [...profile.passkeys, "Second passkey"],
+                      },
                     },
                   }))
                 }
@@ -265,9 +262,27 @@ function AccountForm() {
             </div>
           )}
         </section>
+        <details className="disclosure">
+          <summary>Your printers</summary>
+          {owned.map((printer) => (
+            <ReviewLink
+              className="nav-item"
+              key={printer.id}
+              href={"/printers/" + printer.id + "/settings"}
+            >
+              <PrinterTile printer={printer} />
+              <PrinterName printer={printer} />
+            </ReviewLink>
+          ))}
+          {!owned.length && (
+            <ReviewLink href="/claim/kitchen" className="text-link">
+              Claim a printer
+            </ReviewLink>
+          )}
+        </details>
         <div>
           <Button
-            variant="outline"
+            variant="ghost"
             onClick={() => router.replace(reviewHref("/account", query, { scenario: "guest" }))}
           >
             Sign out

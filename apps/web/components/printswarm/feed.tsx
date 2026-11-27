@@ -1,8 +1,8 @@
 "use client";
 import { useEffect } from "react";
 import { Settings2 } from "lucide-react";
-import { getGroupFeed, feedTime, clockTime } from "@/lib/prototype/data";
-import { people, PROTOTYPE_NOW, type FeedEntry } from "@/lib/prototype/fixtures";
+import { getGroupFeed, feedTime } from "@/lib/prototype/data";
+import { people, PROTOTYPE_NOW, type FeedEntry, type Delivery } from "@/lib/prototype/fixtures";
 import { PageHeader } from "./shell-parts";
 import { GroupMosaic, Avatar } from "./identity";
 import { ReviewLink, updateReview, useReview } from "./review";
@@ -25,11 +25,7 @@ export function FeedHeader(props: Destination) {
         person ? <Avatar name={person} /> : <GroupMosaic group={group} printers={data.printers} />
       }
       title={person ?? group.name}
-      subtitle={
-        person
-          ? "Addressed slips · " + group.name
-          : group.printerIds.length + " printers · Group print feed"
-      }
+      subtitle={person ? group.name : undefined}
       action={
         <ReviewLink className="button" aria-label="Group settings" href={base + "/settings"}>
           <Settings2 size={18} />
@@ -41,45 +37,63 @@ export function FeedHeader(props: Destination) {
 export function FeedItem({ entry }: { entry: FeedEntry }) {
   const { data, scenario } = useReview();
   if (entry.event) return <p className="join-line text-meta">{entry.event}</p>;
+  const deliveries = entry.deliveries.map((delivery): Delivery => {
+    const state =
+      scenario === "offline" && delivery.printerId === "lantern"
+        ? "offline"
+        : scenario === "quiet" && delivery.printerId === "fig"
+          ? "held"
+          : delivery.state;
+    return { ...delivery, state };
+  });
+  const labels = {
+    printed: "printed",
+    held: "napping",
+    queued: "queued",
+    offline: "offline",
+    failed: "retrying",
+    expired: "expired",
+  };
+  const summary = Object.entries(labels)
+    .flatMap(([state, label]) => {
+      const count = deliveries.filter((d) => d.state === state).length;
+      return count ? [count + " " + label] : [];
+    })
+    .join(" · ");
   return (
     <article className="feed-item">
       <Slip
         document={entry.document}
         printer={data.printers.find((p) => p.id === entry.document.printerId)}
       />
-      <div className="stack compact">
-        <p>
-          <strong>{data.profiles[entry.author]?.name ?? people[entry.author]}</strong>{" "}
-          {entry.action}
-        </p>
+      <div className="feed-caption">
         <p className="text-meta">
-          {feedTime(entry.created)}
-          {entry.deadline && " · Replies until " + clockTime(entry.deadline)}
+          <strong>{data.profiles[entry.author]?.name ?? people[entry.author]}</strong>{" "}
+          {entry.action} · {feedTime(entry.created)}
         </p>
-        <div className="delivery-list">
-          {entry.deliveries.map((d) => {
-            const printer = data.printers.find((p) => p.id === d.printerId)!;
-            const state =
-              scenario === "offline" && printer.id === "lantern"
-                ? "offline"
-                : scenario === "quiet" && printer.id === "fig"
-                  ? "held"
-                  : d.state;
-            return (
-              <div key={printer.id}>
-                <DeliveryLine printer={printer} delivery={{ ...d, state }} />
-                {d.documents && (
-                  <details className="party-strips">
-                    <summary>View party strips</summary>
-                    {d.documents.map((doc, i) => (
-                      <Slip key={i} document={doc} />
-                    ))}
-                  </details>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {deliveries.length > 0 && (
+          <details className="delivery-details">
+            <summary aria-label={"Delivery details: " + summary}>{summary}</summary>
+            <div className="delivery-list">
+              {deliveries.map((d) => {
+                const printer = data.printers.find((p) => p.id === d.printerId)!;
+                return (
+                  <div key={printer.id}>
+                    <DeliveryLine printer={printer} delivery={d} />
+                    {d.documents && (
+                      <details className="party-strips">
+                        <summary>View party strips</summary>
+                        {d.documents.map((doc, i) => (
+                          <Slip key={i} document={doc} />
+                        ))}
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        )}
       </div>
     </article>
   );
@@ -96,7 +110,6 @@ export function FeedHistory(props: Destination) {
   );
   return (
     <div className="content feed-history" tabIndex={0} role="region" aria-label="Print history">
-      <h2>{props.personId ? "Addressed slips" : "Recent slips"}</h2>
       {feed.length ? (
         feed.map((entry) => <FeedItem key={entry.id} entry={entry} />)
       ) : (

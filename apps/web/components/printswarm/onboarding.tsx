@@ -7,7 +7,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageHeader, Workspace } from "./shell-parts";
 import { Choice, Unavailable } from "./common";
-import { Slip } from "./slip";
 import { PrinterName, PrinterTile } from "./identity";
 import { ReviewLink, reviewHref, updateReview, useReview } from "./review";
 import { submitSlip } from "./destination";
@@ -27,18 +26,11 @@ const gift: Printer = {
 export function Claim({ claimCode, passkey = false }: { claimCode: string; passkey?: boolean }) {
   const { data, scenario, viewer, name, mode, query } = useReview();
   const router = useRouter();
-  const [account, setAccount] = useState("new");
+  const [account, setAccount] = useState(scenario === "guest" ? "new" : "current");
   const [displayName, setDisplayName] = useState(name);
   const claimed = !!data.claims[claimCode] || scenario === "claimed";
   const expired = scenario === "claim-expired" || claimCode === "expired";
   const valid = ["kitchen", "expired"].includes(claimCode);
-  const doc = messageDocument(
-    "Meet your printer",
-    "Ownership claim",
-    gift.id,
-    "Return to your usual Wi-Fi, then scan this slip to claim your printer.",
-  );
-  doc.elements.push({ type: "qr", label: "Claim your printer", href: "/claim/" + claimCode });
   function finish() {
     if (expired || claimed || !valid || !displayName.trim()) return;
     updateReview((s) => ({
@@ -63,21 +55,10 @@ export function Claim({ claimCode, passkey = false }: { claimCode: string; passk
     );
   }
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Claim slip</h2>
-          <Slip document={doc} printer={gift} />
-        </>
-      }
-    >
-      <PageHeader
-        icon={<PrinterTile printer={gift} size={40} />}
-        title={passkey ? "Join with a passkey" : "Meet your printer"}
-        subtitle="Printer setup"
-      />
+    <Workspace>
+      <PageHeader title={passkey ? "Join with a passkey" : "Meet your printer"} />
       <div className="content">
-        <section className="card stack">
+        <section className="stack">
           {!valid || expired || claimed ? (
             <>
               <h2>
@@ -102,6 +83,7 @@ export function Claim({ claimCode, passkey = false }: { claimCode: string; passk
               }}
             >
               <Choice label="Account" value={account} onChange={setAccount}>
+                {scenario !== "guest" && <option value="current">Continue as {name}</option>}
                 <option value="new">Create an account</option>
                 <option value="existing">Use an existing account</option>
               </Choice>
@@ -115,12 +97,16 @@ export function Claim({ claimCode, passkey = false }: { claimCode: string; passk
                     onChange={(e) => setDisplayName(e.target.value)}
                   />
                 </label>
-              ) : (
+              ) : account === "existing" ? (
                 <p>Sign in as {name} with your existing passkey.</p>
-              )}
-              <p className="text-meta">The prototype simulates your device’s passkey prompt.</p>
+              ) : null}
+
               <Button type="submit">
-                {account === "new" ? "Create passkey and claim" : "Sign in and claim"}
+                {account === "current"
+                  ? "Claim as " + name
+                  : account === "new"
+                    ? "Create passkey and claim"
+                    : "Sign in and claim"}
               </Button>
             </form>
           ) : (
@@ -129,15 +115,10 @@ export function Claim({ claimCode, passkey = false }: { claimCode: string; passk
                 <PrinterTile printer={gift} />
                 <PrinterName printer={gift} />
               </div>
-              <p>Connect your account to the printer that printed this slip.</p>
+
               <ReviewLink className="button primary" href={"/claim/" + claimCode + "/passkey"}>
                 Claim this printer
               </ReviewLink>
-              {scenario !== "guest" && (
-                <Button variant="outline" onClick={finish}>
-                  Continue as {name}
-                </Button>
-              )}
             </>
           )}
         </section>
@@ -165,30 +146,14 @@ export function Welcome({ printerId }: { printerId: string }) {
     ? "/group-invites/" + data.pendingInvite
     : "/printers/" + printerId + (mode === "service" ? "/console" : "");
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Welcome slip</h2>
-          <Slip
-            printer={{ ...printer, name, icon }}
-            document={messageDocument(
-              "Welcome, " + name + "!",
-              "Your printer is ready",
-              printerId,
-              "The next slip starts with you.",
-            )}
-          />
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title="Make this printer yours"
         icon={<PrinterTile printer={{ ...printer, icon }} size={40} />}
-        subtitle="Name, icon and voice"
       />
       <div className="content">
         <form
-          className="card stack"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
@@ -279,20 +244,10 @@ export function MemberInvite({
     );
   }
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>At the printer</h2>
-          <div className="row">
-            <PrinterTile printer={printer} />
-            <PrinterName printer={printer} />
-          </div>
-        </>
-      }
-    >
-      <PageHeader title="Printer invitation" subtitle="Join a shared printer" />
+    <Workspace>
+      <PageHeader title="Printer invitation" />
       <div className="content">
-        <section className="card stack">
+        <section className="stack">
           <h2>
             {expired
               ? "This invitation expired"
@@ -332,18 +287,8 @@ export function NewGroup() {
   if (mode === "service" || scenario === "guest" || !owned.length)
     return <Unavailable message="Claim a printer to create or join a group." />;
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Group membership</h2>
-          <p>Everyone at a member printer can send slips to the group.</p>
-        </>
-      }
-    >
-      <PageHeader
-        title="Create or join a group"
-        subtitle="Give your printers a shared place to print."
-      />
+    <Workspace>
+      <PageHeader title="Create or join a group" />
       <div className="content">
         <Tabs defaultValue="create">
           <TabsList>
@@ -352,7 +297,7 @@ export function NewGroup() {
           </TabsList>
           <TabsContent value="create">
             <form
-              className="card stack"
+              className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 const name = String(new FormData(e.currentTarget).get("name")).trim();
@@ -397,7 +342,7 @@ export function NewGroup() {
             </form>
           </TabsContent>
           <TabsContent value="scan">
-            <div className="card stack">
+            <div className="stack">
               <h2>Scan a printed group invite</h2>
               <p>Open the code with your phone’s camera, or try the Friday Friends sample slip.</p>
               <ReviewLink className="button" href="/group-invites/friday-friends">
@@ -451,7 +396,12 @@ export function GroupInvite({ groupInviteCode }: { groupInviteCode: string }) {
         groupId: group.id,
         action: "joined the group",
       });
-    submitSlip({ document: welcome, destinations: [printer.id], viewer, scenario });
+    submitSlip({
+      document: welcome,
+      destinations: [printer.id],
+      viewer,
+      scenario,
+    });
     updateReview((s) => ({
       ...s,
       pendingInvite: "",
@@ -462,24 +412,10 @@ export function GroupInvite({ groupInviteCode }: { groupInviteCode: string }) {
     router.push(reviewHref("/groups/" + group.id, query));
   }
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Member printers</h2>
-          {data.printers
-            .filter((p) => group.printerIds.includes(p.id))
-            .map((p) => (
-              <div key={p.id} className="row">
-                <PrinterTile printer={p} />
-                <PrinterName printer={p} />
-              </div>
-            ))}
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader title={group.name} subtitle="Group invitation" />
       <div className="content">
-        <section className="card stack">
+        <section className="stack">
           {expired ? (
             <>
               <h2>This invitation expired</h2>
@@ -491,7 +427,10 @@ export function GroupInvite({ groupInviteCode }: { groupInviteCode: string }) {
               <p>Come back to this slip after joining your printer.</p>
               <Button
                 onClick={() => {
-                  updateReview((s) => ({ ...s, pendingInvite: groupInviteCode }));
+                  updateReview((s) => ({
+                    ...s,
+                    pendingInvite: groupInviteCode,
+                  }));
                   router.push(reviewHref("/claim/kitchen", query));
                 }}
               >

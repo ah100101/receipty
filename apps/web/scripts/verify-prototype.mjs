@@ -5,7 +5,9 @@ import { chromium } from "playwright";
 const origin = new URL(process.env.PRINTSWARM_REVIEW_URL ?? "http://localhost:3000").origin;
 let browser;
 before(async () => {
-  browser = await chromium.launch({ channel: process.env.PRINTSWARM_BROWSER_CHANNEL });
+  browser = await chromium.launch({
+    channel: process.env.PRINTSWARM_BROWSER_CHANNEL,
+  });
 });
 after(async () => {
   await browser?.close();
@@ -40,10 +42,21 @@ async function walkthrough(run, activeBrowser = browser) {
     await page.locator("h1").waitFor();
   };
   const btn = (name) => page.getByRole("button", { name, exact: true });
-  const select = (name, value) =>
-    page.getByRole("combobox", { name, exact: true }).selectOption(value);
+  async function select(name, value) {
+    if (["Viewing as", "Scenario", "Mode"].includes(name)) {
+      await btn("Open navigation").click();
+      await page.getByText("Review tools", { exact: true }).click();
+    }
+    await page.getByRole("combobox", { name, exact: true }).selectOption(value);
+  }
+  async function chooseRecipients(names) {
+    await btn("More print actions").click();
+    await page.getByRole("menuitem", { name: "Recipients", exact: true }).click();
+    for (const name of names) await btn(name).click();
+    await btn("Done").click();
+  }
   try {
-    await run({ go, page, btn, select });
+    await run({ go, page, btn, select, chooseRecipients });
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
@@ -58,10 +71,21 @@ async function walkthrough(run, activeBrowser = browser) {
 test("review context and mobile navigation", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/review/slips?viewer=jo");
-    assert.equal(await page.getByRole("combobox", { name: "Viewing as" }).inputValue(), "jo");
+    assert.equal(await page.getByRole("combobox", { name: "Viewing as" }).count(), 0);
     await page.setViewportSize({ width: 390, height: 844 });
     await btn("Open navigation").click();
     await page.getByRole("dialog").waitFor();
+    await page.getByText("Review tools", { exact: true }).click();
+    assert.equal(await page.getByRole("combobox", { name: "Viewing as" }).inputValue(), "jo");
+    await page.keyboard.press("Escape");
+    await go("/groups/friday-friends");
+    assert.equal(await page.getByText("Printswarm", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Camera", exact: true }).count(), 0);
+    await btn("More print actions").click();
+    await page.getByRole("menu").waitFor();
+    for (const label of ["Camera", "Photo Booth", "To-do"]) {
+      assert.equal(await page.getByRole("menuitem", { name: label, exact: true }).count(), 1);
+    }
     await page.keyboard.press("Escape");
   }));
 
@@ -78,7 +102,7 @@ test("service console, revocation and consent", () =>
       "Expired after 7 days",
     ])
       await page.getByText(text, { exact: true }).first().waitFor();
-    await page.getByRole("link", { name: "Connect my agent", exact: true }).first().click();
+    await page.getByRole("link", { name: "Manage connections", exact: true }).first().click();
     await btn("Revoke Claude Code").click();
     await page.getByRole("dialog").getByRole("button", { name: "Revoke connection" }).click();
     await page.getByText("Claude Code", { exact: true }).waitFor({ state: "detached" });
@@ -89,24 +113,25 @@ test("service console, revocation and consent", () =>
   }));
 
 test("group sends, named destinations and removal", () =>
-  walkthrough(async ({ go, page, btn, select }) => {
+  walkthrough(async ({ go, page, btn, chooseRecipients }) => {
     await go("/groups/friday-friends?viewer=alex&scenario=quiet");
     await page.getByRole("textbox", { name: "Slip text" }).fill("Save me a seat at lunch");
     await btn("Print 4 slips").click();
     await btn("Print now").click();
     await page.getByText("Save me a seat at lunch", { exact: true }).first().waitFor();
-    await btn("pip", { exact: true }).click();
-    await btn("fig").click();
+    await chooseRecipients(["pip", "fig"]);
     await page.getByRole("textbox", { name: "Slip text" }).fill("Just two copies");
     await btn("Print 2 slips").click();
     await btn("Print now").click();
-    await page.getByRole("link", { name: "Morgan", exact: true }).first().click();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Morgan", exact: true }).click();
     await page.waitForURL("**/people/morgan**");
     await page.getByRole("textbox", { name: "Slip text" }).fill("A book for Morgan");
     await btn("Print 2 slips").click();
     await btn("Print now").click();
     await page.getByText("A book for Morgan", { exact: true }).first().waitFor();
-    await page.getByRole("link", { name: "Friday Friends", exact: true }).first().click();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Friday Friends", exact: true }).click();
     await page.waitForURL("**/groups/friday-friends?**");
     await page.getByRole("link", { name: "Group settings", exact: true }).first().click();
     await btn("Remove fig").click();
@@ -117,10 +142,12 @@ test("group sends, named destinations and removal", () =>
 test("booth copies, stopping, retakes and kept photos", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/groups/friday-friends/booth");
+    await page.getByText("Print options", { exact: true }).click();
     await btn("Use sample frames").click();
     await btn("Take 3 shots").click();
     await btn("Pause").click();
     await page.getByText("4 slips", { exact: true }).first().waitFor();
+    await page.getByText("Print options", { exact: true }).click();
     await select("We’re at this printer", "biscuit");
     await btn("Compliment").click();
     await page.getByText("6 slips · 3 strips at biscuit", { exact: true }).first().waitFor();
@@ -129,6 +156,7 @@ test("booth copies, stopping, retakes and kept photos", () =>
     await btn("Take 3 shots").click();
     await btn("Print now").click();
     await page.waitForURL("**/groups/friday-friends");
+    await page.locator(".delivery-details > summary").first().click();
     await page.getByText("3 strips", { exact: false }).first().waitFor();
     await go("/groups/friday-friends/camera");
     await btn("Enable camera").click();
@@ -137,14 +165,16 @@ test("booth copies, stopping, retakes and kept photos", () =>
     await btn("Take photo").click();
     await btn("Keep without printing").click();
     await page.waitForURL("**/groups/friday-friends");
-    await page.getByRole("link", { name: "Camera", exact: true }).click();
+    await btn("More print actions").click();
+    await page.getByRole("menuitem", { name: "Camera", exact: true }).click();
     await page.getByText("Last kept capture").waitFor();
   }));
 
 test("private chat and shared approval", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/printers/pip");
-    await btn("Print a recipe").click();
+    await page.getByLabel("Message Eve").fill("Print a tomato toast recipe");
+    await btn("Send").click();
     await btn("Print now").click();
     await page.getByText("Sent to the print queue.").waitFor();
     await page.getByLabel("Message Eve").fill("Send Friday Friends: Lunch at noon");
@@ -169,6 +199,7 @@ test("claim, paper reply permissions and keepsake download", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/claim/kitchen?viewer=jo");
     await page.getByRole("link", { name: "Claim this printer" }).click();
+    await select("Account", "new");
     await btn("Create passkey and claim").click();
     await page.getByLabel("Printer name").fill("poppy");
     await btn("Save and continue").click();
@@ -224,9 +255,9 @@ test("shared lists, leaving, passkeys and slip gallery", () =>
   }));
 
 test("subset history and private lists remain scoped after switching viewer", () =>
-  walkthrough(async ({ go, page, btn, select }) => {
+  walkthrough(async ({ go, page, btn, select, chooseRecipients }) => {
     await go("/groups/friday-friends");
-    await btn("pip").click();
+    await chooseRecipients(["pip"]);
     await page.getByLabel("Slip text").fill("Only the blue printer");
     await btn("Print 1 slip").click();
     await btn("Print now").click();
@@ -266,3 +297,40 @@ test("a permitted camera captures real pixels, prints on timeout and releases th
     await cameraBrowser.close();
   }
 });
+
+test("a phone author can preview an addressed slip, change its audience and keep the draft", () =>
+  walkthrough(async ({ go, page, btn, select }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go("/groups/friday-friends");
+    const more = btn("More print actions");
+    async function openAction(name) {
+      await more.click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    }
+    await page.getByLabel("Slip text").fill("Coffee on Saturday?");
+    await openAction("Recipients");
+    await page.getByRole("combobox", { name: "Address someone" }).fill("Morgan");
+    await page.getByRole("option", { name: "Morgan", exact: true }).click();
+    await btn("Done").click();
+    await openAction("Reply window");
+    await select("Accept replies for", "4");
+    await btn("Done").click();
+    await openAction("Preview slip");
+    const preview = page.getByRole("dialog");
+    await preview.getByText("For Morgan · From Alex", { exact: true }).waitFor();
+    await preview.getByText("Coffee on Saturday?", { exact: true }).waitFor();
+    await preview.getByText(/^Replies until /).waitFor();
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-label") === "More print actions",
+    );
+    await btn("Print 2 slips").click();
+    await btn("Change recipients").click();
+    await btn("Everyone").click();
+    await btn("Done").click();
+    await page.getByRole("status").filter({ hasText: "Paused" }).waitFor();
+    await btn("Stop").click();
+    assert.equal(await page.getByLabel("Slip text").inputValue(), "Coffee on Saturday?");
+    await btn("Print 4 slips").waitFor();
+  }));

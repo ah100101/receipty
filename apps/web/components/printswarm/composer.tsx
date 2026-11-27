@@ -1,21 +1,11 @@
 "use client";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import {
-  Camera,
-  Images,
-  Plus,
-  ListTodo,
-  MessageSquare,
-  Printer as PrinterIcon,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, Printer as PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { readImage } from "./image-file";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+import { ComposerMenu } from "./composer-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Combobox,
@@ -28,81 +18,18 @@ import { Choice } from "./common";
 import { PrintCountdown } from "./countdown";
 import { Slip } from "./slip";
 import { PrinterTile, PrinterName } from "./identity";
-import { ReviewLink } from "./review";
 import { type Destination, submitSlip, useDestination } from "./destination";
-import { messageDocument, type PrintDocument } from "@/lib/prototype/print-document";
-import { clockTime } from "@/lib/prototype/data";
+import { messageDocument } from "@/lib/prototype/print-document";
+import { clockTime, printState, deliveryCopy } from "@/lib/prototype/data";
 import { hour, people, PROTOTYPE_NOW, type PersonId } from "@/lib/prototype/fixtures";
 
-const drafts = new Map<string, PrintDocument>();
-const subscribers = new Set<() => void>();
-function publish(key: string, doc?: PrintDocument) {
-  if (doc) drafts.set(key, doc);
-  else drafts.delete(key);
-  subscribers.forEach((fn) => fn());
-}
-function subscribe(fn: () => void) {
-  subscribers.add(fn);
-  return () => {
-    subscribers.delete(fn);
-  };
-}
-export function ComposeRail(props: Destination) {
-  const { viewer, name, home, allowed, owned, group } = useDestination(props);
-  const key = viewer + home;
-  const doc = useSyncExternalStore(
-    subscribe,
-    () => drafts.get(key),
-    () => undefined,
-  );
-  if (!allowed) return null;
-  return (
-    <>
-      <h2>Slip preview</h2>
-      <Slip
-        document={
-          doc ??
-          messageDocument(
-            "From " + name,
-            "To " + (props.personId ? people[props.personId as PersonId] : group?.name),
-            owned[0].id,
-            "Your message will appear here.",
-          )
-        }
-      />
-      <p className="text-meta">58 mm paper · Actual print preview</p>
-      <div className="rail-rule" />
-      <h2>On this route</h2>
-      {group?.printerIds.map((id) => (
-        <RailPrinter key={id} id={id} {...props} />
-      ))}
-    </>
-  );
-}
-function RailPrinter({ id, ...props }: Destination & { id: string }) {
-  const { targets, scenario } = useDestination(props);
-  const p = targets.find((p) => p.id === id)!;
-  const held = p.quiet || (scenario === "quiet" && id === "fig");
-  const offline = scenario === "offline" && id === "lantern";
-  return (
-    <div className="row">
-      <PrinterTile printer={p} held={held || offline} />
-      <span>
-        <PrinterName printer={p} />
-        <small className="text-meta block">
-          {held ? "Napping until 6:00 PM" : offline ? "Offline since 2:14 PM" : "Online"}
-        </small>
-      </span>
-    </div>
-  );
-}
 export function Composer(props: Destination) {
   const scope = useDestination(props);
   if (!scope.allowed || !scope.group) return null;
   return <ComposeForm key={scope.viewer + scope.home} {...props} />;
 }
 function ComposeForm(props: Destination) {
-  const { viewer, name, scenario, owned, group, targets, home, base } = useDestination(props);
+  const { viewer, name, scenario, owned, group, targets, base } = useDestination(props);
   const [body, setBody] = useState("");
   const [photo, setPhoto] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -111,6 +38,7 @@ function ComposeForm(props: Destination) {
   const [replyHours, setReplyHours] = useState(0);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
+  const [panel, setPanel] = useState<"Recipients" | "Reply window" | "Slip preview" | null>(null);
   const sender = owned.find((p) => group!.printerIds.includes(p.id))!;
   const selected = targets.filter((p) =>
     person ? p.members.includes(person) : ids === null || ids.includes(p.id),
@@ -120,6 +48,7 @@ function ComposeForm(props: Destination) {
     : ids === null
       ? group!.name
       : selected.map((p) => p.name).join(", ");
+  const defaultAudience = props.personId ? people[props.personId as PersonId] : group!.name;
   function documentFor(text: string, code?: string) {
     const doc = messageDocument(
       person ? "For " + people[person] + " · From " + name : "From " + name,
@@ -129,24 +58,27 @@ function ComposeForm(props: Destination) {
     );
     if (photo) {
       if (!body.trim()) doc.elements = [];
-      doc.elements.unshift({ type: "photo", src: photo, description: "Attached photo" });
+      doc.elements.unshift({
+        type: "photo",
+        src: photo,
+        description: "Attached photo",
+      });
     }
     if (replyHours) {
       doc.elements.push({
         type: "deadline",
         text: "Replies until " + clockTime(PROTOTYPE_NOW + replyHours * hour),
       });
-      if (code) doc.elements.push({ type: "qr", href: "/reply/" + code, label: "Scan to reply" });
+      if (code)
+        doc.elements.push({
+          type: "qr",
+          href: "/reply/" + code,
+          label: "Scan to reply",
+        });
     }
     return doc;
   }
-  const key = viewer + home;
-  const draft = documentFor(body || "Your message will appear here.", pending);
-  const syncPreview = useEffectEvent(() => publish(key, draft));
-  useEffect(() => {
-    syncPreview();
-    return () => publish(key);
-  }, [key, body, photo, person, ids, replyHours, pending, label, name]);
+  const draft = documentFor(body, pending);
   const copy = "Print " + selected.length + (selected.length === 1 ? " slip" : " slips");
   const mediaQuery = new URLSearchParams();
   if (props.personId) mediaQuery.set("fromPerson", props.personId);
@@ -159,43 +91,53 @@ function ComposeForm(props: Destination) {
   }
   const options = Array.from(new Set(targets.flatMap((p) => p.members)));
   const audience = (
-    <div className="recipient-row">
-      <span className="text-meta">To</span>
+    <div className="stack compact">
       <Button
-        className="chip"
-        variant="outline"
+        variant="ghost"
+        className="recipient-option"
         aria-pressed={!person && ids === null}
         onClick={() => {
           setIds(null);
           setPerson(undefined);
         }}
       >
-        Everyone
+        Everyone {!person && ids === null && <Check />}
       </Button>
-      {targets.map((p) => (
-        <Button
-          key={p.id}
-          className="chip"
-          variant="outline"
-          aria-pressed={!person && !!ids?.includes(p.id)}
-          onClick={() => {
-            setPerson(undefined);
-            setIds((old) =>
-              old?.includes(p.id) ? old.filter((id) => id !== p.id) : [...(old ?? []), p.id],
-            );
-          }}
-        >
-          <PrinterTile printer={p} size={20} />
-          <PrinterName printer={p} />
-        </Button>
-      ))}
+      {targets.map((printer) => {
+        const printerState = printState(printer, scenario);
+        const active = !person && !!ids?.includes(printer.id);
+        return (
+          <Button
+            key={printer.id}
+            className="recipient-option"
+            variant="ghost"
+            aria-label={printer.name}
+            aria-pressed={active}
+            onClick={() => {
+              setPerson(undefined);
+              setIds((old) =>
+                old?.includes(printer.id)
+                  ? old.filter((id) => id !== printer.id)
+                  : [...(old ?? []), printer.id],
+              );
+            }}
+          >
+            <PrinterTile printer={printer} size={20} held={printerState !== "queued"} />
+            <PrinterName printer={printer} />
+            {printerState !== "queued" && (
+              <span className="text-meta">{deliveryCopy[printerState]}</span>
+            )}
+            {active && <Check />}
+          </Button>
+        );
+      })}
       <Combobox
         items={options}
         value={person ?? null}
         itemToStringLabel={(id) => people[id]}
         onValueChange={(value) => setPerson(value ?? undefined)}
       >
-        <ComboboxInput aria-label="Address someone" placeholder="Person…" />
+        <ComboboxInput aria-label="Address someone" placeholder="Address a person…" />
         <ComboboxContent>
           <ComboboxList>
             {(id: PersonId) => (
@@ -214,7 +156,7 @@ function ComposeForm(props: Destination) {
         <PrintCountdown
           document={draft}
           destinations={selected}
-          summary={copy + " · " + label}
+          summary={person || ids === null ? copy + " · " + label : copy}
           onStop={() => setPending("")}
           onPrint={() => {
             submitSlip({
@@ -230,14 +172,25 @@ function ComposeForm(props: Destination) {
             setPending("");
             setPhoto("");
             edit("");
-            publish(key);
           }}
         >
-          {audience}
+          <Button variant="ghost" onClick={() => setPanel("Recipients")}>
+            Change recipients
+          </Button>
         </PrintCountdown>
       ) : (
-        <div className="composer">
-          {audience}
+        <div>
+          {(replyHours > 0 || label !== defaultAudience) && (
+            <p className="compose-context">
+              {[
+                label !== defaultAudience ? "To " + (label || "no printers") : "",
+                replyHours ? "Replies open for " + replyHours + "h" : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+
           <input
             ref={fileInput}
             className="sr-only"
@@ -247,6 +200,7 @@ function ComposeForm(props: Destination) {
             aria-label="Photo attachment"
             onChange={async (e) => {
               const file = e.target.files?.[0];
+              e.target.value = "";
               if (file)
                 try {
                   setPhoto(await readImage(file));
@@ -264,88 +218,92 @@ function ComposeForm(props: Destination) {
               </Button>
             </div>
           )}
-          <Textarea
-            name="message"
-            aria-label="Slip text"
-            value={body}
-            onChange={(e) => edit(e.target.value)}
-            placeholder="Write something for the paper…"
-          />
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!selected.length) {
+                setPanel("Recipients");
+                return;
+              }
+              if (body.trim() || photo) setPending("send-" + crypto.randomUUID());
+            }}
+          >
+            <ComposerMenu base={base} suffix={suffix} todoHref={"/printers/" + sender.id + "/todo"}>
+              <DropdownMenuItem onClick={() => setPanel("Recipients")}>Recipients</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+                Attach photo
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setPanel("Reply window")}>
+                Reply window
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!body.trim() && !photo}
+                onClick={() => setPanel("Slip preview")}
+              >
+                Preview slip
+              </DropdownMenuItem>
+            </ComposerMenu>
+            <Textarea
+              rows={1}
+              name="message"
+              aria-label="Slip text"
+              value={body}
+              onChange={(e) => edit(e.target.value)}
+              placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"}
+            />
+            <Button
+              size="icon"
+              type="submit"
+              aria-label={copy}
+              title={copy}
+              disabled={!body.trim() && !photo}
+            >
+              <PrinterIcon />
+            </Button>
+          </form>
           {error && (
             <p className="error" role="alert">
               {error}
             </p>
           )}
-          {replyHours > 0 && (
+        </div>
+      )}
+      <Dialog
+        open={panel !== null}
+        onOpenChange={(open) => {
+          if (!open) setPanel(null);
+        }}
+      >
+        <DialogContent showCloseButton={panel === "Slip preview"}>
+          <DialogTitle>{panel}</DialogTitle>
+          {panel === "Recipients" && audience}
+          {panel === "Reply window" && (
             <Choice
-              label="Reply window"
+              label="Accept replies for"
               value={String(replyHours)}
-              onChange={(v) => setReplyHours(Number(v))}
+              onChange={(value) => setReplyHours(Number(value))}
             >
-              {[1, 4, 12, 24].map((n) => (
-                <option key={n} value={n}>
-                  {n} hours
+              <option value="0">Off</option>
+              {[1, 4, 12, 24].map((hours) => (
+                <option key={hours} value={hours}>
+                  {hours} hours
                 </option>
               ))}
             </Choice>
           )}
-          <div className="composer-tools">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="outline" size="icon" aria-label="More print actions" />}
-              >
-                <Plus />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuItem onClick={() => fileInput.current?.click()}>
-                  Attach photo
-                </DropdownMenuItem>
-                <DropdownMenuItem render={<ReviewLink href={base + "/booth" + suffix} />}>
-                  Photo Booth
-                </DropdownMenuItem>
-                <DropdownMenuItem render={<ReviewLink href={base + "/camera" + suffix} />}>
-                  Camera
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <ReviewLink href={base + "/booth" + suffix} className="tool">
-              <Images />
-              Photo Booth
-            </ReviewLink>
-            <ReviewLink href={base + "/camera" + suffix} className="tool">
-              <Camera />
-              Camera
-            </ReviewLink>
-            <ReviewLink href={"/printers/" + sender.id + "/todo"} className="tool">
-              <ListTodo />
-              To-do
-            </ReviewLink>
+          {panel === "Slip preview" ? (
+            <Slip document={draft} />
+          ) : (
             <Button
-              variant="ghost"
-              className="tool"
-              aria-pressed={!!replyHours}
-              onClick={() => setReplyHours(replyHours ? 0 : 4)}
+              disabled={panel === "Recipients" && !selected.length}
+              onClick={() => setPanel(null)}
             >
-              <MessageSquare />
-              Ask for replies
+              Done
             </Button>
-            <Button
-              onClick={() => {
-                if ((!body.trim() && !photo) || !selected.length) {
-                  setError(
-                    !body.trim() && !photo ? "Write a message to print." : "Choose a destination.",
-                  );
-                  return;
-                }
-                setPending("send-" + crypto.randomUUID());
-              }}
-            >
-              <PrinterIcon />
-              {copy}
-            </Button>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

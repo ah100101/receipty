@@ -8,7 +8,6 @@ import { Choice, Unavailable } from "./common";
 import { PageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, reviewHref, updateReview } from "./review";
 import { PrintCountdown } from "./countdown";
-import { Slip } from "./slip";
 import { useDestination, submitSlip } from "./destination";
 import { type TodoList } from "@/lib/prototype/fixtures";
 import { type PrintDocument } from "@/lib/prototype/print-document";
@@ -43,7 +42,9 @@ export function Todo({ printerId, listId }: { printerId: string; listId?: string
   );
 }
 function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
-  const { data, printer, viewer, scenario, base, query } = useDestination({ printerId });
+  const { data, printer, viewer, scenario, base, query } = useDestination({
+    printerId,
+  });
   const router = useRouter();
   const [visibility, setVisibility] = useState("personal");
   const [task, setTask] = useState("");
@@ -69,18 +70,7 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
     return <Unavailable message="This list is private or you no longer belong to its printer." />;
   const document = list ? listDocument(list) : undefined;
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>{list ? "Print preview" : "List access"}</h2>
-          {document ? (
-            <Slip document={document} />
-          ) : (
-            <p>Personal lists belong to you. Everyone at this printer can edit a shared list.</p>
-          )}
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title={list?.name ?? "To-do lists"}
         subtitle={
@@ -99,10 +89,15 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
               <PrintCountdown
                 document={document}
                 destinations={[printer!]}
-                summary={"1 list at " + printer!.name}
+                summary="1 list"
                 onStop={() => setPrinting(false)}
                 onPrint={() => {
-                  submitSlip({ document, destinations: [printerId], viewer, scenario });
+                  submitSlip({
+                    document,
+                    destinations: [printerId],
+                    viewer,
+                    scenario,
+                  });
                   setPrinting(false);
                 }}
               />
@@ -113,12 +108,19 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
                     <h2>Tasks</h2>
                     <Button onClick={() => setPrinting(true)}>Print list</Button>
                   </div>
-                  <Choice label="Filter by tag" value={filter} onChange={setFilter}>
-                    <option value="">All tags</option>
-                    {Array.from(new Set(list.tasks.map((t) => t.tag).filter(Boolean))).map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </Choice>
+                  {list.tasks.some((task) => task.tag) && (
+                    <details className="disclosure">
+                      <summary>Filter tasks{filter && " · " + filter}</summary>
+                      <Choice label="Filter by tag" value={filter} onChange={setFilter}>
+                        <option value="">All tags</option>
+                        {Array.from(new Set(list.tasks.map((t) => t.tag).filter(Boolean))).map(
+                          (t) => (
+                            <option key={t}>{t}</option>
+                          ),
+                        )}
+                      </Choice>
+                    </details>
+                  )}
                   {list.tasks
                     .filter((t) => !filter || t.tag === filter)
                     .map((t) => (
@@ -132,7 +134,11 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
                               changeList({
                                 tasks: list.tasks.map((old) =>
                                   old.id === t.id
-                                    ? { ...old, text: editedText.trim(), tag: editedTag.trim() }
+                                    ? {
+                                        ...old,
+                                        text: editedText.trim(),
+                                        tag: editedTag.trim(),
+                                      }
                                     : old,
                                 ),
                               });
@@ -162,7 +168,9 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
                               <Button
                                 variant="outline"
                                 onClick={() =>
-                                  changeList({ tasks: list.tasks.filter((old) => old.id !== t.id) })
+                                  changeList({
+                                    tasks: list.tasks.filter((old) => old.id !== t.id),
+                                  })
                                 }
                               >
                                 Delete task
@@ -205,7 +213,7 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
                     ))}
                 </section>
                 <form
-                  className="card stack"
+                  className="stack"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!task.trim()) return;
@@ -237,9 +245,7 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
                     Tag (optional)
                     <Input name="tag" value={tag} onChange={(e) => setTag(e.target.value)} />
                   </label>
-                  <p className="text-meta">
-                    A name tag helps organise tasks. Access follows the list.
-                  </p>
+
                   <Button type="submit">Add task</Button>
                 </form>
               </>
@@ -257,43 +263,45 @@ function Lists({ printerId, listId }: { printerId: string; listId?: string }) {
                 </ReviewLink>
               ))}
             </section>
-            <form
-              className="card stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = String(new FormData(e.currentTarget).get("name")).trim();
-                if (!name) return;
-                const id = crypto.randomUUID();
-                updateReview((s) => ({
-                  ...s,
-                  lists: [
-                    ...s.lists,
-                    {
-                      id,
-                      name,
-                      printerId,
-                      owner: visibility === "personal" ? viewer : undefined,
-                      fresh: s.freshAccounts.includes(viewer),
-                      tasks: [],
-                    },
-                  ],
-                }));
-                router.push(reviewHref(base + "/todo/" + id, query));
-              }}
-            >
-              <h2>New list</h2>
-              <label className="field">
-                List name
-                <Input name="name" required placeholder="Saturday errands…" />
-              </label>
-              <Choice label="Who can edit" value={visibility} onChange={setVisibility}>
-                <option value="personal">Just me</option>
-                <option value="shared">Everyone at this printer</option>
-              </Choice>
-              <Button type="submit" variant="outline">
-                Create list
-              </Button>
-            </form>
+            <details className="disclosure">
+              <summary>New list</summary>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = String(new FormData(e.currentTarget).get("name")).trim();
+                  if (!name) return;
+                  const id = crypto.randomUUID();
+                  updateReview((s) => ({
+                    ...s,
+                    lists: [
+                      ...s.lists,
+                      {
+                        id,
+                        name,
+                        printerId,
+                        owner: visibility === "personal" ? viewer : undefined,
+                        fresh: s.freshAccounts.includes(viewer),
+                        tasks: [],
+                      },
+                    ],
+                  }));
+                  router.push(reviewHref(base + "/todo/" + id, query));
+                }}
+              >
+                <label className="field">
+                  List name
+                  <Input name="name" required placeholder="Saturday errands…" />
+                </label>
+                <Choice label="Who can edit" value={visibility} onChange={setVisibility}>
+                  <option value="personal">Just me</option>
+                  <option value="shared">Everyone at this printer</option>
+                </Choice>
+                <Button type="submit" variant="outline">
+                  Create list
+                </Button>
+              </form>
+            </details>
           </>
         )}
       </div>

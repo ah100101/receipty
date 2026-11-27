@@ -69,7 +69,7 @@ Better Auth's passkey and OAuth provider plugins are candidates pending real-cli
 
 ## Full-mode experience
 
-The sidebar selects **private chats, people or groups**. The composer carries the destination into its `+` actions. Use Eve's web integration and shadcn AI Elements for private threads, scrolling, the composer, tool results and approvals. The same receipt card can appear as an Eve tool result or a feed item and resolves current status from its receipt ID. [Eve for Next.js](https://eve.dev/docs/guides/frontend/nextjs) · [shadcn AI Elements](https://ui.shadcn.com/docs/ai-elements)
+The navigation drawer selects **private chats, people or groups**. The composer carries the destination into its `+` actions. Use Eve's web integration and shadcn AI Elements for private threads, scrolling, the composer, tool results and approvals. The same receipt card can appear as an Eve tool result or a feed item and resolves current status from its receipt ID. [Eve for Next.js](https://eve.dev/docs/guides/frontend/nextjs) · [shadcn AI Elements](https://ui.shadcn.com/docs/ai-elements)
 
 | Destination | Behavior |
 | --- | --- |

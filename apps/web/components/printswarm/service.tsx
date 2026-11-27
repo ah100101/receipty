@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Choice, Confirm, Unavailable } from "./common";
 import { PageHeader, Workspace } from "./shell-parts";
-import { ReviewLink, updateReview, useReview, people } from "./review";
-import { Avatar, PrinterName, PrinterTile } from "./identity";
+import { ReviewLink, updateReview, useReview } from "./review";
+import { PrinterName, PrinterTile } from "./identity";
 import { DeliveryLine } from "./delivery";
 import { printState } from "@/lib/prototype/data";
 import { type DeliveryState, type Printer } from "@/lib/prototype/fixtures";
@@ -38,7 +38,10 @@ export function QuietHours({ printer }: { printer: Printer }) {
                     deliveries: job.deliveries.map((delivery) =>
                       delivery.printerId === printer.id &&
                       (delivery.state === "held" || delivery.state === "queued")
-                        ? { ...delivery, state: printState({ ...printer, quiet }, scenario) }
+                        ? {
+                            ...delivery,
+                            state: printState({ ...printer, quiet }, scenario),
+                          }
                         : delivery,
                     ),
                   },
@@ -71,28 +74,7 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
           ? "Last check-in was yesterday"
           : "Online · Last check-in at 12:05 PM";
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Printer details</h2>
-          <div className="row">
-            <PrinterTile printer={printer} size={40} />
-            <PrinterName printer={printer} />
-          </div>
-          <QuietHours printer={printer} />
-          <h2>People at this printer</h2>
-          {printer.members.map((id) => (
-            <div className="row" key={id}>
-              <Avatar name={people[id]} color={printer.color} />
-              {data.profiles[id]?.name ?? people[id]}
-            </div>
-          ))}
-          <ReviewLink className="button" href={"/printers/" + printerId + "/settings"}>
-            Printer settings
-          </ReviewLink>
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title="Printer console"
         icon={<PrinterTile size={40} printer={printer} held={state !== "queued"} />}
@@ -112,7 +94,7 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
         }
       />
       <div className="content">
-        <section className="card stack">
+        <section className="stack">
           <div className="row">
             <Cable />
             <h2>Connected agents</h2>
@@ -127,10 +109,7 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
             Manage connections
           </ReviewLink>
         </section>
-        <div className="compact-details">
-          <QuietHours printer={printer} />
-          <p>People · {printer.members.map((id) => people[id]).join(", ")}</p>
-        </div>
+
         <section>
           <h2>Recent jobs</h2>
           {data.feed
@@ -191,37 +170,23 @@ export function AgentConnections({ printerId }: { printerId: string }) {
     (c) => c.printerId === printerId && (scenario !== "empty" || !c.fixture),
   );
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Connection scope</h2>
-          <div className="row">
-            <PrinterTile printer={printer} />
-            <PrinterName printer={printer} />
-          </div>
-          <p>Preview a slip, print it and check its status at this printer.</p>
-          <ReviewLink className="text-link" href={"/printers/" + printerId + "/console"}>
-            Open printer console
-          </ReviewLink>
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title="Connect my agent"
         subtitle={
           <>
-            Give an agent access to <PrinterName printer={printer} />.
+            <PrinterName printer={printer} />
           </>
         }
         icon={<Cable />}
       />
       <div className="content">
-        <section className="stack card">
+        <section className="stack">
           <div className="row">
             <Terminal size={20} />
             <h2>Connect with MCP</h2>
           </div>
-          <p>Add Printswarm to Claude Code, then choose the printer it can use.</p>
+
           <code>{command}</code>
           <div className="actions">
             <CopyButton value={command} />
@@ -261,7 +226,7 @@ export function AgentConnections({ printerId }: { printerId: string }) {
           )}
         </section>
         <form
-          className="card stack"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             if (!tokenName.trim()) return;
@@ -315,23 +280,10 @@ export function Consent() {
   if (!printer || scenario === "guest")
     return <Unavailable message="Sign in with a printer membership to connect Claude Code." />;
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Requested actions</h2>
-          <p>
-            Preview documents
-            <br />
-            Submit print jobs
-            <br />
-            Read job status
-          </p>
-        </>
-      }
-    >
-      <PageHeader title="Connect Claude Code" subtitle="Review printer access" />
+    <Workspace>
+      <PageHeader title="Connect Claude Code" />
       <div className="content">
-        <div className="card stack">
+        <div className="stack">
           {decision ? (
             <>
               <h2>{decision}</h2>
@@ -341,7 +293,6 @@ export function Consent() {
             </>
           ) : (
             <>
-              <h2>Allow Claude Code to print?</h2>
               <Choice label="Printer" value={printer.id} onChange={setSelected}>
                 {owned.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -362,7 +313,12 @@ export function Consent() {
                         ...s.connections.filter(
                           (c) => c.id !== "claude" || c.printerId !== printer.id,
                         ),
-                        { id: "claude", kind: "MCP", name: "Claude Code", printerId: printer.id },
+                        {
+                          id: "claude",
+                          kind: "MCP",
+                          name: "Claude Code",
+                          printerId: printer.id,
+                        },
                       ],
                     }));
                     setDecision("Connection approved");

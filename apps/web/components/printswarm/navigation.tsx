@@ -1,17 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Cable,
-  ChevronLeft,
-  ChevronDown,
-  Menu,
-  Plus,
-  Printer as PrinterIcon,
-  ReceiptText,
-  RotateCcw,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Menu, Plus, Printer as PrinterIcon, ReceiptText, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -21,7 +11,7 @@ import { associatedPrinters, hasGroupAccess } from "@/lib/prototype/data";
 import type { PersonId } from "@/lib/prototype/fixtures";
 import type { ReactNode } from "react";
 
-export function Navigation({ close }: { close?: () => void }) {
+function Navigation({ close }: { close?: () => void }) {
   const { data, viewer, mode, owned, name, scenario } = useReview();
   const path = usePathname();
   function item(href: string, content: ReactNode) {
@@ -110,21 +100,6 @@ export function Navigation({ close }: { close?: () => void }) {
         )}
       </div>
       <div className="nav-footer">
-        {owned[0] &&
-          item(
-            "/printers/" + owned[0].id + "/connect",
-            <>
-              <Cable size={20} />
-              Connect my agent
-            </>,
-          )}
-        {item(
-          "/review/slips",
-          <>
-            <ReceiptText size={20} />
-            Slip gallery
-          </>,
-        )}
         {item(
           "/account",
           <>
@@ -132,54 +107,30 @@ export function Navigation({ close }: { close?: () => void }) {
             {scenario === "guest" ? "Sign in" : name}
           </>,
         )}
+        <ReviewTools close={close} />
       </div>
     </nav>
   );
 }
-export function PhoneShell() {
+export function NavigationTrigger() {
   const [open, setOpen] = useState(false);
-  const path = usePathname();
-  const { owned, mode } = useReview();
-  const root = owned[0]
-    ? "/printers/" + owned[0].id + (mode === "service" ? "/console" : "")
-    : "/account";
-  const parent =
-    path.replace(
-      /\/(people|approvals|member-invites)\/[^/]+$|\/(booth|camera|connect|settings|welcome|todo)$/,
-      "",
-    ) || root;
-  const back = parent === path ? root : parent;
   return (
-    <div className="phone-shell">
-      {back !== path && (
-        <ReviewLink className="phone-back" href={back} aria-label="Back to destination">
-          <ChevronLeft size={20} />
-        </ReviewLink>
-      )}
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger
-          render={<Button variant="outline" size="icon" aria-label="Open navigation" />}
-        >
-          <Menu />
-        </SheetTrigger>
-        <SheetContent side="left" className="mobile-nav">
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <Navigation close={() => setOpen(false)} />
-        </SheetContent>
-      </Sheet>
-      <span className="brand">
-        <PrinterIcon size={19} />
-        Printswarm
-      </span>
-    </div>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open navigation" />}>
+        <Menu size={20} />
+      </SheetTrigger>
+      <SheetContent side="left" className="navigation-sheet">
+        <SheetTitle className="sr-only">Navigation</SheetTitle>
+        <Navigation close={() => setOpen(false)} />
+      </SheetContent>
+    </Sheet>
   );
 }
-export function ReviewBar() {
-  const { data, viewer, scenario, mode, owned, query } = useReview();
+export function ReviewEnvironment() {
+  const { mode, owned, query } = useReview();
   const router = useRouter();
   const path = usePathname();
   const primaryPrinterId = owned[0]?.id;
-  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     if (mode !== "service") return;
     if (
@@ -193,6 +144,12 @@ export function ReviewBar() {
       });
     }
   }, [mode, path, primaryPrinterId, query, router]);
+  return <span hidden data-viewer-color={owned[0]?.color ?? "blue"} />;
+}
+function ReviewTools({ close }: { close?: () => void }) {
+  const { data, viewer, scenario, mode, query } = useReview();
+  const path = usePathname();
+  const router = useRouter();
   function change(key: string, value: string) {
     let next = path;
     const nextOwned = associatedPrinters(
@@ -207,7 +164,10 @@ export function ReviewBar() {
           ((key === "mode" ? value : mode) === "service" ? "/console" : "")
         : "/claim/kitchen";
     }
-    router.replace(reviewHref(next, query, { [key]: value }), { scroll: false });
+    close?.();
+    router.replace(reviewHref(next, query, { [key]: value }), {
+      scroll: false,
+    });
   }
   function select(label: string, key: string, value: string, options: Record<string, string>) {
     return (
@@ -228,36 +188,20 @@ export function ReviewBar() {
     );
   }
   return (
-    <footer
-      className="review-bar"
-      data-expanded={expanded}
-      data-viewer-color={owned[0]?.color ?? "blue"}
-      aria-label="Prototype review"
-    >
-      <Button
-        variant="ghost"
-        className="review-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <SlidersHorizontal size={16} />
-        Review tools
-        <span className="text-meta">
-          {people[viewer]} · {mode === "service" ? "Service" : "Full"}
-        </span>
-        <ChevronDown size={16} />
-      </Button>
-      <span className="review-label">
-        <SlidersHorizontal size={16} />
-        Review tools
-      </span>
-      {select("Viewing as", "viewer", viewer, people)}
-      {select("Scenario", "scenario", scenario, reviewScenarios)}
-      {select("Mode", "mode", mode, { full: "Full", service: "Service" })}
-      <Button variant="ghost" onClick={() => window.location.reload()}>
-        <RotateCcw />
-        Reset
-      </Button>
-    </footer>
+    <details className="review-options">
+      <summary>Review tools</summary>
+      <div className="stack compact">
+        {select("Viewing as", "viewer", viewer, people)}
+        {select("Scenario", "scenario", scenario, reviewScenarios)}
+        {select("Mode", "mode", mode, { full: "Full", service: "Service" })}
+        <Button variant="ghost" onClick={() => window.location.reload()}>
+          <RotateCcw />
+          Reset
+        </Button>
+        <ReviewLink href="/review/slips" className="nav-item" onClick={close}>
+          <ReceiptText size={18} /> Slip gallery
+        </ReviewLink>
+      </div>
+    </details>
   );
 }

@@ -111,7 +111,10 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("This browser could not capture the photo.");
     context.drawImage(live, 0, 0, canvas.width, canvas.height);
-    const frame: Frame = { src: canvas.toDataURL("image/jpeg", 0.84), description };
+    const frame: Frame = {
+      src: canvas.toDataURL("image/jpeg", 0.84),
+      description,
+    };
     if (!stream.current || typeof MediaRecorder === "undefined") return frame;
     try {
       const motion = new MediaRecorder(stream.current);
@@ -184,7 +187,11 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
           : "The Sunday Regulars. Always room for one more.",
     });
   if (booth && captureId)
-    elements.push({ type: "qr", href: "/keepsake/" + captureId, label: "Keep the photos" });
+    elements.push({
+      type: "qr",
+      href: "/keepsake/" + captureId,
+      label: "Keep the photos",
+    });
   const doc: PrintDocument = {
     title: booth ? "Photo Booth" : "From " + name,
     audience: booth
@@ -244,84 +251,86 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
       });
     router.push(reviewHref(home, query));
   }
-  const options = (
-    <div className="stack compact">
-      <div className="actions" aria-label="Destinations">
-        {targets.map((p) => (
-          <Button
-            className="chip"
-            key={p.id}
-            variant="outline"
-            aria-pressed={recipients.some((item) => item.id === p.id)}
-            onClick={() => {
-              setPerson(null);
-              setIds((old) =>
-                old.includes(p.id) ? old.filter((id) => id !== p.id) : [...old, p.id],
-              );
-            }}
-          >
-            <PrinterTile printer={p} size={20} />
-            <PrinterName printer={p} />
+  const options = (group || booth || camera === "idle") && (
+    <details className="disclosure">
+      <summary>Print options</summary>
+      <div className="stack">
+        {camera === "idle" && (
+          <Button variant="ghost" onClick={() => setCamera("unavailable")}>
+            Use sample frames
           </Button>
-        ))}
-      </div>
-      {group && (
-        <Choice
-          label="Address to"
-          value={person ?? ""}
-          onChange={(id) => setPerson((id as PersonId) || null)}
-        >
-          <option value="">Selected printers</option>
-          {Array.from(new Set(targets.flatMap((p) => p.members))).map((id) => (
-            <option key={id} value={id}>
-              {people[id]}
-            </option>
-          ))}
-        </Choice>
-      )}
-      {booth && (
-        <>
+        )}
+        {group && (
+          <div className="actions" aria-label="Destinations">
+            {targets.map((p) => (
+              <Button
+                className="chip"
+                key={p.id}
+                variant="outline"
+                aria-pressed={recipients.some((item) => item.id === p.id)}
+                onClick={() => {
+                  setPerson(null);
+                  setIds((old) =>
+                    old.includes(p.id) ? old.filter((id) => id !== p.id) : [...old, p.id],
+                  );
+                }}
+              >
+                <PrinterTile printer={p} size={20} />
+                <PrinterName printer={p} />
+              </Button>
+            ))}
+          </div>
+        )}
+        {group && (
           <Choice
-            label="We’re at this printer"
-            value={partyPrinter ? party : ""}
-            onChange={setParty}
+            label="Address to"
+            value={person ?? ""}
+            onChange={(id) => setPerson((id as PersonId) || null)}
           >
-            <option value="">No party printer</option>
-            {recipients.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+            <option value="">Selected printers</option>
+            {Array.from(new Set(targets.flatMap((p) => p.members))).map((id) => (
+              <option key={id} value={id}>
+                {people[id]}
               </option>
             ))}
           </Choice>
-          {scenario !== "budget" && (
-            <ToggleGroup
-              aria-label="Caption mode"
-              value={[tone]}
-              onValueChange={(values) => {
-                if (values[0]) setTone(values[0]);
-              }}
+        )}
+        {booth && (
+          <>
+            <Choice
+              label="We’re at this printer"
+              value={partyPrinter ? party : ""}
+              onChange={setParty}
             >
-              {["Roast", "Compliment"].map((t) => (
-                <ToggleGroupItem key={t} value={t}>
-                  {t}
-                </ToggleGroupItem>
+              <option value="">No party printer</option>
+              {recipients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
               ))}
-            </ToggleGroup>
-          )}
-        </>
-      )}
-    </div>
+            </Choice>
+            {scenario !== "budget" && (
+              <ToggleGroup
+                aria-label="Caption mode"
+                value={[tone]}
+                onValueChange={(values) => {
+                  if (values[0]) setTone(values[0]);
+                }}
+              >
+                {["Roast", "Compliment"].map((t) => (
+                  <ToggleGroupItem key={t} value={t}>
+                    {t}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            )}
+          </>
+        )}
+      </div>
+    </details>
   );
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Slip preview</h2>
-          <Slip document={doc} />
-          <p className="text-meta">{summary}</p>
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         title={booth ? "Photo Booth" : "Camera"}
         subtitle={group?.name ?? sender.name}
@@ -345,9 +354,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
           </PrintCountdown>
         ) : stage === "review" ? (
           <div className="stack">
-            <h2>Review your {booth ? "strip" : "photo"}</h2>
             <Slip document={doc} />
-            {options}
             <div className="actions">
               <Button onClick={() => setStage("countdown")} disabled={!total}>
                 Print {summary}
@@ -372,6 +379,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                 Keep without printing
               </Button>
             </div>
+            {options}
           </div>
         ) : (
           <>
@@ -393,7 +401,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                       ? "Sample frames"
                       : camera === "starting"
                         ? "Opening camera…"
-                        : "Camera preview"}
+                        : ""}
                   </span>
                 </div>
               )}
@@ -408,15 +416,11 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                 Caption budget used up. Your strip prints with clean photos.
               </p>
             )}
-            {options}
             <div className="actions">
               {camera === "idle" || camera === "starting" ? (
                 <>
                   <Button onClick={startCamera} disabled={camera === "starting"}>
                     Enable camera
-                  </Button>
-                  <Button variant="outline" onClick={() => setCamera("unavailable")}>
-                    Use sample frames
                   </Button>
                 </>
               ) : (
@@ -432,6 +436,7 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
                 </Button>
               )}
             </div>
+            {options}
             {data.captures[captureKey] && (
               <details>
                 <summary>Last kept capture</summary>

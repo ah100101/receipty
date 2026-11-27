@@ -29,7 +29,7 @@ export function Confirm({
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>{trigger}</DialogTrigger>
-      <DialogContent>
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

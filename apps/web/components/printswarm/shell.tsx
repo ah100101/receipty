@@ -1,6 +1,6 @@
 import { DeliveryClock } from "./feed";
 import type { ReactNode } from "react";
-import { Navigation, PhoneShell, ReviewBar } from "./navigation";
+import { ReviewEnvironment } from "./navigation";
 import { Toaster } from "@/components/ui/sonner";
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -8,14 +8,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <aside className="sidebar">
-        <Navigation />
-      </aside>
       <main id="main" tabIndex={-1} className="workspace">
-        <PhoneShell />
         {children}
       </main>
-      <ReviewBar />
+      <ReviewEnvironment />
       <DeliveryClock />
       <Toaster theme="light" position="top-center" />
     </div>

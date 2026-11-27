@@ -9,7 +9,7 @@ import { PageHeader, Workspace } from "./shell-parts";
 import { Unavailable } from "./common";
 import { ReviewLink, updateReview, useReview } from "./review";
 import { submitSlip } from "./destination";
-export function ApprovalCard({ approval }: { approval: Approval }) {
+function ApprovalCard({ approval }: { approval: Approval }) {
   const { data, viewer, scenario, owned, mode } = useReview();
   if (mode === "service" || scenario === "guest" || !owned.some((p) => p.id === approval.printerId))
     return <Unavailable />;
@@ -65,16 +65,15 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
       });
   }
   return (
-    <Item variant="outline" className="approval card">
+    <Item variant="outline" className="approval">
       <ItemContent className="stack">
-        <h2>{outcome ?? "Approval requested"}</h2>
+        {outcome && <h2>{outcome}</h2>}
         <Slip document={approval.document} draft={!outcome?.startsWith("Approved")} />
         <div className="stack compact">
           {targets.map((p) => (
             <div className="row" key={p.id}>
               <PrinterTile printer={p} size={20} />
               <PrinterName printer={p} />
-              <span className="text-meta">1 copy</span>
             </div>
           ))}
         </div>
@@ -103,15 +102,11 @@ export function ApprovalPage({ printerId, approvalId }: { printerId: string; app
   )
     return <Unavailable />;
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Print destination</h2>
-          <p>{data.groups.find((g) => g.id === approval.groupId)?.name}</p>
-        </>
-      }
-    >
-      <PageHeader title="Print approval" subtitle="Review the slip and each destination." />
+    <Workspace>
+      <PageHeader
+        title="Print approval"
+        subtitle={data.groups.find((group) => group.id === approval.groupId)?.name}
+      />
       <div className="content">
         <ApprovalCard approval={approval} />
         <ReviewLink className="text-link" href={"/printers/" + printerId}>

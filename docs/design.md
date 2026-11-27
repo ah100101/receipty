@@ -27,9 +27,9 @@ All colours are CSS custom properties. Tailwind and shadcn/ui read them; compone
 | Token | Hex | Use |
 | --- | --- | --- |
 | `--paper` | `#F1EDE4` | Page background |
-| `--paper-deep` | `#E7E2D7` | Side panels, hover fills, the preview rail |
-| `--slip` | `#FFFDF8` | Slips, the composer, form cards, dialogs |
-| `--ink` | `#1C1B18` | Body text, primary borders, selected navigation, Everyone chip |
+| `--paper-deep` | `#E7E2D7` | Hover fills and inactive controls |
+| `--slip` | `#FFFDF8` | Slips, the composer and dialogs |
+| `--ink` | `#1C1B18` | Body text, focus indicators and selected navigation |
 | `--ink-muted` | `#5F5B52` | Meta text, labels, placeholders (5.7:1 on paper) |
 | `--rule` | `#CFC8B9` | Dashed dividers between regions |
 | `--rule-slip` | `#B9B2A3` | Dashed rules inside slips |
@@ -103,23 +103,17 @@ Rules:
 | Token | Value | Use |
 | --- | --- | --- |
 | `--radius-tile` | 6 px at 20 px, 8 px at 24 px, 9 px at 28 px | Printer tiles. About a third of the tile size |
-| `--radius-card` | 20 px | Composer, form cards, dialogs |
+| `--radius-card` | 20 px | Dialogs and the camera viewfinder |
 | `--radius-pill` | 999 px | Buttons, chips, inputs on phone |
 | Slips | 0 | Slips have square tops and a torn bottom |
 
-**Borders:** 1 px. Solid `--ink` for the composer, a page header's bottom edge and the selected state. Solid `--line` for pills and inputs. Dashed `--rule` to separate regions such as the sidebar edge or a composer's recipient row. No shadows anywhere.
+**Layout**
 
-**Desktop layout** (1280 px and wider):
+Use a single reading column on phones and desktops. Cap its width at 720 px and keep the destination, its title and one navigation trigger in the same header. The wordmark, account switcher and review tools live inside the navigation drawer.
 
-- Left navigation, 256 px: wordmark, **Your printer**, **Groups**, **People**, then **Connect my agent** and the account at the bottom. A dashed rule on its right edge.
-- Main column, flexible, content up to 760 px wide: page header, feed, composer pinned at the bottom.
-- Right rail, 300 to 340 px, on `--paper-deep`: the live slip preview while composing, or the details for the selected item. It hides below 1180 px.
+Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
-**Phone layout** (390 px reference):
-
-- One column. The header has back, the destination's tile or mosaic, a `section` title and one meta line.
-- The composer is pinned to the bottom: recipient chip, a pill text field, a round Print button in the accent colour, and a row of 44 px app buttons.
-- Touch targets are at least 44 px.
+On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On a wide empty chat, keep the prompt and composer together. Keep review tools and printer options available at either width.
 
 ## Components
 
@@ -138,14 +132,14 @@ The core component. A `--slip` rectangle with a torn bottom edge made by a CSS m
 - Line 2 is the audience or mode ("To Friday Friends", "Roast mode").
 - Sections are separated by dashed `--rule-slip` rules.
 - A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the slip accepts replies.
-- Feed slips are 200 px wide on desktop and 250 to 270 px on phone. The preview rail renders 58 mm paper at 240 px.
+- Feed slips use up to 290 px on desktop and 280 px on phones. Show the full print design in the gallery.
 - On paper, the tile prints as the black pixel icon. Colour exists only on screen.
 - Checklists use `[ ]` and `[x]` inside slips. Do not use checkbox widgets on a slip. Editable lists on screen use real checkboxes.
 - A slip that has not been approved or sent yet, such as an Eve approval preview, uses `--paper-deep` instead of `--slip`, so it reads as a draft.
 
 ### Feed item
 
-A slip on the left with up to three lines on the right: who and what ("**Jane** asked the group"), a meta line (time, deadline, reply count), and the per-printer delivery list when it matters. Group events such as joins are one centred meta line with no slip.
+Each slip has one caption with the author, action and time. Put it beneath the slip on phones and alongside it on wider screens. A short delivery summary expands to show individual printers and timings. Give group events one line.
 
 ### Delivery line
 
@@ -164,21 +158,19 @@ One row per printer: tile, printer name in a 64 px column, meta status. Use only
 
 ### Composer
 
-A `--slip` card, 20 px radius, 1 px ink border.
+Keep the additions menu, text field and primary send or print action on one line. Let the field grow as the author writes. The primary action has an accessible name that describes the outcome, such as “Print 4 slips”.
 
-1. A recipient row: "To", then an **Everyone** chip (ink fill when selected), then one pill per printer with its tile and name. Selected pills have `aria-pressed="true"`. A person can be chosen from the People list.
-2. A text field in Figtree body. It is not monospace, because only the preview is paper.
-3. A tool row: Photo Booth, Camera, To-do, Ask for replies, then the primary button. The button states the outcome: "Print 4 slips", "Print at pip".
+Open secondary actions from `+`. Group authors can attach a photo, change recipients, set a reply window or preview the slip. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
 
 ### Buttons
 
 | Kind | Look | Use |
 | --- | --- | --- |
 | Primary | Accent fill, white Figtree 600, pill, 44 px tall | One per screen |
-| Secondary | Transparent, `--line` border, pill, 36 px | Tools, Print invite |
+| Secondary | Quiet text, 44 px target | Tools, Print invite |
 | Selected | `--ink` fill, `--slip` text | Selected chip or navigation item |
 | Destructive | Deadline-red fill, white text | Only inside a confirmation dialog |
-| Icon | 44 px, 14 px radius, `--line` border, `aria-label` | Phone app row |
+| Icon | 44 px target, visible focus, `aria-label` | Header and composer |
 
 ### Navigation item
 
@@ -186,7 +178,7 @@ A `--slip` card, 20 px radius, 1 px ink border.
 
 ### Dialogs and confirmations
 
-A `--slip` card with a 20 px radius on a `rgba(28,27,24,0.4)` scrim. Use dialogs only where the product scope requires confirmation, such as removing a printer from a group. Name the consequence in the title: "Remove fig from Friday Friends?" Then name who loses access: "Riley will lose group access through fig." The destructive button repeats the verb: "Remove fig".
+A `--slip` card with a 20 px radius on a `rgba(28,27,24,0.4)` scrim. Use dialogs for focused composer settings, slip previews and confirmations. Name the consequence in the title: "Remove fig from Friday Friends?" Then name who loses access: "Riley will lose group access through fig." The destructive button repeats the verb: "Remove fig".
 
 ### Print countdown
 

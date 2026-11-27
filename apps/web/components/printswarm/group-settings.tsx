@@ -7,9 +7,9 @@ import { PageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, updateReview } from "./review";
 import { useDestination, submitSlip } from "./destination";
 import { GroupMosaic, PrinterTile, PrinterName } from "./identity";
-import { Slip } from "./slip";
 import { day, people, PROTOTYPE_NOW } from "@/lib/prototype/fixtures";
 import { messageDocument } from "@/lib/prototype/print-document";
+import { Slip } from "./slip";
 import { toast } from "sonner";
 import { readImage } from "./image-file";
 export function GroupSettings({ groupId }: { groupId: string }) {
@@ -38,14 +38,7 @@ export function GroupSettings({ groupId }: { groupId: string }) {
     }));
   }
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Group invite</h2>
-          <Slip document={invite} />
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader
         icon={<GroupMosaic group={group} printers={data.printers} />}
         title="Group settings"
@@ -58,7 +51,7 @@ export function GroupSettings({ groupId }: { groupId: string }) {
       />
       <div className="content">
         <form
-          className="card stack"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             const name = String(new FormData(e.currentTarget).get("name")).trim();
@@ -111,14 +104,16 @@ export function GroupSettings({ groupId }: { groupId: string }) {
                 }
                 confirm={"Remove " + p.name}
                 onConfirm={() =>
-                  changeGroup({ printerIds: group.printerIds.filter((id) => id !== p.id) })
+                  changeGroup({
+                    printerIds: group.printerIds.filter((id) => id !== p.id),
+                  })
                 }
               />
             </div>
           ))}
         </section>
-        <section className="card stack">
-          <h2>Print a group invite</h2>
+        <section className="stack">
+          <h2>Group invitation</h2>
           <Choice
             label="Invite lifetime"
             value={days}
@@ -140,23 +135,39 @@ export function GroupSettings({ groupId }: { groupId: string }) {
                 ...invite,
                 elements: [
                   invite.elements[0],
-                  { type: "qr" as const, href: "/group-invites/" + id, label: "Join the group" },
+                  {
+                    type: "qr" as const,
+                    href: "/group-invites/" + id,
+                    label: "Join the group",
+                  },
                 ],
               };
               updateReview((s) => ({
                 ...s,
                 invites: {
                   ...s.invites,
-                  [id]: { groupId, expires: PROTOTYPE_NOW + Number(days) * day },
+                  [id]: {
+                    groupId,
+                    expires: PROTOTYPE_NOW + Number(days) * day,
+                  },
                 },
               }));
-              submitSlip({ document: doc, destinations: [sender.id], viewer, scenario });
+              submitSlip({
+                document: doc,
+                destinations: [sender.id],
+                viewer,
+                scenario,
+              });
               setCode(id);
               toast.success("Group invite queued");
             }}
           >
             Print invite
           </Button>
+          <details className="disclosure">
+            <summary>Preview group invite</summary>
+            <Slip document={invite} />
+          </details>
           {code && (
             <ReviewLink className="text-link" href={"/group-invites/" + code}>
               Open printed invite

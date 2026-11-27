@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { PrintDocument } from "@/lib/prototype/print-document";
 import type { Printer } from "@/lib/prototype/fixtures";
-import { PrinterName, PrinterTile } from "./identity";
 import { Slip } from "./slip";
 export function PrintCountdown({
   document,
@@ -33,18 +32,12 @@ export function PrintCountdown({
     return () => window.clearTimeout(timer);
   }, [paused, seconds]);
   return (
-    <section className="countdown card stack">
+    <section className="countdown stack">
       <div className="countdown-paper">
         <Slip document={document} />
         <div className="stack compact">
-          <h2>Ready to print</h2>
           <p>{summary}</p>
-          {destinations.map((p) => (
-            <div className="row" key={p.id}>
-              <PrinterTile printer={p} size={20} />
-              <PrinterName printer={p} />
-            </div>
-          ))}
+          <p className="text-meta">{destinations.map((printer) => printer.name).join(", ")}</p>
         </div>
       </div>
       {children && (
@@ -56,7 +49,7 @@ export function PrintCountdown({
           {children}
         </div>
       )}
-      <div className="row between">
+      <div className="row between countdown-status">
         <strong role="status">{paused ? "Paused" : "Printing in " + seconds}</strong>
         {!paused && (
           <Button variant="ghost" onClick={() => setPaused(true)}>
@@ -64,7 +57,7 @@ export function PrintCountdown({
           </Button>
         )}
       </div>
-      <progress max="5" value={paused ? seconds : 5 - seconds} aria-label="Print countdown" />
+      <progress max="5" value={5 - seconds} aria-label="Print countdown" />
       <div className="actions">
         <Button onClick={onPrint} disabled={!destinations.length}>
           Print now

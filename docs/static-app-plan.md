@@ -47,7 +47,7 @@ Each control comes from exactly one library. The feed `Composer` is built on sha
 
 ## Route map
 
-Every route works at 390 px (phone) and from 1280 px (desktop shell with nav, main and rail). Path segments are stable ids, never names, because printers and groups can be renamed and display names can repeat. Fixture ids are readable (`pip`, `friday-friends`) but are treated as opaque.
+Every route works at 390 px (phone) and from 1280 px (centered desktop column with a navigation drawer). Path segments are stable ids, never names, because printers and groups can be renamed and display names can repeat. Fixture ids are readable (`pip`, `friday-friends`) but are treated as opaque.
 
 **Service mode** (`PRINTSWARM_MODE=service`, built first):
 
@@ -110,19 +110,19 @@ Build these once, in `components/printswarm/`.
 | Component | Used by |
 | --- | --- |
 | `PrinterTile`, `PrinterName`, `GroupMosaic`, `Avatar` | Everywhere |
-| `AppShell` (desktop nav, main, rail) and `PhoneShell` (header, bottom composer) | All hub, console and settings pages |
+| `AppShell` and a shared destination header with a navigation drawer | All hub, console and settings pages |
 | `Slip`, rendered from a print document, with the jagged edge | Feed, Booth, Camera, approvals, reply, slip gallery |
 | `FeedItem` and `DeliveryLine` with all six states from `design.md` | Feeds, console job list, Eve tool results |
-| `Composer` with destination picker, `+` actions and "Ask for replies" | Feeds and Eve chat |
+| `Composer` with recipients and reply window in the `+` menu | Feeds and Eve chat |
 | `PrintCountdown` | Booth, Camera, Eve own-printer prints, composer sends |
-| `ApprovalCard` | Eve chat and the approval route |
+| `ApprovalCard` | Shared approval route, linked from Eve |
 | `ReviewLink` | Every internal link, so the viewer and scenario stay in the URL |
 
 Fixture slips are draft print documents: a JSON composition of the elements in `product-scope.md` (photo, caption, heading, text, tag, labelled QR, divider, rows and stacks) plus a theme. The draft type lives in `lib/prototype/print-document.ts` and is replaced by the versioned public schema when the renderer is built.
 
 ## Review tools
 
-A small bar at the bottom of every prototype page.
+Open navigation and expand **Review tools** on any prototype page.
 
 1. **Viewing as:** Alex, Morgan, Jo, Sam, Jane or Riley. Switching changes the nav, permissions and reply outcomes.
 2. **Scenario:** fig in quiet hours, lantern offline, Eve budget used up, invite expired, claim expired.
@@ -163,9 +163,9 @@ Each phase ends with a protected Vercel preview and the listed walkthrough.
 
 | Phase | Work | Walkthrough on the preview | Time |
 | --- | --- | --- | --- |
-| 1. Foundation | Route groups and guard, Tailwind, shadcn/ui, tokens, fonts, type utilities, pixel icons, shells, `ReviewLink` and review bar, fixtures with `PROTOTYPE_NOW`, draft print document type, `Slip` | Shells on phone and desktop, every printer colour, type roles, production returns 404 | 2 days |
+| 1. Foundation | Route groups and guard, Tailwind, shadcn/ui, tokens, fonts, type utilities, pixel icons, shells, `ReviewLink` and review tools, fixtures with `PROTOTYPE_NOW`, draft print document type, `Slip` | Shells on phone and desktop, every printer colour, type roles, production returns 404 | 2 days |
 | 2. Service mode | Printer console with recent jobs, delivery lines in all six states, Connect my agent, consent | Switch to service mode, revoke an agent, read each delivery state | 1 day |
-| 3. Group feed | Group and person feeds, composer with destination picker and "Ask for replies", countdown on sends, join lines, pre-join history, group settings with remove dialog and invite lifetime | Send to Everyone, to two printers and to Morgan, watch the delivery lines, remove fig | 1.5 days |
+| 3. Group feed | Group and person feeds, composer with destination picker and reply window, countdown on sends, join lines, pre-join history, group settings with remove dialog and invite lifetime | Send to Everyone, to two printers and to Morgan, watch the delivery lines, remove fig | 1.5 days |
 | 4. Booth and Camera | Camera preview with fallback, three-shot capture, print countdown with pause, party printer, compliment mode, budget fallback, Stop and Print now | 4-slip and 6-slip outcomes, interrupt the countdown, retake, refuse the camera | 1.5 days |
 | 5. Eve | AI Elements thread, scripted replies, own-printer print with countdown, approval card and every approval state, budget state | Ask for a recipe, ask for a group send, approve as Morgan, decline as Alex | 1.5 days |
 | 6. Setup, invites and paper | Claim, passkey, persona, member invite, create or join a group, reply, digest, keepsake | Unbox as Jo, join pip as a second person, reply as Alex and then Morgan, reply as Jo and Sam | 1.5 days |

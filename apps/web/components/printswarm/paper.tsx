@@ -48,35 +48,32 @@ export function Reply({ messageCode }: { messageCode: string }) {
               ? "This slip was sent before you had access to this destination."
               : undefined;
   const visible = !someoneElse && scenario !== "guest" && (eligible || entry.author === viewer);
-  const preview = visible ? (
-    <>
-      <h2>Original slip</h2>
-      <Slip document={entry.document} />
-    </>
-  ) : undefined;
   return (
-    <Workspace rail={preview}>
+    <Workspace>
       <PageHeader
-        title="Reply from the paper"
+        title="Reply"
         subtitle={
           visible
             ? "From " + people[entry.author] + " · Replies until " + clockTime(entry.deadline!)
-            : "Paper reply"
+            : undefined
         }
       />
       <div className="content">
         {visible && (
-          <div className="compact-details">
+          <details className="disclosure">
+            <summary>Original slip</summary>
             <Slip document={entry.document} />
-          </div>
+          </details>
         )}
         {reason ? (
-          <section className="card stack">
+          <section className="stack">
             <h2>{reason}</h2>
             {scenario === "guest" && (
               <ReviewLink
                 className="button primary"
-                href={reviewHref("/reply/" + messageCode, query, { scenario: "normal" })}
+                href={reviewHref("/reply/" + messageCode, query, {
+                  scenario: "normal",
+                })}
               >
                 Sign in as {name}
               </ReviewLink>
@@ -84,7 +81,7 @@ export function Reply({ messageCode }: { messageCode: string }) {
           </section>
         ) : (
           <form
-            className="card stack"
+            className="stack"
             onSubmit={(e) => {
               e.preventDefault();
               if (!text.trim() && !image) {
@@ -154,20 +151,10 @@ export function Digest({ digestCode }: { digestCode: string }) {
     return <Unavailable message="Open this digest as a member of the sender’s printer." />;
   const shared = data.sharedDigests.includes(digestCode);
   return (
-    <Workspace
-      rail={
-        <>
-          <h2>Printed digest</h2>
-          <Slip document={entry.document} />
-        </>
-      }
-    >
+    <Workspace>
       <PageHeader title="Reply digest" subtitle="Supper together · 2 replies" />
       <div className="content">
-        <div className="compact-details">
-          <Slip document={entry.document} />
-        </div>
-        <section className="card stack">
+        <section className="stack">
           <h2>Who’s coming to supper?</h2>
           <p>
             <strong>Jane</strong> · I’ll bring the salad.
@@ -175,9 +162,7 @@ export function Digest({ digestCode }: { digestCode: string }) {
           <p>
             <strong>Riley</strong> · Save me a seat.
           </p>
-          <p className="text-meta">
-            Printed at the sender’s printer. Sharing prints a copy for each group printer.
-          </p>
+          <p className="text-meta">Sharing prints one copy at each group printer.</p>
           {shared ? (
             <p role="status">Shared with Friday Friends</p>
           ) : (
@@ -194,7 +179,10 @@ export function Digest({ digestCode }: { digestCode: string }) {
                   groupId: group.id,
                   action: "shared a reply digest",
                 });
-                updateReview((s) => ({ ...s, sharedDigests: [...s.sharedDigests, digestCode] }));
+                updateReview((s) => ({
+                  ...s,
+                  sharedDigests: [...s.sharedDigests, digestCode],
+                }));
               }}
             >
               Share with Friday Friends
@@ -271,20 +259,11 @@ export function Keepsake({ keepsakeCode }: { keepsakeCode: string }) {
         ? "This keepsake belongs to another destination."
         : undefined;
   return (
-    <Workspace
-      rail={
-        !blocked && (
-          <>
-            <h2>Booth strip</h2>
-            <Slip document={doc} />
-          </>
-        )
-      }
-    >
-      <PageHeader title="Booth keepsake" subtitle="Photos from the paper strip" />
+    <Workspace>
+      <PageHeader title="Booth keepsake" />
       <div className="content">
         {blocked ? (
-          <div className="card stack">
+          <div className="stack">
             <p>{blocked}</p>
             {!expired && !signedIn && (
               <ReviewLink
@@ -299,7 +278,7 @@ export function Keepsake({ keepsakeCode }: { keepsakeCode: string }) {
           </div>
         ) : (
           <>
-            <div className="card stack">
+            <div className="stack">
               <h2>{doc.title}</h2>
               <div className="keepsake-photos">
                 {doc.elements
