@@ -185,11 +185,10 @@ function Capture(props: Destination & { kind: "camera" | "booth" }) {
     recipients.map((p) => [p.id, partyPrinter && p.id === party ? 3 : 1]),
   );
   const total = Object.values(copies).reduce((sum, n) => sum + n, 0);
-  const summary =
-    total +
-    " " +
-    (total === 1 ? "slip" : "slips") +
-    (partyPrinter ? " · 3 strips at " + partyPrinter.name : "");
+  const slipCount = total + (total === 1 ? " slip" : " slips");
+  const summary = partyPrinter
+    ? (recipients.length > 1 ? slipCount + " · " : "") + "3 strips at " + partyPrinter.name
+    : slipCount;
   const captions =
     tone === "Roast"
       ? [
