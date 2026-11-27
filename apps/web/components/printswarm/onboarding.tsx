@@ -250,7 +250,6 @@ function GroupEntry() {
   const router = useRouter();
   const [chosenPrinter, setPrinterId] = useState("");
   const [image, setImage] = useState("");
-  const [groupName, setGroupName] = useState("");
   const [error, setError] = useState("");
   const [readingPhoto, setReadingPhoto] = useState(false);
   const printer = owned.find((p) => p.id === chosenPrinter) ?? owned[0];
@@ -265,19 +264,17 @@ function GroupEntry() {
             <TabsTrigger value="create">Create</TabsTrigger>
             <TabsTrigger value="join">Join</TabsTrigger>
           </TabsList>
-          <TabsContent value="create">
+          <TabsContent value="create" keepMounted>
             <form
               className="group-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!groupName.trim() || readingPhoto) return;
+                if (readingPhoto) return;
+                const groupName = String(new FormData(event.currentTarget).get("name")).trim();
                 const id = crypto.randomUUID();
                 updateReview((s) => ({
                   ...s,
-                  groups: [
-                    ...s.groups,
-                    { id, name: groupName.trim(), image, printerIds: [printer.id] },
-                  ],
+                  groups: [...s.groups, { id, name: groupName, image, printerIds: [printer.id] }],
                 }));
                 router.push(reviewHref("/groups/" + id, query));
               }}
@@ -322,8 +319,8 @@ function GroupEntry() {
                   autoComplete="off"
                   required
                   placeholder="Sunday supper…"
-                  value={groupName}
-                  onChange={(event) => setGroupName(event.target.value)}
+                  pattern={".*\\S.*"}
+                  title="Enter a group name with at least one visible character."
                 />
               </label>
               {owned.length > 1 ? (
@@ -348,7 +345,7 @@ function GroupEntry() {
                   {error}
                 </p>
               )}
-              <Button type="submit" disabled={!groupName.trim() || readingPhoto}>
+              <Button type="submit" disabled={readingPhoto}>
                 Create group
               </Button>
             </form>
