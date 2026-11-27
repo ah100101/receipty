@@ -15,7 +15,6 @@ import {
 import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarMenuButton, SidebarTrigger } from "@/components/ui/sidebar";
-import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, GroupMosaic, PrinterName, PrinterTile } from "./identity";
@@ -27,11 +26,11 @@ import type { ReactNode } from "react";
 function Navigation({
   close,
   collapsed = false,
-  toggle,
+  onToggleSidebar,
 }: {
   close?: () => void;
   collapsed?: boolean;
-  toggle?: ReactNode;
+  onToggleSidebar?: () => void;
 }) {
   const { data, viewer, mode, owned, name, scenario, query } = useReview();
   const path = usePathname();
@@ -87,7 +86,7 @@ function Navigation({
   );
   return (
     <nav
-      id={toggle ? "desktop-navigation" : undefined}
+      id={onToggleSidebar ? "desktop-navigation" : undefined}
       aria-label="Workspace"
       onClickCapture={(event) => {
         if (
@@ -107,15 +106,19 @@ function Navigation({
           Printswarm
         </div>
       )}
-      {toggle && (
+      {onToggleSidebar && (
         <div className="sidebar-heading" data-slot="sidebar-header">
           <h2 className="nav-text">{printerHeading}</h2>
-          {toggle}
+          <SidebarTrigger
+            expanded={!collapsed}
+            aria-controls="desktop-navigation"
+            onClick={onToggleSidebar}
+          />
         </div>
       )}
       <div className="nav-body">
         <section>
-          {!toggle && <h2>{printerHeading}</h2>}
+          {!onToggleSidebar && <h2>{printerHeading}</h2>}
           {owned.map((printer) => {
             const printerPath = "/printers/" + printer.id;
             const isCurrentPrinter = activeDestination === printerPath;
@@ -223,7 +226,7 @@ function Navigation({
           scenario === "guest" ? "Sign in" : name,
           <Avatar name={name} color={owned[0]?.color} image={data.profiles[viewer]?.avatar} />,
         )}
-        <ReviewTools close={close} collapsed={collapsed} />
+        <ReviewTools close={close} expandSidebar={collapsed ? onToggleSidebar : undefined} />
       </div>
     </nav>
   );
@@ -240,16 +243,7 @@ export function DesktopNavigation({ initiallyCollapsed }: { initiallyCollapsed: 
   }
   return (
     <Sidebar collapsed={collapsed}>
-      <Navigation
-        collapsed={collapsed}
-        toggle={
-          <SidebarTrigger
-            expanded={!collapsed}
-            aria-controls="desktop-navigation"
-            onClick={toggleSidebar}
-          />
-        }
-      />
+      <Navigation collapsed={collapsed} onToggleSidebar={toggleSidebar} />
     </Sidebar>
   );
 }
@@ -308,8 +302,10 @@ export function ReviewEnvironment() {
   }, [mode, path, primaryPrinterId, query, router]);
   return <span hidden data-viewer-color={owned[0]?.color ?? "blue"} />;
 }
-function ReviewTools({ close, collapsed }: { close?: () => void; collapsed: boolean }) {
+function ReviewTools({ close, expandSidebar }: { close?: () => void; expandSidebar?: () => void }) {
   const { data, viewer, scenario, mode, query } = useReview();
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const open = reviewOpen && !expandSidebar;
   const path = usePathname();
   const router = useRouter();
   function change(key: string, value: string) {
@@ -349,51 +345,34 @@ function ReviewTools({ close, collapsed }: { close?: () => void; collapsed: bool
       </label>
     );
   }
-  const fields = (
-    <div className="stack compact">
-      {select("Viewing as", "viewer", viewer, people)}
-      {select("Scenario", "scenario", scenario, reviewScenarios)}
-      {select("Mode", "mode", mode, { full: "Full", service: "Service" })}
-      <Button variant="ghost" onClick={() => window.location.reload()}>
-        <RotateCcw />
-        Reset
-      </Button>
-      <ReviewLink
-        href="/review/slips"
-        className="nav-item"
-        aria-current={path === "/review/slips" ? "page" : undefined}
-      >
-        <ReceiptText size={18} /> Slip gallery
-      </ReviewLink>
-    </div>
-  );
-  if (collapsed)
-    return (
-      <Popover>
-        <SidebarMenuButton
-          tooltip="Review tools"
-          render={
-            <PopoverTrigger
-              render={<Button variant="ghost" size="icon" aria-label="Review tools" />}
-            >
-              <SlidersHorizontal aria-hidden="true" />
-            </PopoverTrigger>
-          }
-        />
-        <PopoverContent
-          className="review-options review-popover"
-          side="right"
-          align="end"
-          sideOffset={10}
-        >
-          <PopoverTitle>Review tools</PopoverTitle>
-          {fields}
-        </PopoverContent>
-      </Popover>
-    );
   return (
-    <Disclosure className="review-options" title="Review tools">
-      {fields}
+    <Disclosure
+      className="review-options"
+      title={expandSidebar ? <SlidersHorizontal size={18} aria-hidden="true" /> : "Review tools"}
+      label="Review tools"
+      open={open}
+      onSummaryClick={(event) => {
+        event.preventDefault();
+        setReviewOpen(!open);
+        expandSidebar?.();
+      }}
+    >
+      <div className="stack compact">
+        {select("Viewing as", "viewer", viewer, people)}
+        {select("Scenario", "scenario", scenario, reviewScenarios)}
+        {select("Mode", "mode", mode, { full: "Full", service: "Service" })}
+        <Button variant="ghost" onClick={() => window.location.reload()}>
+          <RotateCcw />
+          Reset
+        </Button>
+        <ReviewLink
+          href="/review/slips"
+          className="nav-item"
+          aria-current={path === "/review/slips" ? "page" : undefined}
+        >
+          <ReceiptText size={18} /> Slip gallery
+        </ReviewLink>
+      </div>
     </Disclosure>
   );
 }

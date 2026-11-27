@@ -184,7 +184,6 @@ function Thread({ printer }: { printer: Printer }) {
         <MessageScroller.Root className="agent-transcript">
           <MessageScroller.Viewport
             className="agent-viewport"
-            role="log"
             aria-label="Private conversation"
             tabIndex={0}
           >
@@ -295,6 +294,7 @@ function Thread({ printer }: { printer: Printer }) {
           <MessageScroller.Button
             className="agent-scroll-end"
             direction="end"
+            behavior="instant"
             aria-label="Scroll to latest message"
             render={<Button size="icon" variant="outline" />}
           >

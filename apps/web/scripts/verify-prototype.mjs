@@ -239,7 +239,11 @@ test("the sidebar toggle stays inside an accessible icon rail and remembers the 
     await page.setViewportSize({ width: 1440, height: 900 });
     await btn("Expand sidebar").click();
     await page.reload();
-    await btn("Collapse sidebar").waitFor();
+    await btn("Collapse sidebar").click();
+    const reviewTools = sidebar.locator('summary[aria-label="Review tools"]');
+    await reviewTools.press("Enter");
+    await sidebar.getByRole("combobox", { name: "Mode" }).waitFor();
+    assert.equal(await btn("Collapse sidebar").isVisible(), true);
     assert.equal(await page.getByRole("navigation", { name: "Workspace" }).count(), 1);
   }));
 
@@ -417,10 +421,10 @@ test("a long agent transcript follows new replies and can jump back to the lates
   walkthrough(async ({ go, page, btn }) => {
     await go("/printers/pip");
     const prompt = page.getByLabel("Message pip");
-    const transcript = page.getByRole("log", { name: "Private conversation" });
+    const transcript = page.getByRole("region", { name: "Private conversation" });
     const atLatest = () =>
       page.waitForFunction(() => {
-        const log = document.querySelector('[role="log"]');
+        const log = document.querySelector('[aria-label="Private conversation"]');
         return (
           log &&
           log.scrollHeight > log.clientHeight &&
@@ -432,7 +436,8 @@ test("a long agent transcript follows new replies and can jump back to the lates
       await prompt.press("Enter");
     }
     await atLatest();
-    await transcript.press("Home");
+    await transcript.hover();
+    await page.mouse.wheel(0, -900);
     await btn("Scroll to latest message").click();
     await atLatest();
   }));

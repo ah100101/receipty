@@ -411,9 +411,6 @@ nav[aria-label="Workspace"] {
 .group-settings-link span {
   display: none;
 }
-.review-options.review-popover {
-  padding: 16px;
-}
 .header-back:hover {
   background: var(--paper-deep);
 }
@@ -2163,7 +2160,7 @@ button[data-variant="default"]:disabled {
     }
     .nav-item,
     .nav-label a,
-    .nav-footer > button {
+    .review-options > summary {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -2173,12 +2170,21 @@ button[data-variant="default"]:disabled {
       padding: 0;
       border-radius: 12px;
     }
+    .review-options {
+      padding: 0;
+    }
+    .review-options > summary > span {
+      justify-content: center;
+    }
+    .review-options > summary > svg {
+      display: none;
+    }
     .nav-children {
       padding: 0;
       margin: 0;
     }
     .nav-label a:hover,
-    .nav-footer > button:hover {
+    .review-options > summary:hover {
       background: var(--slip);
     }
   }
