@@ -1,5 +1,5 @@
 import { requirePrototype } from "@/lib/prototype/route";
-import { PageHeader, Workspace } from "@/components/printswarm/shell";
+import { PageHeader, Workspace } from "@/components/printswarm/shell-parts";
 import { Slip } from "@/components/printswarm/slip";
 import { fixtureFeed, recipe } from "@/lib/prototype/fixtures";
 export const metadata = { title: "Slip gallery" };
