@@ -1,13 +1,13 @@
 import { day, fixtureFeed, groups, hour, lists, printers, PROTOTYPE_NOW, type DeliveryState, type FeedEntry, type Group, type PersonId, type Printer } from "./fixtures";
-import { type PrintDocument } from "./print-document";
+import { messageDocument, type PrintDocument } from "./print-document";
 export type Connection = { id: string; name: string; kind: "MCP" | "Token"; printerId: string };
-export type Approval = { id: string; owner: PersonId; printerId: string; groupId: string; destinations: string[]; document: PrintDocument; deadline: number; outcome?: string };
-export type ChatTurn = { role: "user" | "assistant"; text: string; approvalId?: string; document?: PrintDocument };
+export type Approval = { personId?: PersonId; id: string; owner: PersonId; printerId: string; groupId: string; destinations: string[]; document: PrintDocument; deadline: number; outcome?: string };
+export type ChatTurn = { jobId?: string; role: "user" | "assistant"; text: string; approvalId?: string; document?: PrintDocument };
 export type ReviewData = ReturnType<typeof initialData>;
 export function initialData() {
   return { printers, groups, feed: fixtureFeed, lists, connections: printers.flatMap(printer =>
     [{ id: "claude", name: "Claude Code", kind: "MCP" }, { id: "weather", name: "Morning weather", kind: "Token" }].map(agent => ({ ...agent, printerId: printer.id }) as Connection)),
-    approvals: {} as Record<string, Approval>, chats: {} as Record<string, ChatTurn[]>, replies: {} as Record<string, string>,
+    approvals: { friday: {id:"friday",printerId:"pip",owner:"alex",groupId:"friday-friends",destinations:groups[0].printerIds,document:messageDocument("Saturday market","To Friday Friends","pip","Meet by the bread stall at ten?"),deadline:PROTOTYPE_NOW+hour} } as Record<string, Approval>, chats: {} as Record<string, ChatTurn[]>, replies: {} as Record<string, string>,
     profiles: {} as Partial<Record<PersonId, { name: string; avatar?: string; passkeys: string[] }>>, sharedDigests: [] as string[],
     claims: {} as Record<string, PersonId>, captures: {} as Record<string, PrintDocument>, media: {} as Record<string,{owner:PersonId; printerId:string; groupId?:string; personId?:PersonId; clips:string[]}>, invites: {} as Record<string, { groupId: string; expires: number }>,
   };
