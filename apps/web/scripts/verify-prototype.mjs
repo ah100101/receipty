@@ -903,7 +903,9 @@ test("Today prints across lists, keeps selections private, and completes the ori
     assert.equal(await page.getByRole("checkbox", { name: "Pick up sourdough" }).isChecked(), true);
     await page.getByRole("link", { name: "Back to To-do" }).click();
     await page.getByRole("link", { name: "Today", exact: true }).click();
+    await page.getByRole("heading", { name: "Today", exact: true }).waitFor();
     await select("Viewing as", "morgan");
+    await page.waitForURL((url) => url.searchParams.get("viewer") === "morgan");
     await btn("Choose tasks").waitFor();
     assert.equal(await page.getByRole("checkbox").count(), 0);
     await go("/todo/today?plan=alex%2F2026-11-26&viewer=morgan");
