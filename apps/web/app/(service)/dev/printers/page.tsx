@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { deviceOrigin, printerScope } from "../../../lib/printer-environment";
+import { deviceOrigin, printerScope } from "@/lib/printer-environment";
 import { PrinterStation } from "./station";
 
 export const dynamic = "force-dynamic";

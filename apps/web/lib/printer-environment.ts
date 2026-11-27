@@ -21,3 +21,9 @@ export function deviceOrigin(): string {
   if (!origin) throw new Error("Device authentication requires PRINTSWARM_SERVICE_ORIGIN");
   return origin;
 }
+
+export function prototypeEnabled(): boolean {
+  const enabled = process.env.PRINTSWARM_PROTOTYPE === "1";
+  if (enabled && process.env.VERCEL_ENV === "production") throw new Error("PRINTSWARM_PROTOTYPE must be disabled in production");
+  return enabled;
+}

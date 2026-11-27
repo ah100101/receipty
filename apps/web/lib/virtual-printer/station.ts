@@ -59,10 +59,10 @@ export async function queueFixture(owner: string, deviceId: string, fixture: str
   const { db, printer } = tables();
   const [row] = await db`select device_id from ${printer} where owner_hash = ${owner} and device_id = ${deviceId}`;
   if (!row) return null;
-  const file = fixture === "bands" ? "../../firmware/fixtures/raster.escpos" : "fixtures/hosted-qr.escpos";
+  const file = fixture === "bands" ? join(process.cwd(), "../../firmware/fixtures/raster.escpos") : join(process.cwd(), "fixtures/hosted-qr.escpos");
   const bytes = fixture === "short" || fixture === "expiring"
     ? Buffer.from("\x1b@PRINTSWARM\nHosted queue test\nReceipt 4B444877\n\n\n\n\n\x1dV\x00", "ascii")
-    : await readFile(join(process.cwd(), file));
+    : await readFile(file);
   const result = await queueRequest(deviceId, "", { method: "POST", body: new Uint8Array(bytes),
     headers: { "Content-Type": "application/octet-stream", "Vqs-Retention-Seconds": fixture === "expiring" ? "60" : "604800" } });
   if (![201, 202].includes(result.status)) throw new Error(`Queue publication returned HTTP ${result.status}`);
