@@ -404,6 +404,7 @@ test("a printer's shared name, icon and quiet range follow it across screens", (
     await page.getByText("Napping, prints at 12:45 PM", { exact: true }).waitFor();
     await btn("Open navigation").click();
     await page.getByRole("link", { name: "Printer console", exact: true }).click();
+    await page.getByRole("heading", { name: "Printer console", exact: true }).waitFor();
     await page
       .getByText(/Napping, prints at 12:45 PM/)
       .first()
