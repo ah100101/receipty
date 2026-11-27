@@ -6,10 +6,12 @@ import { prototypeEnabled } from "@/lib/printer-environment";
 import { messageDocument } from "@/lib/prototype/print-document";
 import styles from "./home.module.css";
 
+const introduction =
+  "Print anything with our built-in agent or one you connect via MCP. Link printers with friends and family to send each other slips.";
+
 export const metadata = {
   title: { absolute: "Welcome to Printswarm" },
-  description:
-    "Send notes and photos between little printers, or ask your printer’s agent to put something on paper.",
+  description: introduction,
 };
 
 const exampleNote = messageDocument(
@@ -31,10 +33,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <div className={styles.welcome}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
           <h1 id="welcome-title">Welcome to Printswarm</h1>
-          <p className={styles.intro}>
-            Send notes and photos straight to a friend’s printer. Ask yours for a recipe to stick on
-            the fridge.
-          </p>
+          <p className={styles.intro}>{introduction}</p>
           {prototype ? (
             <HomeSignIn />
           ) : (
@@ -48,6 +47,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         <figure className={styles.example} aria-label="Example of a printed note">
           <Slip document={exampleNote} printer={{ icon: "pip", color: "blue" }} />
         </figure>
+        <footer className="col-span-full text-meta">
+          This network is invite-only. We plan to open source Printswarm so you can host your own.
+        </footer>
       </div>
     </main>
   );
