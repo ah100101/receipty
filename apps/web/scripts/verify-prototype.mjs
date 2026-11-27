@@ -141,10 +141,8 @@ test("desktop history, sidebar and mobile drawer share one workspace and preserv
     await page.getByRole("link", { name: "Group settings", exact: true }).click();
     await page.getByRole("heading", { name: "Group settings", exact: true }).waitFor();
     assert.equal(
-      await sidebar
-        .getByRole("link", { name: "Friday Friends", exact: true })
-        .getAttribute("aria-current"),
-      "location",
+      await sidebar.getByRole("link", { name: "Group settings", exact: true }).getAttribute("aria-current"),
+      "page",
     );
     await sidebar.getByRole("link", { name: "To-do", exact: true }).click();
     const personal = await page
@@ -152,6 +150,80 @@ test("desktop history, sidebar and mobile drawer share one workspace and preserv
       .boundingBox();
     const shared = await page.getByRole("heading", { name: "Shared", exact: true }).boundingBox();
     assert.ok(personal.y === shared.y && personal.x < shared.x);
+  }));
+
+test("printer navigation stays in place through settings, console and connections", () =>
+  walkthrough(async ({ go, page, btn, openNavigation }) => {
+    await go("/printers/pip?viewer=morgan");
+    const nav = page.getByRole("navigation", { name: "Workspace" });
+    const link = (name) => nav.getByRole("link", { name, exact: true });
+    const printerLinks = nav
+      .locator(".nav-destination")
+      .filter({ has: page.getByRole("link", { name: "pip", exact: true }) })
+      .getByRole("link");
+    const expected = ["pip", "Printer settings", "Printer console"];
+    for (const current of ["pip", "Printer settings", "Printer console"]) {
+      const href = await link(current).getAttribute("href");
+      await link(current).click();
+      await page.waitForURL(new URL(href, origin).href);
+      await nav.locator('a[aria-current="page"]').filter({ hasText: current }).waitFor();
+      assert.deepEqual(await printerLinks.allInnerTexts(), expected);
+      assert.equal(await link(current).getAttribute("aria-current"), "page");
+    }
+    await page.getByRole("link", { name: "Manage connections", exact: true }).click();
+    await page.getByRole("heading", { name: "Connect my agent" }).waitFor();
+    assert.deepEqual(await printerLinks.allInnerTexts(), expected);
+    assert.equal(await link("Printer console").getAttribute("aria-current"), "location");
+    await page.getByRole("link", { name: "Review consent" }).click();
+    await page.getByRole("heading", { name: "Connect Claude Code" }).waitFor();
+    assert.deepEqual(await printerLinks.allInnerTexts(), expected);
+    await page.getByRole("combobox", { name: "Printer" }).selectOption("lantern");
+    await page.waitForURL("**/connect/consent?**printer=lantern**");
+    await nav.locator('a[href^="/printers/lantern/settings"]').waitFor();
+    await link("Printer settings").click();
+    await page.getByRole("heading", { name: "Printer settings" }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNavigation();
+    assert.equal(await link("Printer settings").getAttribute("aria-current"), "page");
+    await link("Printer console").click();
+    await page.getByRole("heading", { name: "Printer console" }).waitFor();
+    await openNavigation();
+    assert.equal(await link("Printer console").getAttribute("aria-current"), "page");
+    await link("To-do").click();
+    await page.getByRole("heading", { name: "To-do", exact: true }).waitFor();
+    await openNavigation();
+    await page.getByRole("dialog").waitFor();
+    assert.equal(await link("Printer settings").count(), 0);
+    assert.equal(await link("Printer console").count(), 0);
+    await page.keyboard.press("Escape");
+    assert.equal(await btn("Open navigation").isVisible(), true);
+  }));
+
+test("collapsing the sidebar returns its width to the page and remembers the preference", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await go("/groups/friday-friends");
+    const draft = page.getByLabel("Slip text");
+    await draft.fill("Leave this on my desk");
+    const before = await page.locator("main").boundingBox();
+    const collapse = btn("Collapse sidebar");
+    await collapse.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await btn("Expand sidebar").getAttribute("aria-expanded"), "false");
+    assert.equal(await page.getByRole("navigation", { name: "Workspace" }).count(), 0);
+    const after = await page.locator("main").boundingBox();
+    assert.ok(after.width > before.width + 200 && after.x === 0);
+    assert.equal(await draft.inputValue(), "Leave this on my desk");
+    await page.reload();
+    await btn("Expand sidebar").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "To-do", exact: true }).click();
+    await page.getByRole("heading", { name: "To-do", exact: true }).waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await btn("Expand sidebar").click();
+    await page.reload();
+    await btn("Collapse sidebar").waitFor();
+    assert.equal(await page.getByRole("navigation", { name: "Workspace" }).count(), 1);
   }));
 
 test("service console, revocation and consent", () =>

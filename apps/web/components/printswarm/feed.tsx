@@ -1,19 +1,18 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Settings } from "lucide-react";
 import { getGroupFeed, feedTime, printAvailability } from "@/lib/prototype/data";
 import { people, PROTOTYPE_NOW, type FeedEntry, type Delivery } from "@/lib/prototype/fixtures";
 import { Disclosure } from "./disclosure";
 import { PageHeader } from "./shell-parts";
 import { GroupMosaic, Avatar } from "./identity";
-import { ReviewLink, updateReview, useReview } from "./review";
+import { updateReview, useReview } from "./review";
 import { type Destination, useDestination } from "./destination";
 import { DeliveryLine } from "./delivery";
 import { Slip } from "./slip";
 import { Unavailable } from "./common";
 
 export function FeedHeader(props: Destination) {
-  const { group, allowed, data, base, owned } = useDestination(props);
+  const { group, allowed, data, owned } = useDestination(props);
   if (!group || !allowed)
     return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
   const personId = props.personId as keyof typeof people | undefined;
@@ -32,14 +31,6 @@ export function FeedHeader(props: Destination) {
         )
       }
       title={person ?? group.name}
-      menu={
-        !person && (
-          <ReviewLink className="nav-item" href={base + "/settings"}>
-            <Settings aria-hidden="true" />
-            Group settings
-          </ReviewLink>
-        )
-      }
     />
   );
 }
@@ -186,7 +177,6 @@ export function FeedHistory(props: Destination) {
         role="region"
         aria-label="Printed slips"
       >
-        {firstSlip && <h2 className="reader-heading">Selected slip</h2>}
         {feed.length ? (
           feed.map((entry) => (
             <FeedItem key={entry.id} entry={entry} selected={selectedId === entry.id} />

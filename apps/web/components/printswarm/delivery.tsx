@@ -10,10 +10,16 @@ export function DeliveryLine({ delivery, printer }: { delivery: Delivery; printe
         held={delivery.state === "held" || delivery.state === "offline"}
       />
       <PrinterName printer={printer} />
-      <span className="text-meta">
-        {deliveryStatus(delivery)}
-        {(delivery.copies ?? 1) > 1 && " · " + delivery.copies + " strips"}
-      </span>
+      <DeliveryStatus delivery={delivery} />
     </div>
+  );
+}
+
+export function DeliveryStatus({ delivery }: { delivery: Delivery }) {
+  return (
+    <span className="text-meta">
+      {deliveryStatus(delivery)}
+      {(delivery.copies ?? 1) > 1 && " · " + delivery.copies + " strips"}
+    </span>
   );
 }

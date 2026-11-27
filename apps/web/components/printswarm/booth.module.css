@@ -415,17 +415,16 @@
 
 @media (min-width: 1024px) {
   :global(.workspace) :global(.content):has(> .booth) {
-    width: min(100%, var(--workspace-measure));
-    margin-inline: 0;
-    padding: 30px var(--workspace-gutter);
+    width: 100%;
+    padding: 24px var(--workspace-gutter);
   }
   .booth {
     width: 100%;
     margin: 0;
-    max-height: 720px;
-    grid-template-columns: minmax(0, 1fr) minmax(196px, 0.48fr);
+    max-height: none;
+    grid-template-columns: minmax(0, 1fr) var(--inspector-width);
     grid-template-rows: 1fr auto 1fr;
-    gap: 18px clamp(24px, 4vw, 64px);
+    gap: 18px var(--workspace-gutter);
   }
   .stage {
     grid-column: 1;
@@ -483,7 +482,7 @@
     grid-column: 2;
   }
   :global(.workspace) :global(.content):has(> .keepsake) {
-    width: min(100%, var(--workspace-measure));
+    width: 100%;
   }
   .keepsake {
     width: 100%;

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Confirm, Unavailable } from "./common";
 import { Disclosure } from "./disclosure";
-import { PageHeader, Workspace } from "./shell-parts";
+import { PageHeader, PrinterPageHeader, Workspace } from "./shell-parts";
 import { ReviewLink, useReview, reviewHref, updateReview } from "./review";
 import { Slip } from "./slip";
 import { QuietHours } from "./quiet-hours";
@@ -48,13 +48,7 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
   invite.elements.push({ type: "qr", href, label: "Join this printer" });
   return (
     <Workspace>
-      <PageHeader
-        title="Printer settings"
-        back={{
-          href: "/printers/" + printerId + (mode === "service" ? "/console" : ""),
-          parent: mode === "service" ? "Printer console" : printer.name,
-        }}
-      />
+      <PrinterPageHeader printer={printer} section="settings" serviceMode={mode === "service"} />
       <div className="content settings-content">
         <PrinterIdentityForm
           key={printer.id + viewer}
@@ -71,7 +65,7 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
             toast.success("Printer updated");
           }}
         />
-        <div className="printer-preferences">
+        <div className="printer-preferences workspace-aside">
           <QuietHours
             key={[printerId, viewer, scenario].join("/")}
             printer={printer}
@@ -224,55 +218,57 @@ function AccountForm() {
             Save profile
           </Button>
         </form>
-        <section className="account-section">
-          <h2>Passkeys</h2>
-          {profile.passkeys.map((key) => (
-            <div key={key} className="row">
-              <KeyRound size={18} />
-              {key}
-            </div>
-          ))}
-          {profile.passkeys.length === 1 && (
-            <div>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  updateReview((s) => ({
-                    ...s,
-                    profiles: {
-                      ...s.profiles,
-                      [viewer]: {
-                        ...profile,
-                        passkeys: [...profile.passkeys, "Second passkey"],
+        <div className="workspace-aside settings-sections">
+          <section className="account-section">
+            <h2>Passkeys</h2>
+            {profile.passkeys.map((key) => (
+              <div key={key} className="row">
+                <KeyRound size={18} />
+                {key}
+              </div>
+            ))}
+            {profile.passkeys.length === 1 && (
+              <div>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    updateReview((s) => ({
+                      ...s,
+                      profiles: {
+                        ...s.profiles,
+                        [viewer]: {
+                          ...profile,
+                          passkeys: [...profile.passkeys, "Second passkey"],
+                        },
                       },
-                    },
-                  }))
-                }
+                    }))
+                  }
+                >
+                  <Plus aria-hidden="true" /> Add passkey
+                </Button>
+              </div>
+            )}
+          </section>
+          <section className="account-section">
+            <h2>Your printers</h2>
+            {owned.map((printer) => (
+              <ReviewLink
+                className="settings-link"
+                key={printer.id}
+                href={"/printers/" + printer.id + "/settings"}
               >
-                <Plus aria-hidden="true" /> Add passkey
-              </Button>
-            </div>
-          )}
-        </section>
-        <section className="account-section">
-          <h2>Your printers</h2>
-          {owned.map((printer) => (
-            <ReviewLink
-              className="settings-link"
-              key={printer.id}
-              href={"/printers/" + printer.id + "/settings"}
-            >
-              <PrinterTile printer={printer} />
-              <PrinterName printer={printer} />
-              <ChevronRight aria-hidden="true" />
-            </ReviewLink>
-          ))}
-          {!owned.length && (
-            <ReviewLink href="/claim/kitchen" className="text-link">
-              Claim a printer
-            </ReviewLink>
-          )}
-        </section>
+                <PrinterTile printer={printer} />
+                <PrinterName printer={printer} />
+                <ChevronRight aria-hidden="true" />
+              </ReviewLink>
+            ))}
+            {!owned.length && (
+              <ReviewLink href="/claim/kitchen" className="text-link">
+                Claim a printer
+              </ReviewLink>
+            )}
+          </section>
+        </div>
         <div className="account-exit">
           <Button
             variant="outline"

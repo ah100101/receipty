@@ -47,7 +47,7 @@ Each control comes from exactly one library. The feed `Composer` is built on sha
 
 ## Route map
 
-Every route works at 390 px (phone) and from 1024 px (persistent workspace navigation and task-specific desktop layouts). Path segments are stable ids, never names, because printers and groups can be renamed and display names can repeat. Fixture ids are readable (`pip`, `friday-friends`) but are treated as opaque.
+Every route works at 390 px (phone) and from 1024 px (collapsible workspace navigation and task-specific desktop layouts). Path segments are stable ids, never names, because printers and groups can be renamed and display names can repeat. Fixture ids are readable (`pip`, `friday-friends`) but are treated as opaque.
 
 **Service mode** (`PRINTSWARM_MODE=service`, built first):
 

@@ -73,94 +73,96 @@ export function GroupSettings({ groupId }: { groupId: string }) {
             Save changes
           </Button>
         </form>
-        <section>
-          <h2>Member printers</h2>
-          {targets.map((p) => (
-            <div className="list-row" key={p.id}>
-              <span className="row">
-                <PrinterTile printer={p} />
-                <PrinterName printer={p} />
-              </span>
-              <Confirm
-                trigger={"Remove " + p.name}
-                title={"Remove " + p.name + " from " + group.name + "?"}
-                description={
-                  p.members.map((id) => people[id]).join(" and ") +
-                  " will lose group access through " +
-                  p.name +
-                  "."
-                }
-                confirm={"Remove " + p.name}
-                onConfirm={() =>
-                  changeGroup({
-                    printerIds: group.printerIds.filter((id) => id !== p.id),
-                  })
-                }
-              />
-            </div>
-          ))}
-        </section>
-        <section className="stack">
-          <h2>Group invitation</h2>
-          <Choice
-            label="Invite lifetime"
-            value={days}
-            onChange={(v) => {
-              setDays(v);
-              setCode("");
-            }}
-          >
-            {["60", "14", "1"].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === "1" ? "day" : "days"}
-              </option>
+        <div className="workspace-aside settings-sections">
+          <section>
+            <h2>Member printers</h2>
+            {targets.map((p) => (
+              <div className="list-row" key={p.id}>
+                <span className="row">
+                  <PrinterTile printer={p} />
+                  <PrinterName printer={p} />
+                </span>
+                <Confirm
+                  trigger={"Remove " + p.name}
+                  title={"Remove " + p.name + " from " + group.name + "?"}
+                  description={
+                    p.members.map((id) => people[id]).join(" and ") +
+                    " will lose group access through " +
+                    p.name +
+                    "."
+                  }
+                  confirm={"Remove " + p.name}
+                  onConfirm={() =>
+                    changeGroup({
+                      printerIds: group.printerIds.filter((id) => id !== p.id),
+                    })
+                  }
+                />
+              </div>
             ))}
-          </Choice>
-          <Button
-            onClick={() => {
-              const id = crypto.randomUUID();
-              const doc = {
-                ...invite,
-                elements: [
-                  invite.elements[0],
-                  {
-                    type: "qr" as const,
-                    href: "/group-invites/" + id,
-                    label: "Join the group",
+          </section>
+          <section className="stack">
+            <h2>Group invitation</h2>
+            <Choice
+              label="Invite lifetime"
+              value={days}
+              onChange={(v) => {
+                setDays(v);
+                setCode("");
+              }}
+            >
+              {["60", "14", "1"].map((n) => (
+                <option key={n} value={n}>
+                  {n} {n === "1" ? "day" : "days"}
+                </option>
+              ))}
+            </Choice>
+            <Button
+              onClick={() => {
+                const id = crypto.randomUUID();
+                const doc = {
+                  ...invite,
+                  elements: [
+                    invite.elements[0],
+                    {
+                      type: "qr" as const,
+                      href: "/group-invites/" + id,
+                      label: "Join the group",
+                    },
+                  ],
+                };
+                updateReview((s) => ({
+                  ...s,
+                  invites: {
+                    ...s.invites,
+                    [id]: {
+                      groupId,
+                      expires: PROTOTYPE_NOW + Number(days) * day,
+                    },
                   },
-                ],
-              };
-              updateReview((s) => ({
-                ...s,
-                invites: {
-                  ...s.invites,
-                  [id]: {
-                    groupId,
-                    expires: PROTOTYPE_NOW + Number(days) * day,
-                  },
-                },
-              }));
-              submitSlip({
-                document: doc,
-                destinations: [sender.id],
-                viewer,
-                scenario,
-              });
-              setCode(id);
-              toast.success("Group invite queued");
-            }}
-          >
-            Print invite
-          </Button>
-          <Disclosure title="Preview group invite">
-            <Slip document={invite} />
-          </Disclosure>
-          {code && (
-            <ReviewLink className="text-link" href={"/group-invites/" + code}>
-              Open printed invite
-            </ReviewLink>
-          )}
-        </section>
+                }));
+                submitSlip({
+                  document: doc,
+                  destinations: [sender.id],
+                  viewer,
+                  scenario,
+                });
+                setCode(id);
+                toast.success("Group invite queued");
+              }}
+            >
+              Print invite
+            </Button>
+            <Disclosure title="Preview group invite">
+              <Slip document={invite} />
+            </Disclosure>
+            {code && (
+              <ReviewLink className="text-link" href={"/group-invites/" + code}>
+                Open printed invite
+              </ReviewLink>
+            )}
+          </section>
+        </div>
       </div>
     </Workspace>
   );

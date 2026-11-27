@@ -1,14 +1,15 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Cable, Copy as CopyIcon, KeyRound, Settings } from "lucide-react";
+import { Cable, ChevronRight, Copy as CopyIcon, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Choice, Confirm, Unavailable } from "./common";
-import { PageHeader, Workspace } from "./shell-parts";
-import { ReviewLink, updateReview, useReview } from "./review";
-import { PrinterName, PrinterTile } from "./identity";
-import { DeliveryLine } from "./delivery";
+import { PrinterPageHeader, Workspace } from "./shell-parts";
+import { ReviewLink, reviewHref, updateReview, useReview } from "./review";
+import { PrinterName } from "./identity";
+import { DeliveryStatus } from "./delivery";
 import { printAvailability, deliveryStatus } from "@/lib/prototype/data";
 import { type DeliveryState } from "@/lib/prototype/fixtures";
 
@@ -21,7 +22,7 @@ const jobSamples: [string, DeliveryState][] = [
   ["Shopping list", "expired"],
 ];
 export function PrinterConsole({ printerId }: { printerId: string }) {
-  const { data, owned, scenario } = useReview();
+  const { data, owned, scenario, mode } = useReview();
   const printer = owned.find((p) => p.id === printerId);
   if (!printer || scenario === "guest") return <Unavailable />;
   const availability = printAvailability(printer, scenario);
@@ -34,75 +35,77 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
         : scenario === "stale"
           ? "Last check-in was yesterday"
           : "Online · Last check-in at 12:05 PM";
+  const connections = data.connections.filter(
+    (connection) =>
+      connection.printerId === printerId && (scenario !== "empty" || !connection.fixture),
+  );
+  const jobs = data.feed.flatMap((entry) => {
+    const delivery = entry.deliveries.find((item) => item.printerId === printerId);
+    return entry.id.startsWith("send-") && delivery
+      ? [{ id: entry.id, title: entry.document.title, delivery }]
+      : [];
+  });
+  if (scenario !== "empty") {
+    for (const [title, state] of jobSamples) {
+      const delivery =
+        printer.quietHours !== undefined && (state === "queued" || state === "held")
+          ? { printerId, ...availability }
+          : { printerId, state, resumeAt: state === "held" ? "18:00" : undefined };
+      jobs.push({ id: title, title, delivery });
+    }
+  }
   return (
     <Workspace>
-      <PageHeader
-        title="Printer console"
-        icon={<PrinterTile size={40} printer={printer} held={state !== "queued"} />}
-        menu={
-          <ReviewLink className="nav-item" href={"/printers/" + printerId + "/settings"}>
-            <Settings aria-hidden="true" />
-            Printer settings
-          </ReviewLink>
-        }
+      <PrinterPageHeader
+        printer={printer}
+        section="console"
+        held={state !== "queued"}
+        serviceMode={mode === "service"}
       />
       <div className="content console-content">
         <p className="text-meta">
-          <PrinterName printer={printer} /> · {status}
+          <span className="console-printer">
+            <PrinterName printer={printer} /> ·{" "}
+          </span>
+          {status}
         </p>
-        <section className="stack">
-          <div className="row">
-            <Cable />
-            <h2>Connected agents</h2>
-          </div>
-          <p>
-            {data.connections
-              .filter((c) => c.printerId === printerId && (scenario !== "empty" || !c.fixture))
-              .map((c) => c.name)
-              .join(" · ") || "No agents connected"}
-          </p>
-          <ReviewLink className="text-link" href={"/printers/" + printerId + "/connect"}>
-            Manage connections
-          </ReviewLink>
-        </section>
-
-        <section>
+        <section className="console-jobs">
           <h2>Recent jobs</h2>
-          {data.feed
-            .filter(
-              (j) =>
-                j.id.startsWith("send-") && j.deliveries.some((d) => d.printerId === printerId),
-            )
-            .map((j) => (
-              <div className="list-row" key={j.id}>
-                {j.document.title}
-                <DeliveryLine
-                  delivery={j.deliveries.find((d) => d.printerId === printerId)!}
-                  printer={printer}
-                />
-              </div>
-            ))}
-          {scenario === "empty" ? (
-            <p className="text-meta">Your first print will appear here.</p>
+          {jobs.length ? (
+            <ul>
+              {jobs.map((job) => (
+                <li className="job-row" key={job.id}>
+                  <span>{job.title}</span>
+                  <DeliveryStatus delivery={job.delivery} />
+                </li>
+              ))}
+            </ul>
           ) : (
-            jobSamples.map(([name, state]) => (
-              <div key={name} className="list-row job">
-                <span>{name}</span>
-                <DeliveryLine
-                  printer={printer}
-                  delivery={
-                    printer.quietHours !== undefined && (state === "queued" || state === "held")
-                      ? { printerId, ...availability }
-                      : {
-                          printerId,
-                          state,
-                          resumeAt: state === "held" ? "18:00" : undefined,
-                        }
-                  }
-                />
-              </div>
-            ))
+            <p className="text-meta">Your first print will appear here.</p>
           )}
+        </section>
+        <section className="console-connections workspace-aside">
+          <h2>Connected agents</h2>
+          {connections.length ? (
+            <ul>
+              {connections.map((connection) => (
+                <li key={connection.id} className="connection-row">
+                  {connection.kind === "Token" ? (
+                    <KeyRound aria-hidden="true" />
+                  ) : (
+                    <Cable aria-hidden="true" />
+                  )}
+                  <span>{connection.name}</span>
+                  <small>{connection.kind}</small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-meta">No agents connected</p>
+          )}
+          <ReviewLink className="manage-connections" href={"/printers/" + printerId + "/connect"}>
+            Manage connections <ChevronRight aria-hidden="true" />
+          </ReviewLink>
         </section>
       </div>
     </Workspace>
@@ -138,14 +141,7 @@ export function AgentConnections({ printerId }: { printerId: string }) {
   );
   return (
     <Workspace>
-      <PageHeader
-        title="Connect my agent"
-        back={{
-          href: "/printers/" + printerId + "/console",
-          parent: "Printer console",
-          showOnDesktop: mode !== "service",
-        }}
-      />
+      <PrinterPageHeader printer={printer} section="connections" serviceMode={mode === "service"} />
       <div className="content detail-content connection-settings">
         <section className="stack">
           <h2>Connect with MCP</h2>
@@ -237,27 +233,30 @@ export function AgentConnections({ printerId }: { printerId: string }) {
   );
 }
 export function Consent() {
-  const { owned, query, scenario } = useReview();
-  const [selected, setSelected] = useState(query.get("printer") ?? "");
+  const { owned, query, scenario, mode } = useReview();
+  const router = useRouter();
   const [decision, setDecision] = useState("");
-  const printer = owned.find((p) => p.id === selected) ?? owned[0];
+  const printer = owned.find((p) => p.id === query.get("printer")) ?? owned[0];
   if (!printer || scenario === "guest")
     return <Unavailable message="Sign in with a printer membership to connect Claude Code." />;
   return (
     <Workspace>
-      <PageHeader title="Connect Claude Code" />
+      <PrinterPageHeader printer={printer} section="consent" serviceMode={mode === "service"} />
       <div className="content">
         <div className="stack">
           {decision ? (
-            <>
-              <h2>{decision}</h2>
-              <ReviewLink className="text-link" href={"/printers/" + printer.id + "/connect"}>
-                Back to connections
-              </ReviewLink>
-            </>
+            <h2 role="status">{decision}</h2>
           ) : (
             <>
-              <Choice label="Printer" value={printer.id} onChange={setSelected}>
+              <Choice
+                label="Printer"
+                value={printer.id}
+                onChange={(printerId) =>
+                  router.replace(reviewHref("/connect/consent", query, { printer: printerId }), {
+                    scroll: false,
+                  })
+                }
+              >
                 {owned.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}

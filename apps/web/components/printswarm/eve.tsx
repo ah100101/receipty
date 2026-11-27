@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Printer as PrinterIcon, Settings } from "lucide-react";
+import { ArrowUp, Printer as PrinterIcon } from "lucide-react";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { MonthlyAllowance } from "./monthly-allowance";
 import { DeliveryLine } from "./delivery";
 import { PrintCountdown } from "./countdown";
 import { Unavailable } from "./common";
-import { PageHeader } from "./shell-parts";
+import { PrinterPageHeader } from "./shell-parts";
 import {
   people,
   recipe,
@@ -23,18 +23,17 @@ import {
 } from "@/lib/prototype/fixtures";
 import { hasGroupAccess, type Approval, type ChatTurn } from "@/lib/prototype/data";
 import { messageDocument, type PrintDocument } from "@/lib/prototype/print-document";
-import { PrinterTile, PrinterName } from "./identity";
 import { ReviewLink, updateReview } from "./review";
 import { submitSlip, useDestination } from "./destination";
 import { Slip } from "./slip";
 export function EveHeader({ printerId }: { printerId: string }) {
-  const { allowed, printer, base, owned, scenario } = useDestination({ printerId });
+  const { allowed, printer, owned, scenario } = useDestination({ printerId });
   if (!allowed || !printer)
     return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
   return (
-    <PageHeader
-      title={<PrinterName printer={printer} />}
-      icon={<PrinterTile size={40} printer={printer} />}
+    <PrinterPageHeader
+      printer={printer}
+      section="chat"
       action={
         <MonthlyAllowance
           usedCents={
@@ -45,19 +44,6 @@ export function EveHeader({ printerId }: { printerId: string }) {
                 : (printer.monthlyUsageCents ?? 0)
           }
         />
-      }
-      menu={
-        <>
-          <h2>{printer.name}</h2>
-          <ReviewLink className="nav-item" href={base + "/settings"}>
-            <Settings aria-hidden="true" />
-            Printer settings
-          </ReviewLink>
-          <ReviewLink className="nav-item" href={base + "/console"}>
-            <PrinterIcon aria-hidden="true" />
-            Printer console
-          </ReviewLink>
-        </>
       }
     />
   );
