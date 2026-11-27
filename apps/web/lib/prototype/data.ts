@@ -9,7 +9,7 @@ export function initialData() {
     [{ id: "claude", name: "Claude Code", kind: "MCP" }, { id: "weather", name: "Morning weather", kind: "Token" }].map(agent => ({ ...agent, printerId: printer.id }) as Connection)),
     approvals: {} as Record<string, Approval>, chats: {} as Record<string, ChatTurn[]>, replies: {} as Record<string, string>,
     profiles: {} as Partial<Record<PersonId, { name: string; avatar?: string; passkeys: string[] }>>, sharedDigests: [] as string[],
-    claims: {} as Record<string, PersonId>, captures: {} as Record<string, PrintDocument>, invites: {} as Record<string, { groupId: string; expires: number }>,
+    claims: {} as Record<string, PersonId>, captures: {} as Record<string, PrintDocument>, media: {} as Record<string,{owner:PersonId; printerId:string; groupId?:string; personId?:PersonId; clips:string[]}>, invites: {} as Record<string, { groupId: string; expires: number }>,
   };
 }
 export function associatedPrinters(all: Printer[], viewer: PersonId, scenario: string) {
