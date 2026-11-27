@@ -50,7 +50,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000 for the setup page. Run `curl -fsS http://localhost:3000/api/health` to check the web process. This route reports the web service only. To test a production build, stop the dev server, then run `pnpm typecheck && pnpm build && pnpm start`. The scaffold runs locally without model credentials or a database.
+Open http://localhost:3000/setup for the hardware setup page. The full-mode welcome is at http://localhost:3000. Run `curl -fsS http://localhost:3000/api/health` to check the web process. This route reports the web service only. To test a production build, stop the dev server, then run `pnpm typecheck && pnpm build && pnpm start`. The scaffold runs locally without model credentials or a database.
 
 ## Verify device authentication locally
 

@@ -1,0 +1,61 @@
+.home {
+  --accent: var(--ink);
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 40px 24px;
+}
+
+.welcome {
+  display: grid;
+  width: 100%;
+  max-width: 26rem;
+  gap: 40px;
+  align-items: center;
+}
+
+.greeting {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 26rem;
+}
+
+.intro,
+.setup {
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.greeting button {
+  margin-block: 4px;
+}
+
+.setup {
+  max-width: 38ch;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.setup strong {
+  color: var(--ink);
+}
+
+.example {
+  justify-self: center;
+  width: min(100%, 17.5rem);
+}
+
+.example article {
+  width: 100%;
+  padding: 20px 20px 32px;
+  transform: rotate(-2deg);
+}
+
+@media (min-width: 46rem) {
+  .welcome {
+    max-width: 54rem;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: clamp(40px, 6vw, 88px);
+  }
+}

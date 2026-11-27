@@ -147,7 +147,7 @@ export function Account() {
   return <AccountForm key={viewer + scenario} />;
 }
 function AccountForm() {
-  const { data, viewer, owned, name, scenario, query } = useReview();
+  const { data, viewer, owned, name, scenario, query, mode } = useReview();
   const router = useRouter();
   const profile = data.profiles[viewer] ?? {
     name,
@@ -272,7 +272,11 @@ function AccountForm() {
         <div className="account-exit">
           <Button
             variant="outline"
-            onClick={() => router.replace(reviewHref("/account", query, { scenario: "guest" }))}
+            onClick={() =>
+              router.replace(
+                reviewHref(mode === "service" ? "/account" : "/", query, { scenario: "guest" }),
+              )
+            }
           >
             <LogOut aria-hidden="true" /> Sign out
           </Button>

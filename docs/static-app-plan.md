@@ -2,7 +2,7 @@
 
 Build the Printswarm web app as a clickable, static prototype inside `apps/web`, so we can review real pages on a phone and a laptop before any of it is wired to accounts, Neon, Queues or Eve. Every screen follows the [Paper Route design language](design.md) and the [product scope](product-scope.md). The canvas mockups are a starting point, not the spec. When a page disagrees with the scope, the scope wins and `design.md` gets updated.
 
-**Implementation status** — All seven phases are implemented on `paper-route-static-app`. The setup page links to the prototype when enabled. Open `/printers/pip` for the private chat, `/groups/friday-friends` for the print feed, or `/review/slips` for all 13 paper designs.
+**Implementation status** — All seven phases are implemented on `paper-route-static-app`. The full-mode homepage welcomes visitors at `/` and opens their workspace through simulated passkey sign-in. Open `/printers/pip` for the private chat, `/groups/friday-friends` for the print feed, or `/review/slips` for all 13 paper designs.
 
 For a local review, set `PRINTSWARM_PROTOTYPE=1` in the repository root’s `.env.local` and run `pnpm dev`. The browser walkthroughs run against a running app with `pnpm verify:prototype`. Install Chromium once with `pnpm --filter @printswarm/web exec playwright install chromium`, or set `PRINTSWARM_BROWSER_CHANNEL=chrome` to use installed Chrome. Set `PRINTSWARM_REVIEW_URL` to test a different origin.
 
@@ -24,8 +24,8 @@ The walkthroughs simulate passkeys and use locally held fixtures. Real phone cam
 The production origin serves the bench printer and the device API, so it must never show fake data.
 
 1. Every prototype page lives in one route group, `app/(prototype)/`, with its own root layout that imports `globals.css` and the fonts.
-2. The existing pages move into `app/(service)/`, a second root layout with no global CSS: `/` (setup text) and `/dev/printers`. Tailwind's base styles therefore cannot change `/dev/printers`. API routes don't use layouts and stay where they are.
-3. `/` keeps its current setup text. When the prototype is enabled, it also links to the prototype, the same way it links to the virtual printers today.
+2. Hardware setup at `/setup` and the virtual station at `/dev/printers` use the separate `app/(service)/` root layout. API routes stay independent of both layouts.
+3. In full mode, `/` serves the public welcome outside the workspace. Its sample note is written for the homepage. The review sign-in control is available only when the prototype is enabled. In service mode or on the default production bench, `/` opens `/setup`.
 4. A nested layout inside `(prototype)` calls `await connection()` and then `prototypeEnabled()`. It calls `notFound()` when the prototype is off. Reading the flag per request means a prerendered page can't bake in the build-time value.
 5. `prototypeEnabled()` goes in `lib/printer-environment.ts` next to `printerScope()`. It returns true when `PRINTSWARM_PROTOTYPE=1`, and throws if the flag is set while `VERCEL_ENV` is `production`.
 6. Set `PRINTSWARM_PROTOTYPE=1` for Vercel Preview and in the root `.env.local`. Add `--env-file-if-exists=../../.env.local` to the `build` script as well, so a local `pnpm build && pnpm start` sees the flag.
@@ -72,6 +72,7 @@ Every route works at 390 px (phone) and from 1024 px (collapsible workspace navi
 
 | Route | What it shows | States to review |
 | --- | --- | --- |
+| `/` | Public welcome with an example slip, sign-in and printed setup instructions | First visit, return from sign-out, sign in with an existing printer or none |
 | `/printers/[printerId]` | Private Eve chat with the printer persona | Conversational replies, explicit print tools with a countdown or shared approval, budget used up (ordinary printing still works) |
 | `/printers/[printerId]/approvals/[approvalId]` | Approval for any member of the initiating printer: only the slip, destinations, copies and deadline | Pending, approved, "Don't send", approved by someone else (one submission), requester lost access on recheck, past the approval deadline |
 | `/printers/[printerId]/settings` | Rename or shuffle the shared printer and agent name, personalize its appearance, schedule quiet hours, manage members and leave | Sole member, two members, after leaving |

@@ -75,6 +75,27 @@ async function walkthrough(run, activeBrowser = browser) {
   }
 }
 
+test("the public welcome opens the returning viewer’s workspace and keeps hardware setup available", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await go("/?viewer=jo");
+    await page.getByRole("heading", { name: "Welcome to Printswarm" }).waitFor();
+    assert.equal(await page.getByRole("navigation").count(), 0);
+    assert.equal(await page.locator("main a, main button").count(), 1);
+    await btn("Sign in with a passkey").click();
+    await page.getByRole("textbox", { name: "Message biscuit" }).waitFor();
+    await go("/account?scenario=guest&viewer=jo");
+    await page.getByRole("heading", { name: "Welcome to Printswarm" }).waitFor();
+    await btn("Sign in with a passkey").click();
+    await page.getByRole("textbox", { name: "Message biscuit" }).waitFor();
+    await go("/?scenario=no-printer");
+    await btn("Sign in with a passkey").click();
+    await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
+    await go("/?mode=service");
+    await page.getByRole("heading", { name: "Set up your printer" }).waitFor();
+    await page.getByRole("link", { name: "Open printer console" }).click();
+    await page.getByRole("heading", { name: "Printer console" }).waitFor();
+  }));
+
 test("review context and mobile navigation", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/review/slips?viewer=jo");
@@ -798,7 +819,12 @@ test("the account photo updates, sign out works, and a named token can be create
     await page.getByRole("link", { name: "Alex Green" }).locator("img").waitFor();
     await page.keyboard.press("Escape");
     await btn("Sign out").click();
-    await page.getByRole("heading", { name: "Signed out" }).waitFor();
+    await page.getByRole("heading", { name: "Welcome to Printswarm" }).waitFor();
+    await btn("Sign in with a passkey").click();
+    await page.getByRole("textbox", { name: "Message pip" }).waitFor();
+    await btn("Open navigation").click();
+    await page.getByRole("link", { name: "Alex Green" }).locator("img").waitFor();
+    await page.keyboard.press("Escape");
     await go("/printers/pip/connect");
     await page.getByLabel("Token name").fill("Kitchen calendar");
     await btn("Create token").click();

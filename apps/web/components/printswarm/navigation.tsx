@@ -222,7 +222,7 @@ function Navigation({
       </div>
       <div className="nav-footer">
         {item(
-          "/account",
+          scenario === "guest" && mode !== "service" ? "/" : "/account",
           scenario === "guest" ? "Sign in" : name,
           <Avatar name={name} color={owned[0]?.color} image={data.profiles[viewer]?.avatar} />,
         )}

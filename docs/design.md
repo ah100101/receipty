@@ -109,6 +109,8 @@ Rules:
 
 **Layout**
 
+The public welcome pairs one greeting and sign-in action with an example printed note. Keep the first-time setup instruction beside sign-in. On phones, the example follows the action. The signed-out screen uses ink for its primary button.
+
 Below 1024 px, use the single reading column and navigation drawer. Printer chats, groups and DMs share an identity and title row. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 
 At 1024 px and wider, the toggle inside the sidebar switches between names and a narrow icon rail. Group mosaics and people’s avatars stay interactive, with names on hover and keyboard focus. Remember this preference on reload. The sidebar and phone drawer use the same navigation tree. Within a printer, keep Printer settings and Printer console directly under its name, in that order. Manage connections belongs to Printer console. Open Group settings from the group header. Give Group settings, Printer settings and Manage connections a single desktop title and an icon-only parent link on phones. Highlight the current destination. Group and DM history use a keyboard-selectable slip list beside the paper and its delivery details. Keep the composer below the list. Align the agent transcript and composer to the workspace gutter. Keep individual replies readable. Open print tool previews beside the conversation on desktop and inline on phones. Give the booth a large live stage with its controls beside it. Give the job list, booth stage and settings editor the primary area, with connected agents, controls or preferences in a right-hand column. Use the full workspace for these tools and center single-purpose forms. Give personal and shared lists equal columns.

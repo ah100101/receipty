@@ -12,7 +12,7 @@ export function PrinterTile({
   size = 24,
   held = false,
 }: {
-  printer: Printer;
+  printer: Pick<Printer, "color" | "icon">;
   size?: 20 | 24 | 28 | 40;
   held?: boolean;
 }) {

@@ -81,7 +81,7 @@ export function Slip({
 }: {
   document: PrintDocument;
   draft?: boolean;
-  printer?: Printer;
+  printer?: Pick<Printer, "color" | "icon">;
   openCodes?: boolean;
   origin?: string;
 }) {
