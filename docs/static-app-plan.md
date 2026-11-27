@@ -144,7 +144,7 @@ One typed file, `lib/prototype/fixtures.ts`:
 - **People:** Alex (pip), Morgan (pip and lantern), Jo and Sam (biscuit), Jane (lantern, started Friday Friends) and Riley (fig).
 - **Groups:** Friday Friends (all four printers) and Book club (pip plus two printers that exist only in fixtures).
 - **History:** a week of messages, booth strips, an addressed slip to Morgan at pip and lantern, a slip held past its reply deadline, a reply digest, a question with zero replies, a join announcement, and one delivery in each of the six delivery states.
-- **Eve:** scripted threads for a recipe printed to pip, a group send waiting for approval, and a used-up budget.
+- **Eve:** scripted threads for a recipe printed to pip, a group send waiting for approval, and a $5 monthly allowance. Pip starts with $1.25 of fixture usage. The fresh and exhausted scenarios show zero and full usage respectively.
 - **To-do:** a personal list, a shared kitchen list and tags.
 - **Agents:** a Claude Code MCP connection, a "Morning weather" token and recent jobs for the console.
 

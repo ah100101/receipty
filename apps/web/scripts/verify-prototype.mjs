@@ -495,9 +495,43 @@ test("the account photo updates, sign out works, and a named token can be create
     await page.getByRole("heading", { name: "Printer console" }).waitFor();
     await go("/groups/friday-friends/people/morgan");
     assert.equal(await page.locator(".page-header .header-back").count(), 0);
-    await go("/printers/pip");
-    await page.getByText("Daily token budget", { exact: false }).waitFor();
-    assert.equal(await page.locator(".token-budget strong").innerText(), "$5");
+    assert.equal(await page.getByRole("button", { name: /monthly token allowance/i }).count(), 0);
+  }));
+
+test("the agent header opens monthly allowance details without disturbing the draft", () =>
+  walkthrough(async ({ go, page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const [scenario, used, remaining] of [
+      ["normal", "$1.25", "$3.75"],
+      ["empty", "$0", "$5"],
+      ["budget", "$5", "$0"],
+    ]) {
+      await go("/printers/pip?scenario=" + scenario);
+      const prompt = page.getByRole("textbox", { name: "Message pip" });
+      await prompt.fill("Keep this draft");
+      const header = page.locator(".page-header");
+      const trigger = header.getByRole("button", {
+        name: "Monthly token allowance, $5",
+        exact: true,
+      });
+      assert.equal(await trigger.innerText(), "$5");
+      const menu = header.getByRole("button", { name: "Open navigation" });
+      const [triggerBox, menuBox] = await Promise.all([trigger.boundingBox(), menu.boundingBox()]);
+      assert.ok(triggerBox.width >= 44 && triggerBox.height >= 44);
+      assert.ok(triggerBox.x + triggerBox.width <= menuBox.x && triggerBox.y === menuBox.y);
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const details = page.getByRole("dialog", { name: "Monthly token allowance", exact: true });
+      await details.getByText(used + " of $5 used", { exact: true }).waitFor();
+      await details.getByText(remaining + " remaining", { exact: true }).waitFor();
+      await details.getByText("Renews December 1", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await details.waitFor({ state: "hidden" });
+      await page.waitForFunction(() =>
+        document.activeElement?.classList.contains("allowance-trigger"),
+      );
+      assert.equal(await prompt.inputValue(), "Keep this draft");
+    }
   }));
 
 test("Today prints across lists, keeps selections private, and completes the original task", () =>

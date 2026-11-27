@@ -8,11 +8,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Disclosure } from "./disclosure";
 import { ApprovalCard } from "./approval";
 import { ComposerMenu } from "./composer-menu";
+import { MonthlyAllowance } from "./monthly-allowance";
 import { DeliveryLine } from "./delivery";
 import { PrintCountdown } from "./countdown";
 import { Unavailable } from "./common";
 import { PageHeader } from "./shell-parts";
-import { people, recipe, PROTOTYPE_NOW, hour, type PersonId } from "@/lib/prototype/fixtures";
+import {
+  people,
+  recipe,
+  PROTOTYPE_NOW,
+  hour,
+  monthlyAllowanceCents,
+  type PersonId,
+} from "@/lib/prototype/fixtures";
 import { hasGroupAccess, type Approval, type ChatTurn } from "@/lib/prototype/data";
 import { messageDocument, type PrintDocument } from "@/lib/prototype/print-document";
 import { PrinterTile, PrinterName } from "./identity";
@@ -20,13 +28,24 @@ import { ReviewLink, updateReview } from "./review";
 import { submitSlip, useDestination } from "./destination";
 import { Slip } from "./slip";
 export function EveHeader({ printerId }: { printerId: string }) {
-  const { allowed, printer, base, owned } = useDestination({ printerId });
+  const { allowed, printer, base, owned, scenario } = useDestination({ printerId });
   if (!allowed || !printer)
     return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
   return (
     <PageHeader
       title={<PrinterName printer={printer} />}
       icon={<PrinterTile size={40} printer={printer} />}
+      action={
+        <MonthlyAllowance
+          usedCents={
+            scenario === "budget"
+              ? monthlyAllowanceCents
+              : scenario === "empty"
+                ? 0
+                : (printer.monthlyUsageCents ?? 0)
+          }
+        />
+      }
       menu={
         <>
           <h2>{printer.name}</h2>
@@ -264,22 +283,6 @@ function Thread({ printerId }: { printerId: string }) {
             </Button>
           </form>
         )}
-        <p className="token-budget">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="currentColor"
-            aria-hidden="true"
-            shapeRendering="crispEdges"
-          >
-            <path
-              fillRule="evenodd"
-              d="M5 1h6v2h2v2h2v6h-2v2h-2v2H5v-2H3v-2H1V5h2V3h2zm0 3v1H4v6h1v1h6v-1h1V5h-1V4zM6 6h4v1H9v3H7V7H6z"
-            />
-          </svg>
-          Daily token budget <strong>$5</strong>
-        </p>
       </div>
     </>
   );

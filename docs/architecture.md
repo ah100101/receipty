@@ -73,7 +73,7 @@ The navigation drawer selects **private chats, people, groups or To-do**. The co
 
 | Destination | Behavior |
 | --- | --- |
-| Named printer | Each member has private chats and memory with the printer's shared persona. Open personal and printer-shared lists from To-do in navigation. Operator-configured models and a daily per-initiating-printer allowance govern paid features. Ordinary printing remains available when the allowance is exhausted. |
+| Named printer | Each member has private chats and memory with the printer's shared persona. Open personal and printer-shared lists from To-do in navigation. Operator-configured models and a monthly per-initiating-printer allowance govern paid features. Ordinary printing remains available when the allowance is exhausted. |
 | Group | The printer joins the group and its members inherit access. A human send publishes one feed item with per-printer outcomes. A group mention of the agent prepares a private draft for approval. Booth and Camera inherit the chosen audience. A booth can produce personalized copies at the explicitly selected party printer and one at every other destination. |
 | Person | Send an addressed slip to each of that person's distinct eligible printers in the selected group. The sender and named recipient can open the digital message. Other people at the same printer may see the paper. |
 

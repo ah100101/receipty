@@ -111,6 +111,8 @@ Rules:
 
 Use a single reading column on phones and desktops. Printer chats, groups and DMs use the same identity and title row with the navigation menu on the right. On detail screens, place a small parent link opposite the menu and the page heading below it. Keep status and instructions with the content they describe. Align the header and content to the same column, up to 720 px wide. The wordmark, account switcher and review tools live inside the navigation drawer.
 
+On the private agent screen, place a pixel token and the $5 monthly limit together beside the header menu. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
+
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
 On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On a wide empty chat, keep the prompt and composer together. Keep review tools and printer options available at either width.
@@ -175,8 +177,6 @@ The daily view follows Things’ approach to planning across projects. Multi-lin
 ### Expandable sections
 
 A native disclosure has a full-width keyboard-focusable row, a trailing chevron and a 44 px minimum target. Align the expanded fields to the summary. A delivery breakdown uses a compact inset so individual printers read as part of the same receipt.
-
-The private agent composer shows a small pixel token and a read-only daily budget. The static preview shows a $5 daily allowance.
 
 ### Printer settings
 

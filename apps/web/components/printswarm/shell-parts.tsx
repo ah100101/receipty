@@ -11,11 +11,13 @@ export function PageHeader({
   title,
   icon,
   back,
+  action,
   menu,
 }: {
   title: ReactNode;
   icon?: ReactNode;
   back?: { href: string; parent: string };
+  action?: ReactNode;
   menu?: ReactNode;
 }) {
   return (
@@ -28,7 +30,10 @@ export function PageHeader({
       )}
       {!back && icon}
       <h1>{title}</h1>
-      <NavigationTrigger>{menu}</NavigationTrigger>
+      <div className="header-actions">
+        {action}
+        <NavigationTrigger>{menu}</NavigationTrigger>
+      </div>
     </header>
   );
 }

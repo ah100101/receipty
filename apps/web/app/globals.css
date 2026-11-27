@@ -350,7 +350,10 @@ nav[aria-label="Workspace"] {
   line-height: 1.5;
   text-wrap: nowrap;
 }
-.page-header > button {
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   margin-inline-start: auto;
   flex: none;
 }
@@ -1256,7 +1259,7 @@ progress {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.detail-header > button {
+.detail-header > .header-actions {
   grid-column: 2;
   grid-row: 1;
 }
@@ -1271,21 +1274,52 @@ progress {
   line-height: 1.2;
   letter-spacing: -0.035em;
 }
-.token-budget,
 .list-scope,
 .capture-hint {
   color: var(--ink-muted);
   font-size: 0.8125rem;
 }
-.token-budget {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+button.allowance-trigger[data-size] {
+  min-width: 44px;
   gap: 6px;
-  margin-top: 8px;
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.allowance-dialog [data-slot="dialog-title"] {
+  padding-inline-end: 32px;
+}
+.allowance-usage {
+  display: grid;
+  gap: 10px;
   font-variant-numeric: tabular-nums;
 }
-.token-budget strong {
+.allowance-usage progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  background: var(--paper-deep);
+}
+.allowance-usage progress::-webkit-progress-bar {
+  background: var(--paper-deep);
+}
+.allowance-usage progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.allowance-usage progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.allowance-balance {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--ink-muted);
+}
+.allowance-balance strong {
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
   color: var(--ink);
 }
 .shared-request {

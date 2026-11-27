@@ -1,6 +1,7 @@
 import { messageDocument, type PrintDocument } from "./print-document";
 
 export const PROTOTYPE_NOW = Date.parse("2026-11-26T18:05:00Z");
+export const monthlyAllowanceCents = 500;
 export const hour = 3_600_000;
 export const day = 24 * hour;
 export const people = {
@@ -21,11 +22,13 @@ export type Printer = {
   members: PersonId[];
   voice: string;
   quietHours?: QuietRange | null;
+  monthlyUsageCents?: number;
 };
 export const printers: Printer[] = [
   {
     id: "pip",
     name: "pip",
+    monthlyUsageCents: 125,
     color: "blue",
     icon: "pip",
     members: ["alex", "morgan"],
