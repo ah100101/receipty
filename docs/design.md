@@ -109,7 +109,7 @@ Rules:
 
 **Layout**
 
-The public welcome pairs one greeting and sign-in action with an example printed note. Keep the first-time setup instruction beside sign-in. On phones, the example follows the action. The signed-out screen uses ink for its primary button.
+The public welcome introduces Printswarm as an open-source receipt printer project. Give sign-in the primary ink button and the GitHub README a secondary text link. Keep the distinction between hosting a network and joining this one by invitation near those actions. On phones, the setup instruction and example printed note follow the actions.
 
 Below 1024 px, use the single reading column and navigation drawer. Printer chats, groups and DMs share an identity and title row. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 

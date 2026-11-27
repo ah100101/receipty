@@ -1,17 +1,16 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { ArrowUpRight } from "lucide-react";
 import { HomeSignIn } from "@/components/printswarm/home-sign-in";
 import { Slip } from "@/components/printswarm/slip";
 import { prototypeEnabled } from "@/lib/printer-environment";
 import { messageDocument } from "@/lib/prototype/print-document";
 import styles from "./home.module.css";
 
-const introduction =
-  "Print anything with our built-in agent or one you connect via MCP. Link printers with friends and family to send each other slips.";
-
 export const metadata = {
   title: { absolute: "Welcome to Printswarm" },
-  description: introduction,
+  description:
+    "An open-source project for printing with agents and sending paper slips to friends and family.",
 };
 
 const exampleNote = messageDocument(
@@ -33,12 +32,23 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <div className={styles.welcome}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
           <h1 id="welcome-title">Welcome to Printswarm</h1>
-          <p className={styles.intro}>{introduction}</p>
-          {prototype ? (
-            <HomeSignIn />
-          ) : (
-            <p className="text-meta">Passkey sign-in is not available on this installation yet.</p>
-          )}
+          <p>
+            Print anything with our built-in agent or one you connect via MCP. Link receipt
+            printers with friends and family to send each other slips.
+          </p>
+          <p className={styles.project}>
+            Printswarm is open source. Host your own network or join this one by invitation.
+          </p>
+          <div className={styles.actions}>
+            {prototype ? (
+              <HomeSignIn />
+            ) : (
+              <p className="text-meta">Passkey sign-in is not available on this installation yet.</p>
+            )}
+            <a className={styles.projectLink} href="https://github.com/ah100101/printswarm#readme">
+              Read more on GitHub <ArrowUpRight size={16} aria-hidden="true" />
+            </a>
+          </div>
           <p className={styles.setup}>
             <strong>New printer?</strong> Follow the printed Wi-Fi instructions, then scan the QR
             code on your claim slip.
@@ -47,9 +57,6 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         <figure className={styles.example} aria-label="Example of a printed note">
           <Slip document={exampleNote} printer={{ icon: "pip", color: "blue" }} />
         </figure>
-        <footer className="col-span-full text-meta">
-          This network is invite-only. We plan to open source Printswarm so you can host your own.
-        </footer>
       </div>
     </main>
   );

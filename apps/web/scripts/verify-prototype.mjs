@@ -80,7 +80,12 @@ test("the public welcome opens the returning viewer’s workspace and keeps hard
     await go("/?viewer=jo");
     await page.getByRole("heading", { name: "Welcome to Printswarm" }).waitFor();
     assert.equal(await page.getByRole("navigation").count(), 0);
-    assert.equal(await page.locator("main a, main button").count(), 1);
+    const projectLink = page.getByRole("link", { name: "Read more on GitHub", exact: true });
+    assert.equal(
+      await projectLink.getAttribute("href"),
+      "https://github.com/ah100101/printswarm#readme",
+    );
+    assert.equal(await page.locator("main a, main button").count(), 2);
     await btn("Sign in with a passkey").click();
     await page.getByRole("textbox", { name: "Message biscuit" }).waitFor();
     await go("/account?scenario=guest&viewer=jo");

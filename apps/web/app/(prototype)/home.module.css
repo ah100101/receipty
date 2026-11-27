@@ -21,14 +21,36 @@
   max-width: 26rem;
 }
 
-.intro,
-.setup {
-  color: var(--ink-muted);
+.greeting p {
   text-wrap: pretty;
 }
 
-.greeting button {
+.project,
+.setup {
+  color: var(--ink-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
   margin-block: 4px;
+}
+
+.projectLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-slip);
+  text-underline-offset: 4px;
+}
+
+.projectLink:hover,
+.projectLink:focus-visible {
+  text-decoration-color: currentColor;
 }
 
 .setup {
