@@ -4,8 +4,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ListTodo,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PrinterCheck,
+  SlidersHorizontal,
   Plus,
   Printer as PrinterIcon,
   ReceiptText,
@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
+import { Sidebar, SidebarMenuButton, SidebarTrigger } from "@/components/ui/sidebar";
+import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, GroupMosaic, PrinterName, PrinterTile } from "./identity";
@@ -22,7 +24,15 @@ import { associatedPrinters, hasGroupAccess } from "@/lib/prototype/data";
 import type { PersonId } from "@/lib/prototype/fixtures";
 import type { ReactNode } from "react";
 
-function Navigation({ close }: { close?: () => void }) {
+function Navigation({
+  close,
+  collapsed = false,
+  toggle,
+}: {
+  close?: () => void;
+  collapsed?: boolean;
+  toggle?: ReactNode;
+}) {
   const { data, viewer, mode, owned, name, scenario, query } = useReview();
   const path = usePathname();
   const [intendedHref, setIntendedHref] = useState<string>();
@@ -40,22 +50,35 @@ function Navigation({ close }: { close?: () => void }) {
     : groupBase && personId
       ? groupBase + "/people/" + personId
       : (groupBase ?? printerBase);
-  function item(href: string, content: ReactNode, inSection = false) {
-    const current = path === href ? "page" : inSection ? "location" : undefined;
+  function item(
+    href: string,
+    label: string,
+    icon: ReactNode,
+    inSection = false,
+    visibleLabel: ReactNode = label,
+  ) {
     return (
-      <ReviewLink
+      <SidebarMenuButton
         key={href}
-        className="nav-item"
-        href={href}
-        prefetch={intendedHref === href ? null : false}
-        onMouseEnter={() => setIntendedHref(href)}
-        onFocus={() => setIntendedHref(href)}
-        aria-current={current}
-      >
-        {content}
-      </ReviewLink>
+        tooltip={collapsed ? label : undefined}
+        render={
+          <ReviewLink
+            className="nav-item"
+            href={href}
+            prefetch={intendedHref === href ? null : false}
+            onMouseEnter={() => setIntendedHref(href)}
+            onFocus={() => setIntendedHref(href)}
+            aria-label={label}
+            aria-current={path === href ? "page" : inSection ? "location" : undefined}
+          >
+            {icon}
+            <span className="nav-text">{visibleLabel}</span>
+          </ReviewLink>
+        }
+      />
     );
   }
+  const printerHeading = owned.length > 1 ? "Your printers" : "Your printer";
   const availableGroups = data.groups.filter((group) => hasGroupAccess(group, owned));
   const peers = new Set(
     data.printers
@@ -64,6 +87,7 @@ function Navigation({ close }: { close?: () => void }) {
   );
   return (
     <nav
+      id={toggle ? "desktop-navigation" : undefined}
       aria-label="Workspace"
       onClickCapture={(event) => {
         if (
@@ -83,9 +107,15 @@ function Navigation({ close }: { close?: () => void }) {
           Printswarm
         </div>
       )}
+      {toggle && (
+        <div className="sidebar-heading" data-slot="sidebar-header">
+          <h2 className="nav-text">{printerHeading}</h2>
+          {toggle}
+        </div>
+      )}
       <div className="nav-body">
         <section>
-          <h2>{owned.length > 1 ? "Your printers" : "Your printer"}</h2>
+          {!toggle && <h2>{printerHeading}</h2>}
           {owned.map((printer) => {
             const printerPath = "/printers/" + printer.id;
             const isCurrentPrinter = activeDestination === printerPath;
@@ -93,38 +123,31 @@ function Navigation({ close }: { close?: () => void }) {
             const consolePath = printerPath + "/console";
             const inConnections = path === printerPath + "/connect" || path === "/connect/consent";
             const inPrinterTools = path === settingsPath || path === consolePath || inConnections;
-            const identity = (
-              <>
-                <PrinterTile printer={printer} />
-                <PrinterName printer={printer} />
-              </>
-            );
             return (
               <div key={printer.id} className="nav-destination">
                 {mode === "service" && isCurrentPrinter ? (
-                  <div className="nav-item nav-identity">{identity}</div>
+                  <div className="nav-item nav-identity" title={printer.name}>
+                    <PrinterTile printer={printer} />
+                    <span className="nav-text">
+                      <PrinterName printer={printer} />
+                    </span>
+                  </div>
                 ) : (
                   item(
                     mode === "service" ? consolePath : printerPath,
-                    identity,
+                    printer.name,
+                    <PrinterTile printer={printer} />,
                     isCurrentPrinter && !inPrinterTools,
+                    <PrinterName printer={printer} />,
                   )
                 )}
                 {isCurrentPrinter && (
                   <div className="nav-children">
-                    {item(
-                      settingsPath,
-                      <>
-                        <Settings aria-hidden="true" />
-                        Printer settings
-                      </>,
-                    )}
+                    {item(settingsPath, "Printer settings", <Settings aria-hidden="true" />)}
                     {item(
                       consolePath,
-                      <>
-                        <PrinterIcon aria-hidden="true" />
-                        Printer console
-                      </>,
+                      "Printer console",
+                      <PrinterIcon aria-hidden="true" />,
                       inConnections,
                     )}
                   </div>
@@ -132,55 +155,35 @@ function Navigation({ close }: { close?: () => void }) {
               </div>
             );
           })}
-          {!owned.length && item("/claim/kitchen", "Claim a printer")}
+          {!owned.length &&
+            item("/claim/kitchen", "Claim a printer", <PrinterCheck aria-hidden="true" />)}
         </section>
         {mode !== "service" && (
           <>
-            {owned.length > 0 &&
-              item(
-                "/todo",
-                <>
-                  <ListTodo aria-hidden="true" />
-                  To-do
-                </>,
-                isList,
-              )}
+            {owned.length > 0 && item("/todo", "To-do", <ListTodo aria-hidden="true" />, isList)}
             <section>
               <div className="nav-label">
                 <h2>Groups</h2>
-                <ReviewLink
-                  aria-label="Create or join a group"
-                  aria-current={path === "/groups/new" ? "page" : undefined}
-                  href="/groups/new"
-                >
-                  <Plus size={16} />
-                </ReviewLink>
+                <SidebarMenuButton
+                  tooltip={collapsed ? "Create or join a group" : undefined}
+                  render={
+                    <ReviewLink
+                      aria-label="Create or join a group"
+                      aria-current={path === "/groups/new" ? "page" : undefined}
+                      href="/groups/new"
+                    >
+                      <Plus size={16} aria-hidden="true" />
+                    </ReviewLink>
+                  }
+                />
               </div>
               {availableGroups.map((group) => {
                 const href = "/groups/" + group.id;
-                const isCurrentGroup = activeDestination === href;
-                return (
-                  <div className="nav-destination" key={group.id}>
-                    {item(
-                      href,
-                      <>
-                        <GroupMosaic group={group} printers={data.printers} />
-                        {group.name}
-                      </>,
-                      isCurrentGroup && path !== href + "/settings",
-                    )}
-                    {isCurrentGroup && (
-                      <div className="nav-children">
-                        {item(
-                          href + "/settings",
-                          <>
-                            <Settings aria-hidden="true" />
-                            Group settings
-                          </>,
-                        )}
-                      </div>
-                    )}
-                  </div>
+                return item(
+                  href,
+                  group.name,
+                  <GroupMosaic group={group} printers={data.printers} />,
+                  activeDestination === href,
                 );
               })}
             </section>
@@ -201,14 +204,12 @@ function Navigation({ close }: { close?: () => void }) {
                   const label = data.profiles[id]?.name ?? people[id];
                   return item(
                     "/groups/" + group.id + "/people/" + id,
-                    <>
-                      <Avatar
-                        name={label}
-                        image={data.profiles[id]?.avatar}
-                        color={data.printers.find((p) => p.members.includes(id))?.color}
-                      />
-                      {label}
-                    </>,
+                    label,
+                    <Avatar
+                      name={label}
+                      image={data.profiles[id]?.avatar}
+                      color={data.printers.find((p) => p.members.includes(id))?.color}
+                    />,
                     activeDestination === "/groups/" + group.id + "/people/" + id,
                   );
                 })}
@@ -219,43 +220,37 @@ function Navigation({ close }: { close?: () => void }) {
       <div className="nav-footer">
         {item(
           "/account",
-          <>
-            <Avatar name={name} color={owned[0]?.color} image={data.profiles[viewer]?.avatar} />
-            {scenario === "guest" ? "Sign in" : name}
-          </>,
+          scenario === "guest" ? "Sign in" : name,
+          <Avatar name={name} color={owned[0]?.color} image={data.profiles[viewer]?.avatar} />,
         )}
-        <ReviewTools close={close} />
+        <ReviewTools close={close} collapsed={collapsed} />
       </div>
     </nav>
   );
 }
 export function DesktopNavigation({ initiallyCollapsed }: { initiallyCollapsed: boolean }) {
   const [collapsed, setCollapsed] = useState(initiallyCollapsed);
-  const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  function toggleSidebar() {
+    const next = !collapsed;
+    setCollapsed(next);
+    document.cookie =
+      "printswarm-sidebar=" +
+      (next ? "collapsed" : "expanded") +
+      "; Path=/; Max-Age=31536000; SameSite=Lax";
+  }
   return (
-    <div className="desktop-sidebar" data-collapsed={collapsed}>
-      <button
-        type="button"
-        className="sidebar-toggle"
-        title={label}
-        aria-label={label}
-        aria-controls="desktop-navigation"
-        aria-expanded={!collapsed}
-        onClick={() => {
-          const next = !collapsed;
-          setCollapsed(next);
-          document.cookie =
-            "printswarm-sidebar=" +
-            (next ? "collapsed" : "expanded") +
-            "; Path=/; Max-Age=31536000; SameSite=Lax";
-        }}
-      >
-        {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-      </button>
-      <div id="desktop-navigation" hidden={collapsed}>
-        <Navigation />
-      </div>
-    </div>
+    <Sidebar collapsed={collapsed}>
+      <Navigation
+        collapsed={collapsed}
+        toggle={
+          <SidebarTrigger
+            expanded={!collapsed}
+            aria-controls="desktop-navigation"
+            onClick={toggleSidebar}
+          />
+        }
+      />
+    </Sidebar>
   );
 }
 
@@ -313,7 +308,7 @@ export function ReviewEnvironment() {
   }, [mode, path, primaryPrinterId, query, router]);
   return <span hidden data-viewer-color={owned[0]?.color ?? "blue"} />;
 }
-function ReviewTools({ close }: { close?: () => void }) {
+function ReviewTools({ close, collapsed }: { close?: () => void; collapsed: boolean }) {
   const { data, viewer, scenario, mode, query } = useReview();
   const path = usePathname();
   const router = useRouter();
@@ -354,24 +349,51 @@ function ReviewTools({ close }: { close?: () => void }) {
       </label>
     );
   }
+  const fields = (
+    <div className="stack compact">
+      {select("Viewing as", "viewer", viewer, people)}
+      {select("Scenario", "scenario", scenario, reviewScenarios)}
+      {select("Mode", "mode", mode, { full: "Full", service: "Service" })}
+      <Button variant="ghost" onClick={() => window.location.reload()}>
+        <RotateCcw />
+        Reset
+      </Button>
+      <ReviewLink
+        href="/review/slips"
+        className="nav-item"
+        aria-current={path === "/review/slips" ? "page" : undefined}
+      >
+        <ReceiptText size={18} /> Slip gallery
+      </ReviewLink>
+    </div>
+  );
+  if (collapsed)
+    return (
+      <Popover>
+        <SidebarMenuButton
+          tooltip="Review tools"
+          render={
+            <PopoverTrigger
+              render={<Button variant="ghost" size="icon" aria-label="Review tools" />}
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </PopoverTrigger>
+          }
+        />
+        <PopoverContent
+          className="review-options review-popover"
+          side="right"
+          align="end"
+          sideOffset={10}
+        >
+          <PopoverTitle>Review tools</PopoverTitle>
+          {fields}
+        </PopoverContent>
+      </Popover>
+    );
   return (
     <Disclosure className="review-options" title="Review tools">
-      <div className="stack compact">
-        {select("Viewing as", "viewer", viewer, people)}
-        {select("Scenario", "scenario", scenario, reviewScenarios)}
-        {select("Mode", "mode", mode, { full: "Full", service: "Service" })}
-        <Button variant="ghost" onClick={() => window.location.reload()}>
-          <RotateCcw />
-          Reset
-        </Button>
-        <ReviewLink
-          href="/review/slips"
-          className="nav-item"
-          aria-current={path === "/review/slips" ? "page" : undefined}
-        >
-          <ReceiptText size={18} /> Slip gallery
-        </ReviewLink>
-      </div>
+      {fields}
     </Disclosure>
   );
 }

@@ -56,12 +56,7 @@ export function PrinterConsole({ printerId }: { printerId: string }) {
   }
   return (
     <Workspace>
-      <PrinterPageHeader
-        printer={printer}
-        section="console"
-        held={state !== "queued"}
-        serviceMode={mode === "service"}
-      />
+      <PrinterPageHeader printer={printer} section="console" serviceMode={mode === "service"} />
       <div className="content console-content">
         <p className="text-meta">
           <span className="console-printer">

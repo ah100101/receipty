@@ -1,18 +1,20 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Settings } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { getGroupFeed, feedTime, printAvailability } from "@/lib/prototype/data";
 import { people, PROTOTYPE_NOW, type FeedEntry, type Delivery } from "@/lib/prototype/fixtures";
 import { Disclosure } from "./disclosure";
 import { PageHeader } from "./shell-parts";
 import { GroupMosaic, Avatar } from "./identity";
-import { updateReview, useReview } from "./review";
+import { ReviewLink, updateReview, useReview } from "./review";
 import { type Destination, useDestination } from "./destination";
 import { DeliveryLine } from "./delivery";
 import { Slip } from "./slip";
 import { Unavailable } from "./common";
 
 export function FeedHeader(props: Destination) {
-  const { group, allowed, data, owned } = useDestination(props);
+  const { group, allowed, data, owned, base } = useDestination(props);
   if (!group || !allowed)
     return <Unavailable home={owned[0] && "/printers/" + owned[0].id + "/console"} />;
   const personId = props.personId as keyof typeof people | undefined;
@@ -31,6 +33,19 @@ export function FeedHeader(props: Destination) {
         )
       }
       title={person ?? group.name}
+      action={
+        !personId && (
+          <ReviewLink
+            href={base + "/settings"}
+            className={buttonVariants({ variant: "ghost", className: "group-settings-link" })}
+            aria-label="Group settings"
+            title="Group settings"
+          >
+            <Settings aria-hidden="true" />
+            <span>Group settings</span>
+          </ReviewLink>
+        )
+      }
     />
   );
 }

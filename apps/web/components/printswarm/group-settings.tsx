@@ -42,7 +42,10 @@ export function GroupSettings({ groupId }: { groupId: string }) {
   }
   return (
     <Workspace>
-      <PageHeader title="Group settings" back={{ href: base, parent: group.name }} />
+      <PageHeader
+        title="Group settings"
+        back={{ href: base, parent: group.name, display: "mobile-icon" }}
+      />
       <div className="content detail-content group-settings-content">
         <form
           className="profile-form"

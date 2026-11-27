@@ -141,8 +141,8 @@ test("desktop history, sidebar and mobile drawer share one workspace and preserv
     await page.getByRole("link", { name: "Group settings", exact: true }).click();
     await page.getByRole("heading", { name: "Group settings", exact: true }).waitFor();
     assert.equal(
-      await sidebar.getByRole("link", { name: "Group settings", exact: true }).getAttribute("aria-current"),
-      "page",
+      await sidebar.getByRole("link", { name: "Friday Friends", exact: true }).getAttribute("aria-current"),
+      "location",
     );
     await sidebar.getByRole("link", { name: "To-do", exact: true }).click();
     const personal = await page
@@ -199,22 +199,39 @@ test("printer navigation stays in place through settings, console and connection
     assert.equal(await btn("Open navigation").isVisible(), true);
   }));
 
-test("collapsing the sidebar returns its width to the page and remembers the preference", () =>
+test("the sidebar toggle stays inside an accessible icon rail and remembers the preference", () =>
   walkthrough(async ({ go, page, btn }) => {
     await go("/groups/friday-friends");
     const draft = page.getByLabel("Slip text");
     await draft.fill("Leave this on my desk");
     const before = await page.locator("main").boundingBox();
-    const collapse = btn("Collapse sidebar");
+    const sidebar = page.getByRole("navigation", { name: "Workspace" });
+    const collapse = sidebar.getByRole("button", { name: "Collapse sidebar" });
     await collapse.focus();
     await page.keyboard.press("Enter");
-    assert.equal(await btn("Expand sidebar").getAttribute("aria-expanded"), "false");
-    assert.equal(await page.getByRole("navigation", { name: "Workspace" }).count(), 0);
+    const expand = sidebar.getByRole("button", { name: "Expand sidebar" });
+    assert.equal(await expand.getAttribute("aria-expanded"), "false");
     const after = await page.locator("main").boundingBox();
-    assert.ok(after.width > before.width + 200 && after.x === 0);
+    const rail = await sidebar.boundingBox();
+    const toggleBox = await expand.boundingBox();
+    assert.ok(after.width > before.width && after.x === rail.width && rail.width <= 80);
+    assert.ok(toggleBox.x >= rail.x && toggleBox.x + toggleBox.width <= after.x);
     assert.equal(await draft.inputValue(), "Leave this on my desk");
+    assert.equal(await sidebar.locator(".nav-text:visible").count(), 0);
+    const book = sidebar.getByRole("link", { name: "Book club", exact: true });
+    await book.hover();
+    await page.getByRole("tooltip", { name: "Book club" }).waitFor();
+    await book.click();
+    await page.getByRole("heading", { name: "Book club", exact: true }).waitFor();
+    assert.equal(await sidebar.getByRole("link", { name: "Group settings" }).count(), 0);
+    await page.locator(".page-header").getByRole("link", { name: "Group settings" }).click();
+    await page.getByRole("heading", { name: "Group settings" }).waitFor();
+    assert.equal((await page.locator(".page-header").innerText()).trim(), "Group settings");
+    await sidebar.getByRole("link", { name: "Morgan", exact: true }).click();
+    await page.getByRole("heading", { name: "Morgan", exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Group settings" }).count(), 0);
     await page.reload();
-    await btn("Expand sidebar").waitFor();
+    await expand.waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await btn("Open navigation").click();
     await page.getByRole("link", { name: "To-do", exact: true }).click();
@@ -276,8 +293,7 @@ test("group sends, named destinations and removal", () =>
     await openNavigation();
     await page.getByRole("link", { name: "Friday Friends", exact: true }).click();
     await page.waitForURL("**/groups/friday-friends?**");
-    await openNavigation();
-    await page.getByRole("link", { name: "Group settings", exact: true }).click();
+    await page.locator(".page-header").getByRole("link", { name: "Group settings", exact: true }).click();
     await btn("Remove fig").click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove fig", exact: true }).click();
     assert.equal(await btn("Remove fig").count(), 0);
@@ -323,10 +339,23 @@ test("booth copies, stopping, retakes and kept photos", () =>
 test("private chat and shared approval", () =>
   walkthrough(async ({ go, page, btn, openNavigation, select }) => {
     await go("/printers/pip");
-    await page.getByLabel("Message pip").fill("Print a tomato toast recipe");
+    const prompt = page.getByLabel("Message pip");
+    await prompt.fill("hi");
+    await prompt.press("Enter");
+    await page.getByText("Hi Alex! What’s on your mind?").waitFor();
+    assert.equal(await btn("Print now").count(), 0);
+    assert.equal(await page.getByRole("complementary", { name: "Slip preview" }).count(), 0);
+    await prompt.fill("Suggest a quick lunch");
+    await prompt.press("Enter");
+    await page.getByText(/I’d make tomato toast/).waitFor();
+    assert.equal(await btn("Print now").count(), 0);
+    await page.getByLabel("Message pip").fill("Print that");
     await btn("Send").click();
+    const preview = page.getByRole("complementary", { name: "Slip preview" });
+    await preview.getByText(/I’d make tomato toast/).waitFor();
+    assert.equal(await prompt.isEditable(), true);
     await btn("Print now").click();
-    await page.getByText("Sent to the print queue.").waitFor();
+    await page.getByText(/Waiting to print|Printed 12:05 PM/).first().waitFor();
     await page.getByLabel("Message pip").fill("Send Friday Friends: Lunch at noon");
     await btn("Send").click();
     await btn("Print to 4 printers").waitFor();
@@ -348,6 +377,40 @@ test("private chat and shared approval", () =>
     await page.getByLabel("Message pip").fill("Just ordinary paper");
     await btn("Print my words").click();
     await btn("Print now").click();
+  }));
+
+test("an agent print tool keeps the receipt, draft and composer usable across viewport changes", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await go("/printers/pip");
+    const prompt = page.getByLabel("Message pip");
+    await btn("Draft a note").click();
+    await page.getByText("Who’s the note for, and what would you like it to say?").waitFor();
+    await prompt.fill("Jane: Meet at 10:30");
+    await prompt.press("Enter");
+    await page.locator(".agent-answer").filter({ hasText: "Hi Jane," }).waitFor();
+    assert.equal(await btn("Print a slip").count(), 0);
+    await prompt.fill("Print: Meet at 10:30");
+    await prompt.press("Enter");
+    await btn("Pause").click();
+    await prompt.fill("What’s next?");
+    const receipt = page.locator("#agent-slip-preview");
+    await receipt.getByText("Meet at 10:30", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".print-tool #agent-slip-preview").waitFor();
+    await page.getByRole("status").filter({ hasText: "Paused" }).waitFor();
+    assert.equal(await prompt.inputValue(), "What’s next?");
+    await btn("Stop").click();
+    await page.getByText("Print stopped", { exact: true }).waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await btn("Close slip preview").click();
+    assert.equal(await receipt.count(), 0);
+    await page.keyboard.press("Enter");
+    await btn("Print draft").click();
+    await btn("Print now").click();
+    await page.getByText(/Waiting to print|Printed 12:05 PM/).first().waitFor();
+    assert.equal(await btn("Print a slip").count(), 1);
+    assert.equal(await btn("Print draft").count(), 0);
+    assert.equal(await prompt.inputValue(), "What’s next?");
   }));
 
 test("claim, paper reply permissions and keepsake download", () =>
@@ -630,7 +693,7 @@ test("a printer's shared name, icon and quiet range follow it across screens", (
     await quiet.filter({ hasText: "6:00 PM – 12:45 PM" }).waitFor();
     await page.getByRole("link", { name: "Back to sprig" }).click();
     await page.getByRole("heading", { name: "sprig" }).waitFor();
-    await page.getByLabel("Message sprig").fill("Tea at three");
+    await page.getByLabel("Message sprig").fill("Print: Tea at three");
     await btn("Send").click();
     await btn("Print now").click();
     await page.getByText("Napping, prints at 12:45 PM", { exact: true }).waitFor();

@@ -10,6 +10,7 @@ export function PrintCountdown({
   summary,
   children,
   preview,
+  showPaper = true,
   onPrint,
   onStop,
 }: {
@@ -18,6 +19,7 @@ export function PrintCountdown({
   summary: string;
   children?: ReactNode;
   preview?: ReactNode;
+  showPaper?: boolean;
   onPrint: () => void;
   onStop: () => void;
 }) {
@@ -44,18 +46,20 @@ export function PrintCountdown({
   );
   return (
     <section className="countdown stack">
-      <div className="countdown-paper">
-        {preview ?? (
-          <div className="countdown-preview" role="region" aria-label="Slip preview" tabIndex={0}>
-            <Slip document={document} />
+      {showPaper && (
+        <div className="countdown-paper">
+          {preview ?? (
+            <div className="countdown-preview" role="region" aria-label="Slip preview" tabIndex={0}>
+              <Slip document={document} />
+            </div>
+          )}
+          <div className="stack compact">
+            <p>{summary}</p>
+            <p className="text-meta">{destinations.map((printer) => printer.name).join(", ")}</p>
           </div>
-        )}
-        <div className="stack compact">
-          <p>{summary}</p>
-          <p className="text-meta">{destinations.map((printer) => printer.name).join(", ")}</p>
+          {preview && choices}
         </div>
-        {preview && choices}
-      </div>
+      )}
       {!preview && choices}
       <div className="row between countdown-status">
         <strong role="status">{paused ? "Paused" : "Printing in " + seconds}</strong>

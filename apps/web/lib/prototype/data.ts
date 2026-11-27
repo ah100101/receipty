@@ -34,6 +34,7 @@ export type Approval = {
   outcome?: string;
 };
 export type ChatTurn = {
+  toolCallId?: string;
   jobId?: string;
   role: "user" | "assistant";
   text: string;

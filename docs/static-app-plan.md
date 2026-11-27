@@ -72,7 +72,7 @@ Every route works at 390 px (phone) and from 1024 px (collapsible workspace navi
 
 | Route | What it shows | States to review |
 | --- | --- | --- |
-| `/printers/[printerId]` | Private Eve chat with the printer persona | Empty, own-printer print with countdown, group send waiting for approval, budget used up (ordinary printing still works) |
+| `/printers/[printerId]` | Private Eve chat with the printer persona | Conversational replies, explicit print tools with a countdown or shared approval, budget used up (ordinary printing still works) |
 | `/printers/[printerId]/approvals/[approvalId]` | Approval for any member of the initiating printer: only the slip, destinations, copies and deadline | Pending, approved, "Don't send", approved by someone else (one submission), requester lost access on recheck, past the approval deadline |
 | `/printers/[printerId]/settings` | Rename or shuffle the shared printer and agent name, personalize its appearance, schedule quiet hours, manage members and leave | Sole member, two members, after leaving |
 | `/groups/[groupId]` | Group print feed and composer | Normal, fig in quiet hours, lantern offline, subset send, addressed slip, "Ask for replies" with a deadline, "pip joined Friday Friends" line, new member viewing history from before they joined (no reply action) |

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { NavigationTrigger } from "./navigation";
 import { ReviewLink } from "./review";
 import type { Printer } from "@/lib/prototype/fixtures";
@@ -14,21 +14,24 @@ export function PageHeader({
   icon,
   back,
   action,
-  desktopTrail,
 }: {
   title: ReactNode;
   icon?: ReactNode;
-  back?: { href: string; parent: string };
+  back?: { href: string; parent: string; display?: "mobile-icon" | "icon" };
   action?: ReactNode;
-  desktopTrail?: ReactNode;
 }) {
   return (
-    <header className={back ? "page-header detail-header" : "page-header"}>
-      {desktopTrail && <div className="desktop-trail">{desktopTrail}</div>}
+    <header className={back && !back.display ? "page-header detail-header" : "page-header"}>
       {back && (
-        <ReviewLink className="header-back" href={back.href} aria-label={"Back to " + back.parent}>
+        <ReviewLink
+          className="header-back"
+          data-display={back.display}
+          href={back.href}
+          aria-label={"Back to " + back.parent}
+          title={"Back to " + back.parent}
+        >
           <ArrowLeft aria-hidden="true" />
-          <span>{back.parent}</span>
+          {!back.display && <span>{back.parent}</span>}
         </ReviewLink>
       )}
       {!back && icon}
@@ -46,16 +49,14 @@ export function PrinterPageHeader({
   section,
   serviceMode,
   action,
-  held = false,
 }: {
   printer: Printer;
   section: "chat" | "settings" | "console" | "connections" | "consent";
   serviceMode?: boolean;
   action?: ReactNode;
-  held?: boolean;
 }) {
   const base = "/printers/" + printer.id;
-  const tile = <PrinterTile size={40} printer={printer} held={held} />;
+  const tile = <PrinterTile size={40} printer={printer} />;
   const name = <PrinterName printer={printer} />;
   if (section === "chat") return <PageHeader icon={tile} title={name} action={action} />;
 
@@ -75,24 +76,10 @@ export function PrinterPageHeader({
   return (
     <PageHeader
       title={title}
-      icon={tile}
-      back={section === "console" ? undefined : parent}
-      desktopTrail={
-        <>
-          <span className="trail-printer">
-            {tile}
-            {name}
-          </span>
-          <ChevronRight aria-hidden="true" />
-          {(section === "connections" || section === "consent") && (
-            <>
-              <ReviewLink href={parent.href} aria-label={"Back to " + parent.parent}>
-                {parent.parent}
-              </ReviewLink>
-              <ChevronRight aria-hidden="true" />
-            </>
-          )}
-        </>
+      back={
+        section === "console"
+          ? undefined
+          : { ...parent, display: section === "consent" ? "icon" : "mobile-icon" }
       }
     />
   );

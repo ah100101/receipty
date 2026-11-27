@@ -9,7 +9,13 @@ import { PageHeader, Workspace } from "./shell-parts";
 import { Unavailable } from "./common";
 import { updateReview, useReview } from "./review";
 import { submitSlip } from "./destination";
-export function ApprovalCard({ approval }: { approval: Approval }) {
+export function ApprovalCard({
+  approval,
+  showPaper = true,
+}: {
+  approval: Approval;
+  showPaper?: boolean;
+}) {
   const { data, viewer, scenario, owned, mode } = useReview();
   if (mode === "service" || scenario === "guest" || !owned.some((p) => p.id === approval.printerId))
     return <Unavailable />;
@@ -68,7 +74,9 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
     <Item variant="outline" className="approval">
       <ItemContent className="stack">
         {outcome && <h2>{outcome}</h2>}
-        <Slip document={approval.document} draft={!outcome?.startsWith("Approved")} />
+        {showPaper && (
+          <Slip document={approval.document} draft={!outcome?.startsWith("Approved")} />
+        )}
         <div className="stack compact">
           {targets.map((p) => (
             <div className="row" key={p.id}>
