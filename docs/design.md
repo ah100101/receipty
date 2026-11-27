@@ -117,7 +117,7 @@ On the private agent screen, place the pixel token symbol and the numeric monthl
 
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
-On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. In an empty agent thread, offer a note or lunch suggestion. Ordinary messages receive conversational replies. Explicit print requests appear as tool calls with preview, countdown and delivery state. Keep the composer usable throughout. Keep review tools and printer options available at either width.
+On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On phones and desktops, center the empty agent prompt and its note and lunch suggestions within the conversation pane. Ordinary messages receive conversational replies. Explicit print requests appear as tool calls with preview, countdown and delivery state. Keep the composer usable throughout. Keep review tools and printer options available at either width.
 
 ## Components
 
