@@ -54,7 +54,7 @@ Every route works at 390 px (phone) and from 1024 px (collapsible workspace navi
 | Route | What it shows | States to review |
 | --- | --- | --- |
 | `/printers/[printerId]/console` | Printer console: status, quiet hours, people at the printer, connected agents, recent authorized jobs with delivery lines | Online, offline, quiet until 6 PM, stale check-in, no jobs yet |
-| `/printers/[printerId]/connect` | Connect my agent: MCP command, tokens, revoke | Nothing connected, two connections, just revoked |
+| `/printers/[printerId]/connect` | Manage connections: MCP command, tokens, revoke | Nothing connected, two connections, just revoked |
 | `/connect/consent` | MCP sign-in consent naming the client, printer and actions | Pick a printer, deny |
 
 **Setup and joining:**
@@ -164,7 +164,7 @@ Each phase ends with a protected Vercel preview and the listed walkthrough.
 | Phase | Work | Walkthrough on the preview | Time |
 | --- | --- | --- | --- |
 | 1. Foundation | Route groups and guard, Tailwind, shadcn/ui, tokens, fonts, type utilities, pixel icons, shells, `ReviewLink` and review tools, fixtures with `PROTOTYPE_NOW`, draft print document type, `Slip` | Shells on phone and desktop, every printer colour, type roles, production returns 404 | 2 days |
-| 2. Service mode | Printer console with recent jobs, delivery lines in all six states, Connect my agent, consent | Switch to service mode, revoke an agent, read each delivery state | 1 day |
+| 2. Service mode | Printer console with recent jobs, delivery lines in all six states, Manage connections, consent | Switch to service mode, revoke an agent, read each delivery state | 1 day |
 | 3. Group feed | Group and person feeds, composer with destination picker and reply window, countdown on sends, join lines, pre-join history, group settings with remove dialog and invite lifetime | Send to Everyone, to two printers and to Morgan, watch the delivery lines, remove fig | 1.5 days |
 | 4. Booth and Camera | Camera preview with fallback, three-shot capture, print countdown with pause, party printer, compliment mode, budget fallback, Stop and Print now | 4-slip and 6-slip outcomes, interrupt the countdown, retake, refuse the camera | 1.5 days |
 | 5. Eve | AI Elements thread, scripted replies, own-printer print with countdown, approval card and every approval state, budget state | Ask for a recipe, ask for a group send, approve as Morgan, decline as Alex | 1.5 days |

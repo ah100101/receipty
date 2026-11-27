@@ -62,14 +62,14 @@ export function PrinterPageHeader({
   const consolePath = base + "/console";
   const parent =
     section === "consent"
-      ? { href: base + "/connect", parent: "Connections" }
+      ? { href: base + "/connect", parent: "Manage connections" }
       : section === "connections" || serviceMode
         ? { href: consolePath, parent: "Printer console" }
         : { href: base, parent: printer.name };
   const title = {
     settings: "Printer settings",
     console: "Printer console",
-    connections: "Connect my agent",
+    connections: "Manage connections",
     consent: "Connect Claude Code",
   }[section];
   return (

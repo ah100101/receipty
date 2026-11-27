@@ -171,7 +171,7 @@ test("printer navigation stays in place through settings, console and connection
       assert.equal(await link(current).getAttribute("aria-current"), "page");
     }
     await page.getByRole("link", { name: "Manage connections", exact: true }).click();
-    await page.getByRole("heading", { name: "Connect my agent" }).waitFor();
+    await page.getByRole("heading", { name: "Manage connections" }).waitFor();
     assert.deepEqual(await printerLinks.allInnerTexts(), expected);
     assert.equal(await link("Printer console").getAttribute("aria-current"), "location");
     await page.getByRole("link", { name: "Review consent" }).click();
