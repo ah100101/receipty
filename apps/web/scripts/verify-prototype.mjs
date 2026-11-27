@@ -413,6 +413,30 @@ test("an agent print tool keeps the receipt, draft and composer usable across vi
     assert.equal(await prompt.inputValue(), "What’s next?");
   }));
 
+test("a long agent transcript follows new replies and can jump back to the latest message", () =>
+  walkthrough(async ({ go, page, btn }) => {
+    await go("/printers/pip");
+    const prompt = page.getByLabel("Message pip");
+    const transcript = page.getByRole("log", { name: "Private conversation" });
+    const atLatest = () =>
+      page.waitForFunction(() => {
+        const log = document.querySelector('[role="log"]');
+        return (
+          log &&
+          log.scrollHeight > log.clientHeight &&
+          log.scrollHeight - log.clientHeight - log.scrollTop < 3
+        );
+      });
+    for (let index = 0; index < 12; index++) {
+      await prompt.fill("Suggest a quick lunch");
+      await prompt.press("Enter");
+    }
+    await atLatest();
+    await transcript.press("Home");
+    await btn("Scroll to latest message").click();
+    await atLatest();
+  }));
+
 test("claim, paper reply permissions and keepsake download", () =>
   walkthrough(async ({ go, page, btn, select }) => {
     await go("/claim/kitchen?viewer=jo");

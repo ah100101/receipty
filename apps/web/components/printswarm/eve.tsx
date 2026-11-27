@@ -180,7 +180,7 @@ function Thread({ printer }: { printer: Printer }) {
 
   return (
     <div className="agent-workspace" data-preview={Boolean(wide && selectedDocument)}>
-      <MessageScroller.Provider defaultScrollPosition="end">
+      <MessageScroller.Provider autoScroll defaultScrollPosition="end">
         <MessageScroller.Root className="agent-transcript">
           <MessageScroller.Viewport
             className="agent-viewport"
