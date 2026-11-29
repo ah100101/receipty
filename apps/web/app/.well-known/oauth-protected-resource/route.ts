@@ -1,1 +1,1 @@
-export { serveOAuthMetadata as GET } from "@/lib/household/auth";
+export { serveOAuthMetadata as GET } from "@/lib/household/session";

@@ -1,7 +1,7 @@
 "use server";
 import { headers } from "next/headers";
 import { prototypeEnabled } from "@/lib/environment";
-import { householdSession } from "@/lib/household/auth";
+import { householdSession } from "@/lib/household/session";
 import { createScriptToken, maximumGrantLabelCharacters, revokePrinterGrant } from "./grants";
 import { approveMcpConnection, declineMcpConnection } from "./mcp-connection";
 

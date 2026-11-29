@@ -1,6 +1,6 @@
 "use server";
 import { cookies } from "next/headers";
-import { householdSession } from "./auth";
+import { householdSession } from "./session";
 import { and, eq, exists, isNull } from "drizzle-orm";
 import { printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";

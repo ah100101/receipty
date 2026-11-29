@@ -1,5 +1,5 @@
 import { PasskeySignIn } from "@/components/household/household-controls";
-import { householdSession } from "@/lib/household/auth";
+import { householdSession } from "@/lib/household/session";
 import Link from "next/link";
 import { connection } from "next/server";
 import { prototypeEnabled, virtualPrintersEnabled } from "@/lib/environment";

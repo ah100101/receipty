@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import type { ReactNode } from "react";
 import { PrinterTile } from "@/components/printswarm/identity";
-import { householdSession } from "@/lib/household/auth";
+import { householdSession } from "@/lib/household/session";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
 import { mcpEndpoint, serviceOrigin } from "@/lib/environment";

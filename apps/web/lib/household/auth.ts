@@ -6,12 +6,13 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { mcp } from "@better-auth/mcp";
 import { passkey } from "@better-auth/passkey";
-import { cookies, headers } from "next/headers";
-import { connection } from "next/server";
 import { betterAuthTables } from "@/db/schema";
 import { database } from "@/lib/database";
-import { mcpEndpoint, prototypeEnabled, serviceOrigin } from "@/lib/environment";
+import { mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { activeAttempt, attemptCookie } from "./store";
+
+// This file imports nothing from Next.js, so the agent service can load the same auth instance.
+// Helpers that read a Next.js request live in ./session.
 
 /** The one permission an MCP client asks for: preview and print on the chosen printer, and read its own jobs. */
 export const mcpPrintScope = "print";
@@ -105,17 +106,3 @@ function configureAuth() {
 }
 let instance: ReturnType<typeof configureAuth> | undefined;
 export const householdAuth = () => (instance ??= configureAuth());
-
-/** OAuth discovery documents live at fixed addresses outside /api/auth. Their routes hand the request to Better Auth. */
-export async function serveOAuthMetadata(request: Request): Promise<Response> {
-  // Answer at request time. A prerendered copy would freeze the build's settings into the document.
-  await connection();
-  if (prototypeEnabled()) return new Response(null, { status: 404 });
-  return householdAuth().handler(request);
-}
-
-export async function householdSession() {
-  const jar = await cookies();
-  if (!jar.has("printswarm.session_token") && !jar.has("__Secure-printswarm.session_token")) return null;
-  return householdAuth().api.getSession({ headers: await headers() });
-}
