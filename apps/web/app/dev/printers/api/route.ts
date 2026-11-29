@@ -3,7 +3,6 @@ import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { startPrinter, changePaperState, listPrinters, queueFixture, receiptImage, tickPrinter } from "@/lib/virtual-printer/station";
 
-export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 const cookieName = "printswarm_printer_operator";
 const empty = (status: number) => new Response(null, { status });

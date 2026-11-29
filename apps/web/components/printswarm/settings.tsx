@@ -1,20 +1,16 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronRight, KeyRound, LogOut, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Confirm, Unavailable } from "./common";
 import { Disclosure } from "./disclosure";
 import { PageHeader, PrinterPageHeader, Workspace } from "./shell-parts";
-import { ReviewLink, useReview, reviewHref, updateReview } from "./review";
+import { ReviewLink, useReview, updateReview } from "./review";
 import { Slip } from "./slip";
 import { QuietHours } from "./quiet-hours";
 import { PrinterIdentityForm } from "./printer-identity-form";
-import { Avatar, PrinterName, PrinterTile } from "./identity";
+import { Avatar } from "./identity";
 import { submitSlip } from "./destination";
-import { PhotoPicker } from "./photo-picker";
 import { messageDocument } from "@/lib/prototype/print-document";
 import { people } from "@/lib/prototype/fixtures";
 
@@ -137,149 +133,6 @@ export function PrinterSettings({ printerId }: { printerId: string }) {
               />
             </div>
           </Disclosure>
-        </div>
-      </div>
-    </Workspace>
-  );
-}
-export function Account() {
-  const { viewer, scenario } = useReview();
-  return <AccountForm key={viewer + scenario} />;
-}
-function AccountForm() {
-  const { data, viewer, owned, name, scenario, query, mode } = useReview();
-  const router = useRouter();
-  const profile = data.profiles[viewer] ?? {
-    name,
-    passkeys: ["This device"],
-    avatar: undefined,
-  };
-  const [draftName, setDraftName] = useState(profile.name);
-  const [image, setImage] = useState(profile.avatar);
-  const [readingPhoto, setReadingPhoto] = useState(false);
-  if (scenario === "guest")
-    return (
-      <>
-        <PageHeader title="Signed out" />
-        <div className="content">
-          <ReviewLink
-            className="button"
-            href={reviewHref("/account", query, { scenario: "normal" })}
-          >
-            Sign in as {name}
-          </ReviewLink>
-        </div>
-      </>
-    );
-  return (
-    <Workspace>
-      <PageHeader title="Account" />
-      <div className="content account-content">
-        <form
-          className="profile-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!draftName.trim()) return;
-            updateReview((s) => ({
-              ...s,
-              profiles: {
-                ...s.profiles,
-                [viewer]: { ...profile, name: draftName.trim(), avatar: image },
-              },
-            }));
-            toast.success("Profile saved");
-          }}
-        >
-          <PhotoPicker
-            label="Change profile photo"
-            onPhoto={setImage}
-            onReadingChange={setReadingPhoto}
-          >
-            <Avatar name={draftName || profile.name} image={image} color={owned[0]?.color} />
-          </PhotoPicker>
-          <label className="field">
-            Display name
-            <Input
-              name="displayName"
-              autoComplete="nickname"
-              required
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-            />
-          </label>
-          <Button
-            type="submit"
-            disabled={
-              readingPhoto ||
-              !draftName.trim() ||
-              (draftName.trim() === profile.name && image === profile.avatar)
-            }
-          >
-            Save profile
-          </Button>
-        </form>
-        <div className="workspace-aside settings-sections">
-          <section className="account-section">
-            <h2>Passkeys</h2>
-            {profile.passkeys.map((key) => (
-              <div key={key} className="row">
-                <KeyRound size={18} />
-                {key}
-              </div>
-            ))}
-            {profile.passkeys.length === 1 && (
-              <div>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    updateReview((s) => ({
-                      ...s,
-                      profiles: {
-                        ...s.profiles,
-                        [viewer]: {
-                          ...profile,
-                          passkeys: [...profile.passkeys, "Second passkey"],
-                        },
-                      },
-                    }))
-                  }
-                >
-                  <Plus aria-hidden="true" /> Add passkey
-                </Button>
-              </div>
-            )}
-          </section>
-          <section className="account-section">
-            <h2>Your printers</h2>
-            {owned.map((printer) => (
-              <ReviewLink
-                className="settings-link"
-                key={printer.id}
-                href={"/printers/" + printer.id + "/settings"}
-              >
-                <PrinterTile printer={printer} />
-                <PrinterName printer={printer} />
-                <ChevronRight aria-hidden="true" />
-              </ReviewLink>
-            ))}
-            {!owned.length && (
-              <ReviewLink href="/claim/kitchen" className="text-link">
-                Claim a printer
-              </ReviewLink>
-            )}
-          </section>
-        </div>
-        <div className="account-exit">
-          <Button
-            variant="outline"
-            onClick={() =>
-              router.replace(
-                reviewHref(mode === "service" ? "/account" : "/", query, { scenario: "guest" }),
-              )
-            }
-          >
-            <LogOut aria-hidden="true" /> Sign out
-          </Button>
         </div>
       </div>
     </Workspace>

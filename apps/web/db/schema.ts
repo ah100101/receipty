@@ -5,6 +5,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -12,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { PrintDocument } from "../lib/print/document.ts";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 const timestamps = () => ({
@@ -141,6 +143,23 @@ export const printerMember = pgTable(
   (table) => [primaryKey({ columns: [table.periodId, table.userId] })],
 );
 
+/** One person's permission for a script to print on one printer. The token itself is never stored. */
+export const printerGrant = pgTable(
+  "printer_grant",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownershipPeriodId: uuid("ownership_period_id")
+      .notNull()
+      .references(() => printerOwnership.id),
+    userId: householdUserReference(),
+    displayLabel: text("display_label").notNull(),
+    scriptTokenHash: text("script_token_hash").notNull().unique(),
+    createdAt: instant("created_at").defaultNow().notNull(),
+    revokedAt: instant("revoked_at"),
+  },
+  (table) => [index("printer_grant_owner").on(table.userId, table.ownershipPeriodId)],
+);
+
 /** One slip for one printer: the queue entry and the delivery record. */
 export const printJob = pgTable(
   "print_job",
@@ -159,10 +178,18 @@ export const printJob = pgTable(
     leaseExpiresAt: instant("lease_expires_at"),
     usbAcceptedAt: instant("usb_accepted_at"),
     createdAt: instant("created_at").defaultNow().notNull(),
+    // Null for slips the service issues itself, such as claim slips.
+    submittedByUserId: text("submitted_by_user_id").references(() => householdUser.id, { onDelete: "set null" }),
+    printerGrantId: uuid("printer_grant_id").references(() => printerGrant.id, { onDelete: "set null" }),
+    // Chosen by the client so a retried request returns the first job.
+    idempotencyKey: text("idempotency_key"),
+    // Null for claim and invitation slips, which never appear in job history.
+    document: jsonb("document").$type<PrintDocument>(),
   },
   (table) => [
     index("print_job_delivery_order").on(table.ownershipPeriodId, table.state, table.createdAt),
     uniqueIndex("print_job_lease_token").on(table.leaseTokenHash),
+    uniqueIndex("print_job_idempotency").on(table.printerGrantId, table.idempotencyKey),
     check("print_job_state", sql`${table.state} IN ('pending', 'usb_accepted', 'canceled')`),
   ],
 );

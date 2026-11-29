@@ -99,6 +99,14 @@ async function newPerson() {
   });
   return { page, context, cdp, authenticatorId };
 }
+// Pages stream their content, so a missing or forbidden page answers 200 and renders the not-found screen.
+async function assertUnavailable(context, url) {
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.getByRole("heading", { name: "Page unavailable" }).waitFor();
+  assert.equal(await page.getByText("People at this printer").count(), 0);
+  await page.close();
+}
 async function signOut(person) {
   await person.page.goto(origin + "/account");
   await person.page.getByRole("button", { name: "Sign out" }).click();
@@ -219,22 +227,15 @@ try {
   await Promise.all(people.map(signOut));
   const former = await browser.newContext();
   await former.addCookies(oldCookies);
-  const denied = await former.request.get(origin + "/printers/" + owner.id + "/console", {
-    maxRedirects: 0,
-  });
-  assert.ok([303, 307].includes(denied.status()));
+  const denied = await former.newPage();
+  await denied.goto(origin + "/printers/" + owner.id + "/console");
+  await denied.getByRole("button", { name: "Sign in with a passkey" }).waitFor();
+  assert.equal(new URL(denied.url()).pathname, "/");
   await former.close();
   await Promise.all(people.map(signIn));
   assert.ok(winner.page.url().endsWith("/console"));
   assert.ok(other.page.url().endsWith("/account"));
-  assert.equal(
-    (
-      await other.context.request.get(
-        origin + "/printers/" + owner.id + "/console?viewer=alex&scenario=normal",
-      )
-    ).status(),
-    404,
-  );
+  await assertUnavailable(other.context, origin + "/printers/" + owner.id + "/console?viewer=alex&scenario=normal");
   await winner.page.goto(slip);
   await winner.page.getByRole("link", { name: "Open printer" }).waitFor();
   assert.equal((await device.post("claim", { replacementRequest: randomUUID() }, first.token)).status, 409);
@@ -242,10 +243,7 @@ try {
   await other.page.goto(second.slip);
   await other.page.getByRole("button", { name: "Claim as Jo" }).click();
   await other.page.waitForURL("**/welcome");
-  assert.equal(
-    (await winner.context.request.get(other.page.url().replace(/welcome$/, "console"))).status(),
-    404,
-  );
+  await assertUnavailable(winner.context, other.page.url().replace(/welcome$/, "console"));
   // A person can lose access while the welcome form is still open.
   const [secondPeriod] =
     await db`select id, first_member from printer_ownership where device_id = ${second.printer.deviceId}`;
@@ -312,7 +310,7 @@ try {
   }
   const revoked = await newPrinter();
   await db`update device_registration set revoked_at = now() where device_id = ${revoked.printer.deviceId}`;
-  assert.equal((await winner.context.request.get(revoked.slip)).status(), 404);
+  await assertUnavailable(winner.context, revoked.slip);
   const third = await newPrinter();
   await db`update printer_claim set expires_at = now() where id = ${new URL(third.slip).pathname.split("/").pop()}`;
   await winner.page.goto(third.slip);
@@ -359,7 +357,7 @@ try {
   await winner.page.getByText("Housemate", { exact: true }).waitFor();
   await other.page.goto(invite);
   await other.page.getByRole("heading", { name: "Invitation used" }).waitFor();
-  assert.equal((await other.context.request.get(consolePath)).status(), 404);
+  await assertUnavailable(other.context, consolePath);
   await signOut(guest);
   await signIn(guest);
   await guest.page.waitForURL(consolePath);
@@ -373,7 +371,7 @@ try {
   await guest.page.waitForURL(origin + "/account");
   await guest.page.goto(origin);
   await guest.page.waitForURL(origin + "/account");
-  assert.equal((await guest.context.request.get(consolePath)).status(), 404);
+  await assertUnavailable(guest.context, consolePath);
   await stale.getByRole("button", { name: "Print invitation" }).click();
   await stale.locator("main [role=alert]").waitFor();
   await stale.close();

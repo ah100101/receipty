@@ -6,8 +6,18 @@ import { PrinterTile } from "@/components/printswarm/identity";
 import { householdSession } from "@/lib/household/auth";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
-import { lookupClaim, memberPrinters, uuidPattern } from "@/lib/household/store";
-import { AccountControls, ClaimForm, MemberControls, PrinterNameForm } from "./passkey-controls";
+import { serviceOrigin } from "@/lib/environment";
+import { memberPrinters } from "@/lib/household/membership";
+import { lookupClaim, uuidPattern } from "@/lib/household/store";
+import { listPrinterGrants } from "@/lib/print/grants";
+import { listRecentPrintJobs, type PrintJobState } from "@/lib/print/jobs";
+import {
+  AccountControls,
+  ClaimForm,
+  MemberControls,
+  PrinterNameForm,
+  ScriptTokenControls,
+} from "./household-controls";
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -16,6 +26,31 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </main>
   );
+}
+
+/** Shown while a screen reads the session and its data. */
+export function ScreenLoading() {
+  return (
+    <main className="household-screen stack" aria-busy="true">
+      <p className="text-meta">Loading…</p>
+    </main>
+  );
+}
+
+const printJobStateLabels: Record<PrintJobState, string> = {
+  pending: "Waiting for the printer",
+  sending: "Sending to the printer",
+  usb_accepted: "Sent to the printer",
+  expired: "Expired before printing",
+  canceled: "Canceled",
+};
+
+function timeAgo(moment: Date) {
+  const minutes = Math.floor((Date.now() - moment.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / (60 * 24))} d ago`;
 }
 
 export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invitedPrinterId?: string }) {
@@ -81,19 +116,22 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
   if (!uuidPattern.test(id)) notFound();
   const [printer] = await memberPrinters(session.user.id, id);
   if (!printer) notFound();
-  const members = welcome
-    ? []
-    : await database()
-        .select({ name: householdUser.name, id: householdUser.id })
-        .from(printerMember)
-        .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
-        .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
-        .orderBy(householdUser.name);
-  return welcome ? (
-    <Screen title="Make this printer yours">
-      <PrinterNameForm id={id} initialName={printer.name} />
-    </Screen>
-  ) : (
+  if (welcome)
+    return (
+      <Screen title="Make this printer yours">
+        <PrinterNameForm id={id} initialName={printer.name} />
+      </Screen>
+    );
+  const [members, recentJobs] = await Promise.all([
+    database()
+      .select({ name: householdUser.name, id: householdUser.id })
+      .from(printerMember)
+      .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
+      .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
+      .orderBy(householdUser.name),
+    listRecentPrintJobs({ userId: session.user.id }, id),
+  ]);
+  return (
     <Screen title="Printer console">
       <div className="row">
         <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
@@ -111,8 +149,80 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
         </ul>
         <MemberControls printerId={id} printerName={printer.name} onlyMember={members.length === 1} />
       </section>
+      <section className="stack">
+        <h2>Recent prints</h2>
+        {recentJobs.length ? (
+          <ul className="household-members">
+            {recentJobs.map((job) => (
+              <li key={job.id}>
+                {printJobStateLabels[job.state]}
+                <span className="text-meta">
+                  {" "}
+                  · {job.connectionLabel ?? "Printswarm"}
+                  {job.submittedByName ? ` · ${job.submittedByName}` : ""} ·{" "}
+                  <time dateTime={job.createdAt.toISOString()}>{timeAgo(job.createdAt)}</time>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nothing has printed yet.</p>
+        )}
+        <Link className="text-link" href={`/printers/${id}/connect`}>
+          Connect a script
+        </Link>
+      </section>
       <Link className="text-link" href="/account">
         Account
+      </Link>
+    </Screen>
+  );
+}
+
+export async function ConnectScreen({ id }: { id: string }) {
+  const session = await householdSession();
+  if (!session) redirect("/");
+  if (!uuidPattern.test(id)) notFound();
+  const [printer] = await memberPrinters(session.user.id, id);
+  if (!printer) notFound();
+  const tokens = await listPrinterGrants({ userId: session.user.id }, id);
+  const exampleRequest = [
+    `curl -X POST ${serviceOrigin()}/api/v1/print-jobs \\`,
+    '  -H "Authorization: Bearer $PRINTSWARM_TOKEN" \\',
+    '  -H "Idempotency-Key: $(uuidgen)" \\',
+    '  -H "Content-Type: application/json" \\',
+    `  -d '{"version":1,"theme":"message","elements":[{"type":"text","text":"Hello from a script"}]}'`,
+  ].join("\n");
+  return (
+    <Screen title="Connect a script">
+      <p>
+        A token lets a script print on <strong>{printer.name}</strong> as you. It stops working when you revoke it or
+        leave this printer.
+      </p>
+      <section className="stack">
+        <h2>Your tokens</h2>
+        <ScriptTokenControls
+          printerId={id}
+          tokens={tokens.map((token) => ({
+            id: token.id,
+            displayLabel: token.displayLabel,
+            createdDescription: timeAgo(token.createdAt),
+          }))}
+        />
+      </section>
+      <section className="stack">
+        <h2>Print with it</h2>
+        <pre className="script-token">{exampleRequest}</pre>
+        <p className="text-meta">
+          Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of printing
+          twice.
+        </p>
+        <a className="text-link" href="/api/v1/print-document-schema">
+          Document format (JSON Schema)
+        </a>
+      </section>
+      <Link className="text-link" href={`/printers/${id}/console`}>
+        Printer console
       </Link>
     </Screen>
   );

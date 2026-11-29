@@ -181,18 +181,3 @@ export async function leaveMembership(periodId: string, userId: string) {
     return true;
   });
 }
-
-export function memberPrinters(userId: string, periodId?: string) {
-  return database()
-    .select({ id: period.id, name: period.name })
-    .from(period)
-    .innerJoin(membership, eq(membership.periodId, period.id))
-    .where(
-      and(
-        eq(membership.userId, userId),
-        isNull(period.closedAt),
-        periodId ? eq(period.id, periodId) : undefined,
-      ),
-    )
-    .orderBy(period.name, period.id);
-}

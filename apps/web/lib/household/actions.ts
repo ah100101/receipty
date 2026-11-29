@@ -6,7 +6,8 @@ import { printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { prototypeEnabled, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
-import { attemptCookie, leaveMembership, memberPrinters, redeemClaim, startSignup, uuidPattern } from "./store";
+import { memberPrinters } from "./membership";
+import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern } from "./store";
 
 export async function prepareSignup(id: string, secret: string, name: string) {
   if (

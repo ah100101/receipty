@@ -19,7 +19,6 @@
     "bench:hosted-relay": "pnpm --filter @printswarm/web bench:hosted-relay",
     "dev:printers": "pnpm --filter @printswarm/web dev:printers",
     "test:printers": "pnpm --filter @printswarm/web test:printers",
-    "verify:prototype": "pnpm --filter @printswarm/web verify:prototype",
     "dev:household": "pnpm --filter @printswarm/web dev:household",
     "verify:household": "pnpm --filter @printswarm/web verify:household"
   }
