@@ -230,10 +230,9 @@ Add the `photo` element, Blob storage for photos, clips and keepsakes, and the b
 Only a person can do these.
 
 1. Add `BETTER_AUTH_SECRET` to the Production environment, then merge the pull request for steps 0 to 2. The production deploy runs migrations `0001` to `0005`, because production has only the first one.
-2. Drop the `ps_preview_*` schemas from the database. This is destructive, so do it by hand.
-3. If the desk board still targets a preview deployment, flash its provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
-4. Before step 4: set the project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`.
-5. Before step 7: choose the domain and the license.
+2. Flash the desk board's provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
+3. Before step 4: set the project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`.
+4. Before step 7: choose the domain and the license.
 
 ## Open questions
 
