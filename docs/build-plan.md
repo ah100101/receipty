@@ -1,0 +1,243 @@
+# Printswarm build plan
+
+This is the one plan for the web app, the print service and Eve. Where it conflicts with `architecture.md`, `app-data-plan.md`, `implementation-sequence.md`, `eve-agent-plan.md` or `gift-release-plan.md`, this plan wins. [Product scope](product-scope.md) still describes what the product does, and [screen data flows](screen-data-flows.md) still lists every route.
+
+**Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
+
+## Rules for building
+
+1. Build one step at a time. Each step ends with something you can use.
+2. No test program. Do not add verify scripts, test suites or harnesses. Typecheck, lint and build must pass. If a step breaks an existing script, repair it when that takes minutes and delete it otherwise.
+3. Keep the database as small as the features need. One database. Each table is defined once. Add a table or column only when a shipped feature reads or writes it. Enforce rules with constraints. Work a value out when reading if that avoids storing it.
+4. Check permission inside every data function. Each function takes the caller as an argument and never reads cookies itself, so Route Handlers, Server Actions and Eve's tools can all call it.
+5. Delete what a step replaces in the same change.
+
+## Decisions
+
+### Print service
+
+| Question | Decision |
+| --- | --- |
+| Where a slip waits for its printer | A `print_job` row in Postgres. Vercel Queues is removed. |
+| When a submission is accepted | When its row commits, inside the request. No background workflow on the print path. |
+| Rendered bytes | Stored on the job row until USB accepts them. |
+| Document format | One Zod 4 schema in `lib/print/document.ts`. It gives the REST validator, the MCP tool input, the published JSON Schema and the TypeScript type. |
+| Callers | REST with a script token, MCP with Better Auth's `mcp()` plugin, and Eve. All three call the same functions in `lib/print/`. |
+
+### Eve
+
+| Question | Decision |
+| --- | --- |
+| Hosting | eve runs as its own service: `agent/` at the repo root, a root `vercel.ts`, Vercel Services. |
+| Memory | eve's built-in file memory, one document per person (`byPrincipal`). |
+| Chats | Store only the eve session ID per person and printer. eve keeps the transcript. |
+| Spend | One `ai_usage_event` row per model answer, summed per printer per UTC month. Refuse the next model call when the sum passes the allowance. One project budget on AI Gateway limits the total. |
+| Approval | A print to your own printer starts after a 5-second countdown you can stop. A send to other people waits for the requester's own approval, which is eve's default. |
+
+### App and platform
+
+| Question | Decision |
+| --- | --- |
+| Database | One Neon database. Migrations run on production deploys only. |
+| Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
+| Routes | Live routes move to `app/(app)/`. A fixture screen is deleted when its live version ships. |
+| Workflow and Blob | Vercel Workflow arrives with reply deadlines (step 5). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
+| Sign-in on previews | Sign-in works on the production origin only. Preview deployments share the production database and never migrate it, so a preview of a branch with a new migration can fail. This is accepted until a second database exists (step 7). |
+
+## Data model
+
+### `print_job`
+
+One row is one slip for one printer. It is the public job, the queue entry and the delivery record.
+
+| Column | Type | Added | Purpose |
+| --- | --- | --- | --- |
+| `id` | uuid, primary key | 1 | Public job ID and the `jobId` the board receives. |
+| `ownership_period_id` | uuid, references `printer_ownership` | 1 | The destination printer during one household's ownership. |
+| `escpos_bytes` | bytea, nullable | 1 | Exact bytes for the printer. Set to null when USB accepts them. Never select this column in list queries. |
+| `state` | text: `pending`, `usb_accepted`, `canceled` | 1 | Stored state. |
+| `expires_at` | timestamptz | 1 | Seven days after submission. A claim or invitation slip uses its claim's expiry. |
+| `lease_token_hash`, `lease_expires_at` | text, timestamptz, nullable | 1 | The 120-second lease taken at download. |
+| `usb_accepted_at` | timestamptz, nullable | 1 | When the board reported that USB took every byte. |
+| `created_at` | timestamptz | 1 | Order of delivery. |
+| `idempotency_key` | text | 1 | Makes a retry return the first job. Claim and invitation slips use their claim ID. |
+| `submitted_by_user_id` | text, references `household_user`, nullable | 2 | Null for slips the service issues itself. |
+| `printer_grant_id` | uuid, references `printer_grant`, nullable | 2 | Set for REST and MCP jobs. A status read is limited to the same grant. |
+| `document` | jsonb, nullable | 2 | The validated document. Null for claim and invitation slips, which never appear in job history. |
+
+- **Uniqueness.** (`printer_grant_id`, `submitted_by_user_id`, `idempotency_key`) is unique, with nulls treated as equal.
+- **Which job the board gets.** The oldest job where the period is the board's open ownership period, `state` is `pending`, `expires_at` is in the future and no lease is active.
+- **States worked out when reading.** `sending` while a lease is active, and `expired` when a pending job is past `expires_at`.
+- **Ownership transfer.** Closing the ownership period is enough. Its jobs and grants stop matching, so the next household cannot receive the previous household's paper.
+
+### `printer_grant` (step 2)
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | uuid, primary key | |
+| `ownership_period_id` | uuid, references `printer_ownership` | The one printer this grant can print to. |
+| `user_id` | text, references `household_user` | Who created it. |
+| `display_label` | text | Shown in the Connect page. |
+| `script_token_hash` | text, unique, nullable | SHA-256 of a script token. The token is shown once. |
+| `oauth_client_id` | text, nullable | Added in step 3 for MCP connections. |
+| `created_at`, `revoked_at` | timestamptz | |
+
+A grant works only while it is not revoked, its ownership period is open and its user is still a member of that printer. These are checked on every request, so leaving a printer or transferring it ends the grant with no cleanup job.
+
+### Eve tables (step 4)
+
+| Table | Columns | Purpose |
+| --- | --- | --- |
+| `agent_thread` | `user_id`, `ownership_period_id`, `eve_session_id`; primary key (`user_id`, `ownership_period_id`) | Finds a person's private chat with a printer. |
+| `ai_usage_event` | `event_idempotency_key` (primary key), `ownership_period_id`, `cost_usd`, `recorded_at` | One row per model answer. The month's spend is a sum. |
+
+Memory needs no table. Design the tables for groups, messages, replies, to-dos and media when their step starts, following rule 3.
+
+## Print API
+
+### REST
+
+| Request | Behavior |
+| --- | --- |
+| `POST /api/v1/print-jobs` | Body is a document. `Authorization: Bearer <script token>` and `Idempotency-Key` are required. Returns `201` with the job. A repeat with the same key and document returns `200` with the first job. The same key with a different document returns `409`. |
+| `GET /api/v1/print-jobs/{printJobId}` | Returns a job created by the same grant. Anything else is `404`. |
+| `POST /api/v1/print-previews` | Returns the rendered slip as `image/png`. It stores nothing. |
+
+A job is `{ id, state, createdAt, expiresAt, usbAcceptedAt }`. `state` is one of `pending`, `sending`, `usb_accepted`, `expired` or `canceled`. `usb_accepted` means the printer took the bytes. Paper can still come out later, and a lost acknowledgment can print a slip twice.
+
+Errors use `application/problem+json` (RFC 9457). An invalid document returns `422` with one entry per bad field.
+
+### MCP
+
+`/mcp` serves three tools over Streamable HTTP: `preview_document`, `print_document` and `get_print_job`. They call the same functions as REST and return the same job shape.
+
+### Device
+
+The board's URLs and payloads under `/api/device/` do not change. The board treats job IDs and leases as opaque text, so the firmware stays as it is.
+
+### Document, version 1
+
+```ts
+type PrintDocument = { version: 1; theme: "message"; elements: PrintElement[] };
+
+type PrintElement =
+  | { type: "heading" | "text" | "caption" | "tag"; text: string }
+  | { type: "qr"; href: string; label: string }
+  | { type: "divider" }
+  | { type: "row" | "stack"; children: PrintElement[] };
+```
+
+- Unknown fields are rejected.
+- The destination comes from the token or the signed-in action, never from the document.
+- Starting limits, to adjust on paper: 64 elements, 2,000 characters per text, 512 characters per QR link, rows and stacks nested one level deep.
+- More themes and the `photo` element are added by the steps that need them.
+
+### Renderer
+
+Port the renderer from the earlier `receipt-api` project (`renderer.py`, 228 lines of Python and PIL) to `lib/print/render.ts` with Sharp. It turns a document into a 576-dot-wide, 1-bit raster wrapped in ESC/POS with a cut. The same function returns the PNG for previews. Commit the font files to the repo and load them explicitly, because Vercel Functions have no system fonts.
+
+## Steps
+
+### Step 0. Save the baseline
+
+Commit the working tree and tag it `prototype-v1`. The tag is the visual reference for every fixture screen that later steps delete.
+
+### Step 1. One database, one mailbox
+
+Build:
+
+1. Define every table once with `pgTable` in `db/schema.ts`. Remove `printerScope()`, `scopedRegistration()` and `householdTables(scope)` from the 14 files that use them.
+2. Run migrations only when `VERCEL_ENV` is `production`.
+3. Turn the virtual printer page and its two tables on with `PRINTSWARM_VIRTUAL_PRINTERS=1`.
+4. Add `print_job`. Write poll, download and acknowledge in `lib/print/mailbox.ts` against it.
+5. Issue a claim or invitation slip by inserting the claim row and its `print_job` row in one transaction.
+
+Delete: `lib/queue-request.ts`, `lib/print-queue.ts`, `publishPendingClaim`, the `pending_receipt` column, `app/api/bench/receipt/route.ts`, the hosted-queue and preview-isolation scripts, and the `@vercel/oidc` dependency.
+
+Done when `pnpm dev:printers` prints a claim slip on a virtual printer with no Vercel login, and the desk printer prints one from production.
+
+### Step 2. REST print API
+
+Build:
+
+1. Turn on `cacheComponents` and `partialPrefetching`. Run `npx @next/codemod@canary cache-components-instant-false ./app` so existing routes opt out.
+2. Add `lib/print/document.ts`, `lib/print/render.ts` and `lib/print/jobs.ts` (`submitPrintJob`, `readPrintJob`).
+3. Add `printer_grant` and script tokens. The Connect page creates, lists and revokes them.
+4. Add the three REST routes.
+5. Move the five live pages to `app/(app)/`, remove their fixture branches, and list recent jobs with their state on the console.
+
+Done when a `curl` with a script token prints a note on the desk printer, the same request sent twice returns the same job, and the console shows it as USB accepted.
+
+### Step 3. MCP server
+
+Build:
+
+1. Add `@better-auth/mcp` with its tables. The consent page at `/connect/consent` lets the person pick one printer and stores the choice as a `printer_grant`.
+2. Add `app/mcp/route.ts` with the three tools, guarded by the plugin's `requireMcpAuth`.
+3. Show the MCP URL on the Connect page, with a list of connections and a revoke button.
+
+Done when Claude Code connects to `/mcp`, you approve one printer, and asking it to print a note produces paper. Revoking the connection makes its next call fail.
+
+### Step 4. Eve prints
+
+Build:
+
+1. Add `agent/` with eve and a root `vercel.ts`, which replaces `apps/web/vercel.json`. The agent signs callers in with the same Better Auth session.
+2. Add `agent_thread`. The agent accepts a session only for the person it belongs to.
+3. Add the tools `preview_document` and `print_on_my_printer`. They call `lib/print/`.
+4. Add `agent/memory/file.ts` with `fileMemory()` and `byPrincipal`, and connect one private Vercel Blob store.
+5. Add `ai_usage_event`, the `usage.recorded` hook that inserts a row, and the check in the model function. The allowance comes from `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD`.
+6. Make `/printers/[printerId]` live with `useEveAgent`. It replays the conversation from eve.
+
+Done when Eve answers "hi", "print that" prints after the countdown, a new chat the next day recalls something you told it, and the header shows this month's spend.
+
+Steps 3 and 4 do not depend on each other.
+
+### Step 5. Household and social
+
+One slice at a time, in this order:
+
+1. Printer settings and quiet hours. Quiet hours are one more condition on which job the board gets.
+2. Groups and group invitations.
+3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction.
+4. Paper replies and digests. Vercel Workflow arrives here, as one sleep until the reply deadline.
+5. To-dos.
+
+Eve gains social and to-do tools after each feature exists.
+
+### Step 6. Camera and Photo Booth
+
+Add the `photo` element, Blob storage for photos, clips and keepsakes, and the booth strips.
+
+### Step 7. Before a real recipient
+
+1. Choose the final domain. Passkeys and each board's signed identity bind to the hostname.
+2. Add a second database for testing.
+3. Build ownership transfer: the 30-second reset closes the ownership period.
+4. Add a LICENSE, ESLint, and one CI job that runs typecheck, lint and build.
+5. Add Vercel Firewall rate limits on `/api/v1/*`, `/mcp` and `/api/device/*`.
+
+## Operator actions
+
+Only a person can do these.
+
+1. Before step 1: commit the working tree and tag it.
+2. After step 1: drop the `ps_preview_*` schemas from the database. This is destructive, so do it by hand.
+3. After step 1: if the desk board still targets a preview deployment, flash its provisioning once for the production origin, then enroll and claim it again.
+4. Before step 4: set the project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`.
+5. Before step 7: choose the domain and the license.
+
+## Open questions
+
+1. eve's docs say it adds no per-session access list. Find where the agent should check that a session belongs to the caller.
+2. eve's docs do not say how to deploy service mode without the agent service.
+3. eve's documented default ends a session after 30 idle days and asks for private transcripts to be deleted when a session ends. Confirm this in `node_modules/eve/docs/` once eve is installed. If it holds, private chats need no cleanup code.
+4. eve's file memory has no call for the app to list or delete a person's memory. The person can ask Eve to forget something. If the app must delete memory itself, give `fileMemory()` a Postgres backend.
+5. Find which client registration Claude Code and ChatGPT use for MCP, then set the `mcp()` options to match.
+
+## Out of this plan
+
+- Hardware checks and the powered soak. They stay in [bench.md](bench.md).
+- Approval of one person's Eve draft by a housemate.
+- A spend ledger with reservations and rate cards.
+- A database or schema per preview deployment.
