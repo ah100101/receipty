@@ -17,19 +17,24 @@
     "dev:printers": "node scripts/dev-printers.mjs",
     "test:printers": "node --test scripts/test-virtual-printer.mjs",
     "build:next": "next build",
-    "verify:prototype": "node --env-file-if-exists=../../.env.local --test scripts/verify-prototype.mjs"
+    "verify:prototype": "node --env-file-if-exists=../../.env.local --test scripts/verify-prototype.mjs",
+    "dev:household": "node scripts/dev-printers.mjs --household",
+    "verify:household": "pnpm build && node scripts/verify-household.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@better-auth/passkey": "1.7.28",
     "@mediapipe/tasks-vision": "1.2.3",
     "@shadcn/react": "^0.3.1",
     "@vercel/oidc": "4.0.9",
+    "better-auth": "1.7.28",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "drizzle-orm": "0.45.4",
     "lucide-react": "^1.81.0",
     "next": "16.4.6",
     "postgres": "3.4.9",
+    "qrcode": "1.5.4",
     "qrcode.react": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -41,6 +46,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.0.0",
+    "@types/qrcode": "1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "drizzle-kit": "0.31.11",

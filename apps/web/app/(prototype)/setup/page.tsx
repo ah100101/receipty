@@ -1,3 +1,6 @@
+import { PasskeySignIn } from "@/components/household/passkey-controls";
+import { householdSession } from "@/lib/household/auth";
+import Link from "next/link";
 import { connection } from "next/server";
 import { printerScope, prototypeEnabled } from "@/lib/printer-environment";
 
@@ -6,15 +9,7 @@ export default async function Setup({ searchParams }: PageProps<"/setup">) {
   const serviceMode =
     process.env.PRINTSWARM_MODE === "service" || (await searchParams).mode === "service";
   return (
-    <main
-      style={{
-        maxWidth: "38rem",
-        margin: "12vh auto",
-        padding: "0 1rem",
-        fontFamily: "system-ui",
-        lineHeight: 1.6,
-      }}
-    >
+    <main className="household-screen stack">
       <h1>Printswarm</h1>
       {printerScope() && (
         <p>
@@ -28,6 +23,7 @@ export default async function Setup({ searchParams }: PageProps<"/setup">) {
           </a>
         </p>
       )}
+      {!prototypeEnabled() && (await householdSession() ? <Link href="/account">Your printers</Link> : <PasskeySignIn />)}
       <h2>Set up your printer</h2>
       <p>
         Connect the receipt printer to the bridge’s USB host port. Power the printer and bridge,

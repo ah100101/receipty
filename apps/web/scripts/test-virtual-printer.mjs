@@ -65,3 +65,23 @@ test("Asymmetric two-row golden fixes pixel direction and cut position", async (
   assert.deepEqual(black,[0,577,583]); assert.deepEqual(result.cuts,[32]); assert.equal(result.feeds,1);
   await assert.rejects(renderPaper(Buffer.from([0x1c])),/byte 0/);
 });
+
+test("Printable text has distinct glyphs across a 48-column line wrap", async () => {
+  const printable = Array.from({ length: 95 }, (_, index) => 32 + index);
+  const result = await renderPaper(Buffer.from([...printable, 0x1d, 0x56, 0]));
+  assert.deepEqual(result.cuts, [60]);
+  const { data, info } = await sharp(result.png).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const glyphs = printable.map((_, index) => {
+    const left = (index % 48) * 12;
+    const top = Math.floor(index / 48) * 30;
+    return Array.from({ length: 30 }, (_, row) => {
+      const start = (top + row) * info.width + left;
+      return [...data.subarray(start, start + 12)].map(pixel => pixel === 0 ? "#" : ".").join("");
+    }).join("\n");
+  });
+  assert.doesNotMatch(glyphs[0], /#/); // space
+  assert.equal(new Set(glyphs).size, printable.length);
+  assert.deepEqual(glyphs["A".charCodeAt(0) - 32].split("\n").slice(4, 8), [
+    "....##......", "....##......", "..##..##....", "..##..##....",
+  ]);
+});

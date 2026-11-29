@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import net from "node:net";
@@ -34,6 +34,11 @@ const db = new EmbeddedPostgres({ databaseDir, port: pgPort, password, persisten
 const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${pgPort}/postgres`;
 const env = { ...process.env, DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl,
   PRINTSWARM_LOCAL_PRINTER: "1", NODE_ENV: "development", PORT: process.env.PORT || "3417" };
+if (process.argv.includes("--household")) {
+  env.PRINTSWARM_PROTOTYPE = "0";
+  env.PRINTSWARM_MODE = process.env.PRINTSWARM_MODE || "full";
+  env.BETTER_AUTH_SECRET ||= createHmac("sha256", password).update("local household auth").digest("hex");
+}
 delete env.VERCEL;
 delete env.VERCEL_ENV;
 delete env.PRINTSWARM_AUTH_ONLY_BENCH;

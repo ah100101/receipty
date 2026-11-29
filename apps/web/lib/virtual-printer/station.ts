@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { deviceDatabase, randomSecret, secretHash } from "../device-store";
 import { deviceOrigin, printerScope } from "../printer-environment";
-import { queueRequest } from "../print-queue";
+import { queueRequest } from "../queue-request";
 import { downloadLikeBoard } from "./download";
 import { openSession, pollOnce, type Fault, type DeviceCall, type SaveAttempt } from "./bridge";
 import { renderPaper } from "./paper";
@@ -69,7 +69,7 @@ export async function queueFixture(owner: string, deviceId: string, fixture: str
   return result.status === 202 ? "Queued with deferred delivery" : "Queued";
 }
 
-export async function tickPrinter(owner: string, deviceId: string, fault: Fault) {
+export async function tickPrinter(owner: string, deviceId: string, fault: Fault, claimRequest?: string) {
   const { db, printer, attempt } = tables();
   const cycle = randomUUID();
   const origin = deviceOrigin();
@@ -97,6 +97,14 @@ export async function tickPrinter(owner: string, deviceId: string, fault: Fault)
     if (!token) {
       token = await openSession(origin, { deviceId, privateKey: row.private_key, grant: row.grant_secret }, call);
       await db`update ${printer} set session_token = ${token}, grant_secret = null where device_id = ${deviceId} and cycle_id = ${cycle}`;
+    }
+    if (claimRequest) {
+      const result = await call("claim", { replacementRequest: claimRequest }, token);
+      if (result.status === 204) return status = "Claim slip requested";
+      if (result.status === 409) return status = "Printer already claimed";
+      if (result.status !== 401) throw new Error("Claim request returned HTTP " + result.status);
+      await db`update ${printer} set session_token = null where device_id = ${deviceId} and cycle_id = ${cycle}`;
+      return status = "Session expired";
     }
     const save: SaveAttempt = async (job, length, bytes, outcome) => {
       const [saved] = await db`insert into ${attempt} (device_id, job_id, expected_bytes, accepted_bytes, outcome, visible)

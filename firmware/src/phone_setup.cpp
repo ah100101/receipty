@@ -61,6 +61,8 @@ void applyRequestedWifiReset() {
     ESP_ERROR_CHECK(nvs_open("printswarm", NVS_READWRITE, &storage));
     esp_err_t result = nvs_erase_key(storage, "home");
     if (result != ESP_ERR_NVS_NOT_FOUND) ESP_ERROR_CHECK(result);
+    // Clearing installer Wi-Fi prepares the next household setup. Persist across offline boots.
+    if (!deviceId.isEmpty()) ESP_ERROR_CHECK(nvs_set_u8(storage, "claim_due", 1));
     ESP_ERROR_CHECK(nvs_commit(storage));
     nvs_close(storage);
     Serial.println("Home Wi-Fi cleared. Restarting setup.");

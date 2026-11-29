@@ -57,6 +57,10 @@ export async function POST(req: NextRequest) {
     const status = await queueFixture(owner, input.id, input.fixture);
     return status ? NextResponse.json({ status }) : empty(404);
   }
+  if (input.action === "claim" && typeof input.requestId === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.requestId)) {
+    const status = await tickPrinter(owner, input.id, "normal", input.requestId);
+    return NextResponse.json({ status });
+  }
   if (input.action === "tick" && ["normal", "disconnect", "drop-request", "drop-response"].includes(input.fault))
     return NextResponse.json({ status: await tickPrinter(owner, input.id, input.fault) });
   return empty(400);

@@ -231,3 +231,11 @@ On November 24, 2026 (Chicago time), localhost and protected Vercel previews acc
 | Earlier mid-transfer power loss | Paced first-attempt image `6ec943622a97a4115099d696993b0fe157264e070b77963006f87b540fbd9d49`. The observed 14,336-byte prefix is the simulator’s injected disconnect point. The invariant is withholding acknowledgment after a partial transfer and restarting from byte zero. |
 
 Local and preview fault runs exercised both sides of a lost acknowledgment, retry after a partial transfer, actual expiry and recovery of buffered short slips. Two protected builds on one Neon preview database enrolled distinct keys using the same device UUID. Each printed from its own queue. The other deployment's bearer returned 401, a cross-queue download returned 404 with zero bytes, a foreign lease acknowledgment returned 409 and the intended acknowledgment succeeded. [Repeat the virtual checks](virtual-printer-plan.md#run-the-end-to-end-checks)
+
+## Physical printer claim
+
+On November 28, 2026, the Freenove ESP32-S3 detected the Rongta, rejoined saved Wi-Fi, enrolled on the protected full-mode preview and completed an authenticated poll. The application image had SHA-256 `5d0c2f76d0aecafa1974b74b3232cc48e31852198e116135a829c9c17419c12c`.
+
+The operator then reported completing the BOOT Wi-Fi reset, phone setup and claim from the printed QR. A database check for that board found exactly one member in its current ownership period. The member matched both the account that redeemed the slip and the recorded owner, and that account had a passkey. The UART recording covers initial enrollment and polling. [Household test procedure](workflows.md#claim-a-printer-and-sign-back-in)
+
+The operator confirmed that signing in to the same protected preview on a Mac with the existing passkey opened the same account and showed the physical printer under **Account**.

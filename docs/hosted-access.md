@@ -47,6 +47,7 @@ The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials
 | `enroll` | JSON with `deviceId`, `grant`, `publicKey`, `signature` | 204, grant consumed |
 | `challenge` | JSON with `deviceId` | JSON with a challenge valid for one minute |
 | `session` | JSON with `deviceId`, `challenge`, `signature` | JSON with a bearer token valid for five minutes |
+| `claim` | Bearer token and an empty JSON object for the first slip, or a stable `replacementRequest` UUID for a deliberate replacement | 204 after scheduling the slip, 409 when already claimed |
 | `poll` | Authorization header with the bearer token | 204 when empty, otherwise JSON with the next job ID |
 | `download` | Bearer token and JSON with `jobId` | ESC/POS bytes, `X-Printswarm-Bytes` with their exact length, and an `X-Printswarm-Lease` header for the 120-second lease |
 | `acknowledge` | Bearer token and JSON with `lease` | 204 after the queue acknowledges this delivery |
@@ -56,8 +57,8 @@ For both proofs the device signs five UTF-8 fields separated by LF with no trail
 ## What the recipient sees
 
 1. The offline receipt joins the phone to the printer's setup network. Local Wi-Fi confirmation still works if the hosted service is down.
-2. Once online, an enrolled, unclaimed printer prints **Make this printer yours** with a separate claim QR for the real HTTPS dashboard. Opening the link displays a claim screen. Complete passkey registration and consume the claim atomically with assigning the first owner. Link previews or a simple GET must leave the claim usable.
-3. The dashboard remembers the person with a secure session cookie. When that session expires, the person uses their passkey from wherever they are. Ownership persists. If an unused claim expires, the unclaimed printer can issue a replacement, invalidating the earlier claim. Avoid printing new slips on every poll.
+2. Once online at home, an enrolled, unclaimed printer prints **Make this printer yours** with a QR for the HTTPS dashboard. Opening or previewing the link displays the claim. A new person creates a passkey, or an existing person signs in. Once their credential is saved and their session established, confirmation spends the claim and assigns membership in one database transaction. If the connection drops between steps, the person can sign in and reopen the slip to finish. [Claim implementation and acceptance tests](implementation-sequence.md#next-milestone--claim-a-printer-and-sign-back-in)
+3. The dashboard remembers the person with a secure session cookie. When it expires, the person signs back in from wherever they are. If the claim slip goes missing or expires, a person at the unclaimed printer can request a replacement. The board keeps its Wi-Fi settings. Replacing the slip invalidates the earlier code. Ordinary polling and rebooting keep the current issuance.
 4. An associated person can invite someone to share a printer by printing a printer-member invitation. Keep this credential separate from a group slip and consume the printer-member invite once. Give an existing member a way to leave the printer themselves. A fresh invite lets a new account access that printer's retained shared history. Keep the previous account's personal data separate. [Passkey overview](https://developers.google.com/identity/passkeys)
 
 ## Queue enforcement

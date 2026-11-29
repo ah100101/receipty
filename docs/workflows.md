@@ -52,6 +52,20 @@ pnpm dev
 
 Open http://localhost:3000/setup for the hardware setup page. The full-mode welcome is at http://localhost:3000. Run `curl -fsS http://localhost:3000/api/health` to check the web process. This route reports the web service only. To test a production build, stop the dev server, then run `pnpm typecheck && pnpm build && pnpm start`. The scaffold runs locally without model credentials or a database.
 
+## Claim a printer and sign back in
+
+1. Run `pnpm dev:household` from the repository root. This starts the live full-mode app with the local printer station, persistent embedded Postgres, and a local auth secret. The station uses the linked development project's queue credentials. Set `PRINTSWARM_MODE=service` to exercise the setup-page entry instead.
+2. Open the localhost station URL printed by the command, start a virtual printer and choose **Print claim slip**. Open the QR URL from its paper in a browser on that computer. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use a protected HTTPS preview and open it on the phone first.
+3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
+4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims, failed queue publication and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
+5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, and the deployment mode. Production uses the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Preview uses its exact deployment host. After migration, verify two protected previews with `node --env-file=../../.env.local scripts/verify-household-previews.mjs ORIGIN_A DEPLOYMENT_ID_A ORIGIN_B DEPLOYMENT_ID_B` from `apps/web`. Use the operator-verified origins, preview database connection and Vercel automation bypass. The check creates disposable people and virtual printers in those preview schemas.
+
+For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip. To exercise Vercel Queues during that run, build the app, then run `node scripts/verify-household.mjs --with-queue` from `apps/web` with a valid development `VERCEL_OIDC_TOKEN`.
+
+A signed-in member can choose **Print invitation** from the printer console. Each slip admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
+
+The claim lives for 30 minutes. A replacement invalidates the earlier slip. The source firmware requests the first household slip after the installer clears Wi-Fi and the enrolled board reconnects. The shipped v0.1 binary still uses the bench protocol. The physical action for requesting a replacement depends on the final enclosure.
+
 ## Verify device authentication locally
 
 From the repo root with Node 24, pnpm and an OpenSSL CLI supporting `req -addext`, run:

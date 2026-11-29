@@ -8,6 +8,20 @@
       "when": 1795479566540,
       "tag": "0000_device-registration",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795820591210,
+      "tag": "0001_household-passkeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795904904708,
+      "tag": "0002_member-invitations",
+      "breakpoints": true
     }
   ]
 }

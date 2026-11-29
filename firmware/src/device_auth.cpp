@@ -185,6 +185,9 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
         mbedtls_pk_free(&key);
         return ESP_FAIL;
     }
+    Preferences household;
+    if (!household.begin("printswarm", false)) return ESP_FAIL;
+    bool claimDue = household.getUChar("claim_due", 0) != 0;
     String token;
     bool reachable = false;
     uint32_t retryDelay = 1000;
@@ -192,6 +195,13 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
         applyRequestedWifiReset();
         if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
         if (reachable && printerReady() && (token.length() || openSession(key, storage, publicKey, token))) {
+            if (claimDue) {
+                int claimStatus = serviceRequest("/api/device/claim", "{}", nullptr, token);
+                if (claimStatus == 204 || claimStatus == 409) {
+                    if (!household.remove("claim_due")) return ESP_FAIL;
+                    claimDue = false;
+                } else if (claimStatus == 401) token = "";
+            }
             String reply;
             int status = serviceRequest("/api/device/poll", "{}", &reply, token);
             if (status == 200 && printerReady()) status = deliverJob(reply, token, printBody);

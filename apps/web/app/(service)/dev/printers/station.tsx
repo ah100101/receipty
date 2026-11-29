@@ -42,6 +42,7 @@ export function PrinterStation() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const claimRequest = useRef<{ printer: string; id: string } | null>(null);
   const refresh = useCallback(async () => {
     const state = await request();
     setPrinters(state.printers); setReceipts(state.receipts);
@@ -85,6 +86,16 @@ export function PrinterStation() {
       <p role="status">{online ? printers.find(p => p.id === selected)?.status : "Paused"} {message && "· " + message}</p>
       <button disabled={busy} onClick={() => action({ action:"print", id:selected, fixture:"bands" })}>Print eight bands</button>
       <button disabled={busy} onClick={() => action({ action:"print", id:selected, fixture:"qr" })}>Print QR receipt</button>
+      <button disabled={busy} onClick={async () => {
+        if (claimRequest.current?.printer !== selected) claimRequest.current = { printer: selected, id: crypto.randomUUID() };
+        setBusy(true); setError("");
+        try {
+          const { status } = await request({ action: "claim", id: selected, requestId: claimRequest.current.id });
+          if (status === "Claim slip requested" || status === "Printer already claimed") claimRequest.current = null;
+          setMessage(status);
+        } catch (cause) { setError((cause as Error).message); }
+        finally { setBusy(false); }
+      }}>Print claim slip</button>
       <details><summary>Printer conditions</summary>
         <button disabled={busy} onClick={() => action({ action:"print", id:selected, fixture:"short" })}>Queue short slip</button>
         <button disabled={busy} onClick={() => action({ action:"print", id:selected, fixture:"expiring" })}>Queue 60-second slip</button>

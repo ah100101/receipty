@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { scopedRegistration } from "../../../../db/schema";
 import { deviceDatabase, secretHash } from "../../../../lib/device-store";
-import { queueRequest } from "../../../../lib/print-queue";
+import { queueRequest } from "../../../../lib/queue-request";
 
 import { printerScope } from "../../../../lib/printer-environment";
 const deviceRegistration = scopedRegistration(printerScope());

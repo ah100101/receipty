@@ -2539,3 +2539,14 @@ button[data-variant="default"]:disabled {
     gap: 40px;
   }
 }
+
+.household-screen {
+  width: min(100%, 32rem);
+  margin-inline: auto;
+  padding: clamp(3rem, 12vh, 8rem) 1.25rem 2rem;
+  align-items: stretch;
+}
+.household-screen > h1 { margin-bottom: 1rem; }
+.household-screen section + section { margin-top: 1rem; }
+.household-screen button { align-self: flex-start; }
+.household-members { display: grid; gap: .25rem; list-style: none; padding: 0; }

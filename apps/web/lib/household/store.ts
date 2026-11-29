@@ -1,0 +1,186 @@
+import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { scopedRegistration } from "../../db/schema.ts";
+import { householdTables } from "../../db/household.ts";
+import { deviceDatabase, randomSecret, secretHash } from "../device-store.ts";
+import { printerScope } from "../printer-environment.ts";
+
+export const tables = householdTables(printerScope());
+export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const { user, attempt, claim, period, membership } = tables;
+const device = scopedRegistration(printerScope());
+const claimDetails = {
+  id: claim.id,
+  digest: claim.digest,
+  expiresAt: claim.expiresAt,
+  replacedAt: claim.replacedAt,
+  redeemedBy: claim.redeemedBy,
+  invitedBy: claim.invitedBy,
+};
+export const attemptCookie = "printswarm_signup";
+
+export async function lookupClaim(id: string) {
+  if (!uuidPattern.test(id)) return null;
+  const [row] = await deviceDatabase()
+    .select({ claim: claimDetails, period })
+    .from(claim)
+    .innerJoin(period, eq(period.id, claim.periodId))
+    .innerJoin(device, eq(device.deviceId, period.deviceId))
+    .where(and(eq(claim.id, id), isNull(device.revokedAt)));
+  return row ?? null;
+}
+
+function claimIsOpen(row: Awaited<ReturnType<typeof lookupClaim>>) {
+  return (
+    row &&
+    !row.period.closedAt &&
+    (row.claim.invitedBy ? !!row.period.firstMember : !row.period.firstMember) &&
+    !row.claim.redeemedBy &&
+    !row.claim.replacedAt &&
+    row.claim.expiresAt > new Date()
+  );
+}
+
+export async function startSignup(id: string, code: string, name: string) {
+  const row = await lookupClaim(id);
+  if (!row || !claimIsOpen(row) || row.claim.digest !== secretHash(code)) return null;
+  const db = deviceDatabase();
+  const cookie = randomSecret();
+  await db.transaction(async (tx) => {
+    await tx.delete(attempt).where(lt(attempt.expiresAt, sql`now()`));
+    await tx
+      .delete(user)
+      .where(and(isNull(user.admittedAt), lt(user.createdAt, sql`now() - interval '1 day'`)));
+    await tx.insert(attempt).values({
+      cookieDigest: secretHash(cookie),
+      claimId: id,
+      displayName: name,
+      expiresAt: sql`now() + interval '5 minutes'`,
+    });
+  });
+  return cookie;
+}
+
+export async function activeAttempt(cookie: string | undefined) {
+  if (!cookie) return null;
+  const [row] = await deviceDatabase()
+    .select({ attempt, claim: claimDetails, period })
+    .from(attempt)
+    .innerJoin(claim, eq(claim.id, attempt.claimId))
+    .innerJoin(period, eq(period.id, claim.periodId))
+    .innerJoin(device, eq(device.deviceId, period.deviceId))
+    .where(
+      and(
+        isNull(device.revokedAt),
+        eq(attempt.cookieDigest, secretHash(cookie)),
+        gt(attempt.expiresAt, sql`now()`),
+      ),
+    );
+  return claimIsOpen(row) ? row.attempt : null;
+}
+
+// Serialize membership changes with redemption and revalidate the session before admission.
+export async function redeemClaim(id: string, code: string, identity: { userId: string; sessionId: string }) {
+  if (!uuidPattern.test(id)) return null;
+  return deviceDatabase().transaction(async (tx) => {
+    const [session] = await tx
+      .select()
+      .from(tables.session)
+      .where(
+        and(
+          eq(tables.session.id, identity.sessionId),
+          eq(tables.session.userId, identity.userId),
+          gt(tables.session.expiresAt, sql`now()`),
+        ),
+      )
+      .for("share");
+    if (!session) return null;
+    const periodForClaim = tx.select({ id: claim.periodId }).from(claim).where(eq(claim.id, id));
+    const deviceForClaim = tx
+      .select({ id: period.deviceId })
+      .from(period)
+      .where(eq(period.id, periodForClaim));
+    const [source] = await tx
+      .select({ id: device.deviceId })
+      .from(device)
+      .where(and(eq(device.deviceId, deviceForClaim), isNull(device.revokedAt)))
+      .for("share");
+    if (!source) return null;
+    const [ownership] = await tx.select().from(period).where(eq(period.id, periodForClaim)).for("update");
+    if (!ownership || ownership.closedAt) return null;
+    // Read the claim after acquiring the lock so a waiting retry sees the committed winner.
+    const [current] = await tx.select(claimDetails).from(claim).where(eq(claim.id, id));
+    if (!current || current.digest !== secretHash(code)) return null;
+    const [member] = await tx
+      .select({ id: membership.userId })
+      .from(membership)
+      .where(and(eq(membership.periodId, ownership.id), eq(membership.userId, identity.userId)));
+    if (current.redeemedBy) return member && current.redeemedBy === identity.userId ? ownership.id : null;
+    if (Boolean(current.invitedBy) !== Boolean(ownership.firstMember)) return null;
+    if (current.replacedAt || current.expiresAt <= new Date()) return null;
+    if (member) return ownership.id;
+    const spent = await tx
+      .update(claim)
+      .set({ redeemedBy: identity.userId, pendingReceipt: null })
+      .where(
+        and(
+          eq(claim.id, id),
+          isNull(claim.replacedAt),
+          isNull(claim.redeemedBy),
+          gt(claim.expiresAt, sql`now()`),
+        ),
+      )
+      .returning({ id: claim.id });
+    if (!spent.length) return null;
+    if (!current.invitedBy)
+      await tx.update(period).set({ firstMember: identity.userId }).where(eq(period.id, ownership.id));
+    await tx.insert(membership).values({ userId: identity.userId, periodId: ownership.id });
+    await tx
+      .update(user)
+      .set({ admittedAt: sql`coalesce(${user.admittedAt}, now())` })
+      .where(eq(user.id, identity.userId));
+    return ownership.id;
+  });
+}
+
+export async function leaveMembership(periodId: string, userId: string) {
+  return deviceDatabase().transaction(async (tx) => {
+    const [open] = await tx
+      .select({ id: period.id })
+      .from(period)
+      .where(and(eq(period.id, periodId), isNull(period.closedAt)))
+      .for("update");
+    if (!open) return false;
+    const removed = await tx
+      .delete(membership)
+      .where(and(eq(membership.periodId, periodId), eq(membership.userId, userId)))
+      .returning({ id: membership.userId });
+    if (!removed.length) return false;
+    await tx
+      .update(claim)
+      .set({ replacedAt: sql`now()`, pendingReceipt: null })
+      .where(
+        and(
+          eq(claim.periodId, periodId),
+          eq(claim.invitedBy, userId),
+          isNull(claim.redeemedBy),
+          isNull(claim.replacedAt),
+        ),
+      );
+    return true;
+  });
+}
+
+export function memberPrinters(userId: string, periodId?: string) {
+  return deviceDatabase()
+    .select({ id: period.id, name: period.name })
+    .from(period)
+    .innerJoin(membership, eq(membership.periodId, period.id))
+    .where(
+      and(
+        eq(membership.userId, userId),
+        isNull(period.closedAt),
+        periodId ? eq(period.id, periodId) : undefined,
+      ),
+    )
+    .orderBy(period.name, period.id);
+}

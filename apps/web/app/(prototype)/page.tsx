@@ -1,3 +1,5 @@
+import { PasskeySignIn } from "@/components/household/passkey-controls";
+import { signInDestination } from "@/lib/household/actions";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowUpRight } from "lucide-react";
@@ -27,6 +29,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   if (mode !== "full") redirect("/setup");
   if (prototype && (await searchParams).mode === "service") redirect("/setup?mode=service");
 
+  if (!prototype) {
+    const destination = await signInDestination();
+    if (destination !== "/") redirect(destination);
+  }
+
   return (
     <main className={styles.home}>
       <div className={styles.welcome}>
@@ -43,7 +50,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             {prototype ? (
               <HomeSignIn />
             ) : (
-              <p className="text-meta">Passkey sign-in is not available on this installation yet.</p>
+              <PasskeySignIn />
             )}
             <a className={styles.projectLink} href="https://github.com/ah100101/printswarm#readme">
               Read more on GitHub <ArrowUpRight size={16} aria-hidden="true" />
