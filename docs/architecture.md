@@ -58,7 +58,7 @@ Vercel Workflow is used where something must happen at a deadline, starting with
 | --- | --- |
 | Person | A printed single-use claim or printer-member invitation and a passkey establish membership. A signed-in person can use the console remotely, manage their own connections and leave the printer. |
 | REST script | A revocable single-printer token, created on the Connect page and stored only as a hash. It works while it is not revoked, the ownership period is open and its creator is still a member. A status read is limited to jobs the same token created. |
-| External MCP client | Remote HTTP MCP with OAuth through Better Auth's `mcp()` plugin. Consent names the client and one printer. The same grant rules as REST apply to preview, printing and status. |
+| External MCP client | Remote HTTP MCP with OAuth through Better Auth's `mcp()` plugin. The client identifies itself with a Client ID Metadata Document. Every connection asks the person which printer, and the choice is saved as a grant for that person and client. The same grant rules as REST apply to preview, printing and status. |
 | Built-in Eve | Uses the signed-in person's identity for private data and tools. A print to the person's own printer starts after a 5-second countdown they can stop. A send to other people waits for that person's own approval. |
 | ESP32 | A single-use installer grant enrolls its board-generated key. A five-second BOOT hold clears Wi-Fi. The planned 30-second transfer closes the ownership period. Bytes already buffered in the printer can still emerge. |
 
@@ -78,4 +78,4 @@ See the [product scope](product-scope.md) for invitations, retention, themes and
 
 ## Where things stand
 
-The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations and the REST print API are built. The physical USB path has bench evidence, and local virtual printers exercise the same device routes. The public prebuilt installer still ships the local-only profile. MCP, Eve, the social app and ownership transfer are ahead. [Build plan](build-plan.md) · [Bench results](bench.md) · [Virtual printers](virtual-printer-plan.md)
+The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API and the MCP server are built. The physical USB path has bench evidence, and local virtual printers exercise the same device routes. The public prebuilt installer still ships the local-only profile. Eve, the social app and ownership transfer are ahead. [Build plan](build-plan.md) · [Bench results](bench.md) · [Virtual printers](virtual-printer-plan.md)

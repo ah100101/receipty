@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { ConnectScreen, ScreenLoading } from "@/components/household/screens";
 
-export const metadata = { title: "Connect a script" };
+export const metadata = { title: "Connect" };
 
 type Route = PageProps<"/printers/[printerId]/connect">;
 

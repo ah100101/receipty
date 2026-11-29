@@ -51,36 +51,17 @@ export function PrinterPageHeader({
   action,
 }: {
   printer: Printer;
-  section: "chat" | "settings" | "console" | "connections" | "consent";
+  section: "chat" | "settings";
   serviceMode?: boolean;
   action?: ReactNode;
 }) {
+  if (section === "chat")
+    return (
+      <PageHeader icon={<PrinterTile size={40} printer={printer} />} title={<PrinterName printer={printer} />} action={action} />
+    );
   const base = "/printers/" + printer.id;
-  const tile = <PrinterTile size={40} printer={printer} />;
-  const name = <PrinterName printer={printer} />;
-  if (section === "chat") return <PageHeader icon={tile} title={name} action={action} />;
-
-  const consolePath = base + "/console";
-  const parent =
-    section === "consent"
-      ? { href: base + "/connect", parent: "Manage connections" }
-      : section === "connections" || serviceMode
-        ? { href: consolePath, parent: "Printer console" }
-        : { href: base, parent: printer.name };
-  const title = {
-    settings: "Printer settings",
-    console: "Printer console",
-    connections: "Manage connections",
-    consent: "Connect Claude Code",
-  }[section];
-  return (
-    <PageHeader
-      title={title}
-      back={
-        section === "console"
-          ? undefined
-          : { ...parent, display: section === "consent" ? "icon" : "mobile-icon" }
-      }
-    />
-  );
+  const parent = serviceMode
+    ? { href: base + "/console", parent: "Printer console" }
+    : { href: base, parent: printer.name };
+  return <PageHeader title="Printer settings" back={{ ...parent, display: "mobile-icon" }} />;
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import type { ReactNode } from "react";
@@ -6,15 +7,19 @@ import { PrinterTile } from "@/components/printswarm/identity";
 import { householdSession } from "@/lib/household/auth";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
-import { serviceOrigin } from "@/lib/environment";
+import { mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
 import { lookupClaim, uuidPattern } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
 import { listRecentPrintJobs, type PrintJobState } from "@/lib/print/jobs";
+import { readMcpConnectionRequest } from "@/lib/print/mcp-connection";
 import {
   AccountControls,
   ClaimForm,
+  McpConnectionConsentForm,
+  McpConnectionList,
   MemberControls,
+  PasskeySignIn,
   PrinterNameForm,
   ScriptTokenControls,
 } from "./household-controls";
@@ -169,7 +174,7 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
           <p>Nothing has printed yet.</p>
         )}
         <Link className="text-link" href={`/printers/${id}/connect`}>
-          Connect a script
+          Connect an agent or a script
         </Link>
       </section>
       <Link className="text-link" href="/account">
@@ -185,7 +190,13 @@ export async function ConnectScreen({ id }: { id: string }) {
   if (!uuidPattern.test(id)) notFound();
   const [printer] = await memberPrinters(session.user.id, id);
   if (!printer) notFound();
-  const tokens = await listPrinterGrants({ userId: session.user.id }, id);
+  const grants = (await listPrinterGrants({ userId: session.user.id }, id)).map((grant) => ({
+    id: grant.id,
+    displayLabel: grant.displayLabel,
+    createdDescription: timeAgo(grant.createdAt),
+    isMcpConnection: grant.isMcpConnection,
+  }));
+  const connections = grants.filter((grant) => grant.isMcpConnection);
   const exampleRequest = [
     `curl -X POST ${serviceOrigin()}/api/v1/print-jobs \\`,
     '  -H "Authorization: Bearer $PRINTSWARM_TOKEN" \\',
@@ -194,24 +205,25 @@ export async function ConnectScreen({ id }: { id: string }) {
     `  -d '{"version":1,"theme":"message","elements":[{"type":"text","text":"Hello from a script"}]}'`,
   ].join("\n");
   return (
-    <Screen title="Connect a script">
+    <Screen title="Connect">
       <p>
-        A token lets a script print on <strong>{printer.name}</strong> as you. It stops working when you revoke it or
-        leave this printer.
+        Your own agent or a script can print on <strong>{printer.name}</strong> as you. Each one stops working when
+        you disconnect it or leave this printer.
       </p>
       <section className="stack">
-        <h2>Your tokens</h2>
-        <ScriptTokenControls
-          printerId={id}
-          tokens={tokens.map((token) => ({
-            id: token.id,
-            displayLabel: token.displayLabel,
-            createdDescription: timeAgo(token.createdAt),
-          }))}
-        />
+        <h2>Your agent</h2>
+        <p>
+          Add this address as an MCP server in your agent. It asks you to sign in here and choose a printer.
+        </p>
+        <pre className="script-token">{mcpEndpoint()}</pre>
+        {connections.length > 0 && <McpConnectionList connections={connections} />}
       </section>
       <section className="stack">
-        <h2>Print with it</h2>
+        <h2>Your scripts</h2>
+        <ScriptTokenControls printerId={id} tokens={grants.filter((grant) => !grant.isMcpConnection)} />
+      </section>
+      <section className="stack">
+        <h2>Print with a token</h2>
         <pre className="script-token">{exampleRequest}</pre>
         <p className="text-meta">
           Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of printing
@@ -224,6 +236,49 @@ export async function ConnectScreen({ id }: { id: string }) {
       <Link className="text-link" href={`/printers/${id}/console`}>
         Printer console
       </Link>
+    </Screen>
+  );
+}
+
+/** Where an agent's sign-in request lands when the browser has no session. Signing in carries the request on. */
+export function ConnectSignInScreen() {
+  return (
+    <Screen title="Sign in to connect">
+      <p>An agent wants to print for you. Sign in, then choose which printer it may use.</p>
+      <PasskeySignIn />
+    </Screen>
+  );
+}
+
+export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedOAuthQuery: string }) {
+  const session = await householdSession();
+  if (!session) redirect("/connect/sign-in?" + signedOAuthQuery);
+  const request = await readMcpConnectionRequest(signedOAuthQuery, await headers());
+  if (!request)
+    return (
+      <Screen title="This request has expired">
+        <p>Start the connection again from your agent.</p>
+      </Screen>
+    );
+  const printers = await memberPrinters(session.user.id);
+  if (!printers.length)
+    return (
+      <Screen title="No printer to connect">
+        <p>Scan a claim slip or a member invitation to join a printer, then connect your agent again.</p>
+      </Screen>
+    );
+  return (
+    <Screen title={"Connect " + request.clientName}>
+      <p className="text-meta">
+        The app chose that name itself.
+        {request.clientIdHost && ` It is identified by ${request.clientIdHost}.`} After you decide, your browser
+        returns to {request.redirectDestination ?? "an app on this device"}.
+      </p>
+      <McpConnectionConsentForm
+        signedOAuthQuery={signedOAuthQuery}
+        clientName={request.clientName}
+        printers={printers}
+      />
     </Screen>
   );
 }

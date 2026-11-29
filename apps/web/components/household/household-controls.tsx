@@ -1,10 +1,11 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { createAuthClient } from "better-auth/client";
+import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { useRouter } from "next/navigation";
 import { KeyRound, LogOut, Plus, Printer } from "lucide-react";
-import { Confirm } from "@/components/printswarm/common";
+import { Choice, Confirm } from "@/components/printswarm/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,9 +16,16 @@ import {
   renamePrinter,
   signInDestination,
 } from "@/lib/household/actions";
-import { createScriptTokenAction, revokePrinterGrantAction } from "@/lib/print/actions";
+import {
+  approveMcpConnectionAction,
+  createScriptTokenAction,
+  declineMcpConnectionAction,
+  revokePrinterGrantAction,
+  type McpConnectionDecision,
+} from "@/lib/print/actions";
 
-const auth = createAuthClient({ plugins: [passkeyClient()] });
+// oauthProviderClient carries an agent's signed sign-in request through the passkey sign-in on /connect/sign-in.
+const auth = createAuthClient({ plugins: [passkeyClient(), oauthProviderClient()] });
 
 function useOperation() {
   const [pending, start] = useTransition();
@@ -60,6 +68,8 @@ export function PasskeySignIn() {
         onClick={() =>
           run(async () => {
             check(await auth.signIn.passkey());
+            // When an agent's sign-in request is in the address, Better Auth is already sending the browser on to it.
+            if (new URLSearchParams(window.location.search).has("sig")) return;
             router.replace(await signInDestination());
           })
         }
@@ -344,6 +354,93 @@ export function ScriptTokenControls({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+export function McpConnectionConsentForm({
+  signedOAuthQuery,
+  clientName,
+  printers,
+}: {
+  signedOAuthQuery: string;
+  clientName: string;
+  printers: { id: string; name: string }[];
+}) {
+  const { pending, run, feedback } = useOperation();
+  const [printerId, setPrinterId] = useState(printers[0].id);
+  const printer = printers.find((candidate) => candidate.id === printerId)!;
+  function decide(decision: () => Promise<McpConnectionDecision>) {
+    run(async () => {
+      const result = await decision();
+      if (result.outcome === "refused") throw new Error(result.reason);
+      // Better Auth hands the browser back to the client with the decision.
+      window.location.assign(result.continueAt);
+    });
+  }
+  return (
+    <div className="stack">
+      <Choice label="Printer" value={printerId} onChange={setPrinterId}>
+        {printers.map((candidate) => (
+          <option key={candidate.id} value={candidate.id}>
+            {candidate.name}
+          </option>
+        ))}
+      </Choice>
+      <p>
+        {clientName} can preview slips, print and read the status of its own prints at <strong>{printer.name}</strong>.
+      </p>
+      <div className="actions">
+        <Button disabled={pending} onClick={() => decide(() => approveMcpConnectionAction(signedOAuthQuery, printerId))}>
+          Allow access
+        </Button>
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() => decide(() => declineMcpConnectionAction(signedOAuthQuery))}
+        >
+          Deny
+        </Button>
+      </div>
+      {feedback}
+    </div>
+  );
+}
+
+export function McpConnectionList({
+  connections,
+}: {
+  connections: { id: string; displayLabel: string; createdDescription: string }[];
+}) {
+  const router = useRouter();
+  const { run, feedback } = useOperation();
+  return (
+    <div className="stack">
+      {feedback}
+      <ul className="household-members">
+        {connections.map((connection) => (
+          <li key={connection.id} className="row between">
+            <span>
+              {connection.displayLabel}{" "}
+              <span className="text-meta">· connected {connection.createdDescription}</span>
+            </span>
+            <Confirm
+              trigger="Disconnect"
+              triggerLabel={"Disconnect " + connection.displayLabel}
+              title={`Disconnect ${connection.displayLabel}?`}
+              description="It stops printing at once. To use it again, connect it again and choose a printer."
+              confirm="Disconnect"
+              onConfirm={() =>
+                run(async () => {
+                  if (!(await revokePrinterGrantAction(connection.id)))
+                    throw new Error("This connection is already disconnected.");
+                  router.refresh();
+                })
+              }
+            />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

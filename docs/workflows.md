@@ -68,7 +68,7 @@ The claim lives for 30 minutes. A replacement invalidates the earlier slip. The 
 
 ## Print from a script
 
-1. Sign in, open the printer console and choose **Connect a script**. Name a token and create it. Copy the token then, because it is shown once. Save it as `PRINTSWARM_TOKEN` in your shell.
+1. Sign in, open the printer console and choose **Connect an agent or a script**. Under **Your scripts**, name a token and create it. Copy the token then, because it is shown once. Save it as `PRINTSWARM_TOKEN` in your shell.
 2. Send a document. The token decides which printer it prints on.
 
    ```sh
@@ -87,13 +87,32 @@ The document format is published as JSON Schema at `/api/v1/print-document-schem
 
 A deployment behind Vercel Deployment Protection also needs `-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET"` on each request. Revoke a token on the same page. It also stops working when you leave the printer.
 
+## Print from your own agent
+
+Any agent that speaks MCP over HTTP can print: Claude, Claude Code, ChatGPT and others.
+
+1. Sign in, open the printer console and choose **Connect an agent or a script**. Copy the address under **Your agent**. It is the service origin followed by `/mcp`.
+2. Add that address to the agent as an MCP server. In Claude Code:
+
+   ```sh
+   claude mcp add --transport http printswarm "$PRINTSWARM_ORIGIN/mcp"
+   ```
+
+3. The agent opens a browser. Sign in with your passkey, choose a printer and choose **Allow access**.
+4. Ask the agent to print something. It has three tools: `preview_document` returns the slip as an image, `print_document` prints it and `get_print_job` reads a job's state.
+5. To stop it, choose **Disconnect** on the same page. Its next call is refused. Connecting again asks which printer again.
+
+An agent identifies itself with a Client ID Metadata Document, which is how Claude, Claude Code and ChatGPT sign in today. Dynamic Client Registration is off. The endpoint answers MCP revision 2026-07-28 and, without sessions, clients that still speak a 2025 revision.
+
+An agent cannot log in to Vercel, so Deployment Protection has to be off for the address it uses. Against a protected preview, an agent that sends custom headers can carry the bypass header instead.
+
 ## Test a pull request on its preview
 
 Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full` and `PRINTSWARM_VIRTUAL_PRINTERS=1`. Leave `PRINTSWARM_PROTOTYPE` unset. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
 
 1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
 2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
-3. Use **Connect a script** and the commands in [Print from a script](#print-from-a-script), adding the bypass header. The virtual printer shows the slip.
+3. Create a token on the **Connect** page and use the commands in [Print from a script](#print-from-a-script), adding the bypass header. The virtual printer shows the slip.
 
 Each branch has its own address, so each branch needs a fresh virtual printer and passkey. If two open branches carry different migrations, the second preview can end up with the wrong tables. Reset the preview database from its parent in Neon, then redeploy.
 

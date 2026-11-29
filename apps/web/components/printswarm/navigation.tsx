@@ -38,12 +38,7 @@ function Navigation({
   const isList = /^(?:\/todo(?:\/|$)|\/printers\/[^/]+\/todo(?:\/|$))/.test(path);
   const groupBase = path.match(/^\/groups\/[^/]+/)?.[0];
   const personId = path.match(/^\/groups\/[^/]+\/people\/([^/]+)/)?.[1] ?? query.get("fromPerson");
-  const consentPrinter =
-    path === "/connect/consent" &&
-    (owned.find((printer) => printer.id === query.get("printer")) ?? owned[0]);
-  const printerBase = consentPrinter
-    ? "/printers/" + consentPrinter.id
-    : path.match(/^\/printers\/[^/]+/)?.[0];
+  const printerBase = path.match(/^\/printers\/[^/]+/)?.[0];
   const activeDestination = isList
     ? "/todo"
     : groupBase && personId
@@ -124,7 +119,7 @@ function Navigation({
             const isCurrentPrinter = activeDestination === printerPath;
             const settingsPath = printerPath + "/settings";
             const consolePath = printerPath + "/console";
-            const inConnections = path === printerPath + "/connect" || path === "/connect/consent";
+            const inConnections = path === printerPath + "/connect";
             const inPrinterTools = path === settingsPath || path === consolePath || inConnections;
             return (
               <div key={printer.id} className="nav-destination">

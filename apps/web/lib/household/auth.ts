@@ -1,12 +1,20 @@
 import { betterAuth } from "better-auth/minimal";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { jwt } from "better-auth/plugins/jwt";
+import { cimd } from "@better-auth/cimd";
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { mcp } from "@better-auth/mcp";
 import { passkey } from "@better-auth/passkey";
 import { cookies, headers } from "next/headers";
+import { connection } from "next/server";
 import { betterAuthTables } from "@/db/schema";
 import { database } from "@/lib/database";
-import { serviceOrigin } from "@/lib/environment";
+import { mcpEndpoint, prototypeEnabled, serviceOrigin } from "@/lib/environment";
 import { activeAttempt, attemptCookie } from "./store";
+
+/** The one permission an MCP client asks for: preview and print on the chosen printer, and read its own jobs. */
+export const mcpPrintScope = "print";
 
 function configureAuth() {
   const origin = new URL(serviceOrigin());
@@ -20,6 +28,8 @@ function configureAuth() {
     trustedOrigins: [origin.origin],
     database: drizzleAdapter(database(), { provider: "pg", schema: betterAuthTables, transaction: true }),
     advanced: { cookiePrefix: "printswarm" },
+    // The JWT plugin exists only to sign MCP access tokens. Its own session-token route stays off.
+    disabledPaths: ["/token"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/passkey/verify-registration" || ctx.body?.createSession !== true) return;
@@ -78,11 +88,32 @@ function configureAuth() {
           },
         },
       }),
+      jwt({ disableSettingJwtHeader: true }),
+      // Lets an agent sign a person in over OAuth and receive tokens that work only at the MCP endpoint.
+      // Which printer a client may use is a printer_grant, chosen on the consent page.
+      mcp({
+        loginPage: "/connect/sign-in",
+        consentPage: "/connect/consent",
+        resource: mcpEndpoint(),
+        scopes: [mcpPrintScope, "offline_access"],
+        grantTypes: ["authorization_code", "refresh_token"],
+      }),
+      // A client identifies itself by the address of a metadata document it hosts, so nothing is registered ahead of time.
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
     ],
   });
 }
 let instance: ReturnType<typeof configureAuth> | undefined;
 export const householdAuth = () => (instance ??= configureAuth());
+
+/** OAuth discovery documents live at fixed addresses outside /api/auth. Their routes hand the request to Better Auth. */
+export async function serveOAuthMetadata(request: Request): Promise<Response> {
+  // Answer at request time. A prerendered copy would freeze the build's settings into the document.
+  await connection();
+  if (prototypeEnabled()) return new Response(null, { status: 404 });
+  return householdAuth().handler(request);
+}
+
 export async function householdSession() {
   const jar = await cookies();
   if (!jar.has("printswarm.session_token") && !jar.has("__Secure-printswarm.session_token")) return null;

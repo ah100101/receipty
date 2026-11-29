@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0, 1 and 2 are built. Step 3, the MCP server, is next.
+**Progress.** Steps 0 to 3 are built. Step 4, Eve, is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -25,6 +25,10 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Rendered bytes | Stored on the job row until USB accepts them. |
 | Document format | One Zod 4 schema in `lib/print/document.ts`. It gives the REST validator, the MCP tool input, the published JSON Schema and the TypeScript type. |
 | Callers | REST with a script token, MCP with Better Auth's `mcp()` plugin, and Eve. All three call the same functions in `lib/print/`. |
+| How an MCP client identifies itself | With a Client ID Metadata Document. Claude, Claude Code and ChatGPT all prefer it. Dynamic Client Registration stays off, because MCP deprecated it in revision 2026-07-28. |
+| Which printer an MCP client prints on | The one the person picks on the consent page. Better Auth would remember an approval and skip that page, so the approval is deleted once it has been used. Every connection asks again. |
+| What a verified MCP token proves | Who the person is and which client they approved. The route then looks up that pair's working grant on every request, so disconnecting takes effect at once. |
+| MCP protocol versions | Revision 2026-07-28, and stateless answers for clients that still speak a 2025 revision. No session store. |
 
 ### Eve
 
@@ -82,11 +86,11 @@ One row is one slip for one printer. It is the public job, the queue entry and t
 | `ownership_period_id` | uuid, references `printer_ownership` | The one printer this grant can print to. |
 | `user_id` | text, references `household_user` | Who created it. |
 | `display_label` | text | Shown in the Connect page. |
-| `script_token_hash` | text, unique | SHA-256 of a script token. The token is shown once. Becomes nullable in step 3. |
-| `oauth_client_id` | text, nullable | Added in step 3 for MCP connections. |
+| `script_token_hash` | text, unique, nullable | SHA-256 of a script token. The token is shown once. Null for an MCP connection. |
+| `oauth_client_id` | text, references `oauth_client`, nullable | The MCP client this grant is for. Null for a script token. |
 | `created_at`, `revoked_at` | timestamptz | |
 
-A grant works only while it is not revoked, its ownership period is open and its user is still a member of that printer. These are checked on every request, so leaving a printer or transferring it ends the grant with no cleanup job.
+A grant holds exactly one of the two credentials, which a check constraint enforces. A person has at most one working grant per MCP client, and connecting that client again replaces it. A grant works only while it is not revoked, its ownership period is open and its user is still a member of that printer. These are checked on every request, so leaving a printer or transferring it ends the grant with no cleanup job.
 
 ### Eve tables (step 4)
 
@@ -114,7 +118,7 @@ Errors use `application/problem+json` (RFC 9457). An invalid document returns `4
 
 ### MCP
 
-`/mcp` serves three tools over Streamable HTTP: `preview_document`, `print_document` and `get_print_job`. They call the same functions as REST and return the same job shape.
+`/mcp` serves three tools over Streamable HTTP: `preview_document`, `print_document` and `get_print_job`. They call the same functions as REST and return the same job shape. `print_document` takes the document and an `idempotencyKey`, which does the work of the REST header. A document the printer cannot print comes back as a tool error the agent can read.
 
 ### Device
 
@@ -176,7 +180,7 @@ Build:
 
 Done when a `curl` with a script token prints a note on the desk printer, the same request sent twice returns the same job, and the console shows it as USB accepted. This is checked on a virtual printer. The desk printer check waits for the operator.
 
-### Step 3. MCP server
+### Step 3. MCP server (done)
 
 Build:
 
@@ -184,7 +188,7 @@ Build:
 2. Add `app/mcp/route.ts` with the three tools, guarded by the plugin's `requireMcpAuth`.
 3. Show the MCP URL on the Connect page, with a list of connections and a revoke button.
 
-Done when Claude Code connects to `/mcp`, you approve one printer, and asking it to print a note produces paper. Revoking the connection makes its next call fail.
+Done when Claude Code connects to `/mcp`, you approve one printer, and asking it to print a note produces paper. Revoking the connection makes its next call fail. This is checked with the official MCP client SDK on a virtual printer, in both protocol revisions. Connecting Claude Code itself and the desk printer wait for the operator.
 
 ### Step 4. Eve prints
 
@@ -240,7 +244,6 @@ Only a person can do these.
 2. eve's docs do not say how to deploy service mode without the agent service.
 3. eve's documented default ends a session after 30 idle days and asks for private transcripts to be deleted when a session ends. Confirm this in `node_modules/eve/docs/` once eve is installed. If it holds, private chats need no cleanup code.
 4. eve's file memory has no call for the app to list or delete a person's memory. The person can ask Eve to forget something. If the app must delete memory itself, give `fileMemory()` a Postgres backend.
-5. Find which client registration Claude Code and ChatGPT use for MCP, then set the `mcp()` options to match.
 
 ## Out of this plan
 

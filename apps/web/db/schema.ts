@@ -104,6 +104,157 @@ export const householdPasskey = pgTable(
   (table) => [index("household_passkey_user").on(table.userId)],
 );
 
+// The tables below belong to Better Auth's MCP plugin, which signs an agent in over OAuth.
+// Its adapter reads and writes every column by these property names, so they follow its schema.
+
+/** The key pairs that sign MCP access tokens. Private keys are stored encrypted with the auth secret. */
+export const authSigningKey = pgTable("auth_signing_key", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  createdAt: instant("created_at").notNull(),
+  expiresAt: instant("expires_at"),
+  alg: text("alg"),
+  crv: text("crv"),
+});
+
+/** An MCP client such as an agent app. Its name, links and redirect addresses are its own claims. */
+export const oauthClient = pgTable("oauth_client", {
+  id: text("id").primaryKey(),
+  clientId: text("client_id").notNull().unique(),
+  clientSecret: text("client_secret"),
+  clientDiscoveryId: text("client_discovery_id"),
+  disabled: boolean("disabled").default(false),
+  skipConsent: boolean("skip_consent"),
+  enableEndSession: boolean("enable_end_session"),
+  subjectType: text("subject_type"),
+  scopes: text("scopes").array(),
+  clientCredentialsScopes: text("client_credentials_scopes").array(),
+  userId: text("user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+  createdAt: instant("created_at"),
+  updatedAt: instant("updated_at"),
+  name: text("name"),
+  uri: text("uri"),
+  icon: text("icon"),
+  contacts: text("contacts").array(),
+  tos: text("tos"),
+  policy: text("policy"),
+  softwareId: text("software_id"),
+  softwareVersion: text("software_version"),
+  softwareStatement: text("software_statement"),
+  redirectUris: text("redirect_uris").array().notNull(),
+  postLogoutRedirectUris: text("post_logout_redirect_uris").array(),
+  backchannelLogoutUri: text("backchannel_logout_uri"),
+  backchannelLogoutSessionRequired: boolean("backchannel_logout_session_required"),
+  tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
+  applicationType: text("application_type"),
+  jwks: text("jwks"),
+  jwksUri: text("jwks_uri"),
+  grantTypes: text("grant_types").array(),
+  responseTypes: text("response_types").array(),
+  requirePKCE: boolean("require_pkce"),
+  dpopBoundAccessTokens: boolean("dpop_bound_access_tokens").default(false),
+  referenceId: text("reference_id"),
+  metadata: jsonb("metadata"),
+});
+
+/** An API that tokens can be issued for. Printswarm has one: its MCP endpoint. */
+export const oauthResource = pgTable("oauth_resource", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull().unique(),
+  name: text("name").notNull(),
+  accessTokenTtl: integer("access_token_ttl"),
+  refreshTokenTtl: integer("refresh_token_ttl"),
+  signingAlgorithm: text("signing_algorithm"),
+  signingKeyId: text("signing_key_id"),
+  allowedScopes: text("allowed_scopes").array(),
+  customClaims: jsonb("custom_claims"),
+  dpopBoundAccessTokensRequired: boolean("dpop_bound_access_tokens_required").default(false),
+  disabled: boolean("disabled").default(false),
+  createdAt: instant("created_at"),
+  updatedAt: instant("updated_at"),
+  policyVersion: integer("policy_version").default(1),
+  metadata: jsonb("metadata"),
+});
+
+const oauthClientReference = () =>
+  text("client_id")
+    .notNull()
+    .references(() => oauthClient.clientId, { onDelete: "cascade" });
+
+export const oauthClientResource = pgTable(
+  "oauth_client_resource",
+  {
+    id: text("id").primaryKey(),
+    clientId: oauthClientReference(),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => oauthResource.identifier, { onDelete: "cascade" }),
+    metadata: jsonb("metadata"),
+    createdAt: instant("created_at"),
+  },
+  (table) => [uniqueIndex("oauth_client_resource_pair").on(table.clientId, table.resourceId)],
+);
+
+export const oauthRefreshToken = pgTable("oauth_refresh_token", {
+  id: text("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  clientId: oauthClientReference(),
+  sessionId: text("session_id").references(() => householdSession.id, { onDelete: "set null" }),
+  userId: householdUserReference(),
+  referenceId: text("reference_id"),
+  authorizationCodeId: text("authorization_code_id"),
+  resources: text("resources").array(),
+  requestedUserInfoClaims: text("requested_user_info_claims").array(),
+  expiresAt: instant("expires_at").notNull(),
+  createdAt: instant("created_at").notNull(),
+  revoked: instant("revoked"),
+  rotatedAt: instant("rotated_at"),
+  rotationReplayResponse: text("rotation_replay_response"),
+  rotationReplayExpiresAt: instant("rotation_replay_expires_at"),
+  authTime: instant("auth_time"),
+  confirmation: jsonb("confirmation"),
+  scopes: text("scopes").array().notNull(),
+});
+
+/** Only tokens issued without a resource land here. MCP access tokens are signed and never stored. */
+export const oauthAccessToken = pgTable("oauth_access_token", {
+  id: text("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  clientId: oauthClientReference(),
+  sessionId: text("session_id").references(() => householdSession.id, { onDelete: "set null" }),
+  userId: text("user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+  referenceId: text("reference_id"),
+  authorizationCodeId: text("authorization_code_id"),
+  resources: text("resources").array(),
+  requestedUserInfoClaims: text("requested_user_info_claims").array(),
+  refreshId: text("refresh_id").references(() => oauthRefreshToken.id, { onDelete: "cascade" }),
+  expiresAt: instant("expires_at").notNull(),
+  createdAt: instant("created_at").notNull(),
+  revoked: instant("revoked"),
+  confirmation: jsonb("confirmation"),
+  scopes: text("scopes").array().notNull(),
+});
+
+/** Written while a person approves a connection. Printswarm deletes the row afterwards, so every connection asks which printer. */
+export const oauthConsent = pgTable("oauth_consent", {
+  id: text("id").primaryKey(),
+  clientId: oauthClientReference(),
+  userId: text("user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+  referenceId: text("reference_id"),
+  resources: text("resources").array(),
+  requestedUserInfoClaims: text("requested_user_info_claims").array(),
+  scopes: text("scopes").array().notNull(),
+  createdAt: instant("created_at").notNull(),
+  updatedAt: instant("updated_at").notNull(),
+});
+
+/** Makes a client's signed sign-in assertion usable once. */
+export const oauthClientAssertion = pgTable("oauth_client_assertion", {
+  id: text("id").primaryKey(),
+  expiresAt: instant("expires_at").notNull(),
+});
+
 /** Better Auth's Drizzle adapter finds its tables by these model names. */
 export const betterAuthTables = {
   user: householdUser,
@@ -111,6 +262,14 @@ export const betterAuthTables = {
   session: householdSession,
   verification: householdVerification,
   passkey: householdPasskey,
+  jwks: authSigningKey,
+  oauthClient,
+  oauthResource,
+  oauthClientResource,
+  oauthRefreshToken,
+  oauthAccessToken,
+  oauthConsent,
+  oauthClientAssertion,
 };
 
 /** One household's stretch of owning a printer. A board has many over time and at most one open. */
@@ -143,7 +302,10 @@ export const printerMember = pgTable(
   (table) => [primaryKey({ columns: [table.periodId, table.userId] })],
 );
 
-/** One person's permission for a script to print on one printer. The token itself is never stored. */
+/**
+ * One person's permission for a script or an MCP client to print on one printer.
+ * A script holds a token, stored only as a hash. An MCP client signs in over OAuth and is known by its client ID.
+ */
 export const printerGrant = pgTable(
   "printer_grant",
   {
@@ -153,11 +315,22 @@ export const printerGrant = pgTable(
       .references(() => printerOwnership.id),
     userId: householdUserReference(),
     displayLabel: text("display_label").notNull(),
-    scriptTokenHash: text("script_token_hash").notNull().unique(),
+    scriptTokenHash: text("script_token_hash").unique(),
+    oauthClientId: text("oauth_client_id").references(() => oauthClient.clientId, { onDelete: "cascade" }),
     createdAt: instant("created_at").defaultNow().notNull(),
     revokedAt: instant("revoked_at"),
   },
-  (table) => [index("printer_grant_owner").on(table.userId, table.ownershipPeriodId)],
+  (table) => [
+    index("printer_grant_owner").on(table.userId, table.ownershipPeriodId),
+    // An MCP client prints on one printer per person. Connecting it again replaces the earlier grant.
+    uniqueIndex("printer_grant_mcp_connection")
+      .on(table.userId, table.oauthClientId)
+      .where(sql`${table.oauthClientId} IS NOT NULL AND ${table.revokedAt} IS NULL`),
+    check(
+      "printer_grant_one_credential",
+      sql`(${table.scriptTokenHash} IS NULL) <> (${table.oauthClientId} IS NULL)`,
+    ),
+  ],
 );
 
 /** One slip for one printer: the queue entry and the delivery record. */

@@ -16,6 +16,11 @@ export function serviceOrigin(): string {
   return configuredOrigin;
 }
 
+/** The address an agent connects to. MCP access tokens are issued for exactly this address. */
+export function mcpEndpoint(): string {
+  return serviceOrigin() + "/mcp";
+}
+
 /** Fixture screens for design review. They never run in production. */
 export function prototypeEnabled(): boolean {
   const enabled = process.env.PRINTSWARM_PROTOTYPE === "1";

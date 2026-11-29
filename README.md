@@ -41,7 +41,11 @@ Run `pnpm dev:printers` and open `http://localhost:3417/dev/printers`. It needs 
 
 ## Print from a script
 
-A member creates a token on the printer's **Connect a script** page and posts a document to the REST API. A retried request with the same `Idempotency-Key` returns the first job instead of printing twice. [Commands](docs/workflows.md#print-from-a-script)
+A member creates a token on the printer's **Connect** page and posts a document to the REST API. A retried request with the same `Idempotency-Key` returns the first job instead of printing twice. [Commands](docs/workflows.md#print-from-a-script)
+
+## Print from your own agent
+
+The same page shows the installation's MCP address. Add it to Claude, ChatGPT or another agent, sign in with your passkey and choose a printer. The agent can then preview slips, print them and check on its own prints. [Steps](docs/workflows.md#print-from-your-own-agent)
 
 ## Bring your own hardware
 
