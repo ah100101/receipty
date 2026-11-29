@@ -1,11 +1,10 @@
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
-import { scopedRegistration } from "../db/schema";
 import { createPublicKey, verify } from "node:crypto";
-import { deviceDatabase, randomSecret, secretHash } from "./device-store";
+import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { deviceRegistration as registration } from "@/db/schema";
+import { database } from "@/lib/database";
+import { serviceOrigin } from "@/lib/environment";
+import { randomSecret, secretHash } from "@/lib/secrets";
 
-import { deviceOrigin, printerScope } from "./printer-environment";
-
-const registration = scopedRegistration(printerScope());
 const secretPattern = /^[A-Za-z0-9_-]{43}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -30,7 +29,7 @@ async function readDeviceRequest(request: Request): Promise<DeviceRequest | null
 function validProof(publicKey: unknown, signature: unknown, operation: string, deviceId: string, nonce: string) {
   if (typeof publicKey !== "string" || !/^[A-Za-z0-9_-]{122}$/.test(publicKey)) return false;
   if (typeof signature !== "string" || !/^[A-Za-z0-9_-]{10,96}$/.test(signature)) return false;
-  const origin = deviceOrigin();
+  const origin = serviceOrigin();
   let key;
   try {
     key = createPublicKey({ key: Buffer.from(publicKey, "base64url"), format: "der", type: "spki" });
@@ -49,9 +48,9 @@ export async function enroll(request: Request) {
   if (!body || typeof body.grant !== "string" || !secretPattern.test(body.grant) ||
       typeof body.publicKey !== "string" ||
       !validProof(body.publicKey, body.signature, "enroll", body.deviceId, body.grant)) return denied();
-  const database = deviceDatabase();
+  const db = database();
   try {
-    const updated = await database.update(registration)
+    const updated = await db.update(registration)
       .set({ publicKey: body.publicKey, grantHash: null })
       .where(and(eq(registration.deviceId, body.deviceId), eq(registration.grantHash, secretHash(body.grant)),
         gt(registration.grantExpiresAt, sql`now()`), isNull(registration.revokedAt)))
@@ -67,9 +66,9 @@ export async function enroll(request: Request) {
 export async function challenge(request: Request) {
   const body = await readDeviceRequest(request);
   if (!body) return denied();
-  const database = deviceDatabase();
+  const db = database();
   // Concurrent requests share one unexpired challenge until a session consumes it.
-  const rows = await database.update(registration).set({
+  const rows = await db.update(registration).set({
     challenge: sql`CASE WHEN ${registration.challengeExpiresAt} > now() THEN ${registration.challenge} ELSE ${randomSecret()} END`,
     challengeExpiresAt: sql`CASE WHEN ${registration.challengeExpiresAt} > now() THEN ${registration.challengeExpiresAt} ELSE now() + interval '1 minute' END`,
   }).where(and(eq(registration.deviceId, body.deviceId), isNotNull(registration.publicKey), isNull(registration.revokedAt)))
@@ -80,14 +79,14 @@ export async function challenge(request: Request) {
 export async function session(request: Request) {
   const body = await readDeviceRequest(request);
   if (!body || typeof body.challenge !== "string" || !secretPattern.test(body.challenge)) return denied();
-  const database = deviceDatabase();
+  const db = database();
   const validChallenge = and(eq(registration.deviceId, body.deviceId), eq(registration.challenge, body.challenge),
     gt(registration.challengeExpiresAt, sql`now()`), isNull(registration.revokedAt));
-  const rows = await database.select({ publicKey: registration.publicKey }).from(registration).where(validChallenge);
+  const rows = await db.select({ publicKey: registration.publicKey }).from(registration).where(validChallenge);
   if (!rows.length || !validProof(rows[0].publicKey, body.signature, "session", body.deviceId, body.challenge)) return denied();
 
   const token = randomSecret();
-  const updated = await database.update(registration).set({
+  const updated = await db.update(registration).set({
     sessionHash: secretHash(token), sessionExpiresAt: sql`now() + interval '5 minutes'`,
     challenge: null, challengeExpiresAt: null,
   }).where(validChallenge).returning({ deviceId: registration.deviceId });
@@ -97,8 +96,8 @@ export async function session(request: Request) {
 export async function authenticatedDeviceId(request: Request) {
   const match = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") ?? "");
   if (!match) return null;
-  const database = deviceDatabase();
-  const rows = await database.select({ deviceId: registration.deviceId }).from(registration)
+  const db = database();
+  const rows = await db.select({ deviceId: registration.deviceId }).from(registration)
     .where(and(eq(registration.sessionHash, secretHash(match[1])), gt(registration.sessionExpiresAt, sql`now()`),
       isNull(registration.revokedAt)));
   return rows[0]?.deviceId ?? null;

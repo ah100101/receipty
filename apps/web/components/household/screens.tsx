@@ -4,8 +4,9 @@ import { and, eq, exists } from "drizzle-orm";
 import type { ReactNode } from "react";
 import { PrinterTile } from "@/components/printswarm/identity";
 import { householdSession } from "@/lib/household/auth";
-import { lookupClaim, memberPrinters, tables, uuidPattern } from "@/lib/household/store";
-import { deviceDatabase } from "@/lib/device-store";
+import { householdPasskey, householdUser, printerMember } from "@/db/schema";
+import { database } from "@/lib/database";
+import { lookupClaim, memberPrinters, uuidPattern } from "@/lib/household/store";
 import { AccountControls, ClaimForm, MemberControls, PrinterNameForm } from "./passkey-controls";
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
@@ -82,12 +83,12 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
   if (!printer) notFound();
   const members = welcome
     ? []
-    : await deviceDatabase()
-        .select({ name: tables.user.name, id: tables.user.id })
-        .from(tables.membership)
-        .innerJoin(tables.user, eq(tables.user.id, tables.membership.userId))
-        .where(and(eq(tables.membership.periodId, id), exists(memberPrinters(session.user.id, id))))
-        .orderBy(tables.user.name);
+    : await database()
+        .select({ name: householdUser.name, id: householdUser.id })
+        .from(printerMember)
+        .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
+        .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
+        .orderBy(householdUser.name);
   return welcome ? (
     <Screen title="Make this printer yours">
       <PrinterNameForm id={id} initialName={printer.name} />
@@ -122,10 +123,10 @@ export async function AccountScreen() {
   if (!session) redirect("/");
   const [printers, keys] = await Promise.all([
     memberPrinters(session.user.id),
-    deviceDatabase()
-      .select({ id: tables.passkey.id })
-      .from(tables.passkey)
-      .where(eq(tables.passkey.userId, session.user.id)),
+    database()
+      .select({ id: householdPasskey.id })
+      .from(householdPasskey)
+      .where(eq(householdPasskey.userId, session.user.id)),
   ]);
   return (
     <Screen title={session.user.name}>

@@ -54,14 +54,15 @@ const env = {
 delete env.VERCEL;
 delete env.VERCEL_ENV;
 delete env.PRINTSWARM_LOCAL_PRINTER;
-let server, browser, publicationDatabase;
+let server, browser;
 const device = createTestPrinterClient(origin, env);
 
 async function slipFor(printer) {
   const [row] =
-    await db`select c.id, pending_receipt from printer_claim c join printer_ownership p on c.period_id = p.id
+    await db`select c.id, j.escpos_bytes from printer_claim c join printer_ownership p on c.period_id = p.id
+    join print_job j on j.id = c.print_job_id
     where p.device_id = ${printer.deviceId} and c.replaced_at is null`;
-  const link = await readPrintedUrl(Buffer.from(row.pending_receipt, "base64"));
+  const link = await readPrintedUrl(row.escpos_bytes);
   assert.ok(link.startsWith(origin + "/claim/" + row.id + "#"));
   return link;
 }
@@ -139,27 +140,6 @@ try {
     403,
   );
   const first = await newPrinter();
-  // Simulate failure on both sides of queue acceptance, using the same pending database row.
-  process.env.DATABASE_URL = url;
-  const { publishPendingClaim } = await import("../lib/household/claim-paper.ts");
-  const { deviceDatabase } = await import("../lib/device-store.ts");
-  const uploads = [];
-  publicationDatabase = deviceDatabase();
-  {
-    for (const outcome of ["unavailable", "response lost", "confirmed"]) {
-      const publication = publishPendingClaim(first.printer.deviceId, async (_deviceId, _suffix, request) => {
-        uploads.push([request.headers["Vqs-Idempotency-Key"], Buffer.from(request.body).toString("base64")]);
-        if (outcome === "response lost") throw new Error("test response lost");
-        return new Response(null, { status: outcome === "unavailable" ? 503 : 201 });
-      });
-      if (outcome === "confirmed") await publication;
-      else await assert.rejects(publication, /503|test response lost/);
-    }
-    assert.equal(uploads.length, 3);
-    assert.deepEqual(uploads[0], uploads[1]);
-    assert.deepEqual(uploads[1], uploads[2]);
-    assert.equal((await db`select pending_receipt from printer_claim`)[0].pending_receipt, null);
-  }
   const replacing = { replacementRequest: randomUUID() };
   assert.equal((await device.post("claim", replacing, first.token)).status, 204);
   const slip = await slipFor(first.printer);
@@ -353,32 +333,15 @@ try {
   async function printInvitation(person) {
     await person.page.getByRole("button", { name: "Print invitation" }).click();
     await person.page.getByText("Invitation queued.", { exact: false }).waitFor();
-    if (process.argv.includes("--with-queue")) {
-      const token = await device.authenticate(first.printer);
-      for (let pollNumber = 0; pollNumber < 30; pollNumber++) {
-        const poll = await device.post("poll", {}, token);
-        if (poll.status === 204) {
-          await delay(1000);
-          continue;
-        }
-        assert.equal(poll.status, 200);
-        const job = await device.post("download", await poll.json(), token);
-        assert.equal(job.status, 200);
-        const address = await readPrintedUrl(Buffer.from(await job.arrayBuffer()));
-        const ack = await device.post("acknowledge", { lease: job.headers.get("x-printswarm-lease") }, token);
-        assert.equal(ack.status, 204);
-        assert.ok(address.startsWith(origin + "/printers/" + owner.id + "/member-invites/"));
-        return address;
-      }
-      throw new Error("Timed out waiting for the member invitation in the print queue");
-    }
-    let address;
-    await publishPendingClaim(first.printer.deviceId, async (deviceId, _, request) => {
-      assert.equal(deviceId, first.printer.deviceId);
-      address = await readPrintedUrl(Buffer.from(request.body));
-      return new Response(null, { status: 201 });
-    });
-    assert.ok(address?.startsWith(origin + "/printers/" + owner.id + "/member-invites/"));
+    const token = await device.authenticate(first.printer);
+    const poll = await device.post("poll", {}, token);
+    assert.equal(poll.status, 200);
+    const job = await device.post("download", await poll.json(), token);
+    assert.equal(job.status, 200);
+    const address = await readPrintedUrl(Buffer.from(await job.arrayBuffer()));
+    const ack = await device.post("acknowledge", { lease: job.headers.get("x-printswarm-lease") }, token);
+    assert.equal(ack.status, 204);
+    assert.ok(address.startsWith(origin + "/printers/" + owner.id + "/member-invites/"));
     return address;
   }
   const consolePath = origin + "/printers/" + owner.id + "/console";
@@ -444,7 +407,6 @@ try {
     server.kill();
     await ended;
   }
-  await publicationDatabase?.$client.end();
   await db.end();
   await cluster.stop();
   await rm(directory, { recursive: true, force: true });

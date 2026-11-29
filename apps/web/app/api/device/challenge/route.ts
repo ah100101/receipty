@@ -1,1 +1,1 @@
-export { challenge as POST } from "../../../../lib/device-auth";
+export { challenge as POST } from "@/lib/device-auth";

@@ -1,13 +1,18 @@
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
-import { scopedRegistration } from "../../db/schema.ts";
-import { householdTables } from "../../db/household.ts";
-import { deviceDatabase, randomSecret, secretHash } from "../device-store.ts";
-import { printerScope } from "../printer-environment.ts";
+import {
+  claimSignupAttempt as attempt,
+  deviceRegistration as device,
+  householdSession,
+  householdUser as user,
+  printerClaim as claim,
+  printerMember as membership,
+  printerOwnership as period,
+} from "@/db/schema";
+import { database } from "@/lib/database";
+import { cancelPendingPrintJobs } from "@/lib/print/jobs";
+import { randomSecret, secretHash } from "@/lib/secrets";
 
-export const tables = householdTables(printerScope());
 export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const { user, attempt, claim, period, membership } = tables;
-const device = scopedRegistration(printerScope());
 const claimDetails = {
   id: claim.id,
   digest: claim.digest,
@@ -20,7 +25,7 @@ export const attemptCookie = "printswarm_signup";
 
 export async function lookupClaim(id: string) {
   if (!uuidPattern.test(id)) return null;
-  const [row] = await deviceDatabase()
+  const [row] = await database()
     .select({ claim: claimDetails, period })
     .from(claim)
     .innerJoin(period, eq(period.id, claim.periodId))
@@ -43,7 +48,7 @@ function claimIsOpen(row: Awaited<ReturnType<typeof lookupClaim>>) {
 export async function startSignup(id: string, code: string, name: string) {
   const row = await lookupClaim(id);
   if (!row || !claimIsOpen(row) || row.claim.digest !== secretHash(code)) return null;
-  const db = deviceDatabase();
+  const db = database();
   const cookie = randomSecret();
   await db.transaction(async (tx) => {
     await tx.delete(attempt).where(lt(attempt.expiresAt, sql`now()`));
@@ -62,7 +67,7 @@ export async function startSignup(id: string, code: string, name: string) {
 
 export async function activeAttempt(cookie: string | undefined) {
   if (!cookie) return null;
-  const [row] = await deviceDatabase()
+  const [row] = await database()
     .select({ attempt, claim: claimDetails, period })
     .from(attempt)
     .innerJoin(claim, eq(claim.id, attempt.claimId))
@@ -81,15 +86,15 @@ export async function activeAttempt(cookie: string | undefined) {
 // Serialize membership changes with redemption and revalidate the session before admission.
 export async function redeemClaim(id: string, code: string, identity: { userId: string; sessionId: string }) {
   if (!uuidPattern.test(id)) return null;
-  return deviceDatabase().transaction(async (tx) => {
+  return database().transaction(async (tx) => {
     const [session] = await tx
       .select()
-      .from(tables.session)
+      .from(householdSession)
       .where(
         and(
-          eq(tables.session.id, identity.sessionId),
-          eq(tables.session.userId, identity.userId),
-          gt(tables.session.expiresAt, sql`now()`),
+          eq(householdSession.id, identity.sessionId),
+          eq(householdSession.userId, identity.userId),
+          gt(householdSession.expiresAt, sql`now()`),
         ),
       )
       .for("share");
@@ -118,9 +123,9 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
     if (Boolean(current.invitedBy) !== Boolean(ownership.firstMember)) return null;
     if (current.replacedAt || current.expiresAt <= new Date()) return null;
     if (member) return ownership.id;
-    const spent = await tx
+    const [spent] = await tx
       .update(claim)
-      .set({ redeemedBy: identity.userId, pendingReceipt: null })
+      .set({ redeemedBy: identity.userId })
       .where(
         and(
           eq(claim.id, id),
@@ -129,8 +134,10 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
           gt(claim.expiresAt, sql`now()`),
         ),
       )
-      .returning({ id: claim.id });
-    if (!spent.length) return null;
+      .returning({ printJobId: claim.printJobId });
+    if (!spent) return null;
+    // A spent code must not print again after a lost acknowledgment.
+    if (spent.printJobId) await cancelPendingPrintJobs(tx, [spent.printJobId]);
     if (!current.invitedBy)
       await tx.update(period).set({ firstMember: identity.userId }).where(eq(period.id, ownership.id));
     await tx.insert(membership).values({ userId: identity.userId, periodId: ownership.id });
@@ -143,7 +150,7 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
 }
 
 export async function leaveMembership(periodId: string, userId: string) {
-  return deviceDatabase().transaction(async (tx) => {
+  return database().transaction(async (tx) => {
     const [open] = await tx
       .select({ id: period.id })
       .from(period)
@@ -155,9 +162,9 @@ export async function leaveMembership(periodId: string, userId: string) {
       .where(and(eq(membership.periodId, periodId), eq(membership.userId, userId)))
       .returning({ id: membership.userId });
     if (!removed.length) return false;
-    await tx
+    const retiredInvitations = await tx
       .update(claim)
-      .set({ replacedAt: sql`now()`, pendingReceipt: null })
+      .set({ replacedAt: sql`now()` })
       .where(
         and(
           eq(claim.periodId, periodId),
@@ -165,13 +172,18 @@ export async function leaveMembership(periodId: string, userId: string) {
           isNull(claim.redeemedBy),
           isNull(claim.replacedAt),
         ),
-      );
+      )
+      .returning({ printJobId: claim.printJobId });
+    await cancelPendingPrintJobs(
+      tx,
+      retiredInvitations.flatMap((invitation) => (invitation.printJobId ? [invitation.printJobId] : [])),
+    );
     return true;
   });
 }
 
 export function memberPrinters(userId: string, periodId?: string) {
-  return deviceDatabase()
+  return database()
     .select({ id: period.id, name: period.name })
     .from(period)
     .innerJoin(membership, eq(membership.periodId, period.id))

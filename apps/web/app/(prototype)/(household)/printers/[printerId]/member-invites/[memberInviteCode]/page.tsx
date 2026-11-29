@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { prototypeEnabled } from "@/lib/printer-environment";
+import { prototypeEnabled } from "@/lib/environment";
 import { ClaimScreen } from "@/components/household/screens";
 import { MemberInvite } from "@/components/printswarm/onboarding";
 export const metadata = { title: "Printer invitation" };

@@ -3,26 +3,22 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { passkey } from "@better-auth/passkey";
 import { cookies, headers } from "next/headers";
-import { deviceDatabase } from "../device-store";
-import { deviceOrigin } from "../printer-environment";
-import { activeAttempt, attemptCookie, tables } from "./store";
+import { betterAuthTables } from "@/db/schema";
+import { database } from "@/lib/database";
+import { serviceOrigin } from "@/lib/environment";
+import { activeAttempt, attemptCookie } from "./store";
 
 function configureAuth() {
-  const origin = new URL(deviceOrigin());
+  const origin = new URL(serviceOrigin());
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32)
     throw new Error("Set BETTER_AUTH_SECRET to a random secret of at least 32 characters.");
-  if (
-    origin.origin !== deviceOrigin() ||
-    (origin.protocol !== "https:" && origin.hostname !== "localhost")
-  )
-    throw new Error("Household passkeys require a canonical HTTPS origin or localhost.");
   return betterAuth({
     appName: "Printswarm",
     secret,
     baseURL: origin.origin,
     trustedOrigins: [origin.origin],
-    database: drizzleAdapter(deviceDatabase(), { provider: "pg", schema: tables, transaction: true }),
+    database: drizzleAdapter(database(), { provider: "pg", schema: betterAuthTables, transaction: true }),
     advanced: { cookiePrefix: "printswarm" },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {

@@ -1,19 +1,12 @@
 "use server";
 import { cookies } from "next/headers";
 import { householdSession } from "./auth";
-import {
-  attemptCookie,
-  leaveMembership,
-  memberPrinters,
-  redeemClaim,
-  startSignup,
-  tables,
-  uuidPattern,
-} from "./store";
-import { issueMemberInvitation } from "./claim-paper";
-import { deviceOrigin, prototypeEnabled } from "../printer-environment";
-import { deviceDatabase } from "../device-store";
 import { and, eq, exists, isNull } from "drizzle-orm";
+import { printerMember, printerOwnership } from "@/db/schema";
+import { database } from "@/lib/database";
+import { prototypeEnabled, serviceOrigin } from "@/lib/environment";
+import { issueMemberInvitation } from "./claim-paper";
+import { attemptCookie, leaveMembership, memberPrinters, redeemClaim, startSignup, uuidPattern } from "./store";
 
 export async function prepareSignup(id: string, secret: string, name: string) {
   if (
@@ -31,7 +24,7 @@ export async function prepareSignup(id: string, secret: string, name: string) {
   if (!token) return false;
   (await cookies()).set(attemptCookie, token, {
     httpOnly: true,
-    secure: deviceOrigin().startsWith("https:"),
+    secure: serviceOrigin().startsWith("https:"),
     sameSite: "strict",
     path: "/api/auth",
     maxAge: 300,
@@ -89,23 +82,22 @@ export async function renamePrinter(id: string, name: string) {
     return false;
   const session = await householdSession();
   if (!session) return false;
-  const { period, membership } = tables;
-  const db = deviceDatabase();
+  const db = database();
   const changed = await db
-    .update(period)
+    .update(printerOwnership)
     .set({ name: name.trim() })
     .where(
       and(
-        eq(period.id, id),
-        isNull(period.closedAt),
+        eq(printerOwnership.id, id),
+        isNull(printerOwnership.closedAt),
         exists(
           db
             .select()
-            .from(membership)
-            .where(and(eq(membership.periodId, period.id), eq(membership.userId, session.user.id))),
+            .from(printerMember)
+            .where(and(eq(printerMember.periodId, printerOwnership.id), eq(printerMember.userId, session.user.id))),
         ),
       ),
     )
-    .returning({ id: period.id });
+    .returning({ id: printerOwnership.id });
   return changed.length === 1;
 }

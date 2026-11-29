@@ -26,7 +26,6 @@
     "@better-auth/passkey": "1.7.28",
     "@mediapipe/tasks-vision": "1.2.3",
     "@shadcn/react": "^0.3.1",
-    "@vercel/oidc": "4.0.9",
     "better-auth": "1.7.28",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

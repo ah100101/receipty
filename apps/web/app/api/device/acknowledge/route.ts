@@ -1,1 +1,1 @@
-export { acknowledge as POST } from "../../../../lib/print-queue";
+export { acknowledge as POST } from "@/lib/print/mailbox";

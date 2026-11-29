@@ -2,7 +2,7 @@ import { PasskeySignIn } from "@/components/household/passkey-controls";
 import { householdSession } from "@/lib/household/auth";
 import Link from "next/link";
 import { connection } from "next/server";
-import { printerScope, prototypeEnabled } from "@/lib/printer-environment";
+import { prototypeEnabled, virtualPrintersEnabled } from "@/lib/environment";
 
 export default async function Setup({ searchParams }: PageProps<"/setup">) {
   await connection();
@@ -11,7 +11,7 @@ export default async function Setup({ searchParams }: PageProps<"/setup">) {
   return (
     <main className="household-screen stack">
       <h1>Printswarm</h1>
-      {printerScope() && (
+      {virtualPrintersEnabled() && (
         <p>
           <a href="/dev/printers">Open virtual printers</a>
         </p>

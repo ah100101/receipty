@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deviceOrigin, printerScope } from "../../../../lib/printer-environment";
-import { randomSecret, secretHash } from "../../../../lib/device-store";
-import { startPrinter, changePaperState, listPrinters, queueFixture, receiptImage, tickPrinter } from "../../../../lib/virtual-printer/station";
+import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
+import { randomSecret, secretHash } from "@/lib/secrets";
+import { startPrinter, changePaperState, listPrinters, queueFixture, receiptImage, tickPrinter } from "@/lib/virtual-printer/station";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -12,7 +12,7 @@ function ownerCookie(req: NextRequest) {
   return cookie && /^[\w-]{43}$/.test(cookie) ? cookie : null;
 }
 export async function GET(req: NextRequest) {
-  if (!printerScope()) return empty(404);
+  if (!virtualPrintersEnabled()) return empty(404);
   const cookie = ownerCookie(req);
   const attempt = req.nextUrl.searchParams.get("receipt");
   if (attempt !== null) {
@@ -33,8 +33,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!printerScope()) return empty(404);
-  if (req.headers.get("origin") !== deviceOrigin() || !req.headers.get("content-type")?.startsWith("application/json")) return empty(403);
+  if (!virtualPrintersEnabled()) return empty(404);
+  if (req.headers.get("origin") !== serviceOrigin() || !req.headers.get("content-type")?.startsWith("application/json")) return empty(403);
   let input;
   try { input = await req.json(); } catch { return empty(400); }
   if (!input || typeof input !== "object") return empty(400);
@@ -42,8 +42,8 @@ export async function POST(req: NextRequest) {
   if (input.action === "start") {
     const cookie = existingCookie || randomSecret();
     const response = NextResponse.json({ id: await startPrinter(secretHash(cookie)) });
-    if (!existingCookie) response.cookies.set(cookieName, cookie, { httpOnly: true, secure: process.env.VERCEL_ENV === "preview",
-      sameSite: "strict", path: "/dev/printers", maxAge: 60 * 60 * 24 * 7 });
+    if (!existingCookie) response.cookies.set(cookieName, cookie, { httpOnly: true, sameSite: "strict", path: "/dev/printers",
+      maxAge: 60 * 60 * 24 * 7 });
     return response;
   }
   if (!existingCookie) return empty(403);

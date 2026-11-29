@@ -1,7 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { prototypeEnabled } from "@/lib/printer-environment";
+import { prototypeEnabled } from "@/lib/environment";
 
 // Next renders layouts and pages in parallel. Gate both before serializing fixture content.
 export async function requirePrototype() {

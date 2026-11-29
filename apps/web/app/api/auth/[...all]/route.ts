@@ -1,5 +1,5 @@
 import { householdAuth } from "@/lib/household/auth";
-import { prototypeEnabled } from "@/lib/printer-environment";
+import { prototypeEnabled } from "@/lib/environment";
 
 // Expose only the ceremonies used by the household UI. Credential deletion and public signup are closed.
 const paths = new Set([

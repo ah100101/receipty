@@ -1,1 +1,1 @@
-export { poll as POST } from "../../../../lib/print-queue";
+export { poll as POST } from "@/lib/print/mailbox";

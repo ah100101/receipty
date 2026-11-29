@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { prototypeEnabled } from "@/lib/printer-environment";
+import { prototypeEnabled } from "@/lib/environment";
 import { AccountScreen } from "@/components/household/screens";
 import { Account } from "@/components/printswarm/settings";
 export const metadata = { title: "Account" };

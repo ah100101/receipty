@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { ArrowUpRight } from "lucide-react";
 import { HomeSignIn } from "@/components/printswarm/home-sign-in";
 import { Slip } from "@/components/printswarm/slip";
-import { prototypeEnabled } from "@/lib/printer-environment";
+import { prototypeEnabled } from "@/lib/environment";
 import { messageDocument } from "@/lib/prototype/print-document";
 import styles from "./home.module.css";
 
