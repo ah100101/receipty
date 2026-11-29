@@ -40,7 +40,7 @@ For the planned ownership reset, anyone at the running board can hold BOOT for 3
 
 ## Local device protocol
 
-The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after a successful production build. Preview deployments share the one database and never migrate it. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
+The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after every successful build, against that environment's database. Production has its own, and all previews share one. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
 
 | POST path under `/api/device/` | Request | Success |
 | --- | --- | --- |

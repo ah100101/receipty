@@ -40,12 +40,12 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 
 | Question | Decision |
 | --- | --- |
-| Database | One Neon database. Migrations run on production deploys only. |
+| Database | Two Neon databases: production's, and one shared by every preview. Each environment's build migrates its own. |
 | Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
 | Routes | Live routes are in `app/(web)/(app)/`. Fixture screens are in `app/(web)/(review)/`, and one is deleted when its live version ships. |
 | Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
 | Workflow and Blob | Vercel Workflow arrives with reply deadlines (step 5). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
-| Sign-in on previews | Sign-in works on the production origin only. Preview deployments share the production database and never migrate it, so a preview of a branch with a new migration can fail. This is accepted until a second database exists (step 7). |
+| Previews | A preview takes its origin from Vercel's branch URL, so passkeys made on a preview stay there. Every preview shares one database, so two open branches with different migrations collide. Reset the preview database when that happens. [How to test on a preview](workflows.md#test-a-pull-request-on-its-preview) |
 
 ## Data model
 
@@ -155,8 +155,8 @@ Commit the working tree and tag it `prototype-v1`. The tag is the visual referen
 Build:
 
 1. Define every table once with `pgTable` in `db/schema.ts`. Remove `printerScope()`, `scopedRegistration()` and `householdTables(scope)` from the 14 files that use them.
-2. Run migrations only when `VERCEL_ENV` is `production`.
-3. Turn the virtual printer page and its two tables on with `PRINTSWARM_VIRTUAL_PRINTERS=1`. They are a local development tool and refuse to run on Vercel, because one can enroll a device without an operator.
+2. Run migrations in every build. Production and Preview point at different databases.
+3. Turn the virtual printer page and its two tables on with `PRINTSWARM_VIRTUAL_PRINTERS=1`. They run locally and on previews. They refuse to run in production, because one can enroll a device without an operator.
 4. Add `print_job`. Write poll, download and acknowledge in `lib/print/mailbox.ts` against it.
 5. Issue a claim or invitation slip by inserting the claim row and its `print_job` row in one transaction.
 
@@ -220,7 +220,7 @@ Add the `photo` element, Blob storage for photos, clips and keepsakes, and the b
 ### Step 7. Before a real recipient
 
 1. Choose the final domain. Passkeys and each board's signed identity bind to the hostname.
-2. Add a second database for testing.
+2. Give the preview database an empty parent, so previews stop starting from a copy of production's data.
 3. Build ownership transfer: the 30-second reset closes the ownership period.
 4. Add a LICENSE, ESLint, and one CI job that runs typecheck, lint and build.
 5. Add Vercel Firewall rate limits on `/api/v1/*`, `/mcp` and `/api/device/*`.

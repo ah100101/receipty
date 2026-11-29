@@ -1,5 +1,5 @@
 import { authorizeRequest, noStore, problem, readPrintDocument, renderProblem } from "@/lib/print/http";
-import { submitPrintJob, type SubmitPrintJobResult } from "@/lib/print/jobs";
+import { submitPrintJob, type SubmitPrintJobResult } from "@/lib/print/submit";
 
 const idempotencyKeyPattern = /^[\x21-\x7e]{1,255}$/;
 

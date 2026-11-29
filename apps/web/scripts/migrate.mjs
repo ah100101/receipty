@@ -6,12 +6,7 @@ import postgres from "postgres";
 
 import { virtualPrintersEnabled } from "../lib/environment.ts";
 
-// Every deployment shares one database, so only a production deploy may change its shape.
-if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
-  console.log(`Skipping database migrations for the ${process.env.VERCEL_ENV} environment.`);
-  process.exit(0);
-}
-
+// Each environment migrates its own database. Production has one, and every preview shares another.
 const url = process.env.DATABASE_URL_UNPOOLED;
 if (!url) throw new Error("Set DATABASE_URL_UNPOOLED to the direct Postgres connection string for migrations");
 

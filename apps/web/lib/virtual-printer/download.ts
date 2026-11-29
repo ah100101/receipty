@@ -4,17 +4,19 @@ import net from "node:net";
 import tls from "node:tls";
 import { Readable } from "node:stream";
 
-export async function downloadLikeBoard(origin: string, body: object, token: string) {
+export async function downloadLikeBoard(origin: string, body: object, token: string, protectionBypass?: string) {
   const url = new URL(origin);
   const secure = url.protocol === "https:";
   if (!secure && (url.protocol !== "http:" || url.hostname !== "localhost")) throw new Error("Device download requires a trusted origin");
-  if (/[\r\n]/.test(token)) throw new Error("Invalid HTTP credential");
+  for (const credential of [token, protectionBypass ?? ""])
+    if (/[\r\n]/.test(credential)) throw new Error("Invalid HTTP credential");
   const socket = secure
     ? tls.connect({ host: url.hostname, port: Number(url.port || 443), servername: url.hostname, ALPNProtocols: ["http/1.1"] })
     : net.connect({ host: url.hostname, port: Number(url.port || 80) });
   const data = JSON.stringify(body);
   const headers = ["POST /api/device/download HTTP/1.0", "Host: " + url.host, "Authorization: Bearer " + token,
     "Content-Type: application/json", "Accept-Encoding: identity", "Connection: close", "Content-Length: " + Buffer.byteLength(data)];
+  if (protectionBypass) headers.push("x-vercel-protection-bypass: " + protectionBypass);
   socket.setTimeout(10000, () => socket.destroy(new Error("Device download timed out")));
   const source = socket[Symbol.asyncIterator]();
   try {

@@ -1,5 +1,12 @@
-/** The service's one canonical origin. Passkeys, device signatures and printed links all bind to it. */
+/** The service's canonical origin. Passkeys, device signatures and printed links all bind to it. */
 export function serviceOrigin(): string {
+  // Each preview branch is its own origin, so passkeys made on one preview stay on that preview.
+  if (process.env.VERCEL_ENV === "preview") {
+    const branchHost = process.env.VERCEL_BRANCH_URL;
+    if (!branchHost)
+      throw new Error("A preview needs VERCEL_BRANCH_URL: deploy it from a Git branch with system environment variables on");
+    return "https://" + branchHost;
+  }
   const configuredOrigin = process.env.PRINTSWARM_SERVICE_ORIGIN;
   if (!configuredOrigin)
     throw new Error("Set PRINTSWARM_SERVICE_ORIGIN to this service's origin, for example https://print.example.com");
@@ -17,10 +24,10 @@ export function prototypeEnabled(): boolean {
   return enabled;
 }
 
-/** Software printers for local development. They can enroll devices without an operator, so they never run on Vercel. */
+/** Software printers for development and previews. They can enroll devices without an operator, so they never run in production. */
 export function virtualPrintersEnabled(): boolean {
   const enabled = process.env.PRINTSWARM_VIRTUAL_PRINTERS === "1";
-  if (enabled && process.env.VERCEL)
-    throw new Error("PRINTSWARM_VIRTUAL_PRINTERS is a local development setting and must not be set on Vercel");
+  if (enabled && process.env.VERCEL_ENV === "production")
+    throw new Error("PRINTSWARM_VIRTUAL_PRINTERS must be disabled in production");
   return enabled;
 }

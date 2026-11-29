@@ -41,8 +41,8 @@ export async function POST(req: NextRequest) {
   if (input.action === "start") {
     const cookie = existingCookie || randomSecret();
     const response = NextResponse.json({ id: await startPrinter(secretHash(cookie)) });
-    if (!existingCookie) response.cookies.set(cookieName, cookie, { httpOnly: true, sameSite: "strict", path: "/dev/printers",
-      maxAge: 60 * 60 * 24 * 7 });
+    if (!existingCookie) response.cookies.set(cookieName, cookie, { httpOnly: true, secure: serviceOrigin().startsWith("https:"),
+      sameSite: "strict", path: "/dev/printers", maxAge: 60 * 60 * 24 * 7 });
     return response;
   }
   if (!existingCookie) return empty(403);

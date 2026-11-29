@@ -58,7 +58,7 @@ Open http://localhost:3000/setup for the hardware setup page. The full-mode welc
 2. Open the localhost station URL printed by the command, start a virtual printer and choose **Print claim slip**. Open the QR URL from its paper in a browser on that computer. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
 4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
-5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin, so sign-in works there only. Migrations run on production deploys.
+5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin. A preview uses its branch URL as its origin instead, and every build migrates its own environment's database.
 
 For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
@@ -86,6 +86,16 @@ The claim lives for 30 minutes. A replacement invalidates the earlier slip. The 
 The document format is published as JSON Schema at `/api/v1/print-document-schema`. Elements are `heading`, `text`, `caption`, `tag`, `qr` and `divider`, plus `row` and `stack` to group them. Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field. The slip font covers Latin and Cyrillic text, and a document with other characters, such as emoji, is refused with the characters named.
 
 A deployment behind Vercel Deployment Protection also needs `-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET"` on each request. Revoke a token on the same page. It also stops working when you leave the printer.
+
+## Test a pull request on its preview
+
+Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full` and `PRINTSWARM_VIRTUAL_PRINTERS=1`. Leave `PRINTSWARM_PROTOTYPE` unset. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
+
+1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
+2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
+3. Use **Connect a script** and the commands in [Print from a script](#print-from-a-script), adding the bypass header. The virtual printer shows the slip.
+
+Each branch has its own address, so each branch needs a fresh virtual printer and passkey. If two open branches carry different migrations, the second preview can end up with the wrong tables. Reset the preview database from its parent in Neon, then redeploy.
 
 ## Verify device authentication locally
 

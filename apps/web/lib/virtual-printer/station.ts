@@ -8,8 +8,8 @@ import { downloadLikeBoard } from "./download";
 import { openSession, pollOnce, type Fault, type DeviceCall, type SaveAttempt } from "./bridge";
 import { renderPaper } from "./paper";
 
-// Software printers for local development. Each one holds a real device identity and talks to
-// the same device routes as the ESP32.
+// Software printers for development and previews. Each one holds a real device identity and
+// talks to the same device routes as the ESP32.
 
 function sqlClient() {
   if (!virtualPrintersEnabled()) throw new Error("Virtual printers are disabled");
@@ -81,12 +81,17 @@ export async function tickPrinter(owner: string, deviceId: string, fault: Fault,
   const sql = sqlClient();
   const cycle = randomUUID();
   const origin = serviceOrigin();
+  // A preview sits behind Vercel's login. Vercel gives the deployment this secret to call itself.
+  const protectionBypass = process.env.VERCEL_ENV === "preview" ? process.env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
+  if (process.env.VERCEL_ENV === "preview" && !protectionBypass)
+    throw new Error("Create a Protection Bypass for Automation secret in the Vercel project so virtual printers can reach this preview");
   const [row] = await sql`update virtual_printer set cycle_id = ${cycle}, busy_until = now() + interval '120 seconds'
     where device_id = ${deviceId} and owner_hash = ${owner} and (busy_until is null or busy_until < now()) returning *`;
   if (!row) return "Unavailable";
   const call: DeviceCall = (route, body, token) => {
-    if (route === "download") return downloadLikeBoard(origin, body!, token!);
+    if (route === "download") return downloadLikeBoard(origin, body!, token!, protectionBypass);
     const headers = new Headers({ "content-type": "application/json" });
+    if (protectionBypass) headers.set("x-vercel-protection-bypass", protectionBypass);
     if (token) headers.set("authorization", "Bearer " + token);
     const path = route === "health" ? "/api/health" : "/api/device/" + route;
     return fetch(origin + path, { headers, method: body ? "POST" : "GET", body: JSON.stringify(body),

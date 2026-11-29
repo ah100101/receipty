@@ -62,7 +62,7 @@ Vercel Workflow is used where something must happen at a deadline, starting with
 | Built-in Eve | Uses the signed-in person's identity for private data and tools. A print to the person's own printer starts after a 5-second countdown they can stop. A send to other people waits for that person's own approval. |
 | ESP32 | A single-use installer grant enrolls its board-generated key. A five-second BOOT hold clears Wi-Fi. The planned 30-second transfer closes the ownership period. Bytes already buffered in the printer can still emerge. |
 
-The household routes use Better Auth's passkey plugin. Passkeys and each board's signed identity bind to the service origin, so sign-in works on that origin only. [Ownership and recovery](product-scope.md#unboxing-ownership-and-starting-over)
+The household routes use Better Auth's passkey plugin. Passkeys and each board's signed identity bind to the service origin. Each preview branch is its own origin. [Ownership and recovery](product-scope.md#unboxing-ownership-and-starting-over)
 
 ## Full-mode experience
 

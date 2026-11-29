@@ -2,9 +2,7 @@ import { and, desc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm";
 import { householdUser, printJob, printerGrant } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
-import type { PrintDocument } from "./document";
 import type { PrinterGrantAuthority } from "./grants";
-import { encodeEscpos, renderPrintDocument } from "./render";
 
 export type PrintJobState = "pending" | "sending" | "usb_accepted" | "expired" | "canceled";
 
@@ -15,7 +13,8 @@ const visibleState = sql<PrintJobState>`CASE
   WHEN ${printJob.leaseExpiresAt} > now() THEN 'sending'
   ELSE 'pending' END`;
 
-const printJobView = {
+/** The columns every caller-facing read of a job selects. */
+export const printJobView = {
   id: printJob.id,
   state: visibleState,
   createdAt: printJob.createdAt,
@@ -29,63 +28,6 @@ export type PrintJobView = {
   expiresAt: Date;
   usbAcceptedAt: Date | null;
 };
-
-export type PrintJobSubmission = { document: PrintDocument; idempotencyKey: string };
-export type SubmitPrintJobResult =
-  | { outcome: "created" | "replayed"; printJob: PrintJobView }
-  | { outcome: "idempotency_key_reused" };
-
-async function findEarlierSubmission(
-  authority: PrinterGrantAuthority,
-  submission: PrintJobSubmission,
-): Promise<SubmitPrintJobResult | null> {
-  const [earlier] = await database()
-    .select({
-      ...printJobView,
-      sameDocument: sql<boolean>`${printJob.document} = ${JSON.stringify(submission.document)}::jsonb`,
-    })
-    .from(printJob)
-    .where(
-      and(
-        eq(printJob.printerGrantId, authority.printerGrantId),
-        eq(printJob.idempotencyKey, submission.idempotencyKey),
-      ),
-    );
-  if (!earlier) return null;
-  const { sameDocument, ...earlierJob } = earlier;
-  return sameDocument ? { outcome: "replayed", printJob: earlierJob } : { outcome: "idempotency_key_reused" };
-}
-
-/**
- * Accepts a document for the grant's printer. The job is durable once this returns: the board
- * collects it on its next poll, within seven days. Repeating a key returns the first job.
- */
-export async function submitPrintJob(
-  authority: PrinterGrantAuthority,
-  submission: PrintJobSubmission,
-): Promise<SubmitPrintJobResult> {
-  const earlier = await findEarlierSubmission(authority, submission);
-  if (earlier) return earlier;
-  const escposBytes = encodeEscpos(await renderPrintDocument(submission.document));
-  const [created] = await database()
-    .insert(printJob)
-    .values({
-      ownershipPeriodId: authority.ownershipPeriodId,
-      submittedByUserId: authority.userId,
-      printerGrantId: authority.printerGrantId,
-      idempotencyKey: submission.idempotencyKey,
-      document: submission.document,
-      escposBytes,
-      expiresAt: sql`now() + interval '7 days'`,
-    })
-    .onConflictDoNothing({ target: [printJob.printerGrantId, printJob.idempotencyKey] })
-    .returning(printJobView);
-  if (created) return { outcome: "created", printJob: created };
-  // Another request with the same key won the insert between the lookup and here.
-  const winner = await findEarlierSubmission(authority, submission);
-  if (!winner) throw new Error("A print job with this idempotency key was inserted and then could not be read");
-  return winner;
-}
 
 /** A job is readable only through the grant that created it. */
 export async function readPrintJob(authority: PrinterGrantAuthority, printJobId: string): Promise<PrintJobView | null> {

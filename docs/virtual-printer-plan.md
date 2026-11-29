@@ -1,6 +1,6 @@
 # Develop with virtual printers
 
-A virtual printer is a software board for local development. It holds its own signed device identity and talks to the same device routes as the ESP32. A receipt appears after the bridge accepts the bytes. Click the paper to download a PNG.
+A virtual printer is a software board for local development and for previews. It holds its own signed device identity and talks to the same device routes as the ESP32. A receipt appears after the bridge accepts the bytes. Click the paper to download a PNG.
 
 ## Run it
 
@@ -11,7 +11,7 @@ A virtual printer is a software board for local development. It holds its own si
 
 `pnpm dev:household` runs the same setup with the live sign-in and household screens, so you can claim a virtual printer, create a script token and print through the REST API.
 
-Virtual printers are enabled by `PRINTSWARM_VIRTUAL_PRINTERS=1`, which the launcher sets. They can enroll devices without an operator, so the service refuses to start them on Vercel.
+Virtual printers are enabled by `PRINTSWARM_VIRTUAL_PRINTERS=1`, which the launcher sets. They can enroll devices without an operator, so the service refuses to start them in production. On a preview they are at `/dev/printers` on the branch URL. [Test a pull request on its preview](workflows.md#test-a-pull-request-on-its-preview)
 
 ## What matches the board
 
