@@ -149,7 +149,7 @@ On November 24, 2026, the protected staged Printswarm deployment used Neon for d
 | One physical receipt | The operator queued marker `78FF01E9` before installing the new board registration. The ESP32 rejoined its saved Wi-Fi, enrolled, opened a session and fetched the receipt at 23:38:29 UTC. Its acknowledgment succeeded at 23:38:30 UTC. The operator confirmed one slip with the matching marker and a cut. |
 | Ordinary reboot | UART reset at 23:39:01 UTC. Wi-Fi reconnected, the board opened a new session with the registered key, and its first poll at 23:39:24 UTC returned 204. There was no second download. Revoking the bench registration returned 401 on the next poll and challenge. |
 
-The publisher requested 604,800 seconds of retention. Elapsed seven-day expiry and recovery from a lost acknowledgment were outside this run. [Repeat the hosted receipt bench](workflows.md#verify-one-hosted-receipt)
+The publisher requested 604,800 seconds of retention. Elapsed seven-day expiry and recovery from a lost acknowledgment were outside this run. [Repeat the hosted receipt bench](workflows.md#print-one-receipt-on-the-desk-board)
 
 ## Lost acknowledgment and full-width hosted raster
 
@@ -161,7 +161,7 @@ On November 24, 2026 the same Freenove, Rongta and direct USB cable ran the exis
 | Reconnect with the completed job | Opening the UART monitor reset the board after the second acknowledgment. It rejoined Wi-Fi, opened another session and received an empty poll before the raster was submitted. |
 | Full-width raster and QR | A private staged copy of the bench publisher combined the repository’s 576-dot eight-band fixture with a rasterized QR, a marked footer and a cut command. The device-facing deployment and firmware stayed the same throughout both prints. A software client compared all 84,748 downloaded bytes with the prepared fixture. On the physical board UART recorded `USB accepted 84748 of 84748 bytes`, followed by HTTP 204 on acknowledgment. The operator confirmed one cut raster with eight bands and footer `END ACE8351C`. A phone decoded the printed QR to the expected example.org URL with fragment `#printswarm-ACE8351C`. The queue returned to empty and the temporary board registration was revoked. |
 
-[Repeat the acknowledgment test](workflows.md#verify-one-hosted-receipt)
+[Repeat the acknowledgment test](workflows.md#print-one-receipt-on-the-desk-board)
 
 ## Direct ESP32 to protected Vercel
 
@@ -175,7 +175,7 @@ The board was reset to clear the bypass from RAM and its temporary registration 
 
 On November 24, 2026 (Chicago time), the protected bench publisher queued `799E18ED` with 60 seconds of retention and `666E9CB2` with the normal seven days. Both publications succeeded at 23:59:37 UTC. The Freenove made its first job poll about 77 seconds later, after obtaining the Vercel bypass over UART, enrolling and opening its own device session over Wi-Fi. The Mac powered the board and the relay was off.
 
-The board downloaded one 55-byte receipt, reported USB acceptance of all 55 bytes, acknowledged it, and then polled an empty queue. The operator confirmed exactly one cut slip with the fresh marker `666E9CB2`. This exercises actual queue expiry with a shortened lifetime for one bench message. The seven-day setting was used for the fresh job. [Repeat this test](workflows.md#verify-one-hosted-receipt)
+The board downloaded one 55-byte receipt, reported USB acceptance of all 55 bytes, acknowledged it, and then polled an empty queue. The operator confirmed exactly one cut slip with the fresh marker `666E9CB2`. This exercises actual queue expiry with a shortened lifetime for one bench message. The seven-day setting was used for the fresh job. [Repeat this test](workflows.md#print-one-receipt-on-the-desk-board)
 
 ## Direct test flash across an ESP32 reset
 
@@ -239,3 +239,17 @@ On November 28, 2026, the Freenove ESP32-S3 detected the Rongta, rejoined saved 
 The operator then reported completing the BOOT Wi-Fi reset, phone setup and claim from the printed QR. A database check for that board found exactly one member in its current ownership period. The member matched both the account that redeemed the slip and the recorded owner, and that account had a passkey. The UART recording covers initial enrollment and polling. [Household test procedure](workflows.md#claim-a-printer-and-sign-back-in)
 
 The operator confirmed that signing in to the same protected preview on a Mac with the existing passkey opened the same account and showed the physical printer under **Account**.
+
+## Unattended test plan
+
+Start a **seven-day powered soak** once the connected service exists. This is a proposed first test, not a lifespan rating. Use the desk location and intended 5 V charger, with the printer on its own 24 V supply. Record firmware version, last successful poll, reset reason, minimum free heap and largest free block. Keep frequent samples in RAM or on the server. Print one marked job daily and compare the physical output to its job history. Repeat after fixing any observed recovery failures.
+
+| Exercise | Current reason to test it | Passing outcome |
+| --- | --- | --- |
+| Cut power, then restore printer, router and ESP32 in different orders | Saved Wi-Fi currently gets a 30-second boot attempt. Failure opens the setup portal, which waits for a new submission. | The board keeps its Wi-Fi settings, rejoins when the router returns and resumes polling without a person or duplicate setup slips. |
+| Turn the printer off and on while the bridge stays powered. Also open the lid and run out of paper. | Printer power-cycle recovery passed on the Freenove and Rongta. The board reclaimed the USB interface and printed a pending receipt without rebooting. With the lid open and paper loaded, USB accepted a short receipt and the Rongta printed one copy after closure. With the roll removed and the lid closed, the Rongta accepted a short receipt and printed it once after reload. Power loss during a raster left the first 14,336 bytes unacknowledged. After reconnection and lease expiry, the board sent all 73,790 bytes from the start and the operator confirmed paper output. | Detect loss or a stalled transfer, release resources, rediscover the printer and distinguish waiting, delivered and uncertain jobs. Print one new job after recovery. |
+| Interrupt DNS, time sync and hosted HTTPS. Exercise device-token renewal and CA rotation. | The current code waits indefinitely for a plausible clock before HTTPS and provisions a trust root with the board. Five-second polling and roughly minute-level OTA checks are bench settings. | Bounded waits, retry backoff with jitter, automatic recovery and a tested trust-root rotation path. Verify that a service outage leaves home Wi-Fi and household ownership intact. |
+| Interrupt power during transfer, acknowledgment and an OTA download. Test an image that boots but fails its health check on a recoverable bench board. | The bench established a successful alternate-slot update. Application health rollback and ambiguous print recovery are separate behaviors. | A bootable image recovers, persistent credentials survive, and an unacknowledged job can be redelivered within its retention window, even if paper already printed. Verify automatic fallback for a bad release before relying on remote-only updates. [Espressif OTA and rollback](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/ota.html) |
+| Observe long-running memory use and flash writes | The normal poll path streams bytes in RAM. Provisioning, changing Wi-Fi and installing OTA images write flash. Flash endurance varies by part and by how often sectors are erased. | Heap remains bounded across repeated TLS connections, idle polls cause no application flash writes, and reset history is explainable. Inspect the exact flash part before estimating endurance. [Espressif NVS endurance FAQ](https://docs.espressif.com/projects/esp-faq/en/latest/software-framework/storage/nvs.html) |
+
+At a five-second interval, one idle device would make up to about 17,280 job polls per day before accounting for request time and other work. Measure service traffic separately from flash wear. Inspect charger stability and enclosure temperature at the installed location. Monitor paper supply, cutter jams and print quality as separate printer maintenance items. The exact printer model and its head/cutter ratings still need confirmation from the unit label and matching manual.

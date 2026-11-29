@@ -1,6 +1,6 @@
 # Hosted access and printer ownership
 
-This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and authenticated polling, receipt download and acknowledgment through Vercel Queues. Two software printers and the release-counter-4 ESP32 bench candidate have authenticated over local HTTPS. The shipped v0.1 firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+This is the proposed design for Printswarm on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and authenticated polling, receipt download and acknowledgment against print jobs held in Postgres. Two software printers and the release-counter-4 ESP32 bench candidate have authenticated over local HTTPS. The shipped v0.1 firmware and single-job bench stub use a per-device bearer secret supplied at install time. The offline setup slip, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
 
 ## Hosted testing and production access
 
@@ -40,7 +40,7 @@ For the planned ownership reset, anyone at the running board can hold BOOT for 3
 
 ## Local device protocol
 
-The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after a successful Next.js build. Configure a separate database or Neon branch for each preview environment that deploys. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
+The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after a successful production build. Preview deployments share the one database and never migrate it. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
 
 | POST path under `/api/device/` | Request | Success |
 | --- | --- | --- |
@@ -50,25 +50,25 @@ The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials
 | `claim` | Bearer token and an empty JSON object for the first slip, or a stable `replacementRequest` UUID for a deliberate replacement | 204 after scheduling the slip, 409 when already claimed |
 | `poll` | Authorization header with the bearer token | 204 when empty, otherwise JSON with the next job ID |
 | `download` | Bearer token and JSON with `jobId` | ESC/POS bytes, `X-Printswarm-Bytes` with their exact length, and an `X-Printswarm-Lease` header for the 120-second lease |
-| `acknowledge` | Bearer token and JSON with `lease` | 204 after the queue acknowledges this delivery |
+| `acknowledge` | Bearer token and JSON with `lease` | 204 after the job is recorded as accepted by USB |
 
 For both proofs the device signs five UTF-8 fields separated by LF with no trailing LF: `printswarm-v1`, the configured service origin, the operation (`enroll` or `session`), the device UUID, and the grant or challenge. Use ECDSA P-256 with SHA-256, an uncompressed SPKI DER public key, and a DER signature. Send binary fields in unpadded base64url. On a lost enrollment response, a device that retained its ID and key can try the challenge exchange before requesting a new grant. Session renewal replaces the previous token. [Local verification command](workflows.md#verify-device-authentication-locally)
 
 ## What the recipient sees
 
 1. The offline receipt joins the phone to the printer's setup network. Local Wi-Fi confirmation still works if the hosted service is down.
-2. Once online at home, an enrolled, unclaimed printer prints **Make this printer yours** with a QR for the HTTPS dashboard. Opening or previewing the link displays the claim. A new person creates a passkey, or an existing person signs in. Once their credential is saved and their session established, confirmation spends the claim and assigns membership in one database transaction. If the connection drops between steps, the person can sign in and reopen the slip to finish. [Claim implementation and acceptance tests](implementation-sequence.md#next-milestone--claim-a-printer-and-sign-back-in)
+2. Once online at home, an enrolled, unclaimed printer prints **Make this printer yours** with a QR for the HTTPS dashboard. Opening or previewing the link displays the claim. A new person creates a passkey, or an existing person signs in. Once their credential is saved and their session established, confirmation spends the claim and assigns membership in one database transaction. If the connection drops between steps, the person can sign in and reopen the slip to finish. [Claim walkthrough](workflows.md#claim-a-printer-and-sign-back-in)
 3. The dashboard remembers the person with a secure session cookie. When it expires, the person signs back in from wherever they are. If the claim slip goes missing or expires, a person at the unclaimed printer can request a replacement. The board keeps its Wi-Fi settings. Replacing the slip invalidates the earlier code. Ordinary polling and rebooting keep the current issuance.
 4. An associated person can invite someone to share a printer by printing a printer-member invitation. Keep this credential separate from a group slip and consume the printer-member invite once. Give an existing member a way to leave the printer themselves. A fresh invite lets a new account access that printer's retained shared history. Keep the previous account's personal data separate. [Passkey overview](https://developers.google.com/identity/passkeys)
 
-## Queue enforcement
+## Print job enforcement
 
-The Next.js device routes are publicly reachable over HTTPS. Every protected handler authenticates before returning data or mutating queue state. The server derives the printer identity from the authenticated device session. A caller-supplied device ID cannot select another queue.
+The Next.js device routes are publicly reachable over HTTPS. Every protected handler authenticates before returning data or changing a print job. The server derives the printer identity from the authenticated device session. A caller-supplied device ID cannot select another queue.
 
 | Operation | Server-side rule |
 | --- | --- |
 | Submit a job | For a social send, check first-party application authority, the person's printer association, and the selected group destinations. For an external REST or MCP grant, enforce its single printer and current user access even if the request names a group or calls a social route. Record the authorized destination on each job and support an idempotency key for retries. |
-| Poll or fetch | Select work for the authenticated printer. Lease one message from the Vercel Queues topic selected from the device session before streaming the server-rendered ESC/POS bytes. Apply printer scope to every job lookup, including direct downloads. |
+| Poll or fetch | Select work for the authenticated printer. Lease the job that belongs to the session's printer and its open ownership period before streaming the server-rendered ESC/POS bytes. Apply printer scope to every job lookup, including direct downloads. |
 | Report delivery or failure | Match both printer and job, validate the state transition and accept a repeated identical report. USB acknowledgment records byte delivery. Physical paper output can still be uncertain. |
 | Lost acknowledgment or power during printing | An unacknowledged job becomes eligible for redelivery after its lease expires. An occasional extra physical copy is acceptable. Messages expire seven days from submission. |
 

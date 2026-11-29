@@ -4,21 +4,23 @@ Printswarm connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The
 
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
-The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md), [design language](docs/design.md), [static app plan](docs/static-app-plan.md) and [implementation sequence](docs/implementation-sequence.md) for planned work.
+The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md), [design language](docs/design.md), [static app plan](docs/static-app-plan.md) and [build plan](docs/build-plan.md) for planned work.
 
-## How a queued receipt reaches the printer (planned)
+## How a receipt reaches the printer
 
-The ESP32 starts every connection. Each receipt waits in Vercel Queues for up to seven days from submission. When the board comes back online, it asks the Next.js API for work. After a month offline, only receipts sent within the last seven days are eligible to print. The home router needs no incoming connection.
+The ESP32 starts every connection. Each receipt waits as a print job in Postgres for up to seven days from submission. When the board comes back online, it asks the Next.js API for work. After a month offline, only receipts sent within the last seven days are eligible to print. The home router needs no incoming connection.
 
 1. **Register the board once.** An admin gives the installer a device ID and a one-time enrollment grant. On first enrollment, the ESP32 generates a key pair and keeps the private key in its flash. It sends the grant, its public key, and a signature to the API over HTTPS. The API verifies the signature, consumes the grant, and saves the public key against that device ID in Neon Postgres. Someone who downloads the firmware or knows the device ID still needs a valid grant to enroll a new board.
-2. **Authorize the sender.** A person claims or joins the printer with a printed invitation and a passkey. They can authorize an external agent for one printer or use the full web app to send to an authorized audience. The service renders the document into final ESC/POS bytes, stores each distinct rendition in private Blob and queues a delivery reference for each intended copy. Jobs expire seven days from submission.
+2. **Authorize the sender.** A person claims or joins the printer with a printed invitation and a passkey. They can create a token for a script today, and the [build plan](docs/build-plan.md) adds their own agent over MCP and the full web app. The service renders the document into final ESC/POS bytes and saves them with the print job in one transaction. Jobs expire seven days from submission.
 3. **Authenticate the board when it comes online.** The ESP32 requests a fresh challenge and signs it with its private key. The signature covers the challenge, the device ID, and the service it is contacting. The API checks the signature with the registered public key and issues a five-minute token. The board keeps the token in memory, sends it with its HTTPS requests, and signs a new challenge when the token expires.
-4. **Fetch only this printer’s job.** On every poll, download, and acknowledgment, the API looks up the token, checks its expiry and the device’s revocation status, and gets the printer ID from that registration. An empty poll returns HTTP `204`. When work is ready, the API peeks at that printer’s topic and returns a job ID. When the board requests the bytes, the API leases the message for 120 seconds. Even if printer A learns printer B’s job ID, the API checks the job’s assigned printer again before allowing A to download or acknowledge it.
-5. **Deliver the bytes and report the outcome.** The ESP32 streams the bytes over USB. The Rongta prints the raster and cuts the paper if the job includes a cut command. Once USB accepts the full transfer, the board reports delivery to the API, which acknowledges the leased message in Vercel Queues. If the printer cuts the receipt and the acknowledgment is lost, the lease can expire and the same receipt may print again. Expired jobs drop out automatically. [Vercel Queues delivery and retention](https://vercel.com/docs/queues/concepts)
+4. **Fetch only this printer’s job.** On every poll, download, and acknowledgment, the API looks up the token, checks its expiry and the device’s revocation status, and gets the printer from that registration. An empty poll returns HTTP `204`. When work is ready, the API returns the ID of the oldest waiting job for the printer's current household. When the board requests the bytes, the API leases the job for 120 seconds. Even if printer A learns printer B’s job ID, the API checks the job’s printer again before allowing A to download or acknowledge it.
+5. **Deliver the bytes and report the outcome.** The ESP32 streams the bytes over USB. The Rongta prints the raster and cuts the paper if the job includes a cut command. Once USB accepts the full transfer, the board reports delivery to the API, which records that USB accepted the job. If the printer cuts the receipt and the acknowledgment is lost, the lease can expire and the same receipt may print again. Expired jobs are never offered.
 
 The device token is a short-lived bearer credential. Anyone holding a copy could act as that printer until expiry or revocation. The board’s private signing key is what lets it obtain the next token. [Device protocol and household access design](docs/hosted-access.md)
 
-## What works on the bench today
+## Bench evidence
+
+Rows that mention Vercel Queues used the earlier delivery path. Jobs now wait in Postgres, and the board's protocol is unchanged.
 
 | Path tested | What we observed |
 | --- | --- |
@@ -31,11 +33,15 @@ The device token is a short-lived bearer credential. Anyone holding a copy could
 | **Hosted retry and full-width raster** | With the first acknowledgment deliberately dropped, the board printed the same marker twice and acknowledged the retry. A separate 84,748-byte image-and-QR receipt reached the same printer and cut cleanly. [Hardware evidence](docs/bench.md#lost-acknowledgment-and-full-width-hosted-raster) |
 | **Queued bytes → ESP32 → paper** | A separate Python test service queued a fixed raster receipt. Using the earlier bearer-secret firmware, the ESP32 polled, downloaded the bytes, streamed them to the Rongta over USB, and acknowledged delivery. We saw the receipt and cut on paper, and the next poll was empty. [USB print bench](docs/bench.md#6-test-the-direct-printer-cable-and-ota) |
 
-The fixed-receipt publisher is operator-only. For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-desk-board-for-protected-vercel-tests) stores a dedicated Vercel bypass in the desk board’s provisioning partition so it can reboot unattended. Every hosted test uses the Vercel bypass, including device-auth denial checks. Production rollout is where devices switch to their own credentials alone. The checked-in v0.1 installer is the local-only release.
+For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-desk-board-for-protected-vercel-tests) stores a dedicated Vercel bypass in the desk board’s provisioning partition so it can reboot unattended. Every hosted test uses the Vercel bypass, including device-auth denial checks. Production rollout is where devices switch to their own credentials alone. The checked-in v0.1 installer is the local-only release.
 
 ## Develop with a virtual printer
 
-Run `pnpm dev:printers` from a Vercel-linked checkout and open `http://localhost:3417/dev/printers`. On a protected preview, open `/dev/printers` on that deployment. Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls the real queue and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
+Run `pnpm dev:printers` and open `http://localhost:3417/dev/printers`. It needs no Vercel login and no internet connection. Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
+
+## Print from a script
+
+A member creates a token on the printer's **Connect a script** page and posts a document to the REST API. A retried request with the same `Idempotency-Key` returns the first job instead of printing twice. [Commands](docs/workflows.md#print-from-a-script)
 
 ## Bring your own hardware
 
@@ -79,8 +85,8 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the setup page, health check, and device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The planned household dashboard and Eve agent will submit to the same queue through the Next.js application. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
+The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) MCP and the Eve agent are next in the [build plan](docs/build-plan.md) and use the same print service. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
 
 To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
 
-The proposed hosted security model and build order are in the [device and household access design](docs/hosted-access.md) and the [implementation sequence and unattended test plan](docs/implementation-sequence.md).
+The hosted security model is in the [device and household access design](docs/hosted-access.md). The build order is in the [build plan](docs/build-plan.md), and the unattended hardware tests are in the [bench record](docs/bench.md#unattended-test-plan).

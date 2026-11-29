@@ -17,7 +17,7 @@ The open-source release follows feedback from the first recipients. Its README m
 
 ## What we can build on
 
-The Freenove can print Wi-Fi instructions offline, recover from a wrong password, and forget its network after a five-second BOOT hold. The hosted bench firmware can prove its device identity, fetch a queued receipt, stream it over USB, and acknowledge delivery. The Rongta accepted bytes with its lid open or paper out and finished the receipt later. The API can report that USB accepted the bytes. It cannot tell a sender that a friend saw a slip, or exactly when paper emerged. Local and protected preview deployments have virtual printers that exercise the same delivery API. The checked-in prebuilt installer still ships the local-only profile. Passkey accounts and first claims use the live service. Groups, social sends and a public submission API are product work ahead. [Hardware evidence](bench.md) · [Device protocol](hosted-access.md) · [Virtual printers](virtual-printer-plan.md)
+The Freenove can print Wi-Fi instructions offline, recover from a wrong password, and forget its network after a five-second BOOT hold. The hosted bench firmware can prove its device identity, fetch a queued receipt, stream it over USB, and acknowledge delivery. The Rongta accepted bytes with its lid open or paper out and finished the receipt later. The API can report that USB accepted the bytes. It cannot tell a sender that a friend saw a slip, or exactly when paper emerged. Local development has virtual printers that exercise the same delivery API. The checked-in prebuilt installer still ships the local-only profile. Passkey accounts and first claims use the live service. Groups, social sends and a public submission API are product work ahead. [Hardware evidence](bench.md) · [Device protocol](hosted-access.md) · [Virtual printers](virtual-printer-plan.md)
 
 Two prior projects give us concrete design references:
 
@@ -102,7 +102,7 @@ Quiet hours use a daily start and end in printer-local time. Overnight ranges en
 | Caller | Proposed authority |
 | --- | --- |
 | Person using the hub | Admit through a printer claim or printer-member invite and authenticate with a discoverable passkey. The service stores a public credential and remembered sessions. A fresh account can join an existing printer without email or password recovery. Use an isolated relying-party identity for local/preview tests. [WebAuthn](https://www.w3.org/TR/webauthn-3/) · [Better Auth passkey-first registration](https://better-auth.com/docs/plugins/passkey) |
-| Built-in Eve | A personal session and trusted server-side caller identity govern access to private and shared tools. Printing to the user's own printer proceeds on request. A group send or send addressed to someone else pauses for explicit approval. Any current member of the initiating printer can approve. Show them just the proposed print and destinations in a printer-level approval view. Recheck authority and submit exactly once if approved. |
+| Built-in Eve | A personal session and trusted server-side caller identity govern access to private and shared tools. Printing to the user's own printer proceeds on request. A group send or send addressed to someone else pauses for explicit approval. The requester approves their own draft. Recheck authority and submit exactly once if approved. |
 | External REST or MCP client | Expose a standards-based MCP contract for many clients and verify Claude Code first. Use OAuth discovery and scoped, audience-bound, revocable grants. Provide a user-created revocable single-printer token for unattended REST scripts. Permit preview and submission to the printer on the grant. External clients cannot send to groups, invite people, use social routes or inherit the built-in Eve's group approval. [MCP authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization) |
 | ESP32 | An authorized installer admits a particular board. The board holds its private key and proves possession to the API. The service derives the printer from the resulting session for each poll, download and acknowledgment. Installing public firmware grants no household access. [Signed device protocol](hosted-access.md) |
 
@@ -112,25 +112,24 @@ Production uses app authentication. Hosted tests retain Deployment Protection an
 sequenceDiagram
     participant C as Hub, Eve or external client
     participant A as Print API
-    participant Q as Vercel Queues
+    participant D as Postgres
     participant B as ESP32
     participant P as Rongta
     C->>A: Submit document with authorized destination and idempotency key
     A->>A: Authorize and durably record intended copies
     A-->>C: Return submission ID for status
-    A->>A: Render and store each distinct rendition in private Blob
-    A->>Q: Publish a delivery reference per intended copy
+    A->>D: Render each slip and save one print job per destination printer
     B->>A: Request challenge and sign it
     A-->>B: Issue five-minute device session
     B->>A: Poll, then request assigned job
-    A->>Q: Lease job for this printer
+    A->>D: Lease the job for this printer
     A-->>B: Stream exact ESC/POS bytes
     B->>P: Write bytes over USB
     B->>A: Acknowledge after full USB acceptance
-    A->>Q: Acknowledge lease
+    A->>D: Record that USB accepted the job
 ```
 
-The public API is its own contract even when it shares the Next.js deployment. Publish a versioned JSON schema, REST documentation and MCP tool descriptions. Accept uploads and bounded public image URLs, snapshot their accepted contents once, and preserve identical renders through retries. Support per-destination outcomes and resumable group submissions. Enforce a few server-side paper, size and copy limits with clear feedback. Ordinary print actions should stay one-step. The explicit social approval applies to built-in Eve. [Queue semantics](https://vercel.com/docs/queues/concepts)
+The public API is its own contract even when it shares the Next.js deployment. Publish a versioned JSON schema, REST documentation and MCP tool descriptions. Accept uploads and bounded public image URLs, snapshot their accepted contents once, and preserve identical renders through retries. Support per-destination outcomes and resumable group submissions. Enforce a few server-side paper, size and copy limits with clear feedback. Ordinary print actions should stay one-step. The explicit social approval applies to built-in Eve.
 
 **Generative receipt design.** A REST or MCP caller can print one element or compose many in the same JSON document. Elements include photos, captions, headings, long text, tags, labeled QR codes, dividers and aligned rows or stacks. A booth strip, editorial note and compact checklist are compositions. A theme controls typography, spacing, borders and image treatment across compositions. A single three-photo strip must be renderable in three or four distinct visual designs. Receipt, handwritten, pixel and traditional reader styles are creative references, pending paper studies. Test narrow rows, long content and QR legibility at 576 dots. The ESP32 receives final bytes. [json-render custom schemas and renderers](https://json-render.dev/docs/custom-schema)
 
@@ -140,17 +139,17 @@ The public API is its own contract even when it shares the Next.js deployment. P
 2. **One photo, two clients.** Submit the same document to the user's printer through REST and an external MCP client. Verify preview parity and idempotent retries. With the same external grant, try group discovery, group send, direct delivery to a friend's printer and the social app routes. Each must deny access and queue nothing. Revoke the grant and verify even own-printer submission stops. Check the photo QR and compare a representative slip with the desk printer.
 3. **Several printers, one group.** Admit two printers with one QR. Verify one welcome at each join and one announcement at each existing destination. A removed printer can rejoin with the same unexpired slip. Expiry prevents subsequent joins. Test group edits and removal by ordinary members, voluntary departure from a printer, historical group access for new members, and exclusion from private data. Address Morgan at two eligible printers and verify one named slip per printer.
 4. **One conversation on paper.** Verify that the printed QR opens the reply flow and the ordinary history view offers no reply action. Deny a personal reply from Alex, accept Morgan's and deduplicate a second try from another printer. For group slips, accept one reply each from two accounts. Test quiet delivery with the original deadline, duplicate digest closure, no replies, explicit resharing and media expiry.
-5. **All five gift apps.** Run social, rendering and authorization journeys on protected previews with virtual printers, including the booth's four- and six-slip examples, clean photo fallback, and one composition across themes. Check scoped to-dos, cross-user approval without chat disclosure, budget exhaustion and expiry without cron. Use real phones for camera, passkeys and QR changes, and a representative desk-printer signoff for firmware, protocol or renderer changes.
+5. **All five gift apps.** Run social, rendering and authorization journeys locally with virtual printers, including the booth's four- and six-slip examples, clean photo fallback, and one composition across themes. Check scoped to-dos, cross-user approval without chat disclosure, budget exhaustion and expiry without cron. Use real phones for camera, passkeys and QR changes, and a representative desk-printer signoff for firmware, protocol or renderer changes.
 
 ## Operator controls and expiry
 
-The operator sets the model and a monthly AI spending allotment per printer through server-only configuration, preferably deployment environment variables. People using the hub cannot change either. The amount is an operator input. Unused monthly allowance never carries over. Charge a request to the initiating printer, even when the resulting receipt goes to a group. Apply the budget to paid model calls across features, including Eve research, booth captions and persona generation. Reserve a bounded per-call cost before concurrent calls, reconcile actual usage, and avoid double-charging retries. Exhaustion pauses paid work and leaves ordinary printing available. Key the allowance by UTC calendar month so it renews on the first of each month.
+The operator sets the model and a monthly AI spending allotment per printer through server-only configuration, preferably deployment environment variables. People using the hub cannot change either. The amount is an operator input. Unused monthly allowance never carries over. Charge a request to the initiating printer, even when the resulting receipt goes to a group. Apply the budget to paid model calls across features, including Eve research, booth captions and persona generation. Record the cost of each model answer once, and stop new model calls when the month's total passes the allowance. Exhaustion pauses paid work and leaves ordinary printing available. Key the allowance by UTC calendar month so it renews on the first of each month.
 
-Use native TTLs where the backing service supports them and durable, one-shot deadlines where it does not. The design excludes cron jobs. Media expires after 30 days and Vercel Queues retains jobs for at most seven days. A message's reply deadline is independent of how long its history is kept. For records without native TTL, define both when access ends and how stored copies are removed. Closing a UI or filtering expired rows alone does not delete their content.
+Use native TTLs where the backing service supports them and durable, one-shot deadlines where it does not. The design excludes cron jobs. Media expires after 30 days and print jobs expire after seven days. A message's reply deadline is independent of how long its history is kept. For records without native TTL, define both when access ends and how stored copies are removed. Closing a UI or filtering expired rows alone does not delete their content.
 
 Two first-party platform behaviors need a prototype against the installed Eve version:
 
-- Eve can gate an individual tool call before execution. The approval preserves the requester's identity. Printswarm must authorize the responding printer member and expose only the proposed output and destinations to them. Two approvers must produce one submission. Give unanswered approvals a deadline. [Eve human-in-the-loop](https://eve.dev/docs/human-in-the-loop)
+- Eve can gate an individual tool call before execution. By default only the person whose turn requested the call can approve it, and Printswarm keeps that default. Give unanswered approvals a deadline. [Eve human-in-the-loop](https://eve.dev/docs/human-in-the-loop)
 - Eve's default session timeout is 30 idle days and an open turn can outlive it. Workflow payload retention applies after a run finishes. Eve memory providers control deletion of their own records. Bound pending turns, define a transcript lifetime, and verify expiry for sessions, persisted copies and memory independently. Proposed chat baseline: 30 idle days with earlier manual deletion. Avoid diagnostics containing private content. [Eve session lifecycle](https://eve.dev/docs/concepts/sessions-runs-and-streaming) · [Eve memory](https://eve.dev/docs/memory) · [Workflow retention](https://vercel.com/docs/workflows/retention)
 
 ## Can the operator read the content?
@@ -159,4 +158,4 @@ The gift release uses the standard storage protections provided by Neon and Verc
 
 ## Open scope questions
 
-The operator sets the spending amount for their instance. Numeric paper limits, final visual themes and history retention settings, including the proposed 30-idle-day chat lifetime, can be refined as the service is exercised. Use the reviewed prototype for UI decisions and bundle any material departures for review. [Build plan and operator decisions](implementation-sequence.md#first-gift-release-build-plan)
+The operator sets the spending amount for their instance. Numeric paper limits, final visual themes and history retention settings, including the proposed 30-idle-day chat lifetime, can be refined as the service is exercised. Use the reviewed prototype for UI decisions and bundle any material departures for review. [Build plan](build-plan.md)

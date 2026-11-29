@@ -1,6 +1,6 @@
 # Printswarm design language: Paper Route
 
-This is the source of truth for how the Printswarm web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [slip section](#slips-on-screen-and-on-paper).
+This is the source of truth for how the Printswarm web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [slip section](#slip).
 
 The approved reference is the **07 Paper Route** row on the [design canvas](https://claude.ai/artifact/Srw7hEBXUXA8ZhmuDHvEVq). The app screens built from this document live on the canvas's **App** page.
 

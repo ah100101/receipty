@@ -43,7 +43,7 @@ From a fresh clone, install the prebuilt firmware with `uv run scripts/flash.py 
 
 ## Develop the web app
 
-Use [the virtual printer workflow](virtual-printer-plan.md) to exercise a local app or protected preview with the real queue and inspect the resulting paper.
+Use [the virtual printer workflow](virtual-printer-plan.md) to print from a local app and inspect the resulting paper.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -54,17 +54,38 @@ Open http://localhost:3000/setup for the hardware setup page. The full-mode welc
 
 ## Claim a printer and sign back in
 
-1. Run `pnpm dev:household` from the repository root. This starts the live full-mode app with the local printer station, persistent embedded Postgres, and a local auth secret. The station uses the linked development project's queue credentials. Set `PRINTSWARM_MODE=service` to exercise the setup-page entry instead.
-2. Open the localhost station URL printed by the command, start a virtual printer and choose **Print claim slip**. Open the QR URL from its paper in a browser on that computer. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use a protected HTTPS preview and open it on the phone first.
+1. Run `pnpm dev:household` from the repository root. This starts the live full-mode app with the local printer station, persistent embedded Postgres, and a local auth secret. Set `PRINTSWARM_MODE=service` to exercise the setup-page entry instead.
+2. Open the localhost station URL printed by the command, start a virtual printer and choose **Print claim slip**. Open the QR URL from its paper in a browser on that computer. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
-4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims, failed queue publication and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
-5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, and the deployment mode. Production uses the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Preview uses its exact deployment host. After migration, verify two protected previews with `node --env-file=../../.env.local scripts/verify-household-previews.mjs ORIGIN_A DEPLOYMENT_ID_A ORIGIN_B DEPLOYMENT_ID_B` from `apps/web`. Use the operator-verified origins, preview database connection and Vercel automation bypass. The check creates disposable people and virtual printers in those preview schemas.
+4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
+5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin, so sign-in works there only. Migrations run on production deploys.
 
-For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip. To exercise Vercel Queues during that run, build the app, then run `node scripts/verify-household.mjs --with-queue` from `apps/web` with a valid development `VERCEL_OIDC_TOKEN`.
+For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
 A signed-in member can choose **Print invitation** from the printer console. Each slip admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 
 The claim lives for 30 minutes. A replacement invalidates the earlier slip. The source firmware requests the first household slip after the installer clears Wi-Fi and the enrolled board reconnects. The shipped v0.1 binary still uses the bench protocol. The physical action for requesting a replacement depends on the final enclosure.
+
+## Print from a script
+
+1. Sign in, open the printer console and choose **Connect a script**. Name a token and create it. Copy the token then, because it is shown once. Save it as `PRINTSWARM_TOKEN` in your shell.
+2. Send a document. The token decides which printer it prints on.
+
+   ```sh
+   curl -X POST "$PRINTSWARM_ORIGIN/api/v1/print-jobs" \
+     -H "Authorization: Bearer $PRINTSWARM_TOKEN" \
+     -H "Idempotency-Key: $(uuidgen)" \
+     -H "Content-Type: application/json" \
+     -d '{"version":1,"theme":"message","elements":[{"type":"heading","text":"Hello"},{"type":"text","text":"Printed from a script."}]}'
+   ```
+
+   The response is the job: `id`, `state`, `createdAt`, `expiresAt` and `usbAcceptedAt`. A new job returns `201`. Sending the same `Idempotency-Key` and document again returns `200` with the first job, so a retry never prints twice. The same key with a different document returns `409`.
+3. Read the job with `curl "$PRINTSWARM_ORIGIN/api/v1/print-jobs/$JOB_ID" -H "Authorization: Bearer $PRINTSWARM_TOKEN"`. `state` moves from `pending` to `sending` to `usb_accepted`. A job the printer never collects reads `expired` after seven days. `usb_accepted` means the printer took the bytes. Paper can still come out later, and a lost acknowledgment can print a slip twice.
+4. To see a slip without printing it, post the same body to `/api/v1/print-previews`. It returns a PNG and stores nothing.
+
+The document format is published as JSON Schema at `/api/v1/print-document-schema`. Elements are `heading`, `text`, `caption`, `tag`, `qr` and `divider`, plus `row` and `stack` to group them. Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field. The slip font covers Latin and Cyrillic text, and a document with other characters, such as emoji, is refused with the characters named.
+
+A deployment behind Vercel Deployment Protection also needs `-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET"` on each request. Revoke a token on the same page. It also stops working when you leave the printer.
 
 ## Verify device authentication locally
 
@@ -141,42 +162,39 @@ uv run scripts/flash.py --test-flash "$TEST_ORIGIN" \
 
 After boot or power loss the board reads its desk bypass from the provisioning partition and sends it over TLS to the selected deployment on each device request. It authenticates as a printer with its own key. The Mac can supply USB power. For a production install, omit `--test-flash`: the installer rewrites the provisioning partition without the test secret, even when the variable exists on the flashing computer. Revoke the dedicated Vercel secret before releasing the board from the bench. [Vercel automation bypass settings](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
 
-## Verify one hosted receipt
+## Print one receipt on the desk board
 
-1. Use a protected staged deployment in the same Vercel project with the service’s database and canonical signing origin. Set `PRINTSWARM_QUEUE_REGION=iad1` on the deployment. The Next.js function uses Vercel’s runtime OIDC to reach the regional queue. Use the same region across deployments for a given printer.
-2. Generate the bench publisher key with `node -e 'console.log(require("crypto").randomBytes(32).toString("base64url"))'` in a private terminal. Set the raw value in the operator environment as `PRINTSWARM_BENCH_PUBLISH_KEY`. Set only its SHA-256 hex digest as `PRINTSWARM_BENCH_PUBLISH_KEY_HASH` on the staged deployment. An unset hash disables the fixed-receipt publisher. Deploy with `vercel deploy --prod --skip-domain` to use the production-scoped database settings and keep the live domain on its existing release.
-3. Export `PRINTSWARM_BENCH_UPSTREAM_ORIGIN` as the staged HTTPS URL. With the database and bypass variables configured, run `cd apps/web` and `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs`. This creates two temporary registrations, publishes a fixed receipt and checks the bytes, cross-printer denial and final empty poll. It removes both test registrations.
-4. Start the Mac relay with the staged upstream. Create the physical board grant using the previous section. Before flashing, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-for DEVICE_ID` from `apps/web`, using the ID in the new grant. Flash the candidate, match the returned marker to the cut slip, then reset the board. Confirm a new session and an empty poll after reboot. Revoke the temporary registration and stop the relay when finished.
+1. Flash the desk board for the hosted origin using the previous section, then claim it from its paper slip.
+2. Create a script token for it and print a note with the commands in [Print from a script](#print-from-a-script). Put a unique word in the note.
+3. Match the word to the cut slip, then reset the board. Confirm a new session and an empty poll after reboot, and that the job reads `usb_accepted`.
 
-To test a lost acknowledgment, start the relay with `cd apps/web && node --env-file=../../.env.local scripts/bench-hosted-relay.mjs --drop-first-ack`. Queue one receipt for the board. The relay closes the connection on the first acknowledgment matching the downloaded lease, before sending it upstream. Keep the board powered. After the two-minute lease, look for a second download, the same marker on both cut slips, a successful acknowledgment, and then an empty poll.
-
-To test expiry, leave the provisioned board offline from the service. From `apps/web`, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-expiry-pair-for DEVICE_ID` against the protected bench publisher. Record both markers. Wait at least 65 seconds after publication before bringing the board online with the bypass. Expect one cut slip with the seven-day marker, one acknowledgment, and an empty poll. This accelerates expiry for one bench message only.
+To test a lost acknowledgment, start the relay with `cd apps/web && node --env-file=../../.env.local scripts/bench-hosted-relay.mjs --drop-first-ack`. Print one note for the board. The relay closes the connection on the first acknowledgment matching the downloaded lease, before sending it upstream. Keep the board powered. After the two-minute lease, look for a second download, the same note on both cut slips, a successful acknowledgment, and then an empty poll.
 
 ## Power-cycle the Rongta while the ESP32 stays online
 
 1. Use the protected desk-board setup. Open the UART monitor before the test and wait for a claimed USB printer interface and an empty authenticated poll. Opening UART on the Freenove can reset it.
 2. Switch off only the Rongta’s own power supply. Leave the printer USB cable connected to the ESP32 and keep the ESP32 powered from the Mac. Wait for the disconnect event.
-3. From `apps/web`, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-for DEVICE_ID`. Keep the printed marker from the command.
-4. Restore printer power. Without touching the ESP32 or reopening UART, check for a new USB printer interface, one matching cut slip, full USB byte acceptance, a successful acknowledgment and an empty poll. Check the UART trace for any intervening board reset.
+3. Print one note with a unique word, using [Print from a script](#print-from-a-script).
+4. Restore printer power. Without touching the ESP32 or reopening UART, check for a new USB printer interface, one cut slip with that word, full USB byte acceptance, a successful acknowledgment and an empty poll. Check the UART trace for any intervening board reset.
 
 ## Test a receipt with the lid open
 
 1. Begin with an empty authenticated poll, paper loaded, and both devices powered. Open the paper-roll lid and leave the roll in place.
-2. From `apps/web`, run `node --env-file=../../.env.local scripts/verify-hosted-queue.mjs --queue-for DEVICE_ID` using the protected bench publisher. Keep the lid open while recording the marked job’s download, USB acceptance and acknowledgment.
-3. Close the lid with the paper end sticking out. Compare the cut slip with the submitted marker and check for one copy, one download and an empty queue. Record physical output separately from the API acknowledgment.
+2. Print one note with a unique word, using [Print from a script](#print-from-a-script). Keep the lid open while recording the job’s download, USB acceptance and acknowledgment.
+3. Close the lid with the paper end sticking out. Compare the cut slip with the submitted note and check for one copy, one download and an empty poll. Record physical output separately from the API acknowledgment.
 
 ## Test a receipt with the roll removed
 
 1. Start with both devices powered, the UART monitor running and an empty authenticated poll. Remove the whole paper roll and close the empty lid.
-2. Queue one marked job through the protected bench publisher using the same command as the lid test. Keep the roll out while recording whether USB accepts the transfer and whether the API receives an acknowledgment.
-3. Replace the roll in its original orientation with paper extending past the cutter. Close the lid and check the marker and number of cut slips. Compare the paper result with the UART trace for downloads, acknowledgments, retries and resets.
+2. Print one note with a unique word, as in the lid test. Keep the roll out while recording whether USB accepts the transfer and whether the API receives an acknowledgment.
+3. Replace the roll in its original orientation with paper extending past the cutter. Close the lid and check the note and the number of cut slips. Compare the paper result with the UART trace for downloads, acknowledgments, retries and resets.
 
 ## Interrupt a raster while USB is sending it
 
 1. Save the running application bundle and verify it with `scripts/flash.py --bundle BUNDLE --verify-only` through `uv run`. In a temporary bench build, add an 850 ms delay after each successful 1,024-byte USB transfer on the first receipt larger than 65,536 bytes. Log the first successful chunk. Keep the transfer result, reconnect and acknowledgment paths as shipped. Flash only the bench application to the board’s verified active app slot and attach UART before queuing.
-2. Use an operator-only publisher on a protected staged deployment to queue one copy of `firmware/fixtures/raster.escpos` for the enrolled board. Add a unique text header and matching END footer, with the sole cut command after the footer. Wait for the first confirmed USB chunk, then switch off only the printer. Check the USB total is greater than zero and less than the receipt length, and that the board withholds acknowledgment.
-3. Restore printer power and keep the ESP32 running. Allow the original lease to expire. Confirm the original job downloads again, USB accepts every byte, and the API acknowledges it once followed by an empty poll. Inspect the bands, matching footer and final cut. A partial first strip may remain.
-4. Restore the saved application image, preserving provisioning, and verify the board reauthenticates and polls an empty queue.
+2. Print a document of about 40 lines of text with [Print from a script](#print-from-a-script), so the receipt is larger than 65,536 bytes. Start it with a unique heading and end it with a matching END line. Wait for the first confirmed USB chunk, then switch off only the printer. Check the USB total is greater than zero and less than the receipt length, and that the board withholds acknowledgment.
+3. Restore printer power and keep the ESP32 running. Allow the original lease to expire. Confirm the original job downloads again, USB accepts every byte, and the API acknowledges it once followed by an empty poll. Inspect the text, matching END line and final cut. A partial first strip may remain.
+4. Restore the saved application image, preserving provisioning, and verify the board reauthenticates and gets an empty poll.
 
 ## Customize firmware or prepare a release
 

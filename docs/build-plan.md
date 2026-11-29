@@ -1,6 +1,8 @@
 # Printswarm build plan
 
-This is the one plan for the web app, the print service and Eve. Where it conflicts with `architecture.md`, `app-data-plan.md`, `implementation-sequence.md`, `eve-agent-plan.md` or `gift-release-plan.md`, this plan wins. [Product scope](product-scope.md) still describes what the product does, and [screen data flows](screen-data-flows.md) still lists every route.
+This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
+
+**Progress.** Steps 0, 1 and 2 are built. Step 3, the MCP server, is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -40,7 +42,8 @@ This is the one plan for the web app, the print service and Eve. Where it confli
 | --- | --- |
 | Database | One Neon database. Migrations run on production deploys only. |
 | Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
-| Routes | Live routes move to `app/(app)/`. A fixture screen is deleted when its live version ships. |
+| Routes | Live routes are in `app/(web)/(app)/`. Fixture screens are in `app/(web)/(review)/`, and one is deleted when its live version ships. |
+| Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
 | Workflow and Blob | Vercel Workflow arrives with reply deadlines (step 5). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
 | Sign-in on previews | Sign-in works on the production origin only. Preview deployments share the production database and never migrate it, so a preview of a branch with a new migration can fail. This is accepted until a second database exists (step 7). |
 
@@ -60,12 +63,13 @@ One row is one slip for one printer. It is the public job, the queue entry and t
 | `lease_token_hash`, `lease_expires_at` | text, timestamptz, nullable | 1 | The 120-second lease taken at download. |
 | `usb_accepted_at` | timestamptz, nullable | 1 | When the board reported that USB took every byte. |
 | `created_at` | timestamptz | 1 | Order of delivery. |
-| `idempotency_key` | text | 1 | Makes a retry return the first job. Claim and invitation slips use their claim ID. |
 | `submitted_by_user_id` | text, references `household_user`, nullable | 2 | Null for slips the service issues itself. |
 | `printer_grant_id` | uuid, references `printer_grant`, nullable | 2 | Set for REST and MCP jobs. A status read is limited to the same grant. |
+| `idempotency_key` | text, nullable | 2 | Chosen by the client so a retry returns the first job. Null for slips the service issues itself. |
 | `document` | jsonb, nullable | 2 | The validated document. Null for claim and invitation slips, which never appear in job history. |
 
-- **Uniqueness.** (`printer_grant_id`, `submitted_by_user_id`, `idempotency_key`) is unique, with nulls treated as equal.
+- **Uniqueness.** (`printer_grant_id`, `idempotency_key`) is unique, so a key is scoped to the grant that used it.
+- **Claim slips.** `printer_claim.print_job_id` points at the slip that carries the claim's QR code. The claim and its slip commit in one transaction.
 - **Which job the board gets.** The oldest job where the period is the board's open ownership period, `state` is `pending`, `expires_at` is in the future and no lease is active.
 - **States worked out when reading.** `sending` while a lease is active, and `expired` when a pending job is past `expires_at`.
 - **Ownership transfer.** Closing the ownership period is enough. Its jobs and grants stop matching, so the next household cannot receive the previous household's paper.
@@ -78,7 +82,7 @@ One row is one slip for one printer. It is the public job, the queue entry and t
 | `ownership_period_id` | uuid, references `printer_ownership` | The one printer this grant can print to. |
 | `user_id` | text, references `household_user` | Who created it. |
 | `display_label` | text | Shown in the Connect page. |
-| `script_token_hash` | text, unique, nullable | SHA-256 of a script token. The token is shown once. |
+| `script_token_hash` | text, unique | SHA-256 of a script token. The token is shown once. Becomes nullable in step 3. |
 | `oauth_client_id` | text, nullable | Added in step 3 for MCP connections. |
 | `created_at`, `revoked_at` | timestamptz | |
 
@@ -102,6 +106,7 @@ Memory needs no table. Design the tables for groups, messages, replies, to-dos a
 | `POST /api/v1/print-jobs` | Body is a document. `Authorization: Bearer <script token>` and `Idempotency-Key` are required. Returns `201` with the job. A repeat with the same key and document returns `200` with the first job. The same key with a different document returns `409`. |
 | `GET /api/v1/print-jobs/{printJobId}` | Returns a job created by the same grant. Anything else is `404`. |
 | `POST /api/v1/print-previews` | Returns the rendered slip as `image/png`. It stores nothing. |
+| `GET /api/v1/print-document-schema` | The JSON Schema of a document, generated from the Zod schema. No token needed. |
 
 A job is `{ id, state, createdAt, expiresAt, usbAcceptedAt }`. `state` is one of `pending`, `sending`, `usb_accepted`, `expired` or `canceled`. `usb_accepted` means the printer took the bytes. Paper can still come out later, and a lost acknowledgment can print a slip twice.
 
@@ -120,43 +125,46 @@ The board's URLs and payloads under `/api/device/` do not change. The board trea
 ```ts
 type PrintDocument = { version: 1; theme: "message"; elements: PrintElement[] };
 
-type PrintElement =
+type SingleElement =
   | { type: "heading" | "text" | "caption" | "tag"; text: string }
   | { type: "qr"; href: string; label: string }
-  | { type: "divider" }
-  | { type: "row" | "stack"; children: PrintElement[] };
+  | { type: "divider" };
+
+type PrintElement = SingleElement | { type: "row" | "stack"; children: SingleElement[] };
 ```
 
 - Unknown fields are rejected.
 - The destination comes from the token or the signed-in action, never from the document.
-- Starting limits, to adjust on paper: 64 elements, 2,000 characters per text, 512 characters per QR link, rows and stacks nested one level deep.
+- Starting limits, to adjust on paper: 64 elements, 2,000 characters per text, 4,000 characters per document, 512 characters per QR link, 8 children per row or stack, and a slip at most 500 mm long.
+- A QR link is an http or https URL.
+- The slip font covers Latin and Cyrillic. A document with other characters, such as emoji, is refused with the characters named.
 - More themes and the `photo` element are added by the steps that need them.
 
 ### Renderer
 
-Port the renderer from the earlier `receipt-api` project (`renderer.py`, 228 lines of Python and PIL) to `lib/print/render.ts` with Sharp. It turns a document into a 576-dot-wide, 1-bit raster wrapped in ESC/POS with a cut. The same function returns the PNG for previews. Commit the font files to the repo and load them explicitly, because Vercel Functions have no system fonts.
+`lib/print/render.ts` lays the slip out with satori, using the IBM Plex Mono files in `lib/print/fonts/`, so a slip looks the same on every machine. Sharp turns the drawing into a 576-dot-wide, 1-bit raster. The printer receives it as ESC/POS in bands of 1,024 rows, followed by five line feeds and a cut. The same raster becomes the PNG for previews. The slip's sizes and spacing live in that file and still need tuning against real paper.
 
 ## Steps
 
-### Step 0. Save the baseline
+### Step 0. Save the baseline (done)
 
 Commit the working tree and tag it `prototype-v1`. The tag is the visual reference for every fixture screen that later steps delete.
 
-### Step 1. One database, one mailbox
+### Step 1. One database, one mailbox (done)
 
 Build:
 
 1. Define every table once with `pgTable` in `db/schema.ts`. Remove `printerScope()`, `scopedRegistration()` and `householdTables(scope)` from the 14 files that use them.
 2. Run migrations only when `VERCEL_ENV` is `production`.
-3. Turn the virtual printer page and its two tables on with `PRINTSWARM_VIRTUAL_PRINTERS=1`.
+3. Turn the virtual printer page and its two tables on with `PRINTSWARM_VIRTUAL_PRINTERS=1`. They are a local development tool and refuse to run on Vercel, because one can enroll a device without an operator.
 4. Add `print_job`. Write poll, download and acknowledge in `lib/print/mailbox.ts` against it.
 5. Issue a claim or invitation slip by inserting the claim row and its `print_job` row in one transaction.
 
 Delete: `lib/queue-request.ts`, `lib/print-queue.ts`, `publishPendingClaim`, the `pending_receipt` column, `app/api/bench/receipt/route.ts`, the hosted-queue and preview-isolation scripts, and the `@vercel/oidc` dependency.
 
-Done when `pnpm dev:printers` prints a claim slip on a virtual printer with no Vercel login, and the desk printer prints one from production.
+Done when `pnpm dev:printers` prints a claim slip on a virtual printer with no Vercel login, and the desk printer prints one from production. The first half is checked. The desk printer check waits for the operator.
 
-### Step 2. REST print API
+### Step 2. REST print API (done)
 
 Build:
 
@@ -164,9 +172,9 @@ Build:
 2. Add `lib/print/document.ts`, `lib/print/render.ts` and `lib/print/jobs.ts` (`submitPrintJob`, `readPrintJob`).
 3. Add `printer_grant` and script tokens. The Connect page creates, lists and revokes them.
 4. Add the three REST routes.
-5. Move the five live pages to `app/(app)/`, remove their fixture branches, and list recent jobs with their state on the console.
+5. Move the five live pages to `app/(web)/(app)/`, remove their fixture branches, and list recent jobs with their state on the console.
 
-Done when a `curl` with a script token prints a note on the desk printer, the same request sent twice returns the same job, and the console shows it as USB accepted.
+Done when a `curl` with a script token prints a note on the desk printer, the same request sent twice returns the same job, and the console shows it as USB accepted. This is checked on a virtual printer. The desk printer check waits for the operator.
 
 ### Step 3. MCP server
 
@@ -221,9 +229,9 @@ Add the `photo` element, Blob storage for photos, clips and keepsakes, and the b
 
 Only a person can do these.
 
-1. Before step 1: commit the working tree and tag it.
-2. After step 1: drop the `ps_preview_*` schemas from the database. This is destructive, so do it by hand.
-3. After step 1: if the desk board still targets a preview deployment, flash its provisioning once for the production origin, then enroll and claim it again.
+1. Merge the pull request for steps 0 to 2. The production deploy runs the three new migrations.
+2. Drop the `ps_preview_*` schemas from the database. This is destructive, so do it by hand.
+3. If the desk board still targets a preview deployment, flash its provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
 4. Before step 4: set the project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`.
 5. Before step 7: choose the domain and the license.
 

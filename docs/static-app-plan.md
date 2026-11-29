@@ -1,5 +1,7 @@
 # Static web app plan
 
+**Status.** This plan was completed. It describes the fixture prototype as tagged `prototype-v1`. Screens that have gone live were removed from the prototype, and the browser walkthrough script was retired with them. The current build order is in the [build plan](build-plan.md).
+
 Build the Printswarm web app as a clickable, static prototype inside `apps/web`, so we can review real pages on a phone and a laptop before any of it is wired to accounts, Neon, Queues or Eve. Every screen follows the [Paper Route design language](design.md) and the [product scope](product-scope.md). The canvas mockups are a starting point, not the spec. When a page disagrees with the scope, the scope wins and `design.md` gets updated.
 
 **Implementation status** — All seven phases are implemented on `paper-route-static-app`. The full-mode homepage welcomes visitors at `/` and opens their workspace through simulated passkey sign-in. Open `/printers/pip` for the private chat, `/groups/friday-friends` for the print feed, or `/review/slips` for all 13 paper designs.
@@ -176,7 +178,7 @@ About 10 days of build time. Phases 3 to 7 can be reordered to see a particular 
 
 ## Not in this plan
 
-These stay out so the prototype stays static: real passkeys, the database, Queues, ESC/POS rendering, the versioned print schema, Eve runtime and model calls, media upload, QR scanning, and the 30-second transfer on the board. Each is swapped in behind `lib/prototype/data.ts` when the [implementation sequence](implementation-sequence.md) reaches it. [UI SDK](https://ui-sdk.dev) isn't in the build either. It can replace a single control later if there's a concrete need.
+These stay out so the prototype stays static: real passkeys, the database, Queues, ESC/POS rendering, the versioned print schema, Eve runtime and model calls, media upload, QR scanning, and the 30-second transfer on the board. Each is swapped in behind `lib/prototype/data.ts` when the [implementation sequence](build-plan.md) reaches it. [UI SDK](https://ui-sdk.dev) isn't in the build either. It can replace a single control later if there's a concrete need.
 
 ## Decisions
 
