@@ -1,12 +1,13 @@
-import { and, desc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { householdUser, message, messageReply, printJob, printerMember, printerOwnership } from "@/db/schema";
+import { groupPrinter, householdUser, message, messageReply, printJob, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
 import { visibleState } from "@/lib/print/jobs";
 import { heldByQuietHours } from "@/lib/print/mailbox";
 import { PrintDocumentRenderError } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
+import { ownUnexpiredPhoto } from "@/lib/media/media";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
 import { maximumMessageCharacters, type MessageAudience, type replyWindowHours } from "./message-limits";
@@ -25,6 +26,7 @@ function messageDocument(
   senderName: string,
   audience: string,
   body: string,
+  photoMediaId: string | null,
   forOnePerson: boolean,
   closing: PrintElement[],
 ): PrintDocument {
@@ -35,7 +37,8 @@ function messageDocument(
       { type: "heading", text: forOnePerson ? `For ${audience} · From ${senderName}` : `From ${senderName}` },
       { type: "caption", text: `To ${audience}` },
       { type: "divider" },
-      { type: "text", text: body },
+      ...(photoMediaId ? [{ type: "photo", mediaId: photoMediaId, description: `Photo from ${senderName}` } as const] : []),
+      ...(body ? [{ type: "text", text: body } as const] : []),
       ...closing,
     ],
   };
@@ -89,10 +92,13 @@ export async function sendMessage(
   body: string,
   audience: MessageAudience,
   replyWindow: ReplyWindow | null,
+  photoMediaId: string | null = null,
 ): Promise<SendMessageResult> {
   const words = body.trim();
-  if (!words || words.length > maximumMessageCharacters)
-    return { outcome: "refused", reason: `Write 1 to ${maximumMessageCharacters} characters.` };
+  if ((!words && !photoMediaId) || words.length > maximumMessageCharacters)
+    return { outcome: "refused", reason: `Add a photo or write up to ${maximumMessageCharacters} characters.` };
+  if (photoMediaId && !(await ownUnexpiredPhoto(actor, photoMediaId)))
+    return { outcome: "refused", reason: "This photo has expired. Take it again." };
   const group = await readGroup(actor, groupId);
   if (!group) return { outcome: "refused", reason: "You are no longer in this group." };
   const { addressedTo, destinations, audienceLabel } = resolveAudience(group, audience);
@@ -115,7 +121,7 @@ export async function sendMessage(
       let slip = renderedByTimeZone.get(timeZone);
       if (!slip) {
         const closing = replies ? replyElements(messageId, replies.secret, replies.deadline, timeZone) : [];
-        slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, Boolean(addressedTo), closing));
+        slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, photoMediaId, Boolean(addressedTo), closing));
         renderedByTimeZone.set(timeZone, slip);
       }
       deliveries.push({ ownershipPeriodId: printer.id, slip });
@@ -134,6 +140,7 @@ export async function sendMessage(
         audience: audience.kind,
         addressedToUserId: addressedTo?.userId,
         body: words,
+        photoMediaId,
         replyDeadline: replies ? replies.deadline : null,
         replySecretHash: replies ? secretHash(replies.secret) : null,
         digestOwnershipPeriodId: replies ? senderPrinter.id : null,
@@ -183,13 +190,49 @@ export type FeedMessage = {
 export type FeedPage = { messages: FeedMessage[]; hasEarlier: boolean };
 
 /**
+ * Whether a person may read a message on screen. They must be in its group through one of their
+ * printers. A message to the whole group is for everyone in it, including people who joined later.
+ * A message to chosen printers is for its sender and the people now at those printers. A message
+ * to one person is for its sender and that person.
+ */
+export function messageReadableBy(userId: string) {
+  const atAPrinter = (periodColumn: typeof printJob.ownershipPeriodId | typeof groupPrinter.ownershipPeriodId) =>
+    and(
+      eq(printerMember.periodId, periodColumn),
+      eq(printerMember.userId, userId),
+      isNull(printerOwnership.closedAt),
+    );
+  const inTheGroup = inArray(
+    message.groupId,
+    database()
+      .select({ groupId: groupPrinter.groupId })
+      .from(groupPrinter)
+      .innerJoin(printerOwnership, eq(printerOwnership.id, groupPrinter.ownershipPeriodId))
+      .innerJoin(printerMember, atAPrinter(groupPrinter.ownershipPeriodId)),
+  );
+  const wentToOneOfTheirPrinters = exists(
+    database()
+      .select({ found: sql`1` })
+      .from(printJob)
+      .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
+      .innerJoin(printerMember, atAPrinter(printJob.ownershipPeriodId))
+      .where(eq(printJob.messageId, message.id)),
+  );
+  return and(
+    inTheGroup,
+    or(
+      eq(message.audience, "everyone"),
+      and(eq(message.audience, "printers"), or(eq(message.senderUserId, userId), wentToOneOfTheirPrinters)),
+      and(eq(message.audience, "person"), or(eq(message.senderUserId, userId), eq(message.addressedToUserId, userId))),
+    ),
+  );
+}
+
+/**
  * One page of a group's messages, newest first, with where each slip has got to. `withUserId` asks
  * for the slips between the reader and that person instead. `beforeMessageId` asks for the page
  * that comes before that message. Null when the reader is not in the group.
- *
- * Who may read a message: everyone in the group when it went to the whole group, including people
- * who joined later. The sender and the people now at its printers when it went to chosen printers.
- * The sender and the person it is for when it is for one person.
+ * Each message shows only to people who may read it (see messageReadableBy).
  */
 export async function listFeed(
   actor: { userId: string },
@@ -198,20 +241,6 @@ export async function listFeed(
 ): Promise<FeedPage | null> {
   const group = await readGroup(actor, groupId);
   if (!group) return null;
-  const wentToOneOfTheReadersPrinters = exists(
-    database()
-      .select({ found: sql`1` })
-      .from(printJob)
-      .innerJoin(printerMember, eq(printerMember.periodId, printJob.ownershipPeriodId))
-      .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
-      .where(
-        and(
-          eq(printJob.messageId, message.id),
-          eq(printerMember.userId, actor.userId),
-          isNull(printerOwnership.closedAt),
-        ),
-      ),
-  );
   const cursor = alias(message, "cursor");
   const earlierThanTheCursor = beforeMessageId
     ? sql`(${message.createdAt}, ${message.id}) < (${database()
@@ -245,13 +274,7 @@ export async function listFeed(
                 and(eq(message.senderUserId, withUserId), eq(message.addressedToUserId, actor.userId)),
               ),
             )
-          : or(
-              eq(message.audience, "everyone"),
-              and(
-                eq(message.audience, "printers"),
-                or(eq(message.senderUserId, actor.userId), wentToOneOfTheReadersPrinters),
-              ),
-            ),
+          : and(messageReadableBy(actor.userId), ne(message.audience, "person")),
         earlierThanTheCursor,
       ),
     )

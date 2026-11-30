@@ -50,7 +50,7 @@ The operator selects the deployment mode. Each person selects their own client.
 
 A job belongs to an ownership period: one household's stretch of owning a printer. Closing the period on transfer is enough to stop its jobs and grants, so the next household cannot receive the previous household's paper. [Device protocol](hosted-access.md)
 
-A reply window closes on the sender's printer's first poll after its deadline, which queues the digest in the same transaction, so no workflow engine runs in the app. Vercel Blob stores Eve's memory and, later, photos. It does not sit on the print path.
+A reply window closes on the sender's printer's first poll after its deadline, which queues the digest in the same transaction, so no workflow engine runs in the app. Vercel Blob stores Eve's memory and photos. Rendering reads a photo from Blob when a slip carries one.
 
 ## Identity and authorization
 
@@ -78,4 +78,4 @@ See the [product scope](product-scope.md) for invitations, retention, themes and
 
 ## Where things stand
 
-The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, paper replies with digests, to-do lists, and Eve's tools for groups and lists are built. The physical USB path has bench evidence, and local virtual printers exercise the same device routes. The public prebuilt installer still ships the local-only profile. Camera, Photo Booth and ownership transfer are ahead. [Build plan](build-plan.md) · [Bench results](bench.md) · [Virtual printers](virtual-printer-plan.md)
+The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, paper replies with digests, to-do lists, Eve's tools for groups and lists, and photos in messages are built. The physical USB path has bench evidence, and local virtual printers exercise the same device routes. The public prebuilt installer still ships the local-only profile. Camera, Photo Booth and ownership transfer are ahead. [Build plan](build-plan.md) · [Bench results](bench.md) · [Virtual printers](virtual-printer-plan.md)

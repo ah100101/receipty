@@ -49,7 +49,7 @@ const groupElementSchema = z.strictObject({
 
 export const printElementSchema = z.discriminatedUnion("type", [...singleElementSchemas, groupElementSchema]);
 
-function printedCharacterCount(elements: readonly PrintElement[]): number {
+function printedCharacterCount(elements: readonly z.infer<typeof printElementSchema>[]): number {
   let characterCount = 0;
   for (const element of elements) {
     if ("children" in element) characterCount += printedCharacterCount(element.children);
@@ -59,7 +59,7 @@ function printedCharacterCount(elements: readonly PrintElement[]): number {
   return characterCount;
 }
 
-function elementCount(elements: readonly PrintElement[]): number {
+function elementCount(elements: readonly z.infer<typeof printElementSchema>[]): number {
   return elements.reduce(
     (count, element) => count + 1 + ("children" in element ? element.children.length : 0),
     0,
@@ -84,5 +84,10 @@ export const printDocumentSchema = z
     },
   );
 
-export type PrintElement = z.infer<typeof printElementSchema>;
-export type PrintDocument = z.infer<typeof printDocumentSchema>;
+/**
+ * A photo the app stored, which prints dithered across the slip. Only documents the app composes
+ * carry photos. The REST and MCP schema above does not accept them yet.
+ */
+export type PhotoElement = { type: "photo"; mediaId: string; description: string };
+export type PrintElement = z.infer<typeof printElementSchema> | PhotoElement;
+export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements"> & { elements: PrintElement[] };

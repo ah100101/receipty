@@ -4,7 +4,8 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import QRCode from "qrcode";
 import satori from "satori";
 import sharp from "sharp";
-import type { PrintDocument, PrintElement } from "./document";
+import { readMediaBytes } from "@/lib/media/media";
+import type { PhotoElement, PrintDocument, PrintElement } from "./document";
 
 // Turns a print document into the exact dots a 576-dot thermal head prints. Layout runs in
 // satori with font files from this repo, so a slip looks the same on every machine.
@@ -19,6 +20,9 @@ const gapBetweenElementsDots = 14;
 const ruleThicknessDots = 3;
 // Grey edge pixels darker than this print as black. A higher value thickens thin strokes.
 const blackBelowLuminance = 160;
+
+// A photo spans the slip's content width and is at most this tall.
+const maximumPhotoHeightDots = 720;
 
 const targetQrWidthDots = 240;
 const minimumQrModuleDots = 4;
@@ -79,7 +83,7 @@ function qrCode(href: string): { image: ReactElement; widthDots: number } {
   return { image: { type: "img", key: null, props: { src: source, width: widthDots, height: widthDots } }, widthDots };
 }
 
-function elementBox(element: PrintElement): ReactElement {
+function elementBox(element: Exclude<PrintElement, PhotoElement>): ReactElement {
   switch (element.type) {
     case "heading":
       return box({ ...wrappedText, fontSize: 36, fontWeight: 600, lineHeight: 1.25 }, element.text);
@@ -112,7 +116,8 @@ function elementBox(element: PrintElement): ReactElement {
   }
 }
 
-export async function renderPrintDocument(document: PrintDocument): Promise<SlipRaster> {
+/** Lays out text, codes and rules with satori and turns them into black and white dots. */
+async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[]): Promise<SlipRaster> {
   const slip = box(
     {
       display: "flex",
@@ -130,10 +135,8 @@ export async function renderPrintDocument(document: PrintDocument): Promise<Slip
         gap: gapBetweenElementsDots,
         width: contentWidthDots,
         marginLeft: sidePaddingDots,
-        paddingTop: 16,
-        paddingBottom: 8,
       },
-      document.elements.map(elementBox),
+      elements.map(elementBox),
     ),
   );
   const unprintableText: string[] = [];
@@ -152,10 +155,7 @@ export async function renderPrintDocument(document: PrintDocument): Promise<Slip
     );
   const heightDots = Number(/^<svg width="\d+" height="(\d+)"/.exec(drawing)?.[1]);
   if (!Number.isInteger(heightDots)) throw new Error("The slip drawing has no height");
-  if (heightDots > maximumSlipHeightDots)
-    throw new PrintDocumentRenderError(
-      `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long. The maximum is ${maximumSlipHeightDots / dotsPerMillimeter} mm.`,
-    );
+  if (heightDots > maximumSlipHeightDots) throw slipTooLong(heightDots);
   const { data, info } = await sharp(Buffer.from(drawing))
     .flatten({ background: "white" })
     .greyscale()
@@ -165,6 +165,68 @@ export async function renderPrintDocument(document: PrintDocument): Promise<Slip
   if (info.width !== paperWidthDots || info.channels !== 1)
     throw new Error(`Expected a ${paperWidthDots}-dot one-channel slip, got ${info.width} dots and ${info.channels} channels`);
   return { widthDots: info.width, heightDots: info.height, dots: data };
+}
+
+/**
+ * A photo across the slip in black and white dots. Floyd–Steinberg error diffusion keeps its
+ * greys as patterns of dots, which a threshold would turn into flat black and white.
+ */
+async function photoRaster(photo: PhotoElement): Promise<SlipRaster> {
+  const { data, info } = await sharp(await readMediaBytes(photo.mediaId))
+    .rotate()
+    .resize({ width: contentWidthDots, height: maximumPhotoHeightDots, fit: "inside" })
+    .greyscale()
+    .normalise()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const levels = Float32Array.from(data);
+  const dots = Buffer.alloc(paperWidthDots * info.height, 255);
+  const left = Math.floor((paperWidthDots - info.width) / 2);
+  for (let row = 0; row < info.height; row++) {
+    for (let column = 0; column < info.width; column++) {
+      const index = row * info.width + column;
+      const dot = levels[index] < 128 ? 0 : 255;
+      const error = levels[index] - dot;
+      dots[row * paperWidthDots + left + column] = dot;
+      if (column + 1 < info.width) levels[index + 1] += (error * 7) / 16;
+      if (row + 1 < info.height) {
+        if (column > 0) levels[index + info.width - 1] += (error * 3) / 16;
+        levels[index + info.width] += (error * 5) / 16;
+        if (column + 1 < info.width) levels[index + info.width + 1] += error / 16;
+      }
+    }
+  }
+  return { widthDots: paperWidthDots, heightDots: info.height, dots };
+}
+
+const slipTooLong = (heightDots: number) =>
+  new PrintDocumentRenderError(
+    `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long. The maximum is ${maximumSlipHeightDots / dotsPerMillimeter} mm.`,
+  );
+
+export async function renderPrintDocument(document: PrintDocument): Promise<SlipRaster> {
+  // Photos are dithered on their own, so their dots line up with the print head. The elements
+  // between them are drawn together.
+  const runs: (Exclude<PrintElement, PhotoElement>[] | PhotoElement)[] = [];
+  for (const element of document.elements) {
+    const lastRun = runs.at(-1);
+    if (element.type === "photo") runs.push(element);
+    else if (Array.isArray(lastRun)) lastRun.push(element);
+    else runs.push([element]);
+  }
+  const parts = await Promise.all(runs.map((run) => (Array.isArray(run) ? drawnRaster(run) : photoRaster(run))));
+  const topDots = 16;
+  const bottomDots = 8;
+  const heightDots =
+    topDots + bottomDots + parts.reduce((total, part) => total + part.heightDots, 0) + gapBetweenElementsDots * (parts.length - 1);
+  if (heightDots > maximumSlipHeightDots) throw slipTooLong(heightDots);
+  const dots = Buffer.alloc(paperWidthDots * heightDots, 255);
+  let top = topDots;
+  for (const part of parts) {
+    part.dots.copy(dots, top * paperWidthDots);
+    top += part.heightDots + gapBetweenElementsDots;
+  }
+  return { widthDots: paperWidthDots, heightDots, dots };
 }
 
 /** ESC/POS for the printer: initialize, the raster in bands, feed past the cutter and cut. */

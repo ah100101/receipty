@@ -482,6 +482,26 @@ export const groupInvite = pgTable("group_invite", {
   expiresAt: instant("expires_at").notNull(),
 });
 
+/**
+ * A photo or a short silent clip a person took. The file lives in private Vercel Blob storage,
+ * named by this row's ID, and every read checks that it has not expired.
+ */
+export const media = pgTable(
+  "media",
+  {
+    id: uuid("id").primaryKey(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => householdUser.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["photo", "clip"] }).notNull(),
+    contentType: text("content_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: instant("created_at").defaultNow().notNull(),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (table) => [check("media_kind", sql`${table.kind} IN ('photo', 'clip')`)],
+);
+
 /** Something a person sent to a group, to some of its printers, or to one person in it. Its print jobs are its deliveries. */
 export const message = pgTable(
   "message",
@@ -498,7 +518,9 @@ export const message = pgTable(
     // printers: the sender and the people at the printers it went to. person: the sender and that person.
     audience: text("audience", { enum: ["everyone", "printers", "person"] }).notNull(),
     addressedToUserId: text("addressed_to_user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+    // Empty when the message is only a photo.
     body: text("body").notNull(),
+    photoMediaId: uuid("photo_media_id").references(() => media.id),
     createdAt: instant("created_at").defaultNow().notNull(),
     // A reply window, set all together: when replies close, the hash of the secret in the slip's
     // code, and the sender's printer, where the replies print as a digest.
@@ -525,6 +547,7 @@ export const message = pgTable(
       "message_audience",
       sql`${table.audience} IN ('everyone', 'printers', 'person') AND (${table.audience} = 'person') = (${table.addressedToUserId} IS NOT NULL)`,
     ),
+    check("message_has_content", sql`${table.body} <> '' OR ${table.photoMediaId} IS NOT NULL`),
     check(
       "message_reply_window",
       sql`(${table.replyDeadline} IS NULL) = (${table.replySecretHash} IS NULL) AND (${table.replyDeadline} IS NULL) = (${table.digestOwnershipPeriodId} IS NULL)`,

@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
+import { ImagePlus, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "@/components/printswarm/common";
 import { PrinterTile } from "@/components/printswarm/identity";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import { maximumMessageCharacters, replyWindowHours, type MessageAudience } from "@/lib/household/message-limits";
+import { uploadPhoto } from "./photo-file";
 import { SlipCountdown } from "./slip-countdown";
 
 type ComposerPrinter = { id: string; name: string; icon: string; color: string; memberUserIds: string[] };
@@ -40,6 +41,9 @@ export function MessageComposer({
   const router = useRouter();
   const settingsPanel = useRef<HTMLDivElement>(null);
   const [body, setBody] = useState("");
+  const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
   // "everyone", "printers" or the user ID of the person addressed.
   const [recipients, setRecipients] = useState(fixedRecipient?.userId ?? "everyone");
   const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>([]);
@@ -79,6 +83,7 @@ export function MessageComposer({
       body,
       audience,
       replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
+      photoMediaId,
     );
     setSending(false);
     setPendingMessageId("");
@@ -87,6 +92,7 @@ export function MessageComposer({
       return;
     }
     setBody("");
+    setPhotoMediaId(null);
     if (latestSlipsPath) router.push(latestSlipsPath);
     else router.refresh();
   }
@@ -104,15 +110,58 @@ export function MessageComposer({
         ) : (
           <div>
             {context.length > 0 && <p className="compose-context">{context.join(" · ")}</p>}
+            <input
+              ref={photoInput}
+              className="sr-only"
+              tabIndex={-1}
+              type="file"
+              accept="image/*"
+              aria-label="Photo to attach"
+              onChange={async (event) => {
+                const picked = event.target.files?.[0];
+                event.target.value = "";
+                if (!picked) return;
+                setNotice("");
+                setUploading(true);
+                try {
+                  setPhotoMediaId(await uploadPhoto(picked));
+                } catch (error) {
+                  setNotice(error instanceof Error ? error.message : "This photo could not be attached.");
+                } finally {
+                  setUploading(false);
+                }
+              }}
+            />
+            {photoMediaId && (
+              <div className="attachment row">
+                {/* The app's own route checks who may see the photo. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
+                <Button variant="ghost" onClick={() => setPhotoMediaId(null)}>
+                  Remove photo
+                </Button>
+              </div>
+            )}
             <form
               className="composer"
               onSubmit={(event) => {
                 event.preventDefault();
                 setNotice("");
                 if (!selected.length) setSettingsOpen(true);
-                else if (body.trim()) setPendingMessageId(crypto.randomUUID());
+                else if (body.trim() || photoMediaId) setPendingMessageId(crypto.randomUUID());
               }}
             >
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Attach a photo"
+                title="Attach a photo"
+                disabled={uploading}
+                onClick={() => photoInput.current?.click()}
+              >
+                <ImagePlus aria-hidden="true" />
+              </Button>
               <Textarea
                 rows={1}
                 name="message"
@@ -127,7 +176,7 @@ export function MessageComposer({
               >
                 <SlidersHorizontal aria-hidden="true" />
               </DialogTrigger>
-              <Button size="icon" type="submit" aria-label={copy} title={copy} disabled={!body.trim()}>
+              <Button size="icon" type="submit" aria-label={copy} title={copy} disabled={uploading || (!body.trim() && !photoMediaId)}>
                 <PrinterIcon />
               </Button>
             </form>

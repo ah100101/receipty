@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 5 are built. Step 6, Camera and Photo Booth, is next.
+**Progress.** Steps 0 to 5 are built. Step 6 is under way: photos in messages are built. The Camera page is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -46,6 +46,17 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Eve's group slips | `send_group_message` drafts a slip for a group, some of its printers or one person. The chat shows a card with the exact words and where they go, read again from the app, and nothing sends until the person presses **Print to N printers**. The tool call's ID makes the message's ID, so a call that runs twice sends one message. Eve's slips take no replies. |
 | Eve's to-do tools | `list_todo_lists` reads every list the person can open with its tasks, `add_todo_tasks` adds tasks and `set_todo_task_completed` checks one off or reopens it. Eve prints a list with the ordinary print tool: a checklist and a code to the live list. |
 | Who Eve acts for | Every internal route checks again that the person still belongs to the printer whose chat the call came from, then calls the same data functions as the web app. |
+
+### Photos
+
+| Question | Decision |
+| --- | --- |
+| Where photos live | The private Vercel Blob store that holds Eve's memory, under a folder per environment. `BLOB_STORE_ID` names it, and the app reaches it with the deployment's OIDC token. No second store. |
+| What is kept | The browser shrinks a photo to a JPEG at most 1,280 pixels on its long side. The server re-encodes it without metadata, so no location is kept. |
+| How long | 30 days. Every read checks the expiry, and Blob deletes the file a day later. |
+| Who sees a photo | The person who took it, and whoever may read the message it is on. Anyone else, signed out or not, gets 404 from `/media/{mediaId}`. |
+| On paper | Floyd–Steinberg dithering across the slip's width, at most 90 mm tall. Photos are dithered apart from the text, so their dots line up with the head. |
+| Photos over REST and MCP | Not yet. Only documents the app composes carry photos, and the published schema is unchanged. They arrive with an upload route when an outside caller needs one. |
 
 ### App and platform
 
@@ -148,7 +159,14 @@ Memory needs no table. A job Eve prints has no grant, so its idempotency key bel
 | `todo_list` | `id`, `name`, `owner_user_id`, `ownership_period_id`, `created_at` | Exactly one of the owner and the printer is set. |
 | `todo_task` | `id`, `list_id`, `text`, `tag`, `completed_at`, `created_at` | Tasks keep the order they were added in. Tasks added together are a microsecond apart. |
 
-Design the tables for media when step 6 starts, following rule 3.
+### Media tables (step 6)
+
+| Table or column | Columns | Purpose |
+| --- | --- | --- |
+| `media` | `id`, `owner_user_id`, `kind` (`photo` or `clip`), `content_type`, `byte_size`, `created_at`, `expires_at` | One stored file. Its Blob pathname is the environment, `media/` and the ID. |
+| `message.photo_media_id` | uuid, references `media`, nullable | A message's photo. A message has words, a photo or both. |
+
+Design the tables for keepsakes when the booth slice starts, following rule 3.
 
 ## Print API
 
@@ -268,7 +286,11 @@ Eve gains social and to-do tools after each feature exists. (done)
 
 ### Step 6. Camera and Photo Booth
 
-Add the `photo` element, Blob storage for photos, clips and keepsakes, and the booth strips.
+One slice at a time, in this order:
+
+1. Photos in messages: the `photo` element, Blob storage, and attaching a photo to a slip. (done)
+2. The Camera page: take a photo with a short silent clip, review it, and send it.
+3. Photo Booth: three shots, a strip with captions, party strips, and keepsakes with their clips.
 
 ### Step 7. Before a real recipient
 

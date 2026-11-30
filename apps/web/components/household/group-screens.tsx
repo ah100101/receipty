@@ -124,7 +124,7 @@ function Feed({ page, path, showsEarlier }: { page: FeedPage; path: string; show
         id: entry.id,
         senderName: entry.senderName,
         senderColor: entry.senderPrinter?.color,
-        excerpt: entry.body,
+        excerpt: entry.body || "Photo",
         sentAgo: timeAgo(entry.createdAt),
         slip: <FeedSlip entry={entry} />,
       }))}
