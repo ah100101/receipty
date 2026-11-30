@@ -43,6 +43,10 @@ Run `pnpm dev:printers` and open `http://localhost:3417/dev/printers`. It needs 
 
 A member creates a token on the printer's **Connect** page and posts a document to the REST API. A retried request with the same `Idempotency-Key` returns the first job instead of printing twice. [Commands](docs/workflows.md#print-from-a-script)
 
+## Chat with the built-in agent
+
+In full mode each member has a private chat with their printer. The agent, Eve, answers, remembers what you tell it and prints after a five-second countdown you can stop. The operator sets the model and each printer's monthly allowance. [Setup](docs/workflows.md#chat-with-eve)
+
 ## Print from your own agent
 
 The same page shows the installation's MCP address. Add it to Claude, ChatGPT or another agent, sign in with your passkey and choose a printer. The agent can then preview slips, print them and check on its own prints. [Steps](docs/workflows.md#print-from-your-own-agent)

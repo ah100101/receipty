@@ -4,7 +4,6 @@ import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import type { ReactNode } from "react";
 import { PrinterTile } from "@/components/printswarm/identity";
-import { MonthlyAllowance } from "@/components/printswarm/monthly-allowance";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";
@@ -201,26 +200,17 @@ export async function AgentChatScreen({ id }: { id: string }) {
   return (
     <div className="agent-page workspace">
       <div className="main-column">
-      <header className="page-header">
-        <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
-        <h1>{thread.printerName}</h1>
-        <div className="header-actions">
-          <MonthlyAllowance
-            allowanceUsd={allowance.allowanceUsd}
-            spentUsd={allowance.spentUsd}
-            renewsAt={allowance.renewsAt.toISOString()}
-          />
-          <Link className="text-link" href={`/printers/${id}/console`}>
-            Console
-          </Link>
-        </div>
-      </header>
-      <AgentChat
-        printerId={id}
-        printerName={thread.printerName}
-        eveSessionId={thread.eveSessionId}
-        allowanceExhausted={allowance.exhausted}
-      />
+        <AgentChat
+          printerId={id}
+          printerName={thread.printerName}
+          eveSessionId={thread.eveSessionId}
+          allowance={{
+            allowanceUsd: allowance.allowanceUsd,
+            spentUsd: allowance.spentUsd,
+            renewsAt: allowance.renewsAt.toISOString(),
+            exhausted: allowance.exhausted,
+          }}
+        />
       </div>
     </div>
   );

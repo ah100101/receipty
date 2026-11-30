@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useEveAgent } from "eve/react";
-import type { EveMessagePart } from "eve/client";
+import { ClientError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
-import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, SquarePen, X } from "lucide-react";
+import { PrinterTile } from "@/components/printswarm/identity";
+import { MonthlyAllowance } from "@/components/printswarm/monthly-allowance";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
@@ -28,17 +31,19 @@ function subscribeToWidth(notify: () => void) {
   return () => query.removeEventListener("change", notify);
 }
 
-/** The person's private chat with one printer. A new key starts a fresh hook when eve replaces an ended session. */
+export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
+
+/** The person's private chat with one printer. A new key starts a fresh hook when the chat is replaced. */
 export function AgentChat({
   printerId,
   printerName,
   eveSessionId,
-  allowanceExhausted,
+  allowance,
 }: {
   printerId: string;
   printerName: string;
   eveSessionId: string;
-  allowanceExhausted: boolean;
+  allowance: AgentChatAllowance;
 }) {
   const [sessionId, setSessionId] = useState(eveSessionId);
   return (
@@ -47,7 +52,7 @@ export function AgentChat({
       printerId={printerId}
       printerName={printerName}
       sessionId={sessionId}
-      allowanceExhausted={allowanceExhausted}
+      allowance={allowance}
       onStartOver={async () => {
         const replacement = await restartAgentThreadAction(printerId);
         if (!replacement) throw new Error("Sign in again to start a new chat.");
@@ -61,15 +66,16 @@ function Thread({
   printerId,
   printerName,
   sessionId,
-  allowanceExhausted,
+  allowance,
   onStartOver,
 }: {
   printerId: string;
   printerName: string;
   sessionId: string;
-  allowanceExhausted: boolean;
+  allowance: AgentChatAllowance;
   onStartOver: () => Promise<void>;
 }) {
+  const allowanceExhausted = allowance.exhausted;
   // The agent service accepts a short-lived token that this app signs. eve asks for it before every request.
   const accessToken = useRef<{ token: string; refreshAfter: number } | null>(null);
   const [auth] = useState(() => ({
@@ -141,10 +147,44 @@ function Thread({
       .catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not answer. Try again."));
   }
 
+  /** Ends this conversation, which lets eve delete its transcript, and opens an empty one. Memory is kept. */
+  async function startNewChat() {
+    setNotice("");
+    try {
+      await agent.end();
+    } catch (error) {
+      // eve has already ended a session that sat idle for 30 days. Starting over is still right.
+      if (!ClientError.is(error)) throw error;
+    }
+    await onStartOver();
+  }
+  const reportFailure = (error: unknown) => setNotice(error instanceof Error ? error.message : "Something went wrong. Try again.");
+
   const empty = !resuming && !agent.messages.length && !ownWordsPrints.length;
   const preview = selectedDocument !== undefined && <SlipPreview printerId={printerId} document={selectedDocument} />;
 
   return (
+    <>
+    <header className="page-header">
+      <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
+      <h1>{printerName}</h1>
+      <div className="header-actions">
+        <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="New chat"
+          title="New chat"
+          disabled={resuming || empty}
+          onClick={() => startNewChat().catch(reportFailure)}
+        >
+          <SquarePen aria-hidden="true" />
+        </Button>
+        <Link className="text-link" href={`/printers/${printerId}/console`}>
+          Console
+        </Link>
+      </div>
+    </header>
     <div className="agent-workspace" data-preview={Boolean(wide && preview)}>
       <MessageScroller.Provider autoScroll defaultScrollPosition="end">
         <MessageScroller.Root className="agent-transcript">
@@ -250,9 +290,14 @@ function Thread({
               {agent.error && (
                 <div className="stack compact" role="alert">
                   <p>{agent.error.message}</p>
-                  <Button variant="outline" onClick={() => onStartOver().catch((error: Error) => setNotice(error.message))}>
-                    Start a new chat
-                  </Button>
+                  {/* A failed turn leaves the conversation usable. Anything else means this session is gone. */}
+                  {!TurnFailedError.is(agent.error) && (
+                    <div className="actions">
+                      <Button variant="outline" onClick={() => startNewChat().catch(reportFailure)}>
+                        Start a new chat
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
               {notice && (
@@ -328,6 +373,7 @@ function Thread({
         </aside>
       )}
     </div>
+    </>
   );
 }
 

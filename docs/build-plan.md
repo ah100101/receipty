@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 3 are built. Step 4, Eve, is next.
+**Progress.** Steps 0 to 4 are built. Step 5, household and social, is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -24,7 +24,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | When a submission is accepted | When its row commits, inside the request. No background workflow on the print path. |
 | Rendered bytes | Stored on the job row until USB accepts them. |
 | Document format | One Zod 4 schema in `lib/print/document.ts`. It gives the REST validator, the MCP tool input, the published JSON Schema and the TypeScript type. |
-| Callers | REST with a script token, MCP with Better Auth's `mcp()` plugin, and Eve. All three call the same functions in `lib/print/`. |
+| Callers | REST with a script token, MCP with Better Auth's `mcp()` plugin, and Eve. All three reach the same functions in `lib/print/`. Eve's service calls them through internal routes. |
 | How an MCP client identifies itself | With a Client ID Metadata Document. Claude, Claude Code and ChatGPT all prefer it. Dynamic Client Registration stays off, because MCP deprecated it in revision 2026-07-28. |
 | Which printer an MCP client prints on | The one the person picks on the consent page. Better Auth would remember an approval and skip that page, so the approval is deleted once it has been used. Every connection asks again. |
 | What a verified MCP token proves | Who the person is and which client they approved. The route then looks up that pair's working grant on every request, so disconnecting takes effect at once. |
@@ -34,11 +34,15 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 
 | Question | Decision |
 | --- | --- |
-| Hosting | eve runs as its own service: `agent/` at the repo root, a root `vercel.ts`, Vercel Services. |
+| Hosting | eve runs as its own service: `agent/` at the repo root, a root `vercel.ts`, Vercel Services. The Vercel project's root directory is the repository root. |
+| Model | Claude Sonnet 5.5 through AI Gateway. `PRINTSWARM_AGENT_MODEL` names another one. |
+| How Eve reaches the print service | Through four internal routes under `/api/agent`, with a service secret both sides derive from the auth secret. Slips are rendered with a native image library that the agent's bundle cannot carry, so rendering stays in the app. The agent has no database connection. |
+| Who may use a chat | eve checks that a caller is signed in but keeps no list of who owns which session. So only the app starts sessions, and it signs a 10-minute token that names the person, the printer and the session. The agent accepts only that token, for that session. |
+| Service mode | The agent service still deploys. The app signs no tokens in service mode, so nothing can reach it. |
 | Memory | eve's built-in file memory, one document per person (`byPrincipal`). |
-| Chats | Store only the eve session ID per person and printer. eve keeps the transcript. |
-| Spend | One `ai_usage_event` row per model answer, summed per printer per UTC month. Refuse the next model call when the sum passes the allowance. One project budget on AI Gateway limits the total. |
-| Approval | A print to your own printer starts after a 5-second countdown you can stop. A send to other people waits for the requester's own approval, which is eve's default. |
+| Chats | Store only the eve session ID per person and printer. eve keeps the transcript. It ends a chat after 30 idle days and deletes a private chat's transcript when the chat ends. **New chat** ends one on request. Memory outlives chats. |
+| Spend | One `ai_usage_event` row per model answer, summed per printer per UTC month. The agent asks for the sum once per turn and refuses the turn's model calls when it has passed the allowance. A turn that starts inside the allowance may finish. The chat then prints the person's own words with no model call. One project budget on AI Gateway limits the total. |
+| Approval | A print to your own printer starts after a 5-second countdown you can stop. The print tool asks for approval, and the page answers when the countdown ends. A print that was already waiting when the page opened is not counted down. A send to other people waits for the requester's own approval, which is eve's default. |
 
 ### App and platform
 
@@ -96,10 +100,10 @@ A grant holds exactly one of the two credentials, which a check constraint enfor
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
-| `agent_thread` | `user_id`, `ownership_period_id`, `eve_session_id`; primary key (`user_id`, `ownership_period_id`) | Finds a person's private chat with a printer. |
+| `agent_thread` | `user_id`, `ownership_period_id`, `eve_session_id`; primary key (`user_id`, `ownership_period_id`) | Finds a person's private chat with a printer. The app writes it when it starts the session. |
 | `ai_usage_event` | `event_idempotency_key` (primary key), `ownership_period_id`, `cost_usd`, `recorded_at` | One row per model answer. The month's spend is a sum. |
 
-Memory needs no table. Design the tables for groups, messages, replies, to-dos and media when their step starts, following rule 3.
+Memory needs no table. A job Eve prints has no grant, so its idempotency key belongs to the person: (`submitted_by_user_id`, `idempotency_key`) is unique where `printer_grant_id` is null. The key is the tool call's ID. Design the tables for groups, messages, replies, to-dos and media when their step starts, following rule 3.
 
 ## Print API
 
@@ -190,18 +194,18 @@ Build:
 
 Done when Claude Code connects to `/mcp`, you approve one printer, and asking it to print a note produces paper. Revoking the connection makes its next call fail. This is checked with the official MCP client SDK on a virtual printer, in both protocol revisions. Connecting Claude Code itself and the desk printer wait for the operator.
 
-### Step 4. Eve prints
+### Step 4. Eve prints (done)
 
 Build:
 
-1. Add `agent/` with eve and a root `vercel.ts`, which replaces `apps/web/vercel.json`. The agent signs callers in with the same Better Auth session.
-2. Add `agent_thread`. The agent accepts a session only for the person it belongs to.
-3. Add the tools `preview_document` and `print_on_my_printer`. They call `lib/print/`.
+1. Add `agent/` with eve and a root `vercel.ts`, which replaces `apps/web/vercel.json`.
+2. Add `agent_thread`. The app starts each eve session and signs the token that reaches it. The agent accepts a session only for the person it belongs to.
+3. Add the tools `preview_document` and `print_on_my_printer`. They call the print service through `/api/agent`.
 4. Add `agent/memory/file.ts` with `fileMemory()` and `byPrincipal`, and connect one private Vercel Blob store.
-5. Add `ai_usage_event`, the `usage.recorded` hook that inserts a row, and the check in the model function. The allowance comes from `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD`.
+5. Add `ai_usage_event`, the `usage.recorded` hook that reports each answer's cost, and the check in the model function. The allowance comes from `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD`.
 6. Make `/printers/[printerId]` live with `useEveAgent`. It replays the conversation from eve.
 
-Done when Eve answers "hi", "print that" prints after the countdown, a new chat the next day recalls something you told it, and the header shows this month's spend.
+Done when Eve answers "hi", "print that" prints after the countdown, a new chat the next day recalls something you told it, and the header shows this month's spend. This is checked in a browser on the preview with a virtual printer. The desk printer and a real phone wait for the operator.
 
 Steps 3 and 4 do not depend on each other.
 
@@ -235,15 +239,13 @@ Only a person can do these.
 
 1. Add `BETTER_AUTH_SECRET` to the Production environment, then merge the pull request for steps 0 to 2. The production deploy runs migrations `0001` to `0005`, because production has only the first one.
 2. Flash the desk board's provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
-3. Before step 4: set the project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`.
+3. Set the AI Gateway project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`. Until then, the per-printer allowance is the only cap on Eve's spending.
 4. Before step 7: choose the domain and the license.
 
 ## Open questions
 
-1. eve's docs say it adds no per-session access list. Find where the agent should check that a session belongs to the caller.
-2. eve's docs do not say how to deploy service mode without the agent service.
-3. eve's documented default ends a session after 30 idle days and asks for private transcripts to be deleted when a session ends. Confirm this in `node_modules/eve/docs/` once eve is installed. If it holds, private chats need no cleanup code.
-4. eve's file memory has no call for the app to list or delete a person's memory. The person can ask Eve to forget something. If the app must delete memory itself, give `fileMemory()` a Postgres backend.
+1. eve's file memory has no call for the app to list or delete a person's memory. The person can ask Eve to forget something. If the app must delete memory itself, give `fileMemory()` a Postgres backend.
+2. A hook that crashes partway can leave one model answer unrecorded, so a printer's recorded spend can run slightly under what it really spent. The AI Gateway project budget is the backstop.
 
 ## Out of this plan
 

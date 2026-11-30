@@ -54,17 +54,35 @@ Open http://localhost:3000/setup for the hardware setup page. The full-mode welc
 
 ## Claim a printer and sign back in
 
-1. Run `pnpm dev:household` from the repository root. This starts the live full-mode app with the local printer station, persistent embedded Postgres, and a local auth secret. Set `PRINTSWARM_MODE=service` to exercise the setup-page entry instead.
+1. Run `pnpm dev:household` from the repository root. This starts the live full-mode app with the local printer station, persistent embedded Postgres, and a local auth secret. It runs the web app and the Eve agent together through `vercel dev --local`, as `vercel.ts` describes them. Set `PRINTSWARM_MODE=service` to exercise the setup-page entry instead.
 2. Open the localhost station URL printed by the command, start a virtual printer and choose **Print claim slip**. Open the QR URL from its paper in a browser on that computer. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
 4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
-5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin. A preview uses its branch URL as its origin instead, and every build migrates its own environment's database.
+5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin. A preview uses its branch URL as its origin instead, and every build migrates its own environment's database. The Vercel project's root directory is the repository root, because `vercel.ts` deploys two services. Full mode also needs the settings in [Chat with Eve](#chat-with-eve).
 
 For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
 A signed-in member can choose **Print invitation** from the printer console. Each slip admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 
 The claim lives for 30 minutes. A replacement invalidates the earlier slip. The source firmware requests the first household slip after the installer clears Wi-Fi and the enrolled board reconnects. The shipped v0.1 binary still uses the bench protocol. The physical action for requesting a replacement depends on the final enclosure.
+
+## Chat with Eve
+
+Eve is the built-in agent. In full mode each member has a private chat with each of their printers at `/printers/PRINTER_ID`, and the printer console links to it.
+
+1. Run `pnpm dev:household` and claim a virtual printer as above.
+2. Give the agent a model credential, or Eve cannot answer. Either set `AI_GATEWAY_API_KEY` in your shell, or in a directory linked to a Vercel project run `vercel env pull` and export the `VERCEL_OIDC_TOKEN` it writes.
+3. Open the chat and ask for a slip. The page shows the slip and counts down five seconds. **Stop** keeps it off the paper.
+
+Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in a private Vercel Blob store. Create and connect that store once with `pnpm exec eve integration setup file-memory`.
+
+Three settings shape Eve on a deployment:
+
+| Setting | What it does |
+| --- | --- |
+| `PRINTSWARM_MODE=full` | Turns the chat on. Service mode has no chat. |
+| `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
+| `PRINTSWARM_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
 
 ## Print from a script
 
