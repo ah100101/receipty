@@ -548,3 +548,36 @@ export const messageReply = pgTable(
   (table) => [primaryKey({ columns: [table.messageId, table.authorUserId] })],
 );
 
+/** A to-do list. A personal list belongs to one person. A shared list belongs to a printer and whoever is at it now. */
+export const todoList = pgTable(
+  "todo_list",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    ownerUserId: text("owner_user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+    ownershipPeriodId: uuid("ownership_period_id").references(() => printerOwnership.id),
+    createdAt: instant("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("todo_list_owner").on(table.ownerUserId),
+    index("todo_list_printer").on(table.ownershipPeriodId),
+    check("todo_list_one_owner", sql`(${table.ownerUserId} IS NULL) <> (${table.ownershipPeriodId} IS NULL)`),
+  ],
+);
+
+/** A task on a list. Its tag is a free word, such as a person's name, and grants nothing. */
+export const todoTask = pgTable(
+  "todo_task",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => todoList.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    tag: text("tag").default("").notNull(),
+    completedAt: instant("completed_at"),
+    // Tasks keep the order they were added in. A task restored after a delete keeps its place.
+    createdAt: instant("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("todo_task_list").on(table.listId, table.createdAt)],
+);

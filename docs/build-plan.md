@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 4 are built. Step 5, household and social, is under way: printer settings, groups, messages and paper replies are built. To-dos are next.
+**Progress.** Steps 0 to 4 are built. Step 5's five features are built: printer settings, groups, messages, paper replies and to-dos. Eve's social and to-do tools are next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -74,6 +74,10 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Closing the window | The sender's printer closes it on its first poll after the deadline, in one transaction that also queues the digest. The digest has no effect until that printer can print it, and the state stays in Postgres, so a missed poll is caught by the next. This replaces the planned Vercel Workflow and runs nothing beside eve's own Workflow runtime. A reply holds the message row while it checks the deadline against the database clock, so it either lands before the window closes or is refused. |
 | The digest | The original and each reply with its author's name, on the sender's printer in the group (the first by name when they have several). As many replies as fit on one slip print, then "And 3 more." and a code to the digest page. A window with no replies prints nothing. If the sender or that printer has left the group, nothing prints. |
 | Sharing a digest | Only the sender, from the digest's code. It prints one copy at every printer in the group as a new message, once. The reply page tells each person the sender may share. |
+| To-do lists | A personal list belongs to one person and stays theirs after they leave a printer. A shared list belongs to a printer, and whoever is at it now can read and change it. A tag is one free word, such as a person's name, and grants nothing. |
+| Changing a list | Changes show at once and save in the background. Completing and deleting a task can be undone, and a restored task returns to its place. The last write wins. |
+| Printing a list | The open tasks, or every task, optionally only one tag, on one of the person's printers, with a code that opens the live list for whoever may. A list too long for one slip prints as many tasks as fit and "And 4 more." |
+| Today | Not built. The reviewed design has a Today view that picks tasks for the day, but the product scope does not ask for it. Its review page stays. |
 | The feed | Thirty slips a page, newest first, with an **Earlier slips** link. While a slip waits to print, the page checks again every five seconds for up to two minutes. A slip held by quiet hours reads "Napping, prints at 7:00 AM Chicago time". Photos join messages with media in step 6. |
 
 ## Data model
@@ -138,8 +142,10 @@ Memory needs no table. A job Eve prints has no grant, so its idempotency key bel
 | `print_job.message_id` | uuid, references `message`, nullable | The message a slip carries. A message's jobs are its deliveries. A digest at the sender's printer carries none. |
 | `message` reply columns | `reply_deadline`, `reply_secret_hash`, `digest_ownership_period_id`, `replies_closed_at`, `digest_secret_hash`, `shares_digest_of_message_id` | A reply window's first three are set together. `replies_closed_at` is set once. A digest is shared at most once. |
 | `message_reply` | `message_id`, `author_user_id`, `body`, `created_at`; primary key (`message_id`, `author_user_id`) | One reply per person per message. |
+| `todo_list` | `id`, `name`, `owner_user_id`, `ownership_period_id`, `created_at` | Exactly one of the owner and the printer is set. |
+| `todo_task` | `id`, `list_id`, `text`, `tag`, `completed_at`, `created_at` | Tasks keep the order they were added in. Tasks added together are a microsecond apart. |
 
-Design the tables for to-dos and media when their step starts, following rule 3.
+Design the tables for media when step 6 starts, following rule 3.
 
 ## Print API
 
@@ -253,7 +259,7 @@ One slice at a time, in this order:
 2. Groups and group invitations. (done)
 3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction. (done)
 4. Paper replies and digests. The window closes on the sender's printer's first poll after the deadline. (done)
-5. To-dos.
+5. To-dos. (done)
 
 Eve gains social and to-do tools after each feature exists.
 

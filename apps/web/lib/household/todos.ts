@@ -1,0 +1,270 @@
+import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { printerMember, printerOwnership, todoList, todoTask } from "@/db/schema";
+import { database } from "@/lib/database";
+import { serviceOrigin } from "@/lib/environment";
+import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import { submitPrintJobAsMember, renderLongestSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
+import { memberPrinters } from "./membership";
+import { maximumListNameCharacters, maximumTagCharacters, maximumTaskCharacters, tagPattern } from "./todo-limits";
+
+// To-do lists. A personal list belongs to one person and stays theirs when they leave a printer.
+// A shared list belongs to a printer, and whoever is at that printer now can read and change it.
+// Every function checks access itself, with the caller passed in.
+
+/** The lists a person may open: their own, and the shared lists of the printers they belong to now. */
+function openableBy(userId: string) {
+  return or(
+    eq(todoList.ownerUserId, userId),
+    exists(
+      database()
+        .select({ found: sql`1` })
+        .from(printerMember)
+        .innerJoin(printerOwnership, and(eq(printerOwnership.id, printerMember.periodId), isNull(printerOwnership.closedAt)))
+        .where(and(eq(printerMember.periodId, todoList.ownershipPeriodId), eq(printerMember.userId, userId))),
+    ),
+  );
+}
+
+/** Task IDs on lists the person may open, for changes that name a task. */
+const taskOnAnOpenableList = (userId: string, taskId: string) =>
+  and(
+    eq(todoTask.id, taskId),
+    inArray(todoTask.listId, database().select({ id: todoList.id }).from(todoList).where(openableBy(userId))),
+  );
+
+export type TodoPrinter = { id: string; name: string; icon: string; color: string };
+export type TodoListSummary = {
+  id: string;
+  name: string;
+  /** The printer a shared list belongs to. Null for a personal list. */
+  printer: TodoPrinter | null;
+  taskCount: number;
+  openTasks: string[];
+};
+
+/** Every list the person may open, personal lists first. */
+export async function listTodoLists(actor: { userId: string }): Promise<TodoListSummary[]> {
+  const lists = await database()
+    .select({
+      id: todoList.id,
+      name: todoList.name,
+      printerId: printerOwnership.id,
+      printerName: printerOwnership.name,
+      icon: printerOwnership.icon,
+      color: printerOwnership.color,
+    })
+    .from(todoList)
+    .leftJoin(printerOwnership, eq(printerOwnership.id, todoList.ownershipPeriodId))
+    .where(openableBy(actor.userId))
+    .orderBy(sql`${todoList.ownerUserId} IS NULL`, printerOwnership.name, todoList.name, todoList.id);
+  if (!lists.length) return [];
+  const tasks = await database()
+    .select({ listId: todoTask.listId, text: todoTask.text, completed: sql<boolean>`${todoTask.completedAt} IS NOT NULL` })
+    .from(todoTask)
+    .where(inArray(todoTask.listId, lists.map((list) => list.id)))
+    .orderBy(asc(todoTask.createdAt), asc(todoTask.id));
+  return lists.map(({ id, name, printerId, printerName, icon, color }) => {
+    const own = tasks.filter((task) => task.listId === id);
+    return {
+      id,
+      name,
+      printer: printerId && printerName && icon && color ? { id: printerId, name: printerName, icon, color } : null,
+      taskCount: own.length,
+      openTasks: own.filter((task) => !task.completed).map((task) => task.text),
+    };
+  });
+}
+
+/** Starts a list for the person, or for one of their printers. Null when they are not at that printer. */
+export async function createTodoList(
+  actor: { userId: string },
+  name: string,
+  sharedWithOwnershipPeriodId: string | null,
+): Promise<string | null> {
+  const listName = name.trim();
+  if (!listName || listName.length > maximumListNameCharacters) return null;
+  if (sharedWithOwnershipPeriodId && !(await memberPrinters(actor.userId, sharedWithOwnershipPeriodId)).length) return null;
+  const [created] = await database()
+    .insert(todoList)
+    .values({
+      name: listName,
+      ownerUserId: sharedWithOwnershipPeriodId ? null : actor.userId,
+      ownershipPeriodId: sharedWithOwnershipPeriodId,
+    })
+    .returning({ id: todoList.id });
+  return created.id;
+}
+
+/** `createdAt` keeps the database's microseconds, so a task restored by Undo returns to its exact place. */
+export type TodoTask = { id: string; text: string; tag: string; completed: boolean; createdAt: string };
+export const preciseInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+export type TodoListDetail = {
+  id: string;
+  name: string;
+  printer: TodoPrinter | null;
+  tasks: TodoTask[];
+  /** Where the person can print the list: their own printers now, the list's printer first. */
+  printers: TodoPrinter[];
+};
+
+/** One list with its tasks. Null when it does not exist or the person may not open it. */
+export async function readTodoList(actor: { userId: string }, listId: string): Promise<TodoListDetail | null> {
+  const [list] = await database()
+    .select({ id: todoList.id, name: todoList.name, ownershipPeriodId: todoList.ownershipPeriodId })
+    .from(todoList)
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)));
+  if (!list) return null;
+  const [tasks, printers] = await Promise.all([
+    database()
+      .select({
+        id: todoTask.id,
+        text: todoTask.text,
+        tag: todoTask.tag,
+        completed: sql<boolean>`${todoTask.completedAt} IS NOT NULL`,
+        createdAt: sql<string>`to_char(${todoTask.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
+      .from(todoTask)
+      .where(eq(todoTask.listId, listId))
+      .orderBy(asc(todoTask.createdAt), asc(todoTask.id)),
+    memberPrinters(actor.userId),
+  ]);
+  const own = printers.map(({ id, name, icon, color }) => ({ id, name, icon, color }));
+  const printer = own.find((candidate) => candidate.id === list.ownershipPeriodId) ?? null;
+  if (list.ownershipPeriodId && !printer) throw new Error(`Shared list ${listId} opened without its printer.`);
+  return {
+    id: list.id,
+    name: list.name,
+    printer,
+    tasks,
+    printers: printer ? [printer, ...own.filter((candidate) => candidate.id !== printer.id)] : own,
+  };
+}
+
+const validTask = (task: { text: string; tag: string }) =>
+  task.text.trim().length > 0 &&
+  task.text.trim().length <= maximumTaskCharacters &&
+  (task.tag === "" || (task.tag.length <= maximumTagCharacters && tagPattern.test(task.tag)));
+
+/** Adds tasks in order. False when the person may not change the list or a task is invalid. */
+export async function addTodoTasks(
+  actor: { userId: string },
+  listId: string,
+  tasks: { text: string; tag: string }[],
+): Promise<boolean> {
+  if (!tasks.length || tasks.length > 50 || !tasks.every(validTask)) return false;
+  const [list] = await database()
+    .select({ id: todoList.id })
+    .from(todoList)
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)));
+  if (!list) return false;
+  await database()
+    .insert(todoTask)
+    .values(
+      tasks.map((task, index) => ({
+        listId,
+        text: task.text.trim(),
+        tag: task.tag,
+        // One microsecond apart, so tasks added together keep the order they were written in.
+        createdAt: sql`now() + make_interval(secs => ${index} / 1000000.0)`,
+      })),
+    );
+  return true;
+}
+
+export async function updateTodoTask(actor: { userId: string }, taskId: string, task: { text: string; tag: string }) {
+  if (!validTask(task)) return false;
+  const updated = await database()
+    .update(todoTask)
+    .set({ text: task.text.trim(), tag: task.tag })
+    .where(taskOnAnOpenableList(actor.userId, taskId))
+    .returning({ id: todoTask.id });
+  return updated.length === 1;
+}
+
+export async function setTodoTaskCompleted(actor: { userId: string }, taskId: string, completed: boolean) {
+  const updated = await database()
+    .update(todoTask)
+    .set({ completedAt: completed ? sql`now()` : null })
+    .where(taskOnAnOpenableList(actor.userId, taskId))
+    .returning({ id: todoTask.id });
+  return updated.length === 1;
+}
+
+export async function deleteTodoTask(actor: { userId: string }, taskId: string) {
+  const deleted = await database()
+    .delete(todoTask)
+    .where(taskOnAnOpenableList(actor.userId, taskId))
+    .returning({ id: todoTask.id });
+  return deleted.length === 1;
+}
+
+/** Puts a deleted task back where it was, for Undo. */
+export async function restoreTodoTask(actor: { userId: string }, listId: string, task: TodoTask) {
+  if (!validTask(task) || !preciseInstantPattern.test(task.createdAt)) return false;
+  const [list] = await database()
+    .select({ id: todoList.id })
+    .from(todoList)
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)));
+  if (!list) return false;
+  await database()
+    .insert(todoTask)
+    .values({
+      id: task.id,
+      listId,
+      text: task.text.trim(),
+      tag: task.tag,
+      completedAt: task.completed ? sql`now()` : null,
+      createdAt: sql`${task.createdAt}::timestamptz`,
+    })
+    .onConflictDoNothing();
+  return true;
+}
+
+/** The list as a checklist, with a code that opens it live for whoever may. */
+function listDocument(list: TodoListDetail, tasks: TodoTask[], printedCount: number, tag: string): PrintDocument {
+  const scope = list.printer ? `Shared list · ${list.printer.name}` : "Personal list";
+  const omitted = tasks.length - printedCount;
+  return {
+    version: 1,
+    theme: "message",
+    elements: [
+      { type: "heading", text: list.name },
+      { type: "caption", text: tag ? `${scope} · #${tag}` : scope },
+      { type: "divider" },
+      ...tasks
+        .slice(0, printedCount)
+        .map((task): PrintElement => ({ type: "text", text: `${task.completed ? "[x]" : "[ ]"} ${task.text}${task.tag ? " · " + task.tag : ""}` })),
+      ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
+      { type: "qr", href: `${serviceOrigin()}/todo/${list.id}`, label: "Open live list" },
+    ],
+  };
+}
+
+export type PrintTodoListResult = { outcome: "printed"; taskCount: number } | { outcome: "refused"; reason: string };
+
+/**
+ * Prints the list's open tasks, or every task, optionally only those with one tag, on one of the
+ * person's printers. The tasks come from the database at the moment of printing.
+ */
+export async function printTodoList(
+  actor: { userId: string },
+  listId: string,
+  ownershipPeriodId: string,
+  selection: { tag: string; includeCompleted: boolean },
+  idempotencyKey: string,
+): Promise<PrintTodoListResult> {
+  const list = await readTodoList(actor, listId);
+  if (!list) return { outcome: "refused", reason: "This list is private or you no longer belong to its printer." };
+  const tasks = list.tasks.filter(
+    (task) => (selection.includeCompleted || !task.completed) && (!selection.tag || task.tag === selection.tag),
+  );
+  if (!tasks.length) return { outcome: "refused", reason: "There are no tasks to print." };
+  const slip = await renderLongestSlip(tasks.length, (count) => listDocument(list, tasks, count, selection.tag));
+  const result: SubmitPrintJobResult | null = await submitPrintJobAsMember(actor, ownershipPeriodId, {
+    document: slip.document,
+    idempotencyKey,
+  });
+  if (!result) return { outcome: "refused", reason: "You are no longer at that printer." };
+  if (result.outcome === "idempotency_key_reused") return { outcome: "refused", reason: "This list changed. Print again." };
+  return { outcome: "printed", taskCount: tasks.length };
+}

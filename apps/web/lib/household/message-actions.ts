@@ -1,13 +1,11 @@
 "use server";
-import { fullModeEnabled, prototypeEnabled } from "@/lib/environment";
 import { replyWindowHours } from "./message-limits";
 import { sendMessage, type MessageAudience, type SendMessageResult } from "./messages";
 import { validTimeZone } from "./printer-identity";
 import { replyToMessage, shareReplyDigest, type ReplyResult, type ShareDigestResult } from "./replies";
-import { householdSession } from "./session";
-import { uuidPattern } from "./store";
+import { fullModeMember } from "./session";
+import { isUuid } from "./store";
 
-const isUuid = (value: unknown): value is string => typeof value === "string" && uuidPattern.test(value);
 const isPaperSecret = (value: unknown): value is string => typeof value === "string" && /^[\w-]{43}$/.test(value);
 const unavailable = { outcome: "refused", reason: "This could not be done." } as const;
 
@@ -27,13 +25,6 @@ function validReplyWindow(replyWindow: { hours: number; timeZone: string } | nul
   );
 }
 
-/** The signed-in person, in full mode. Null otherwise. */
-async function signedInMember() {
-  if (prototypeEnabled() || !fullModeEnabled()) return null;
-  const session = await householdSession();
-  return session && { userId: session.user.id, name: session.user.name };
-}
-
 /** Sends the signed-in person's message to a group, some of its printers or one person in it. */
 export async function sendMessageAction(
   groupId: string,
@@ -44,7 +35,7 @@ export async function sendMessageAction(
 ): Promise<SendMessageResult> {
   if (!isUuid(groupId) || !isUuid(messageId) || typeof body !== "string" || !validAudience(audience)) return unavailable;
   if (!validReplyWindow(replyWindow)) return unavailable;
-  const member = await signedInMember();
+  const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to send." };
   return sendMessage(
     member,
@@ -59,7 +50,7 @@ export async function sendMessageAction(
 /** Saves the signed-in person's reply. `replySecret` is the secret from the slip's code. */
 export async function replyToMessageAction(messageId: string, replySecret: string, body: string): Promise<ReplyResult> {
   if (!isUuid(messageId) || !isPaperSecret(replySecret) || typeof body !== "string") return unavailable;
-  const member = await signedInMember();
+  const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to reply." };
   return replyToMessage(member, messageId, replySecret, body);
 }
@@ -71,7 +62,7 @@ export async function shareReplyDigestAction(
   shareMessageId: string,
 ): Promise<ShareDigestResult> {
   if (!isUuid(messageId) || !isPaperSecret(digestSecret) || !isUuid(shareMessageId)) return unavailable;
-  const member = await signedInMember();
+  const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to share." };
   return shareReplyDigest(member, messageId, digestSecret, shareMessageId);
 }

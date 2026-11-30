@@ -12,8 +12,8 @@ import {
 } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import { printDocumentLimits, type PrintDocument, type PrintElement } from "@/lib/print/document";
-import { queueSlips, renderSlip } from "@/lib/print/submit";
+import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import { queueSlips, renderLongestSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
 import { maximumReplyCharacters } from "./message-limits";
@@ -169,40 +169,32 @@ function readReplies(executor: DatabaseTransaction | ReturnType<typeof database>
 
 const excerpt = (text: string) => (text.length > 280 ? text.slice(0, 279) + "…" : text);
 
-const printedCharacters = (elements: PrintElement[]) =>
-  elements.reduce(
-    (count, element) => count + ("text" in element ? element.text.length : "label" in element ? element.label.length : 0),
-    0,
-  );
-
 /**
- * The original and each reply with its author's name. As many replies as fit on one slip print,
- * then a line counting the rest, which the digest page shows.
+ * The original and the first `printedCount` replies, each with its author's name, then a line
+ * counting the rest, which the digest page shows.
  */
-function digestDocument(groupName: string, caption: string, original: string, replies: Reply[], closing: PrintElement[]): PrintDocument {
-  const opening: PrintElement[] = [
-    { type: "heading", text: `Replies from ${groupName}` },
-    { type: "caption", text: caption },
-    { type: "divider" },
-    { type: "text", text: excerpt(original) },
-    { type: "divider" },
-  ];
-  const more = (count: number): PrintElement => ({ type: "caption", text: `And ${count} more.` });
-  let characters = printedCharacters([...opening, ...closing, more(replies.length)]);
-  const lines: PrintElement[] = [];
-  for (const reply of replies) {
-    const line = `${reply.authorName} · ${reply.body}`;
-    const elementCount = opening.length + lines.length + 1 + closing.length + 1;
-    if (characters + line.length > printDocumentLimits.maximumCharactersPerDocument) break;
-    if (elementCount > printDocumentLimits.maximumElementCount) break;
-    characters += line.length;
-    lines.push({ type: "text", text: line });
-  }
-  const omitted = replies.length - lines.length;
+function digestDocument(
+  groupName: string,
+  caption: string,
+  original: string,
+  replies: Reply[],
+  printedCount: number,
+  closing: PrintElement[],
+): PrintDocument {
+  const omitted = replies.length - printedCount;
   return {
     version: 1,
     theme: "message",
-    elements: [...opening, ...lines, ...(omitted ? [more(omitted)] : []), ...closing],
+    elements: [
+      { type: "heading", text: `Replies from ${groupName}` },
+      { type: "caption", text: caption },
+      { type: "divider" },
+      { type: "text", text: excerpt(original) },
+      { type: "divider" },
+      ...replies.slice(0, printedCount).map((reply): PrintElement => ({ type: "text", text: `${reply.authorName} · ${reply.body}` })),
+      ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
+      ...closing,
+    ],
   };
 }
 
@@ -255,10 +247,9 @@ async function closeReplyWindow(messageId: string) {
     if (!destination) return;
     const digestSecret = randomSecret();
     const count = `${replies.length} ${replies.length === 1 ? "reply" : "replies"} to your slip`;
-    const slip = await renderSlip(
-      digestDocument(destination.groupName, count, closed.body, replies, [
-        { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" },
-      ]),
+    const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
+    const slip = await renderLongestSlip(replies.length, (printedCount) =>
+      digestDocument(destination.groupName, count, closed.body, replies, printedCount, [code]),
     );
     await transaction.update(message).set({ digestSecretHash: secretHash(digestSecret) }).where(eq(message.id, messageId));
     await queueSlips(transaction, [
@@ -340,7 +331,9 @@ export async function shareReplyDigest(
   const group = await readGroup(actor, found.groupId);
   if (!group) return refused("You are no longer in this group.");
   const replies = await readReplies(database(), messageId);
-  const slip = await renderSlip(digestDocument(group.name, `Shared by ${actor.name}`, found.body, replies, []));
+  const slip = await renderLongestSlip(replies.length, (printedCount) =>
+    digestDocument(group.name, `Shared by ${actor.name}`, found.body, replies, printedCount, []),
+  );
   await database().transaction(async (transaction) => {
     const saved = await transaction
       .insert(message)

@@ -5,7 +5,7 @@ import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "./document";
 import type { PrinterGrantAuthority } from "./grants";
 import { printJobView, type PrintJobView } from "./jobs";
-import { encodeEscpos, renderPrintDocument } from "./render";
+import { encodeEscpos, PrintDocumentRenderError, renderPrintDocument } from "./render";
 
 // Accepting a document is the only part of the print service that renders, so it lives apart
 // from the reads that pages use.
@@ -102,6 +102,23 @@ export type RenderedSlip = { document: PrintDocument; escposBytes: Buffer };
 
 export async function renderSlip(document: PrintDocument): Promise<RenderedSlip> {
   return { document, escposBytes: encodeEscpos(await renderPrintDocument(document)) };
+}
+
+/**
+ * Renders the longest version of a slip that fits on paper. `documentWith(count)` lays out the
+ * first `count` of its lines, and the count halves until the slip is short enough to print.
+ */
+export async function renderLongestSlip(
+  lineCount: number,
+  documentWith: (count: number) => PrintDocument,
+): Promise<RenderedSlip> {
+  for (let count = lineCount; ; count = Math.floor(count / 2)) {
+    try {
+      return await renderSlip(documentWith(count));
+    } catch (error) {
+      if (!(error instanceof PrintDocumentRenderError) || count === 0) throw error;
+    }
+  }
 }
 
 /**

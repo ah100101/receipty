@@ -414,6 +414,14 @@ export async function AccountScreen() {
           )}
         </section>
       )}
+      {fullModeEnabled() && (
+        <section className="stack">
+          <h2>To-do</h2>
+          <Link className="text-link" href="/todo">
+            Your lists
+          </Link>
+        </section>
+      )}
       <section className="stack">
         <h2>Passkeys</h2>
         <p>
