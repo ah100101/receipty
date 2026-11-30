@@ -3,13 +3,13 @@
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "engines": {
-    "node": ">=24 <25"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "pnpm --filter @printswarm/web dev",
     "build": "pnpm --filter @printswarm/web build",
     "start": "pnpm --filter @printswarm/web start",
-    "typecheck": "pnpm --filter @printswarm/web typecheck",
+    "typecheck": "pnpm --filter @printswarm/web typecheck && tsc --noEmit",
     "flash": "uv run scripts/flash.py",
     "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth",
     "bench:device": "pnpm --filter @printswarm/web bench:device",
@@ -21,5 +21,15 @@
     "test:printers": "pnpm --filter @printswarm/web test:printers",
     "dev:household": "pnpm --filter @printswarm/web dev:household",
     "verify:household": "pnpm --filter @printswarm/web verify:household"
+  },
+  "dependencies": {
+    "ai": "^7.0.185",
+    "eve": "1.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "5.9.3",
+    "vercel": "68.0.0"
   }
 }

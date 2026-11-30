@@ -12,3 +12,8 @@ next-env.d.ts
 .vercel/
 
 /apps/web/public/booth/runtime/
+
+# eve build output
+/.eve/
+/.output/
+.env*

@@ -2091,13 +2091,17 @@ button[data-variant="default"]:disabled {
 }
 
 @media (min-width: 1024px) {
+  /* The live chat page is a workspace without the prototype's sidebar. */
+  .app-shell,
+  .agent-page {
+    --workspace-gutter: clamp(24px, 3vw, 64px);
+    --workspace-paper: color-mix(in srgb, var(--paper-deep) 62%, var(--paper));
+    --toolbar-height: 72px;
+  }
   .app-shell {
     --sidebar-width: clamp(214px, 16.5vw, 268px);
     --sidebar-width-icon: 68px;
-    --workspace-gutter: clamp(24px, 3vw, 64px);
-    --workspace-paper: color-mix(in srgb, var(--paper-deep) 62%, var(--paper));
     --inspector-width: clamp(255px, 29%, 480px);
-    --toolbar-height: 72px;
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
@@ -2551,3 +2555,6 @@ button[data-variant="default"]:disabled {
 .household-screen button { align-self: flex-start; }
 .household-members { display: grid; gap: .25rem; list-style: none; padding: 0; }
 .script-token { padding: .75rem; background: var(--paper-deep); font: 400 .8125rem/1.25rem var(--paper-family), monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.agent-page { height: 100dvh; }
+.slip-raster { padding: 0 0 10px; width: min(100%, 288px); }
+.slip-raster img { display: block; width: 100%; height: auto; }

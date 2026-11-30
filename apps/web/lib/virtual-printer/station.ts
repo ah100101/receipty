@@ -2,7 +2,7 @@ import { randomUUID, generateKeyPairSync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { database } from "@/lib/database";
-import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
+import { ownProtectionBypass, serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { downloadLikeBoard } from "./download";
 import { openSession, pollOnce, type Fault, type DeviceCall, type SaveAttempt } from "./bridge";
@@ -81,10 +81,7 @@ export async function tickPrinter(owner: string, deviceId: string, fault: Fault,
   const sql = sqlClient();
   const cycle = randomUUID();
   const origin = serviceOrigin();
-  // A preview sits behind Vercel's login. Vercel gives the deployment this secret to call itself.
-  const protectionBypass = process.env.VERCEL_ENV === "preview" ? process.env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
-  if (process.env.VERCEL_ENV === "preview" && !protectionBypass)
-    throw new Error("Create a Protection Bypass for Automation secret in the Vercel project so virtual printers can reach this preview");
+  const protectionBypass = ownProtectionBypass();
   const [row] = await sql`update virtual_printer set cycle_id = ${cycle}, busy_until = now() + interval '120 seconds'
     where device_id = ${deviceId} and owner_hash = ${owner} and (busy_until is null or busy_until < now()) returning *`;
   if (!row) return "Unavailable";

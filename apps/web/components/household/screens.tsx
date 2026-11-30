@@ -4,15 +4,20 @@ import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import type { ReactNode } from "react";
 import { PrinterTile } from "@/components/printswarm/identity";
+import { MonthlyAllowance } from "@/components/printswarm/monthly-allowance";
+import { openAgentThread } from "@/lib/agent/threads";
+import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
-import { mcpEndpoint, serviceOrigin } from "@/lib/environment";
+import { fullModeEnabled, mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
 import { lookupClaim, uuidPattern } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
-import { listRecentPrintJobs, type PrintJobState } from "@/lib/print/jobs";
+import { printJobStateLabels } from "@/lib/print/job-state-labels";
+import { listRecentPrintJobs } from "@/lib/print/jobs";
 import { readMcpConnectionRequest } from "@/lib/print/mcp-connection";
+import { AgentChat } from "./agent-chat";
 import {
   AccountControls,
   ClaimForm,
@@ -41,14 +46,6 @@ export function ScreenLoading() {
     </main>
   );
 }
-
-const printJobStateLabels: Record<PrintJobState, string> = {
-  pending: "Waiting for the printer",
-  sending: "Sending to the printer",
-  usb_accepted: "Sent to the printer",
-  expired: "Expired before printing",
-  canceled: "Canceled",
-};
 
 function timeAgo(moment: Date) {
   const minutes = Math.floor((Date.now() - moment.getTime()) / 60_000);
@@ -177,10 +174,55 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
           Connect an agent or a script
         </Link>
       </section>
+      <section className="stack">
+        {fullModeEnabled() && (
+          <Link className="text-link" href={`/printers/${id}`}>
+            Chat with {printer.name}
+          </Link>
+        )}
+      </section>
       <Link className="text-link" href="/account">
         Account
       </Link>
     </Screen>
+  );
+}
+
+/** The person's private chat with a printer's built-in agent. Full mode only. */
+export async function AgentChatScreen({ id }: { id: string }) {
+  const session = await householdSession();
+  if (!session) redirect("/");
+  if (!uuidPattern.test(id) || !fullModeEnabled()) notFound();
+  const [thread, allowance] = await Promise.all([
+    openAgentThread({ userId: session.user.id, name: session.user.name }, id),
+    readAiAllowance(id),
+  ]);
+  if (!thread) notFound();
+  return (
+    <div className="agent-page workspace">
+      <div className="main-column">
+      <header className="page-header">
+        <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
+        <h1>{thread.printerName}</h1>
+        <div className="header-actions">
+          <MonthlyAllowance
+            allowanceUsd={allowance.allowanceUsd}
+            spentUsd={allowance.spentUsd}
+            renewsAt={allowance.renewsAt.toISOString()}
+          />
+          <Link className="text-link" href={`/printers/${id}/console`}>
+            Console
+          </Link>
+        </div>
+      </header>
+      <AgentChat
+        printerId={id}
+        printerName={thread.printerName}
+        eveSessionId={thread.eveSessionId}
+        allowanceExhausted={allowance.exhausted}
+      />
+      </div>
+    </div>
   );
 }
 

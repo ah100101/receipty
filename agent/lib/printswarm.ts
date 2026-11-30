@@ -1,0 +1,80 @@
+import { createHmac } from "node:crypto";
+
+// How the agent reaches the Printswarm app, which signs people in and owns the print service.
+// apps/web/lib/agent/credentials.ts derives the same two secrets. Change the labels there too.
+
+function derivedSecret(purpose: string): string {
+  const authSecret = process.env.BETTER_AUTH_SECRET;
+  if (!authSecret || authSecret.length < 32)
+    throw new Error("Set BETTER_AUTH_SECRET to a random secret of at least 32 characters.");
+  return createHmac("sha256", authSecret).update(purpose).digest("base64url");
+}
+
+/** Verifies the access tokens the app signs for signed-in members. */
+export const accessTokenSecret = () => derivedSecret("printswarm agent access tokens");
+export const accessTokenAudience = "printswarm-agent";
+
+/** The app's origin. It issues this agent's access tokens and serves the print service. */
+export function serviceOrigin(): string {
+  if (process.env.VERCEL_ENV === "preview") {
+    const branchHost = process.env.VERCEL_BRANCH_URL;
+    if (!branchHost) throw new Error("A preview needs VERCEL_BRANCH_URL: deploy it from a Git branch");
+    return "https://" + branchHost;
+  }
+  const configuredOrigin = process.env.PRINTSWARM_SERVICE_ORIGIN;
+  if (!configuredOrigin)
+    throw new Error("Set PRINTSWARM_SERVICE_ORIGIN to the app's origin, for example https://print.example.com");
+  return configuredOrigin;
+}
+
+/** The person a session belongs to and the printer they are talking with. */
+export type ActingMember = { userId: string; ownershipPeriodId: string };
+
+type SessionCaller = {
+  readonly authenticator: string;
+  readonly principalId: string;
+  readonly attributes: Readonly<Record<string, string | readonly string[]>>;
+};
+
+/** Reads who a session acts for from what the channel recorded when the app started it. */
+export function actingMember(session: { readonly auth: { readonly initiator?: SessionCaller | null } }): ActingMember {
+  const initiator = session.auth.initiator;
+  const ownershipPeriodId = initiator?.attributes.ownershipPeriodId;
+  if (initiator?.authenticator !== "printswarm" || typeof ownershipPeriodId !== "string")
+    throw new Error("This session was not started by the Printswarm app, so it has no person or printer");
+  return { userId: initiator.principalId, ownershipPeriodId };
+}
+
+/** Calls one of the app's internal routes under /api/agent. */
+export function callPrintService(route: string, body: unknown, abortSignal?: AbortSignal): Promise<Response> {
+  const headers: Record<string, string> = {
+    authorization: "Bearer " + derivedSecret("printswarm agent service"),
+    "content-type": "application/json",
+  };
+  // A preview sits behind Vercel Deployment Protection, which this server-to-server call has to pass.
+  if (process.env.VERCEL_ENV === "preview") {
+    const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+    if (!protectionBypass)
+      throw new Error("A preview needs a Protection Bypass for Automation secret so the agent can reach the app");
+    headers["x-vercel-protection-bypass"] = protectionBypass;
+  }
+  return fetch(serviceOrigin() + "/api/agent/" + route, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    redirect: "error",
+    signal: abortSignal,
+  });
+}
+
+/** Turns a refusal from the print service into an error the model can read and act on. */
+export async function printServiceError(response: Response): Promise<Error> {
+  const problem = (await response.json().catch(() => null)) as {
+    detail?: string;
+    errors?: { pointer: string; detail: string }[];
+  } | null;
+  const fieldErrors = problem?.errors?.map((error) => `${error.pointer || "/"}: ${error.detail}`).join("; ");
+  return new Error(
+    [problem?.detail ?? `The print service answered HTTP ${response.status}.`, fieldErrors].filter(Boolean).join(" "),
+  );
+}

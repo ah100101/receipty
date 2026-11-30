@@ -28,10 +28,12 @@ const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${pgPort}/postgre
 const port = process.env.PORT || "3417";
 const env = { ...process.env, DATABASE_URL: databaseUrl, DATABASE_URL_UNPOOLED: databaseUrl,
   PRINTSWARM_VIRTUAL_PRINTERS: "1", PRINTSWARM_SERVICE_ORIGIN: "http://localhost:" + port, NODE_ENV: "development", PORT: port };
-if (process.argv.includes("--household")) {
+const household = process.argv.includes("--household");
+if (household) {
   env.PRINTSWARM_PROTOTYPE = "0";
   env.PRINTSWARM_MODE = process.env.PRINTSWARM_MODE || "full";
   env.BETTER_AUTH_SECRET ||= createHmac("sha256", password).update("local household auth").digest("hex");
+  env.PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD ||= "5";
 }
 delete env.VERCEL;
 delete env.VERCEL_ENV;
@@ -47,7 +49,11 @@ try {
   await db.start();
   execFileSync(process.execPath, ["scripts/migrate.mjs"], { env, stdio: "inherit" });
   console.log(`Open http://localhost:${env.PORT}/dev/printers`);
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "localhost", "--port", env.PORT], { env, stdio: "inherit" });
+  // The household app has two services, the web app and the Eve agent. vercel dev runs both behind one port,
+  // as vercel.ts describes them. The printer station alone needs only Next.js.
+  server = household
+    ? spawn("pnpm", ["exec", "vercel", "dev", "--local", "--listen", "localhost:" + env.PORT], { cwd: root, env, stdio: "inherit" })
+    : spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "localhost", "--port", env.PORT], { env, stdio: "inherit" });
   const [code] = await once(server, "exit");
   process.exitCode = code ?? 0;
 } finally { await db.stop(); }

@@ -21,6 +21,26 @@ export function mcpEndpoint(): string {
   return serviceOrigin() + "/mcp";
 }
 
+/**
+ * The secret this deployment sends, as x-vercel-protection-bypass, to call its own address.
+ * Only a preview needs it, because a preview sits behind Vercel's login.
+ */
+export function ownProtectionBypass(): string | undefined {
+  if (process.env.VERCEL_ENV !== "preview") return undefined;
+  const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (!protectionBypass)
+    throw new Error("Create a Protection Bypass for Automation secret in the Vercel project so this preview can call itself");
+  return protectionBypass;
+}
+
+/**
+ * Service mode is the print service alone. Full mode adds the built-in agent and the social app.
+ * An installation is in service mode unless PRINTSWARM_MODE is "full".
+ */
+export function fullModeEnabled(): boolean {
+  return process.env.PRINTSWARM_MODE === "full";
+}
+
 /** Fixture screens for design review. They never run in production. */
 export function prototypeEnabled(): boolean {
   const enabled = process.env.PRINTSWARM_PROTOTYPE === "1";

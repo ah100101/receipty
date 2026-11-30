@@ -46,7 +46,7 @@ const env = {
   DATABASE_URL: url,
   DATABASE_URL_UNPOOLED: url,
   PRINTSWARM_PROTOTYPE: "0",
-  PRINTSWARM_MODE: "full",
+  PRINTSWARM_MODE: "service",
   PRINTSWARM_SERVICE_ORIGIN: origin,
   BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
   NEXT_TELEMETRY_DISABLED: "1",
@@ -230,7 +230,8 @@ try {
   const denied = await former.newPage();
   await denied.goto(origin + "/printers/" + owner.id + "/console");
   await denied.getByRole("button", { name: "Sign in with a passkey" }).waitFor();
-  assert.equal(new URL(denied.url()).pathname, "/");
+  // The check runs in service mode, where the signed-out home page is the setup page.
+  assert.equal(new URL(denied.url()).pathname, "/setup");
   await former.close();
   await Promise.all(people.map(signIn));
   assert.ok(winner.page.url().endsWith("/console"));
@@ -362,7 +363,8 @@ try {
   await signIn(guest);
   await guest.page.waitForURL(consolePath);
   await guest.page.goto(origin);
-  await guest.page.waitForURL(consolePath);
+  await guest.page.waitForURL(origin + "/setup");
+  await guest.page.goto(consolePath);
   const fromGuest = await printInvitation(guest);
   const stale = await guest.context.newPage();
   await stale.goto(consolePath);
@@ -370,7 +372,7 @@ try {
   await guest.page.getByRole("dialog").getByRole("button", { name: "Leave printer" }).click();
   await guest.page.waitForURL(origin + "/account");
   await guest.page.goto(origin);
-  await guest.page.waitForURL(origin + "/account");
+  await guest.page.waitForURL(origin + "/setup");
   await assertUnavailable(guest.context, consolePath);
   await stale.getByRole("button", { name: "Print invitation" }).click();
   await stale.locator("main [role=alert]").waitFor();

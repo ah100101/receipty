@@ -1,6 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database } from "@/lib/database";
+import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "./document";
 import type { PrinterGrantAuthority } from "./grants";
 import { printJobView, type PrintJobView } from "./jobs";
@@ -14,8 +15,21 @@ export type SubmitPrintJobResult =
   | { outcome: "created" | "replayed"; printJob: PrintJobView }
   | { outcome: "idempotency_key_reused" };
 
+/** Who a job is accepted for. A script or MCP client submits through its grant. A member submits as themselves. */
+type Submitter = { userId: string; ownershipPeriodId: string; printerGrantId: string | null };
+
+/** An idempotency key belongs to the grant that used it, or to the member when there is no grant. */
+function sameSubmitterAndKey(submitter: Submitter, idempotencyKey: string) {
+  return and(
+    submitter.printerGrantId
+      ? eq(printJob.printerGrantId, submitter.printerGrantId)
+      : and(isNull(printJob.printerGrantId), eq(printJob.submittedByUserId, submitter.userId)),
+    eq(printJob.idempotencyKey, idempotencyKey),
+  );
+}
+
 async function findEarlierSubmission(
-  authority: PrinterGrantAuthority,
+  submitter: Submitter,
   submission: PrintJobSubmission,
 ): Promise<SubmitPrintJobResult | null> {
   const [earlier] = await database()
@@ -24,44 +38,61 @@ async function findEarlierSubmission(
       sameDocument: sql<boolean>`${printJob.document} = ${JSON.stringify(submission.document)}::jsonb`,
     })
     .from(printJob)
-    .where(
-      and(
-        eq(printJob.printerGrantId, authority.printerGrantId),
-        eq(printJob.idempotencyKey, submission.idempotencyKey),
-      ),
-    );
+    .where(sameSubmitterAndKey(submitter, submission.idempotencyKey));
   if (!earlier) return null;
   const { sameDocument, ...earlierJob } = earlier;
   return sameDocument ? { outcome: "replayed", printJob: earlierJob } : { outcome: "idempotency_key_reused" };
+}
+
+async function acceptPrintJob(submitter: Submitter, submission: PrintJobSubmission): Promise<SubmitPrintJobResult> {
+  const earlier = await findEarlierSubmission(submitter, submission);
+  if (earlier) return earlier;
+  const escposBytes = encodeEscpos(await renderPrintDocument(submission.document));
+  const [created] = await database()
+    .insert(printJob)
+    .values({
+      ownershipPeriodId: submitter.ownershipPeriodId,
+      submittedByUserId: submitter.userId,
+      printerGrantId: submitter.printerGrantId,
+      idempotencyKey: submission.idempotencyKey,
+      document: submission.document,
+      escposBytes,
+      expiresAt: sql`now() + interval '7 days'`,
+    })
+    .onConflictDoNothing(
+      submitter.printerGrantId
+        ? { target: [printJob.printerGrantId, printJob.idempotencyKey] }
+        : {
+            target: [printJob.submittedByUserId, printJob.idempotencyKey],
+            where: sql`${printJob.printerGrantId} IS NULL`,
+          },
+    )
+    .returning(printJobView);
+  if (created) return { outcome: "created", printJob: created };
+  // Another request with the same key won the insert between the lookup and here.
+  const winner = await findEarlierSubmission(submitter, submission);
+  if (!winner) throw new Error("A print job with this idempotency key was inserted and then could not be read");
+  return winner;
 }
 
 /**
  * Accepts a document for the grant's printer. The job is durable once this returns: the board
  * collects it on its next poll, within seven days. Repeating a key returns the first job.
  */
-export async function submitPrintJob(
+export function submitPrintJob(
   authority: PrinterGrantAuthority,
   submission: PrintJobSubmission,
 ): Promise<SubmitPrintJobResult> {
-  const earlier = await findEarlierSubmission(authority, submission);
-  if (earlier) return earlier;
-  const escposBytes = encodeEscpos(await renderPrintDocument(submission.document));
-  const [created] = await database()
-    .insert(printJob)
-    .values({
-      ownershipPeriodId: authority.ownershipPeriodId,
-      submittedByUserId: authority.userId,
-      printerGrantId: authority.printerGrantId,
-      idempotencyKey: submission.idempotencyKey,
-      document: submission.document,
-      escposBytes,
-      expiresAt: sql`now() + interval '7 days'`,
-    })
-    .onConflictDoNothing({ target: [printJob.printerGrantId, printJob.idempotencyKey] })
-    .returning(printJobView);
-  if (created) return { outcome: "created", printJob: created };
-  // Another request with the same key won the insert between the lookup and here.
-  const winner = await findEarlierSubmission(authority, submission);
-  if (!winner) throw new Error("A print job with this idempotency key was inserted and then could not be read");
-  return winner;
+  return acceptPrintJob(authority, submission);
+}
+
+/** Accepts a document a member prints on one of their own printers. Null when the person is not a member of it. */
+export async function submitPrintJobAsMember(
+  actor: { userId: string },
+  ownershipPeriodId: string,
+  submission: PrintJobSubmission,
+): Promise<SubmitPrintJobResult | null> {
+  const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
+  if (!printer) return null;
+  return acceptPrintJob({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, submission);
 }

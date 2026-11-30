@@ -6,6 +6,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -363,6 +364,10 @@ export const printJob = pgTable(
     index("print_job_delivery_order").on(table.ownershipPeriodId, table.state, table.createdAt),
     uniqueIndex("print_job_lease_token").on(table.leaseTokenHash),
     uniqueIndex("print_job_idempotency").on(table.printerGrantId, table.idempotencyKey),
+    // A job a member submits without a grant, such as one Eve prints for them, is keyed to that person.
+    uniqueIndex("print_job_member_idempotency")
+      .on(table.submittedByUserId, table.idempotencyKey)
+      .where(sql`${table.printerGrantId} IS NULL`),
     check("print_job_state", sql`${table.state} IN ('pending', 'usb_accepted', 'canceled')`),
   ],
 );
@@ -400,3 +405,31 @@ export const claimSignupAttempt = pgTable("claim_signup_attempt", {
   displayName: text("display_name").notNull(),
   expiresAt: instant("expires_at").notNull(),
 });
+
+/** A person's private chat with a printer's agent. eve keeps the transcript, and this row finds it. */
+export const agentThread = pgTable(
+  "agent_thread",
+  {
+    userId: householdUserReference(),
+    ownershipPeriodId: uuid("ownership_period_id")
+      .notNull()
+      .references(() => printerOwnership.id),
+    eveSessionId: text("eve_session_id").notNull().unique(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.ownershipPeriodId] })],
+);
+
+/** What one model answer cost. A printer's spend for a month is the sum of its rows. */
+export const aiUsageEvent = pgTable(
+  "ai_usage_event",
+  {
+    // eve's key for one delivery of one usage event, so a repeated delivery is counted once.
+    eventIdempotencyKey: text("event_idempotency_key").primaryKey(),
+    ownershipPeriodId: uuid("ownership_period_id")
+      .notNull()
+      .references(() => printerOwnership.id),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+    recordedAt: instant("recorded_at").defaultNow().notNull(),
+  },
+  (table) => [index("ai_usage_event_printer_month").on(table.ownershipPeriodId, table.recordedAt)],
+);

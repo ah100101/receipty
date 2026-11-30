@@ -4,7 +4,7 @@ import { householdSession } from "./session";
 import { and, eq, exists, isNull } from "drizzle-orm";
 import { printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
-import { prototypeEnabled, serviceOrigin } from "@/lib/environment";
+import { fullModeEnabled, prototypeEnabled, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
 import { memberPrinters } from "./membership";
 import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern } from "./store";
@@ -49,7 +49,9 @@ export async function signInDestination() {
   const session = await householdSession();
   if (!session) return "/";
   const printers = await memberPrinters(session.user.id);
-  return printers.length === 1 ? "/printers/" + printers[0].id + "/console" : "/account";
+  if (printers.length !== 1) return "/account";
+  // With one printer, full mode opens its private chat and service mode opens its console.
+  return "/printers/" + printers[0].id + (fullModeEnabled() ? "" : "/console");
 }
 
 export async function printMemberInvite(periodId: string, requestId: string) {

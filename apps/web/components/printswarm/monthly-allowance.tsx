@@ -6,17 +6,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { monthlyAllowanceCents, PROTOTYPE_NOW } from "@/lib/prototype/fixtures";
 
 const tokenUnits = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 });
-const monthlyLimit = tokenUnits.format(monthlyAllowanceCents / 100);
-const currentMonth = new Date(PROTOTYPE_NOW);
-const renewal = new Date(
-  Date.UTC(currentMonth.getUTCFullYear(), currentMonth.getUTCMonth() + 1, 1),
-);
 
 function TokenAmount({ amount }: { amount: string }) {
   return (
@@ -39,8 +33,19 @@ function TokenAmount({ amount }: { amount: string }) {
   );
 }
 
-export function MonthlyAllowance({ usedCents }: { usedCents: number }) {
-  const remaining = tokenUnits.format((monthlyAllowanceCents - usedCents) / 100);
+/** A printer's AI allowance for the month. One token is one US dollar of model use. */
+export function MonthlyAllowance({
+  allowanceUsd,
+  spentUsd,
+  renewsAt,
+}: {
+  allowanceUsd: number;
+  spentUsd: number;
+  /** ISO time of the first moment of next month, UTC. */
+  renewsAt: string;
+}) {
+  const monthlyLimit = tokenUnits.format(allowanceUsd);
+  const remaining = tokenUnits.format(Math.max(allowanceUsd - spentUsd, 0));
   return (
     <Dialog>
       <DialogTrigger
@@ -48,12 +53,12 @@ export function MonthlyAllowance({ usedCents }: { usedCents: number }) {
           <Button
             variant="ghost"
             className="allowance-trigger"
-            aria-label={"Monthly token allowance, " + monthlyLimit + " tokens"}
+            aria-label={"Monthly token allowance, " + remaining + " of " + monthlyLimit + " tokens remaining"}
             title="Monthly token allowance"
           />
         }
       >
-        <TokenAmount amount={monthlyLimit} />
+        <TokenAmount amount={remaining} />
       </DialogTrigger>
       <DialogContent className="form-dialog allowance-dialog">
         <DialogTitle>Monthly token allowance</DialogTitle>
@@ -64,20 +69,15 @@ export function MonthlyAllowance({ usedCents }: { usedCents: number }) {
             </strong>{" "}
             remaining
           </p>
-          <progress max={monthlyAllowanceCents} value={usedCents} aria-hidden="true" />
+          <progress max={allowanceUsd} value={Math.min(spentUsd, allowanceUsd)} aria-hidden="true" />
           <DialogDescription>
-            <TokenAmount amount={tokenUnits.format(usedCents / 100)} /> of{" "}
-            <TokenAmount amount={monthlyLimit} /> used
+            <TokenAmount amount={tokenUnits.format(spentUsd)} /> of <TokenAmount amount={monthlyLimit} /> used
           </DialogDescription>
         </div>
         <p className="text-meta">
           Renews{" "}
-          <time dateTime={renewal.toISOString()}>
-            {renewal.toLocaleDateString("en-US", {
-              month: "long",
-              day: "numeric",
-              timeZone: "UTC",
-            })}
+          <time dateTime={renewsAt}>
+            {new Date(renewsAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}
           </time>
         </p>
       </DialogContent>

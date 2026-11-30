@@ -38,6 +38,25 @@ export async function readPrintJob(authority: PrinterGrantAuthority, printJobId:
   return job ?? null;
 }
 
+/** A job on one of the person's own printers. Null when it is not there or they are not a member. */
+export async function readPrintJobAsMember(
+  actor: { userId: string },
+  ownershipPeriodId: string,
+  printJobId: string,
+): Promise<PrintJobView | null> {
+  const [job] = await database()
+    .select(printJobView)
+    .from(printJob)
+    .where(
+      and(
+        eq(printJob.id, printJobId),
+        eq(printJob.ownershipPeriodId, ownershipPeriodId),
+        exists(memberPrinters(actor.userId, ownershipPeriodId)),
+      ),
+    );
+  return job ?? null;
+}
+
 /** The printer's latest jobs, for its members. Claim and invitation slips are left out. */
 export function listRecentPrintJobs(actor: { userId: string }, ownershipPeriodId: string) {
   return database()
