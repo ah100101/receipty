@@ -36,12 +36,12 @@ export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renew
 /** The person's private chat with one printer. A new key starts a fresh hook when the chat is replaced. */
 export function AgentChat({
   printerId,
-  printerName,
+  printer,
   eveSessionId,
   allowance,
 }: {
   printerId: string;
-  printerName: string;
+  printer: { name: string; icon: string; color: string };
   eveSessionId: string;
   allowance: AgentChatAllowance;
 }) {
@@ -50,7 +50,7 @@ export function AgentChat({
     <Thread
       key={sessionId}
       printerId={printerId}
-      printerName={printerName}
+      printer={printer}
       sessionId={sessionId}
       allowance={allowance}
       onStartOver={async () => {
@@ -64,18 +64,19 @@ export function AgentChat({
 
 function Thread({
   printerId,
-  printerName,
+  printer,
   sessionId,
   allowance,
   onStartOver,
 }: {
   printerId: string;
-  printerName: string;
+  printer: { name: string; icon: string; color: string };
   sessionId: string;
   allowance: AgentChatAllowance;
   onStartOver: () => Promise<void>;
 }) {
   const allowanceExhausted = allowance.exhausted;
+  const printerName = printer.name;
   // The agent service accepts a short-lived token that this app signs. eve asks for it before every request.
   const accessToken = useRef<{ token: string; refreshAfter: number } | null>(null);
   const [auth] = useState(() => ({
@@ -166,7 +167,7 @@ function Thread({
   return (
     <>
     <header className="page-header">
-      <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
+      <PrinterTile printer={printer} size={40} />
       <h1>{printerName}</h1>
       <div className="header-actions">
         <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />

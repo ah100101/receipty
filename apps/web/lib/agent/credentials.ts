@@ -24,6 +24,8 @@ export type AgentAccessTokenClaims = {
   personName: string;
   ownershipPeriodId: string;
   printerName: string;
+  /** How the people at the printer want the agent to sound. May be empty. */
+  printerVoice: string;
   /** The person's existing chat for this printer. The agent refuses any other session. */
   eveSessionId?: string;
   /** Only this app's server asks the agent to start a session. A token sent to a browser never carries this. */
@@ -36,6 +38,7 @@ export function signAgentAccessToken(claims: AgentAccessTokenClaims): Promise<st
     person_name: claims.personName,
     printer: claims.ownershipPeriodId,
     printer_name: claims.printerName,
+    printer_voice: claims.printerVoice,
     eve_session: claims.eveSessionId,
     may_start_session: claims.mayStartSession || undefined,
   })

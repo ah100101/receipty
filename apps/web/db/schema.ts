@@ -10,6 +10,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -284,11 +285,24 @@ export const printerOwnership = pgTable(
     name: text("name").notNull(),
     closedAt: instant("closed_at"),
     firstMember: text("first_member").references(() => householdUser.id),
+    icon: text("icon").default("pip").notNull(),
+    color: text("color").default("blue").notNull(),
+    // How the built-in agent speaks as this printer. Empty leaves its default voice.
+    voice: text("voice").default("").notNull(),
+    // A daily range, in the printer's own time zone, during which slips wait. An end before the start is the next day.
+    quietStart: time("quiet_start"),
+    quietEnd: time("quiet_end"),
+    timeZone: text("time_zone"),
   },
   (table) => [
     uniqueIndex("printer_current_period")
       .on(table.deviceId)
       .where(sql`${table.closedAt} IS NULL`),
+    check(
+      "printer_quiet_hours_complete",
+      sql`(${table.quietStart} IS NULL) = (${table.quietEnd} IS NULL) AND (${table.quietStart} IS NULL) = (${table.timeZone} IS NULL)`,
+    ),
+    check("printer_quiet_hours_not_empty", sql`${table.quietStart} <> ${table.quietEnd}`),
   ],
 );
 

@@ -13,7 +13,6 @@ import {
   leavePrinter,
   prepareSignup,
   printMemberInvite,
-  renamePrinter,
   signInDestination,
 } from "@/lib/household/actions";
 import {
@@ -27,7 +26,8 @@ import {
 // oauthProviderClient carries an agent's signed sign-in request through the passkey sign-in on /connect/sign-in.
 const auth = createAuthClient({ plugins: [passkeyClient(), oauthProviderClient()] });
 
-function useOperation() {
+/** Runs one action at a time for a form, and shows its failure message. */
+export function useOperation() {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   function run(action: () => Promise<void>) {
@@ -251,33 +251,6 @@ export function AccountControls({ name }: { name: string }) {
       </Button>
       {feedback}
     </div>
-  );
-}
-
-export function PrinterNameForm({ id, initialName }: { id: string; initialName: string }) {
-  const router = useRouter();
-  const [name, setName] = useState(initialName);
-  const { pending, run, feedback } = useOperation();
-  return (
-    <form
-      className="stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(async () => {
-          if (!(await renamePrinter(id, name))) throw new Error("Could not save this printer name.");
-          router.replace("/printers/" + id + "/console");
-        });
-      }}
-    >
-      <label className="field">
-        Printer name
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={48} required />
-      </label>
-      <Button type="submit" disabled={pending || !name.trim()}>
-        Continue
-      </Button>
-      {feedback}
-    </form>
   );
 }
 

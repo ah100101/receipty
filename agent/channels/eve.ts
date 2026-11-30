@@ -22,6 +22,7 @@ const printswarmMember: AuthFn<Request> = async (request) => {
     sub: string;
     printer: string;
     printer_name: string;
+    printer_voice: string;
     person_name: string;
     eve_session?: string;
     may_start_session?: boolean;
@@ -36,6 +37,7 @@ const printswarmMember: AuthFn<Request> = async (request) => {
     attributes: {
       ownershipPeriodId: claims.printer,
       printerName: claims.printer_name,
+      printerVoice: claims.printer_voice,
       personName: claims.person_name,
     },
   };

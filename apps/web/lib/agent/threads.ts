@@ -10,7 +10,7 @@ import { signAgentAccessToken } from "./credentials";
 // agent_thread records which eve session it is. Only this app starts sessions, so the row exists
 // before a browser ever reaches one, and the agent holds every browser to the session in its token.
 
-export type AgentThread = { eveSessionId: string; printerName: string };
+export type AgentThread = { eveSessionId: string; printer: { name: string; icon: string; color: string } };
 
 function findThread(userId: string, ownershipPeriodId: string) {
   return database()
@@ -20,7 +20,7 @@ function findThread(userId: string, ownershipPeriodId: string) {
 }
 
 /** Asks the agent service for a new, empty session that belongs to this person and printer. */
-async function startEveSession(actor: { userId: string; name: string }, printer: { id: string; name: string }) {
+async function startEveSession(actor: { userId: string; name: string }, printer: { id: string; name: string; voice: string }) {
   const protectionBypass = ownProtectionBypass();
   const agent = new Client({
     baseUrl: serviceOrigin(),
@@ -30,6 +30,7 @@ async function startEveSession(actor: { userId: string; name: string }, printer:
         personName: actor.name,
         ownershipPeriodId: printer.id,
         printerName: printer.name,
+        printerVoice: printer.voice,
         mayStartSession: true,
       }),
     },
@@ -47,7 +48,7 @@ export async function openAgentThread(
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   if (!printer) return null;
   const [existing] = await findThread(actor.userId, ownershipPeriodId);
-  if (existing) return { eveSessionId: existing.eveSessionId, printerName: printer.name };
+  if (existing) return { eveSessionId: existing.eveSessionId, printer };
   const eveSessionId = await startEveSession(actor, printer);
   await database()
     .insert(agentThread)
@@ -56,7 +57,7 @@ export async function openAgentThread(
   // Two tabs can open the chat at once. Both use the row that was saved first.
   const [saved] = await findThread(actor.userId, ownershipPeriodId);
   if (!saved) throw new Error("An agent thread was saved and then could not be read");
-  return { eveSessionId: saved.eveSessionId, printerName: printer.name };
+  return { eveSessionId: saved.eveSessionId, printer };
 }
 
 /**
@@ -74,7 +75,7 @@ export async function restartAgentThread(
     .insert(agentThread)
     .values({ userId: actor.userId, ownershipPeriodId, eveSessionId })
     .onConflictDoUpdate({ target: [agentThread.userId, agentThread.ownershipPeriodId], set: { eveSessionId } });
-  return { eveSessionId, printerName: printer.name };
+  return { eveSessionId, printer };
 }
 
 /** A short-lived token that lets the person's browser reach their own chat, and nothing else, on the agent service. */
@@ -90,6 +91,7 @@ export async function signThreadAccessToken(
     personName: actor.name,
     ownershipPeriodId,
     printerName: printer.name,
+    printerVoice: printer.voice,
     eveSessionId: thread.eveSessionId,
   });
 }

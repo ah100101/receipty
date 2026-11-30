@@ -57,6 +57,13 @@
       "when": 1796002184632,
       "tag": "0007_eve-threads-and-usage",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796004136908,
+      "tag": "0008_printer-settings-and-quiet-hours",
+      "breakpoints": true
     }
   ]
 }

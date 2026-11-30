@@ -29,6 +29,16 @@ function openOwnershipPeriodIds(deviceId: string) {
     .where(and(eq(printerOwnership.deviceId, deviceId), isNull(printerOwnership.closedAt)));
 }
 
+/**
+ * During a printer's quiet hours, slips that carry a document wait. A claim or invitation slip has
+ * none and prints at once, because someone standing at the printer just asked for it.
+ */
+const printerLocalTime = sql`(now() AT TIME ZONE ${printerOwnership.timeZone})::time`;
+const heldByQuietHours = sql`${printJob.document} IS NOT NULL AND ${printerOwnership.quietStart} IS NOT NULL AND CASE
+  WHEN ${printerOwnership.quietStart} < ${printerOwnership.quietEnd}
+    THEN ${printerLocalTime} >= ${printerOwnership.quietStart} AND ${printerLocalTime} < ${printerOwnership.quietEnd}
+  ELSE ${printerLocalTime} >= ${printerOwnership.quietStart} OR ${printerLocalTime} < ${printerOwnership.quietEnd} END`;
+
 async function readBodyField(request: Request, field: string, pattern: RegExp): Promise<string | null> {
   let body;
   try {
@@ -47,7 +57,15 @@ export async function poll(request: Request) {
   const [nextJob] = await database()
     .select({ id: printJob.id })
     .from(printJob)
-    .where(and(inArray(printJob.ownershipPeriodId, openOwnershipPeriodIds(deviceId)), deliverableNow))
+    .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
+    .where(
+      and(
+        eq(printerOwnership.deviceId, deviceId),
+        isNull(printerOwnership.closedAt),
+        deliverableNow,
+        sql`NOT (${heldByQuietHours})`,
+      ),
+    )
     .orderBy(asc(printJob.createdAt), asc(printJob.id))
     .limit(1);
   if (!nextJob) return empty(204);

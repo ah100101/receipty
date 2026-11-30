@@ -1,12 +1,11 @@
 "use server";
 import { cookies } from "next/headers";
 import { householdSession } from "./session";
-import { and, eq, exists, isNull } from "drizzle-orm";
-import { printerMember, printerOwnership } from "@/db/schema";
-import { database } from "@/lib/database";
 import { fullModeEnabled, prototypeEnabled, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
 import { memberPrinters } from "./membership";
+import type { PrinterIdentity, QuietHours } from "./printer-identity";
+import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
 import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern } from "./store";
 
 export async function prepareSignup(id: string, secret: string, name: string) {
@@ -73,34 +72,30 @@ export async function leavePrinter(periodId: string) {
   return !!session && leaveMembership(periodId, session.user.id);
 }
 
-export async function renamePrinter(id: string, name: string) {
+/** Saves a printer's name, icon, colour and voice for one of its members. */
+export async function savePrinterIdentityAction(printerId: string, identity: PrinterIdentity): Promise<boolean> {
   if (
     prototypeEnabled() ||
-    typeof id !== "string" ||
-    !uuidPattern.test(id) ||
-    typeof name !== "string" ||
-    !name.trim() ||
-    name.trim().length > 48
+    typeof printerId !== "string" ||
+    !uuidPattern.test(printerId) ||
+    typeof identity?.name !== "string" ||
+    typeof identity.voice !== "string"
   )
     return false;
   const session = await householdSession();
-  if (!session) return false;
-  const db = database();
-  const changed = await db
-    .update(printerOwnership)
-    .set({ name: name.trim() })
-    .where(
-      and(
-        eq(printerOwnership.id, id),
-        isNull(printerOwnership.closedAt),
-        exists(
-          db
-            .select()
-            .from(printerMember)
-            .where(and(eq(printerMember.periodId, printerOwnership.id), eq(printerMember.userId, session.user.id))),
-        ),
-      ),
-    )
-    .returning({ id: printerOwnership.id });
-  return changed.length === 1;
+  return !!session && savePrinterIdentity({ userId: session.user.id }, printerId, identity);
+}
+
+/** Sets a printer's quiet hours, or clears them with null. */
+export async function saveQuietHoursAction(printerId: string, quietHours: QuietHours | null): Promise<boolean> {
+  if (
+    prototypeEnabled() ||
+    typeof printerId !== "string" ||
+    !uuidPattern.test(printerId) ||
+    (quietHours !== null &&
+      (typeof quietHours?.start !== "string" || typeof quietHours.end !== "string" || typeof quietHours.timeZone !== "string"))
+  )
+    return false;
+  const session = await householdSession();
+  return !!session && saveQuietHours({ userId: session.user.id }, printerId, quietHours);
 }

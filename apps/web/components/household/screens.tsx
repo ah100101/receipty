@@ -11,6 +11,8 @@ import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
 import { fullModeEnabled, mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
+import { clockTimeLabel, quietAt, timeZoneLabel } from "@/lib/household/printer-identity";
+import { readPrinterSettings } from "@/lib/household/printer-settings";
 import { lookupClaim, uuidPattern } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
 import { printJobStateLabels } from "@/lib/print/job-state-labels";
@@ -24,9 +26,10 @@ import {
   McpConnectionList,
   MemberControls,
   PasskeySignIn,
-  PrinterNameForm,
   ScriptTokenControls,
 } from "./household-controls";
+import { PrinterIdentityForm } from "./printer-identity-form";
+import { QuietHoursForm } from "./quiet-hours-form";
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -103,7 +106,7 @@ export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invite
   return (
     <Screen title={invitation ? "Join this printer" : "Meet your printer"}>
       <div className="row">
-        <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
+        <PrinterTile printer={row.period} size={40} />
         <strong>{row.period.name}</strong>
       </div>
       <ClaimForm id={id} currentName={session?.user.name} invitation={invitation} />
@@ -115,14 +118,23 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
   const session = await householdSession();
   if (!session) redirect("/");
   if (!uuidPattern.test(id)) notFound();
-  const [printer] = await memberPrinters(session.user.id, id);
+  const printer = await readPrinterSettings({ userId: session.user.id }, id);
   if (!printer) notFound();
   if (welcome)
     return (
       <Screen title="Make this printer yours">
-        <PrinterNameForm id={id} initialName={printer.name} />
+        <PrinterIdentityForm
+          printerId={id}
+          identity={printer}
+          otherPrinterNames={await otherPrinterNames(session.user.id, id)}
+          nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
+          editVoice={fullModeEnabled()}
+          submitLabel="Continue"
+          continueTo={`/printers/${id}/console`}
+        />
       </Screen>
     );
+  const quietNow = printer.quietHours !== null && quietAt(printer.quietHours, new Date());
   const [members, recentJobs] = await Promise.all([
     database()
       .select({ name: householdUser.name, id: householdUser.id })
@@ -135,9 +147,19 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
   return (
     <Screen title="Printer console">
       <div className="row">
-        <PrinterTile printer={{ icon: "pip", color: "blue" }} size={40} />
+        <PrinterTile printer={printer} size={40} />
         <strong>{printer.name}</strong>
       </div>
+      {printer.quietHours && (
+        <p className="text-meta">
+          {quietNow ? "Quiet now. Slips wait until " : "Quiet hours start at "}
+          {clockTimeLabel(quietNow ? printer.quietHours.end : printer.quietHours.start)},{" "}
+          {timeZoneLabel(printer.quietHours.timeZone)}.
+        </p>
+      )}
+      <Link className="text-link" href={`/printers/${id}/settings`}>
+        Printer settings
+      </Link>
       <section className="stack">
         <h2>People at this printer</h2>
         <ul className="household-members">
@@ -202,7 +224,7 @@ export async function AgentChatScreen({ id }: { id: string }) {
       <div className="main-column">
         <AgentChat
           printerId={id}
-          printerName={thread.printerName}
+          printer={thread.printer}
           eveSessionId={thread.eveSessionId}
           allowance={{
             allowanceUsd: allowance.allowanceUsd,
@@ -213,6 +235,35 @@ export async function AgentChatScreen({ id }: { id: string }) {
         />
       </div>
     </div>
+  );
+}
+
+/** The person's other printers, so a suggested name is not one they already use. */
+async function otherPrinterNames(userId: string, exceptPrinterId: string) {
+  return (await memberPrinters(userId)).filter((printer) => printer.id !== exceptPrinterId).map((printer) => printer.name);
+}
+
+export async function PrinterSettingsScreen({ id }: { id: string }) {
+  const session = await householdSession();
+  if (!session) redirect("/");
+  if (!uuidPattern.test(id)) notFound();
+  const printer = await readPrinterSettings({ userId: session.user.id }, id);
+  if (!printer) notFound();
+  return (
+    <Screen title="Printer settings">
+      <PrinterIdentityForm
+        printerId={id}
+        identity={printer}
+        otherPrinterNames={await otherPrinterNames(session.user.id, id)}
+        nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
+        editVoice={fullModeEnabled()}
+        submitLabel="Save changes"
+      />
+      <QuietHoursForm printerId={id} quietHours={printer.quietHours} />
+      <Link className="text-link" href={`/printers/${id}/console`}>
+        Printer console
+      </Link>
+    </Screen>
   );
 }
 

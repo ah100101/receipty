@@ -222,7 +222,8 @@ try {
   await winner.page.getByLabel("Printer name").fill("Kitchen");
   await winner.page.getByRole("button", { name: "Continue" }).click();
   await winner.page.waitForURL("**/console");
-  await winner.page.getByText("Kitchen", { exact: true }).waitFor();
+  // Printer names are saved in lower case.
+  await winner.page.getByText("kitchen", { exact: true }).waitFor();
   const oldCookies = await winner.context.cookies();
   await Promise.all(people.map(signOut));
   const former = await browser.newContext();
@@ -326,8 +327,8 @@ try {
   await signOut(winner);
   await signIn(winner);
   if (winner.page.url().endsWith("/account"))
-    await winner.page.getByRole("link", { name: "Kitchen" }).click();
-  await winner.page.getByText("Kitchen", { exact: true }).waitFor();
+    await winner.page.getByRole("link", { name: "kitchen" }).click();
+  await winner.page.getByText("kitchen", { exact: true }).waitFor();
   // The virtual printer hands the queued invitation bytes to a different browser and passkey.
   async function printInvitation(person) {
     await person.page.getByRole("button", { name: "Print invitation" }).click();

@@ -1,11 +1,21 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Shuffle, Check } from "lucide-react";
+import { PrinterTile } from "@/components/printswarm/identity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { PrinterTile } from "./identity";
-import type { Printer } from "@/lib/prototype/fixtures";
+import { savePrinterIdentityAction } from "@/lib/household/actions";
+import {
+  maximumPrinterNameCharacters,
+  maximumVoiceCharacters,
+  printerColors,
+  printerIcons,
+  type PrinterIdentity,
+} from "@/lib/household/printer-identity";
+import { useOperation } from "./household-controls";
 
 const nameIdeas = [
   "thimble",
@@ -42,36 +52,37 @@ const nameIdeas = [
     ["wren", "fox", "bee", "moth", "finch"].map((animal) => word + " " + animal),
   ),
 ];
-const colors = ["blue", "amber", "green", "violet", "teal", "rose", "olive", "slate"];
-const icons = ["pip", "biscuit", "lantern", "fig", "folio", "leaf"];
-
+/** Edits a printer's name, colour, icon and voice. Used when a printer is first claimed and in its settings. */
 export function PrinterIdentityForm({
-  printer,
-  printers,
+  printerId,
+  identity,
+  otherPrinterNames,
   nameLabel,
   editVoice,
   submitLabel,
-  onSave,
-  skip,
+  continueTo,
 }: {
-  printer: Printer;
-  printers: Printer[];
+  printerId: string;
+  identity: PrinterIdentity;
+  /** The person's other printers, so a suggested name is not one they already use. */
+  otherPrinterNames: string[];
   nameLabel: string;
   editVoice: boolean;
   submitLabel: string;
-  onSave: (identity: Pick<Printer, "name" | "icon" | "color" | "voice">) => void;
-  skip?: React.ReactNode;
+  /** Where the welcome step goes next. Settings stay on the page. */
+  continueTo?: string;
 }) {
-  const [name, setName] = useState(printer.name);
-  const [color, setColor] = useState(printer.color);
-  const [icon, setIcon] = useState(printer.icon);
-  const [voice, setVoice] = useState(printer.voice);
+  const router = useRouter();
+  const { pending, run, feedback } = useOperation();
+  const [saved, setSaved] = useState(identity);
+  const [name, setName] = useState(identity.name);
+  const [color, setColor] = useState(identity.color);
+  const [icon, setIcon] = useState(identity.icon);
+  const [voice, setVoice] = useState(identity.voice);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState("");
   function shuffleName() {
-    const existing = new Set(
-      [name, ...printers.map((p) => p.name)].map((value) => value.toLowerCase()),
-    );
+    const existing = new Set([name, ...otherPrinterNames].map((value) => value.toLowerCase()));
     const pool = nameIdeas.filter((value) => !existing.has(value));
     const unused = pool.filter((value) => !suggestions.includes(value));
     const choices = unused.length ? unused : pool;
@@ -84,22 +95,29 @@ export function PrinterIdentityForm({
   }
   const normalizedName = name.trim().toLowerCase();
   const changed =
-    normalizedName !== printer.name ||
-    color !== printer.color ||
-    icon !== printer.icon ||
-    voice !== printer.voice;
+    normalizedName !== saved.name || color !== saved.color || icon !== saved.icon || voice.trim() !== saved.voice;
   return (
     <form
       className="identity-form"
       onSubmit={(event) => {
         event.preventDefault();
         if (!normalizedName) return;
-        setName(normalizedName);
-        onSave({ name: normalizedName, color, icon, voice });
+        const next = { name: normalizedName, color, icon, voice: voice.trim() };
+        run(async () => {
+          setAnnouncement("");
+          if (!(await savePrinterIdentityAction(printerId, next))) throw new Error("Could not save this printer.");
+          setName(normalizedName);
+          setSaved(next);
+          if (continueTo) router.replace(continueTo);
+          else {
+            setAnnouncement("Printer updated");
+            router.refresh();
+          }
+        });
       }}
     >
       <div className="identity-editor">
-        <PrinterTile printer={{ ...printer, color, icon }} size={40} />
+        <PrinterTile printer={{ color, icon }} size={40} />
         <div className="identity-name">
           <label htmlFor="printer-name">{nameLabel}</label>
           <div className="name-input">
@@ -108,6 +126,7 @@ export function PrinterIdentityForm({
               name="printerName"
               required
               autoComplete="off"
+              maxLength={maximumPrinterNameCharacters}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
@@ -132,7 +151,7 @@ export function PrinterIdentityForm({
         <fieldset className="identity-choices">
           <legend>Printer colour</legend>
           <div className="palette">
-            {colors.map((value) => (
+            {printerColors.map((value) => (
               <label key={value} title={value}>
                 <input
                   type="radio"
@@ -152,7 +171,7 @@ export function PrinterIdentityForm({
         <fieldset className="identity-choices">
           <legend>Pixel icon</legend>
           <div className="palette">
-            {icons.map((value) => (
+            {printerIcons.map((value) => (
               <label key={value} title={value}>
                 <input
                   type="radio"
@@ -162,7 +181,7 @@ export function PrinterIdentityForm({
                   onChange={() => setIcon(value)}
                   aria-label={value}
                 />
-                <PrinterTile printer={{ ...printer, color, icon: value }} size={28} />
+                <PrinterTile printer={{ color, icon: value }} size={28} />
               </label>
             ))}
           </div>
@@ -172,6 +191,8 @@ export function PrinterIdentityForm({
             Agent voice
             <Textarea
               name="persona"
+              maxLength={maximumVoiceCharacters}
+              placeholder="Thoughtful, with a soft spot for recipes."
               value={voice}
               onChange={(event) => setVoice(event.target.value)}
             />
@@ -179,11 +200,16 @@ export function PrinterIdentityForm({
         )}
       </div>
       <div className="actions">
-        <Button type="submit" disabled={!normalizedName || (!skip && !changed)}>
+        <Button type="submit" disabled={pending || !normalizedName || (!continueTo && !changed)}>
           {submitLabel}
         </Button>
-        {skip}
+        {continueTo && (
+          <Link className="text-link" href={continueTo}>
+            Skip for now
+          </Link>
+        )}
       </div>
+      {feedback}
     </form>
   );
 }

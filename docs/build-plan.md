@@ -53,6 +53,8 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Routes | Live routes are in `app/(web)/(app)/`. Fixture screens are in `app/(web)/(review)/`, and one is deleted when its live version ships. |
 | Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
 | Workflow and Blob | Vercel Workflow arrives with reply deadlines (step 5). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
+| Quiet hours | A daily range in the printer's own time zone, which is taken from the browser that saves it. The board is not offered a slip that carries a document while the range is running. A claim or invitation slip has no document and prints at once, because someone at the printer just asked for it. |
+| Printer identity | Each printer has a name, one of six pixel icons, one of eight colours and an optional voice for Eve. Names are saved in lower case, as in the reviewed prototype. Any member can change them. |
 | Previews | A preview takes its origin from Vercel's branch URL, so passkeys made on a preview stay there. Every preview shares one database, so two open branches with different migrations collide. Reset the preview database when that happens. [How to test on a preview](workflows.md#test-a-pull-request-on-its-preview) |
 
 ## Data model
@@ -213,7 +215,7 @@ Steps 3 and 4 do not depend on each other.
 
 One slice at a time, in this order:
 
-1. Printer settings and quiet hours. Quiet hours are one more condition on which job the board gets.
+1. Printer settings and quiet hours. Quiet hours are one more condition on which job the board gets. (done)
 2. Groups and group invitations.
 3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction.
 4. Paper replies and digests. Vercel Workflow arrives here, as one sleep until the reply deadline.

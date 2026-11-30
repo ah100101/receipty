@@ -5,7 +5,7 @@ import { database } from "@/lib/database";
 /** The printers a person belongs to now. Pass a printer to ask about that one only. */
 export function memberPrinters(userId: string, periodId?: string) {
   return database()
-    .select({ id: period.id, name: period.name })
+    .select({ id: period.id, name: period.name, icon: period.icon, color: period.color, voice: period.voice })
     .from(period)
     .innerJoin(membership, eq(membership.periodId, period.id))
     .where(
