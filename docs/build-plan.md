@@ -73,6 +73,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Quiet hours | A daily range in the printer's own time zone, which is taken from the browser that saves it. The board is not offered a slip that carries a document while the range is running. A claim or invitation slip has no document and prints at once, because someone at the printer just asked for it. |
 | Printer identity | Each printer has a name, one of six pixel icons, one of eight colours and an optional voice for Eve. Names are saved in lower case, as in the reviewed prototype. Any member can change them. |
 | Previews | A preview takes its origin from Vercel's branch URL, so passkeys made on a preview stay there. Every preview shares one database, so two open branches with different migrations collide. Reset the preview database when that happens. [How to test on a preview](workflows.md#test-a-pull-request-on-its-preview) |
+| Build cache | Off for previews and production with `VERCEL_FORCE_NO_BUILD_CACHE=1`. A restored cache once left out a newly added package and failed the build. A clean build takes about a minute. |
 
 ### Household and social
 

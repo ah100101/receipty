@@ -128,7 +128,7 @@ An agent cannot log in to Vercel, so Deployment Protection has to be off for the
 
 ## Test a pull request on its preview
 
-Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full`, `PRINTSWARM_VIRTUAL_PRINTERS=1` and `BLOB_STORE_ID`, the private Blob store's ID. Leave `PRINTSWARM_PROTOTYPE` unset. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
+Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full`, `PRINTSWARM_VIRTUAL_PRINTERS=1`, `BLOB_STORE_ID` (the private Blob store's ID) and `VERCEL_FORCE_NO_BUILD_CACHE=1`. Leave `PRINTSWARM_PROTOTYPE` unset. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
 
 1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
 2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
