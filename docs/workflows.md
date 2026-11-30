@@ -62,6 +62,8 @@ Open http://localhost:3000/setup for the hardware setup page. The full-mode welc
 
 For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
+To hand a printer to a new household, hold its button for 30 seconds while the board is online. The current household loses the printer and everything that came with it, and a new claim slip prints. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**. The 30-second hold is in the `printswarm-s3` firmware source. The checked-in v0.1 images predate it.
+
 A signed-in member can choose **Print invitation** from the printer console. Each slip admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 
 The claim lives for 30 minutes. A replacement invalidates the earlier slip. The source firmware requests the first household slip after the installer clears Wi-Fi and the enrolled board reconnects. The shipped v0.1 binary still uses the bench protocol. The physical action for requesting a replacement depends on the final enclosure.

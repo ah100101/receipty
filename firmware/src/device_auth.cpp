@@ -188,13 +188,29 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
     Preferences household;
     if (!household.begin("printswarm", false)) return ESP_FAIL;
     bool claimDue = household.getUChar("claim_due", 0) != 0;
+    // Kept until the service confirms it, so a reset asked for offline still happens.
+    bool ownerResetDue = household.getUChar("owner_reset", 0) != 0;
     String token;
     bool reachable = false;
     uint32_t retryDelay = 1000;
     for (;;) {
         applyRequestedWifiReset();
+        if (takeOwnershipResetRequest()) {
+            if (!household.putUChar("owner_reset", 1)) return ESP_FAIL;
+            ownerResetDue = true;
+            Serial.println("Ownership reset requested.");
+        }
         if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
         if (reachable && printerReady() && (token.length() || openSession(key, storage, publicKey, token))) {
+            if (ownerResetDue) {
+                int resetStatus = serviceRequest("/api/device/ownership-reset", "{}", nullptr, token);
+                if (resetStatus == 204) {
+                    // The old household's period is closed. Ask for the next household's claim slip.
+                    if (!household.putUChar("claim_due", 1) || !household.remove("owner_reset")) return ESP_FAIL;
+                    ownerResetDue = false;
+                    claimDue = true;
+                } else if (resetStatus == 401) token = "";
+            }
             if (claimDue) {
                 int claimStatus = serviceRequest("/api/device/claim", "{}", nullptr, token);
                 if (claimStatus == 204 || claimStatus == 409) {

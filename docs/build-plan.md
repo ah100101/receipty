@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 6 are built. Step 7, before a real recipient, is next.
+**Progress.** Steps 0 to 6 are built, and so are step 7's code parts: ownership transfer, the license, ESLint with a CI job, and rate limits. What remains needs a person: see [Operator actions](#operator-actions).
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -77,6 +77,9 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Quiet hours | A daily range in the printer's own time zone, which is taken from the browser that saves it. The board is not offered a slip that carries a document while the range is running. A claim or invitation slip has no document and prints at once, because someone at the printer just asked for it. |
 | Printer identity | Each printer has a name, one of six pixel icons, one of eight colours and an optional voice for Eve. Names are saved in lower case, as in the reviewed prototype. Any member can change them. |
 | Previews | A preview takes its origin from Vercel's branch URL, so passkeys made on a preview stay there. Every preview shares one database, so two open branches with different migrations collide. Reset the preview database when that happens. [How to test on a preview](workflows.md#test-a-pull-request-on-its-preview) |
+| Ownership transfer | Holding the board's button for 30 seconds asks the service to close the printer's ownership period. Every member's access, its tokens and agent connections, its groups, shared lists and chats end with it, and its unprinted slips are canceled. The board then asks for a claim slip, which opens a fresh period with no history. The board keeps the request until the service confirms it, so a reset asked for offline still happens. A 5-second hold still resets Wi-Fi only. |
+| Rate limits | Three Vercel Firewall rules count requests per IP each minute: 600 for `/api/device/`, where an idle board polls 12 times a minute, and 300 each for `/api/v1/` and `/mcp`. They log and block nothing until real traffic has been reviewed. |
+| Lint and CI | ESLint runs the Next.js core web vitals and TypeScript rules over the web app. The rule against plain `<img>` is off, because photos come from the access-checked media route or straight from the camera. One GitHub Actions job runs typecheck, lint and build. |
 | Build cache | Off for previews and production with `VERCEL_FORCE_NO_BUILD_CACHE=1`. A restored cache once left out a newly added package and failed the build. A clean build takes about a minute. |
 
 ### Household and social
@@ -306,9 +309,9 @@ One slice at a time, in this order:
 
 1. Choose the final domain. Passkeys and each board's signed identity bind to the hostname.
 2. Give the preview database an empty parent, so previews stop starting from a copy of production's data.
-3. Build ownership transfer: the 30-second reset closes the ownership period.
-4. Add a LICENSE, ESLint, and one CI job that runs typecheck, lint and build.
-5. Add Vercel Firewall rate limits on `/api/v1/*`, `/mcp` and `/api/device/*`.
+3. Build ownership transfer: the 30-second reset closes the ownership period. (done in the app and the firmware source. The board's new firmware is compiled but not yet flashed or tried on paper.)
+4. Add a LICENSE, ESLint, and one CI job that runs typecheck, lint and build. (done)
+5. Add Vercel Firewall rate limits on `/api/v1/*`, `/mcp` and `/api/device/*`. (done, in log mode)
 
 ## Operator actions
 
@@ -317,7 +320,10 @@ Only a person can do these.
 1. Add `BETTER_AUTH_SECRET` to the Production environment, then merge the pull request for steps 0 to 2. The production deploy runs migrations `0001` to `0005`, because production has only the first one.
 2. Flash the desk board's provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
 3. Set the AI Gateway project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`. Until then, the per-printer allowance is the only cap on Eve's spending.
-4. Before step 7: choose the domain and the license.
+4. Choose the domain. Passkeys and each board's signed identity bind to it.
+5. Give the preview database an empty parent in Neon, so previews stop starting from a copy of production's data.
+6. Build and flash the `printswarm-s3` firmware to the desk board, then hold its button for 30 seconds and confirm a new claim slip prints.
+7. After a week of real traffic, review the three rate limit rules in the Firewall dashboard and switch each from logging to returning 429.
 
 ## Open questions
 

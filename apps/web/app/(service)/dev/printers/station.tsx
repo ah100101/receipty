@@ -105,6 +105,7 @@ export function PrinterStation() {
         finally { setBusy(false); }
       }}>Print claim slip</button>
       <details><summary>Printer conditions</summary>
+        <button disabled={busy} onClick={() => action({ action:"reset-ownership", id:selected })}>Hold the button 30 seconds</button>
         <button disabled={busy} onClick={() => action({ action:"print", id:selected, fixture:"short" })}>Queue short slip</button>
         <button disabled={busy} onClick={() => action({ action:"print", id:selected, fixture:"expiring" })}>Queue 60-second slip</button>
         <br/><label>Printer state <select value={printers.find(p => p.id === selected)?.paper_state}

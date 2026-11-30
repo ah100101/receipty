@@ -77,7 +77,16 @@ export async function queueFixture(owner: string, deviceId: string, fixture: str
   return "Queued";
 }
 
-export async function tickPrinter(owner: string, deviceId: string, fault: Fault, claimRequest?: string) {
+/**
+ * One cycle of the virtual board. `claimRequest` asks for a claim slip instead of polling, and
+ * `resetOwnership` does what holding the board's button for 30 seconds does.
+ */
+export async function tickPrinter(
+  owner: string,
+  deviceId: string,
+  fault: Fault,
+  { claimRequest, resetOwnership = false }: { claimRequest?: string; resetOwnership?: boolean } = {},
+) {
   const sql = sqlClient();
   const cycle = randomUUID();
   const origin = serviceOrigin();
@@ -104,6 +113,18 @@ export async function tickPrinter(owner: string, deviceId: string, fault: Fault,
     if (!token) {
       token = await openSession(origin, { deviceId, privateKey: row.private_key, grant: row.grant_secret }, call);
       await sql`update virtual_printer set session_token = ${token}, grant_secret = null where device_id = ${deviceId} and cycle_id = ${cycle}`;
+    }
+    if (resetOwnership) {
+      const reset = await call("ownership-reset", {}, token);
+      if (reset.status === 401) {
+        await sql`update virtual_printer set session_token = null where device_id = ${deviceId} and cycle_id = ${cycle}`;
+        return status = "Session expired";
+      }
+      if (reset.status !== 204) throw new Error("Ownership reset returned HTTP " + reset.status);
+      // Like the board, ask for the next household's claim slip straight away.
+      const claim = await call("claim", { replacementRequest: randomUUID() }, token);
+      if (claim.status !== 204) throw new Error("Claim after an ownership reset returned HTTP " + claim.status);
+      return status = "Ownership reset. Claim slip requested";
     }
     if (claimRequest) {
       const result = await call("claim", { replacementRequest: claimRequest }, token);

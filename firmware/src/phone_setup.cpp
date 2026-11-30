@@ -37,7 +37,9 @@ static bool connected() {
 
 #ifdef PROVISIONED_DEVICE
 static std::atomic<bool> wifiResetRequested{false};
+static std::atomic<bool> ownershipResetRequested{false};
 
+// Held for 30 seconds, BOOT hands the printer to a new household. Held for 5, it resets Wi-Fi.
 static void watchBootButton(void *) {
     constexpr int bootButton = 0;
     pinMode(bootButton, INPUT_PULLUP);
@@ -45,8 +47,14 @@ static void watchBootButton(void *) {
         while (digitalRead(bootButton) == HIGH) delay(25);
         uint32_t pressedAt = millis();
         while (digitalRead(bootButton) == LOW) delay(25);
-        if (millis() - pressedAt >= 5000) wifiResetRequested.store(true);
+        uint32_t heldFor = millis() - pressedAt;
+        if (heldFor >= 30000) ownershipResetRequested.store(true);
+        else if (heldFor >= 5000) wifiResetRequested.store(true);
     }
+}
+
+bool takeOwnershipResetRequest() {
+    return ownershipResetRequested.exchange(false);
 }
 
 void startWifiResetButton() {
