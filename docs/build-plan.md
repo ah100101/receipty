@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 4 are built. Step 5, household and social, is under way: printer settings, groups and messages are built. Paper replies are next.
+**Progress.** Steps 0 to 4 are built. Step 5, household and social, is under way: printer settings, groups, messages and paper replies are built. To-dos are next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -52,7 +52,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
 | Routes | Live routes are in `app/(web)/(app)/`. Fixture screens are in `app/(web)/(review)/`, and one is deleted when its live version ships. |
 | Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
-| Workflow and Blob | Vercel Workflow arrives with reply deadlines (step 5). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
+| Deadlines and Blob | A reply deadline closes on the sender's printer's next poll, so no Vercel Workflow runs in the app (see the reply rows below). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
 | Quiet hours | A daily range in the printer's own time zone, which is taken from the browser that saves it. The board is not offered a slip that carries a document while the range is running. A claim or invitation slip has no document and prints at once, because someone at the printer just asked for it. |
 | Printer identity | Each printer has a name, one of six pixel icons, one of eight colours and an optional voice for Eve. Names are saved in lower case, as in the reviewed prototype. Any member can change them. |
 | Previews | A preview takes its origin from Vercel's branch URL, so passkeys made on a preview stay there. Every preview shares one database, so two open branches with different migrations collide. Reset the preview database when that happens. [How to test on a preview](workflows.md#test-a-pull-request-on-its-preview) |
@@ -69,6 +69,11 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Group photos | They arrive with media in step 6. Until then a group shows its printers' tiles. |
 | Who reads a message on screen | A message to the whole group: everyone in the group, including people who join later. A message to chosen printers: the sender and the people at those printers now. A message to one person: the sender and that person. Anyone standing at a destination printer can read the paper. |
 | Sending a message | Five seconds to stop, as in the chat. The sender's browser picks the message's ID, so a retried send saves nothing new. The message and one job per destination printer commit in one transaction. A slip for one person reads **For Morgan · From Alex**. |
+| Reply window | Off, 1, 4, 12 or 24 hours. The slip ends with "Replies until Mon 4:00 PM Chicago time", in the printer's time zone or the sender's when the printer has none, and a code. The code's path names the message, and its fragment carries a secret stored as a hash. |
+| Who can reply | Each person now at a printer the message went to, once, before the deadline. Only the named person can reply to a message for one person. The sender cannot reply. Replies are text until media arrives in step 6. |
+| Closing the window | The sender's printer closes it on its first poll after the deadline, in one transaction that also queues the digest. The digest has no effect until that printer can print it, and the state stays in Postgres, so a missed poll is caught by the next. This replaces the planned Vercel Workflow and runs nothing beside eve's own Workflow runtime. A reply holds the message row while it checks the deadline against the database clock, so it either lands before the window closes or is refused. |
+| The digest | The original and each reply with its author's name, on the sender's printer in the group (the first by name when they have several). As many replies as fit on one slip print, then "And 3 more." and a code to the digest page. A window with no replies prints nothing. If the sender or that printer has left the group, nothing prints. |
+| Sharing a digest | Only the sender, from the digest's code. It prints one copy at every printer in the group as a new message, once. The reply page tells each person the sender may share. |
 | The feed | Thirty slips a page, newest first, with an **Earlier slips** link. While a slip waits to print, the page checks again every five seconds for up to two minutes. A slip held by quiet hours reads "Napping, prints at 7:00 AM Chicago time". Photos join messages with media in step 6. |
 
 ## Data model
@@ -130,9 +135,11 @@ Memory needs no table. A job Eve prints has no grant, so its idempotency key bel
 | `group_printer` | `group_id`, `ownership_period_id`; primary key on both | A printer's membership, for one household's ownership of it. |
 | `group_invite` | `id`, `group_id`, `secret_hash`, `expires_at` | A printed, reusable invite. |
 | `message` | `id`, `group_id`, `sender_user_id`, `audience` (`everyone`, `printers` or `person`), `addressed_to_user_id`, `body`, `created_at` | What a person sent. `addressed_to_user_id` is set exactly when `audience` is `person`. |
-| `print_job.message_id` | uuid, references `message`, nullable | The message a slip carries. A message's jobs are its deliveries. |
+| `print_job.message_id` | uuid, references `message`, nullable | The message a slip carries. A message's jobs are its deliveries. A digest at the sender's printer carries none. |
+| `message` reply columns | `reply_deadline`, `reply_secret_hash`, `digest_ownership_period_id`, `replies_closed_at`, `digest_secret_hash`, `shares_digest_of_message_id` | A reply window's first three are set together. `replies_closed_at` is set once. A digest is shared at most once. |
+| `message_reply` | `message_id`, `author_user_id`, `body`, `created_at`; primary key (`message_id`, `author_user_id`) | One reply per person per message. |
 
-Design the tables for replies, to-dos and media when their step starts, following rule 3.
+Design the tables for to-dos and media when their step starts, following rule 3.
 
 ## Print API
 
@@ -245,7 +252,7 @@ One slice at a time, in this order:
 1. Printer settings and quiet hours. Quiet hours are one more condition on which job the board gets. (done)
 2. Groups and group invitations. (done)
 3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction. (done)
-4. Paper replies and digests. Vercel Workflow arrives here, as one sleep until the reply deadline.
+4. Paper replies and digests. The window closes on the sender's printer's first poll after the deadline. (done)
 5. To-dos.
 
 Eve gains social and to-do tools after each feature exists.

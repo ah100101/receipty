@@ -19,16 +19,21 @@ export type QuietHours = { start: string; end: string; timeZone: string };
 
 const clockTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function validQuietHours(quietHours: QuietHours): boolean {
-  if (!clockTimePattern.test(quietHours.start) || !clockTimePattern.test(quietHours.end)) return false;
-  if (quietHours.start === quietHours.end) return false;
+/** Whether this runtime knows the IANA time zone, such as "America/Chicago". */
+export function validTimeZone(timeZone: string): boolean {
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: quietHours.timeZone });
+    new Intl.DateTimeFormat("en-US", { timeZone });
     return true;
   } catch (error) {
     if (error instanceof RangeError) return false;
     throw error;
   }
+}
+
+export function validQuietHours(quietHours: QuietHours): boolean {
+  if (!clockTimePattern.test(quietHours.start) || !clockTimePattern.test(quietHours.end)) return false;
+  if (quietHours.start === quietHours.end) return false;
+  return validTimeZone(quietHours.timeZone);
 }
 
 /** Whether the printer is in its quiet hours at this moment. */

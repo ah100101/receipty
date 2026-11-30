@@ -72,11 +72,9 @@ export function initialData() {
       },
     } as Record<string, Approval>,
     chats: {} as Record<string, ChatTurn[]>,
-    replies: {} as Record<string, { text: string; image: string; author: PersonId }>,
     profiles: {} as Partial<
       Record<PersonId, { name: string; avatar?: string; passkeys: string[] }>
     >,
-    sharedDigests: [] as string[],
     claims: {} as Record<string, PersonId>,
     captures: {} as Record<string, PrintDocument>,
     media: {} as Record<

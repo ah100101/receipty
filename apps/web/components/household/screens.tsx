@@ -50,6 +50,13 @@ export function ScreenLoading() {
   );
 }
 
+/** "55 min" or "3 h 20 min" from now. */
+export function timeUntil(moment: Date) {
+  const minutes = Math.max(1, Math.ceil((moment.getTime() - Date.now()) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
+}
+
 export function timeAgo(moment: Date) {
   const minutes = Math.floor((Date.now() - moment.getTime()) / 60_000);
   if (minutes < 1) return "just now";

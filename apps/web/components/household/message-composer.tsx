@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
+import { maximumMessageCharacters, replyWindowHours } from "@/lib/household/message-limits";
 import type { MessageAudience } from "@/lib/household/messages";
 import { SlipCountdown } from "./slip-countdown";
 
@@ -16,7 +17,8 @@ type ComposerPerson = { userId: string; name: string };
 
 /**
  * Writes a slip to a group. It goes to every printer in the group unless the sender picks some
- * printers or one person. Sending starts a five-second countdown the sender can stop.
+ * printers or one person, and it can take replies on paper for a few hours. Sending starts a
+ * five-second countdown the sender can stop.
  */
 export function MessageComposer({
   groupId,
@@ -24,12 +26,10 @@ export function MessageComposer({
   printers,
   people,
   fixedRecipient,
-  maximumCharacters,
   latestSlipsPath,
 }: {
   groupId: string;
   groupName: string;
-  maximumCharacters: number;
   /** Set while the page shows earlier slips. A send goes there, so the sender sees the new slip. */
   latestSlipsPath?: string;
   printers: ComposerPrinter[];
@@ -44,6 +44,8 @@ export function MessageComposer({
   // "everyone", "printers" or the user ID of the person addressed.
   const [recipients, setRecipients] = useState(fixedRecipient?.userId ?? "everyone");
   const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>([]);
+  // 0 when the slip takes no replies.
+  const [replyHours, setReplyHours] = useState(0);
   const [pendingMessageId, setPendingMessageId] = useState("");
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -64,9 +66,21 @@ export function MessageComposer({
       ? { kind: "printers", printerIds: chosenPrinterIds }
       : { kind: "everyone" };
 
+  const replyWindow = replyWindowHours.find((hours) => hours === replyHours);
+  const context = [
+    label !== defaultAudience ? "To " + (label || "no printers") : "",
+    replyWindow ? `Replies open for ${replyWindow} ${replyWindow === 1 ? "hour" : "hours"}` : "",
+  ].filter(Boolean);
+
   async function send() {
     setSending(true);
-    const result = await sendMessageAction(groupId, pendingMessageId, body, audience);
+    const result = await sendMessageAction(
+      groupId,
+      pendingMessageId,
+      body,
+      audience,
+      replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
+    );
     setSending(false);
     setPendingMessageId("");
     if (result.outcome === "refused") {
@@ -90,7 +104,7 @@ export function MessageComposer({
           />
         ) : (
           <div>
-            {label !== defaultAudience && <p className="compose-context">To {label || "no printers"}</p>}
+            {context.length > 0 && <p className="compose-context">{context.join(" · ")}</p>}
             <form
               className="composer"
               onSubmit={(event) => {
@@ -104,18 +118,16 @@ export function MessageComposer({
                 rows={1}
                 name="message"
                 aria-label="Slip text"
-                maxLength={maximumCharacters}
+                maxLength={maximumMessageCharacters}
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
                 placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"}
               />
-              {!fixedRecipient && (
-                <DialogTrigger
-                  render={<Button type="button" variant="ghost" size="icon" aria-label="Print settings" title="Print settings" />}
-                >
-                  <SlidersHorizontal aria-hidden="true" />
-                </DialogTrigger>
-              )}
+              <DialogTrigger
+                render={<Button type="button" variant="ghost" size="icon" aria-label="Print settings" title="Print settings" />}
+              >
+                <SlidersHorizontal aria-hidden="true" />
+              </DialogTrigger>
               <Button size="icon" type="submit" aria-label={copy} title={copy} disabled={!body.trim()}>
                 <PrinterIcon />
               </Button>
@@ -130,44 +142,59 @@ export function MessageComposer({
         <DialogContent ref={settingsPanel} className="print-options-dialog" showCloseButton={false}>
           <DialogTitle>Print settings</DialogTitle>
           <div className="print-settings-fields">
-            <div className="recipient-picker">
-              <Choice label="Recipients" value={recipients} onChange={setRecipients}>
-                <option value="everyone">Everyone in {groupName}</option>
-                <option value="printers">Choose printers…</option>
-                {people.length > 0 && (
-                  <optgroup label="People">
-                    {people.map((candidate) => (
-                      <option key={candidate.userId} value={candidate.userId}>
-                        {candidate.name}
-                      </option>
+            {fixedRecipient ? (
+              <p className="fixed-recipient">
+                <span>Recipient</span>
+                {fixedRecipient.name}
+              </p>
+            ) : (
+              <div className="recipient-picker">
+                <Choice label="Recipients" value={recipients} onChange={setRecipients}>
+                  <option value="everyone">Everyone in {groupName}</option>
+                  <option value="printers">Choose printers…</option>
+                  {people.length > 0 && (
+                    <optgroup label="People">
+                      {people.map((candidate) => (
+                        <option key={candidate.userId} value={candidate.userId}>
+                          {candidate.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </Choice>
+                {recipients === "printers" && (
+                  <fieldset className="printer-checklist">
+                    <legend className="sr-only">Choose printers</legend>
+                    {printers.map((printer) => (
+                      <label key={printer.id}>
+                        <PrinterTile printer={printer} />
+                        <span>
+                          <span className="font-printer">{printer.name}</span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          aria-label={printer.name}
+                          checked={chosenPrinterIds.includes(printer.id)}
+                          onChange={(event) =>
+                            setChosenPrinterIds((current) =>
+                              event.target.checked ? [...current, printer.id] : current.filter((id) => id !== printer.id),
+                            )
+                          }
+                        />
+                      </label>
                     ))}
-                  </optgroup>
+                  </fieldset>
                 )}
-              </Choice>
-              {recipients === "printers" && (
-                <fieldset className="printer-checklist">
-                  <legend className="sr-only">Choose printers</legend>
-                  {printers.map((printer) => (
-                    <label key={printer.id}>
-                      <PrinterTile printer={printer} />
-                      <span>
-                        <span className="font-printer">{printer.name}</span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        aria-label={printer.name}
-                        checked={chosenPrinterIds.includes(printer.id)}
-                        onChange={(event) =>
-                          setChosenPrinterIds((current) =>
-                            event.target.checked ? [...current, printer.id] : current.filter((id) => id !== printer.id),
-                          )
-                        }
-                      />
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-            </div>
+              </div>
+            )}
+            <Choice label="Reply window" value={String(replyHours)} onChange={(value) => setReplyHours(Number(value))}>
+              <option value="0">Off</option>
+              {replyWindowHours.map((hours) => (
+                <option key={hours} value={hours}>
+                  {hours} {hours === 1 ? "hour" : "hours"}
+                </option>
+              ))}
+            </Choice>
           </div>
           <DialogClose render={<Button disabled={!selected.length} />}>Done</DialogClose>
         </DialogContent>

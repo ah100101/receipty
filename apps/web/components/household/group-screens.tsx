@@ -7,13 +7,7 @@ import { Avatar, PrinterTile } from "@/components/printswarm/identity";
 import { fullModeEnabled } from "@/lib/environment";
 import { readGroup, readGroupInvite, readJoinCandidates, type GroupPrinter } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
-import {
-  listFeed,
-  maximumMessageCharacters,
-  type FeedDelivery,
-  type FeedMessage,
-  type FeedPage,
-} from "@/lib/household/messages";
+import { listFeed, type FeedDelivery, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { clockTimeLabel, timeZoneLabel } from "@/lib/household/printer-identity";
 import { householdSession } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
@@ -22,7 +16,7 @@ import { PasskeySignIn } from "./household-controls";
 import { MessageComposer } from "./message-composer";
 import { MessageFeed } from "./message-feed";
 import { PaperSlip } from "./paper-slip";
-import { Screen, timeAgo } from "./screens";
+import { Screen, timeAgo, timeUntil } from "./screens";
 
 // Groups belong to full mode. A person sees a group only while one of their printers is in it.
 
@@ -77,9 +71,17 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
       <PaperSlip document={entry.document} printer={entry.senderPrinter} />
       <div className="feed-caption">
         <p className="text-meta">
-          <strong>{entry.senderName}</strong> sent a slip
+          <strong>{entry.senderName}</strong>{" "}
+          {entry.sharesDigest ? "shared a reply digest" : "sent a slip"}
           {entry.addressedToName ? " to " + entry.addressedToName : ""} · {timeAgo(entry.createdAt)}
         </p>
+        {entry.replyWindow && (
+          <p className="text-meta">
+            {entry.replyWindow.open
+              ? `Replies close in ${timeUntil(entry.replyWindow.closesAt)}. People reply from the paper slip.`
+              : `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`}
+          </p>
+        )}
         <Disclosure className="delivery-details" title={summary} label={"Delivery details: " + summary}>
           <div className="delivery-list">
             {entry.deliveries.map((delivery) => (
@@ -194,7 +196,6 @@ export async function GroupScreen({ id, before }: { id: string; before: SearchPa
         <MessageComposer
           groupId={id}
           groupName={group.name}
-          maximumCharacters={maximumMessageCharacters}
           latestSlipsPath={beforeMessageId && path}
           printers={composerPrinters(group.printers)}
           people={otherPeople}
@@ -239,7 +240,6 @@ export async function GroupPersonScreen({
         <MessageComposer
           groupId={groupId}
           groupName={group.name}
-          maximumCharacters={maximumMessageCharacters}
           latestSlipsPath={beforeMessageId && path}
           printers={composerPrinters(group.printers)}
           people={[]}

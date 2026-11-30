@@ -500,13 +500,51 @@ export const message = pgTable(
     addressedToUserId: text("addressed_to_user_id").references(() => householdUser.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
     createdAt: instant("created_at").defaultNow().notNull(),
+    // A reply window, set all together: when replies close, the hash of the secret in the slip's
+    // code, and the sender's printer, where the replies print as a digest.
+    replyDeadline: instant("reply_deadline"),
+    replySecretHash: text("reply_secret_hash"),
+    digestOwnershipPeriodId: uuid("digest_ownership_period_id").references(() => printerOwnership.id),
+    // Set once, when the sender's printer first asks for paper after the deadline.
+    repliesClosedAt: instant("replies_closed_at"),
+    // The hash of the secret in the digest slip's code. Null when the window closed without replies.
+    digestSecretHash: text("digest_secret_hash"),
+    // Set on the message that shares another message's reply digest with the group.
+    sharesDigestOfMessageId: uuid("shares_digest_of_message_id").references((): AnyPgColumn => message.id, {
+      onDelete: "cascade",
+    }),
   },
   (table) => [
     index("message_group_feed").on(table.groupId, table.createdAt),
+    index("message_open_reply_window")
+      .on(table.digestOwnershipPeriodId, table.replyDeadline)
+      .where(sql`${table.repliesClosedAt} IS NULL AND ${table.replyDeadline} IS NOT NULL`),
+    // A digest is shared at most once.
+    uniqueIndex("message_shared_digest").on(table.sharesDigestOfMessageId),
     check(
       "message_audience",
       sql`${table.audience} IN ('everyone', 'printers', 'person') AND (${table.audience} = 'person') = (${table.addressedToUserId} IS NOT NULL)`,
     ),
+    check(
+      "message_reply_window",
+      sql`(${table.replyDeadline} IS NULL) = (${table.replySecretHash} IS NULL) AND (${table.replyDeadline} IS NULL) = (${table.digestOwnershipPeriodId} IS NULL)`,
+    ),
   ],
+);
+
+/** A person's one reply to a message, sent from the code on the slip before the deadline. */
+export const messageReply = pgTable(
+  "message_reply",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    authorUserId: text("author_user_id")
+      .notNull()
+      .references(() => householdUser.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: instant("created_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.messageId, table.authorUserId] })],
 );
 

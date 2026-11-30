@@ -1,18 +1,20 @@
 import { and, desc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { householdUser, message, printJob, printerMember, printerOwnership } from "@/db/schema";
+import { householdUser, message, messageReply, printJob, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
-import type { PrintDocument } from "@/lib/print/document";
+import type { PrintDocument, PrintElement } from "@/lib/print/document";
 import { visibleState } from "@/lib/print/jobs";
 import { heldByQuietHours } from "@/lib/print/mailbox";
 import { PrintDocumentRenderError } from "@/lib/print/render";
-import { queueSlips, renderSlip } from "@/lib/print/submit";
+import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
+import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
+import { maximumMessageCharacters, type replyWindowHours } from "./message-limits";
+import { replyElements, replyWindowOpen } from "./replies";
 
 // Messages. A person sends words to a group, to some of its printers, or to one person in it.
 // One message is one row, and each destination printer gets one print job in the same transaction.
 
-export const maximumMessageCharacters = 1000;
 const feedPageSize = 30;
 
 /** Who a message goes to: every printer in the group, a chosen few, or the printers of one person. */
@@ -21,8 +23,17 @@ export type MessageAudience =
   | { kind: "printers"; printerIds: string[] }
   | { kind: "person"; userId: string };
 
+/** A reply window the sender chose, and the sender's time zone for printers that have none. */
+export type ReplyWindow = { hours: (typeof replyWindowHours)[number]; senderTimeZone: string };
+
 /** The slip a message prints as. A slip for one person names them first, because printers are shared. */
-function messageDocument(senderName: string, audience: string, body: string, forOnePerson: boolean): PrintDocument {
+function messageDocument(
+  senderName: string,
+  audience: string,
+  body: string,
+  forOnePerson: boolean,
+  closing: PrintElement[],
+): PrintDocument {
   return {
     version: 1,
     theme: "message",
@@ -31,6 +42,7 @@ function messageDocument(senderName: string, audience: string, body: string, for
       { type: "caption", text: `To ${audience}` },
       { type: "divider" },
       { type: "text", text: body },
+      ...closing,
     ],
   };
 }
@@ -39,7 +51,9 @@ export type SendMessageResult = { outcome: "sent" } | { outcome: "refused"; reas
 
 /**
  * Sends a message. `messageId` comes from the sender's browser, so sending again with the same ID
- * does nothing. The message and one job per destination printer are saved together.
+ * does nothing. The message and one job per destination printer are saved together. With a reply
+ * window, each slip ends with its deadline and a code to reply, and the replies print as a digest
+ * on the sender's printer in the group.
  */
 export async function sendMessage(
   actor: { userId: string; name: string },
@@ -47,6 +61,7 @@ export async function sendMessage(
   messageId: string,
   body: string,
   audience: MessageAudience,
+  replyWindow: ReplyWindow | null,
 ): Promise<SendMessageResult> {
   const words = body.trim();
   if (!words || words.length > maximumMessageCharacters)
@@ -69,9 +84,27 @@ export async function sendMessage(
   const audienceLabel =
     addressedTo?.name ??
     (audience.kind === "everyone" ? group.name : destinations.map((printer) => printer.name).join(", "));
-  let slip;
+  const senderPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === actor.userId));
+  if (!senderPrinter) throw new Error(`${actor.userId} reads group ${groupId} without a printer in it.`);
+  const replies = replyWindow && {
+    deadline: new Date(Date.now() + replyWindow.hours * 3_600_000),
+    secret: randomSecret(),
+    senderTimeZone: replyWindow.senderTimeZone,
+  };
+  // A deadline prints in each printer's own time zone, so printers in different zones get different slips.
+  const renderedByTimeZone = new Map<string, RenderedSlip>();
+  const deliveries: { ownershipPeriodId: string; slip: RenderedSlip }[] = [];
   try {
-    slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, Boolean(addressedTo)));
+    for (const printer of destinations) {
+      const timeZone = replies ? (printer.timeZone ?? replies.senderTimeZone) : "";
+      let slip = renderedByTimeZone.get(timeZone);
+      if (!slip) {
+        const closing = replies ? replyElements(messageId, replies.secret, replies.deadline, timeZone) : [];
+        slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, Boolean(addressedTo), closing));
+        renderedByTimeZone.set(timeZone, slip);
+      }
+      deliveries.push({ ownershipPeriodId: printer.id, slip });
+    }
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError)) throw error;
     return { outcome: "refused", reason: error.message };
@@ -86,15 +119,18 @@ export async function sendMessage(
         audience: audience.kind,
         addressedToUserId: addressedTo?.userId,
         body: words,
+        replyDeadline: replies ? replies.deadline : null,
+        replySecretHash: replies ? secretHash(replies.secret) : null,
+        digestOwnershipPeriodId: replies ? senderPrinter.id : null,
       })
       .onConflictDoNothing({ target: message.id })
       .returning({ id: message.id });
     if (!saved.length) return;
     await queueSlips(
       transaction,
-      destinations.map((printer) => ({
+      deliveries.map(({ ownershipPeriodId, slip }) => ({
         slip,
-        ownershipPeriodId: printer.id,
+        ownershipPeriodId,
         submittedByUserId: actor.userId,
         keptInHistory: true,
         messageId,
@@ -123,6 +159,10 @@ export type FeedMessage = {
   createdAt: Date;
   document: PrintDocument;
   deliveries: FeedDelivery[];
+  /** Set when the slip takes replies. */
+  replyWindow: { closesAt: Date; open: boolean; replyCount: number } | null;
+  /** True for a message that shares another message's reply digest. */
+  sharesDigest: boolean;
 };
 
 export type FeedPage = { messages: FeedMessage[]; hasEarlier: boolean };
@@ -172,6 +212,10 @@ export async function listFeed(
       addressedToUserId: message.addressedToUserId,
       body: message.body,
       createdAt: message.createdAt,
+      replyDeadline: message.replyDeadline,
+      replyWindowOpen,
+      replyCount: sql<number>`(SELECT count(*) FROM ${messageReply} WHERE ${messageReply.messageId} = ${message.id})`.mapWith(Number),
+      sharesDigestOfMessageId: message.sharesDigestOfMessageId,
     })
     .from(message)
     .innerJoin(householdUser, eq(householdUser.id, message.senderUserId))
@@ -234,6 +278,10 @@ export async function listFeed(
       body: entry.body,
       createdAt: entry.createdAt,
       document,
+      replyWindow: entry.replyDeadline
+        ? { closesAt: entry.replyDeadline, open: entry.replyWindowOpen, replyCount: entry.replyCount }
+        : null,
+      sharesDigest: entry.sharesDigestOfMessageId !== null,
       deliveries: ownJobs.map((job): FeedDelivery => {
         const printer = { id: job.printerId, name: job.printerName, icon: job.icon, color: job.color };
         if (job.state === "usb_accepted") {

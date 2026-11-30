@@ -41,6 +41,8 @@ export type GroupPrinter = {
   name: string;
   icon: string;
   color: string;
+  /** Set with quiet hours. Null when the household has not set them. */
+  timeZone: string | null;
   members: { userId: string; name: string }[];
   memberNames: string[];
 };
@@ -58,6 +60,7 @@ export async function readGroup(
       name: printerOwnership.name,
       icon: printerOwnership.icon,
       color: printerOwnership.color,
+      timeZone: printerOwnership.timeZone,
       memberName: householdUser.name,
       memberUserId: householdUser.id,
     })
