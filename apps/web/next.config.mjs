@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 const localEnvironment = fileURLToPath(new URL("../../.env.local", import.meta.url));
 if (!process.env.VERCEL && existsSync(localEnvironment)) process.loadEnvFile(localEnvironment);
 
-export default {
+const nextConfig = {
   agentRules: false,
   cacheComponents: true,
   partialPrefetching: true,
@@ -18,3 +18,5 @@ export default {
     "/api/v1/print-previews": ["./lib/print/fonts/*.woff"]
   }
 };
+
+export default nextConfig;

@@ -135,8 +135,6 @@ export function MessageComposer({
             />
             {photoMediaId && (
               <div className="attachment row">
-                {/* The app's own route checks who may see the photo. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
                 <Button variant="ghost" onClick={() => setPhotoMediaId(null)}>
                   Remove photo

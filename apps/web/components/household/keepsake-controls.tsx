@@ -1,8 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { claimKeepsakeAccessAction, deleteKeepsakeAction } from "@/lib/booth/booth-actions";
+
+// The address fragment does not change while this page is open.
+const subscribeToNothing = () => () => {};
 
 /**
  * Opens a keepsake for someone holding the strip. The code's secret is in the address fragment,
@@ -10,20 +13,18 @@ import { claimKeepsakeAccessAction, deleteKeepsakeAction } from "@/lib/booth/boo
  */
 export function KeepsakeGuestGate({ keepsakeId }: { keepsakeId: string }) {
   const router = useRouter();
-  const [state, setState] = useState<"opening" | "no-code" | "refused">("opening");
+  const secret = useSyncExternalStore(subscribeToNothing, () => window.location.hash.slice(1), () => null);
+  const hasCode = secret !== null && /^[\w-]{43}$/.test(secret);
+  const [refused, setRefused] = useState(false);
   useEffect(() => {
-    const secret = window.location.hash.slice(1);
-    if (!/^[\w-]{43}$/.test(secret)) {
-      setState("no-code");
-      return;
-    }
+    if (!hasCode || !secret) return;
     claimKeepsakeAccessAction(keepsakeId, secret).then((opened) => {
       if (opened) router.refresh();
-      else setState("refused");
+      else setRefused(true);
     });
-  }, [keepsakeId, router]);
-  if (state === "opening") return <p className="text-meta">Opening the photos…</p>;
-  return <p>{state === "no-code" ? "Scan the code on the strip to open the photos." : "This code no longer opens the photos."}</p>;
+  }, [hasCode, keepsakeId, router, secret]);
+  if (secret === null || (hasCode && !refused)) return <p className="text-meta">Opening the photos…</p>;
+  return <p>{refused ? "This code no longer opens the photos." : "Scan the code on the strip to open the photos."}</p>;
 }
 
 /** Lets the person who took the photos delete them for everyone, after one confirmation. */

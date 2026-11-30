@@ -164,7 +164,7 @@ try {
   await cancellation.getByLabel("Display name").fill("Jo");
   await cancellation.evaluate(() => {
     const create = navigator.credentials.create.bind(navigator.credentials);
-    navigator.credentials.create = (options) => {
+    navigator.credentials.create = () => {
       navigator.credentials.create = create;
       return Promise.reject(new DOMException("User cancelled", "NotAllowedError"));
     };

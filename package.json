@@ -10,6 +10,7 @@
     "build": "pnpm --filter @printswarm/web build",
     "start": "pnpm --filter @printswarm/web start",
     "typecheck": "pnpm --filter @printswarm/web typecheck && tsc --noEmit",
+    "lint": "pnpm --filter @printswarm/web lint",
     "flash": "uv run scripts/flash.py",
     "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth",
     "bench:device": "pnpm --filter @printswarm/web bench:device",

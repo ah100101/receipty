@@ -120,8 +120,6 @@ export function BoothKeepsake({ moments, notice, access }: { moments: Moment[]; 
         {moments.map((moment, index) => (
           <figure key={moment.photoSrc}>
             <div className={styles.moment}>
-              {/* The app's own route checks who may see these photos. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={moment.photoSrc} alt={moment.description} width="528" height="528" />
               {animate && moment.clipSrc && !unplayable.includes(moment.clipSrc) && (
                 <video

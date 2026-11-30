@@ -1,7 +1,7 @@
 "use client";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
-import { people, PROTOTYPE_NOW, type PersonId } from "@/lib/prototype/fixtures";
+import { people, PROTOTYPE_NOW } from "@/lib/prototype/fixtures";
 import { clockTime, type Approval } from "@/lib/prototype/data";
 import { PrinterName, PrinterTile } from "./identity";
 import { Slip } from "./slip";

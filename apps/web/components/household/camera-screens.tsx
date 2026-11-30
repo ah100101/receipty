@@ -21,8 +21,6 @@ async function OwnPhotos({ userId }: { userId: string }) {
       <div className="own-photos">
         {photos.map((photo) => (
           <a key={photo.mediaId} href={`/media/${photo.mediaId}`}>
-            {/* The app's own route checks who may see the photo. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/media/${photo.mediaId}`} alt={`Photo from ${photo.createdAt.toDateString()}`} width={96} height={72} />
           </a>
         ))}

@@ -11,7 +11,7 @@ The approved design ships one standalone print service with REST, MCP and a smal
 The ESP32 starts every connection. Each receipt waits as a print job in Postgres for up to seven days from submission. When the board comes back online, it asks the Next.js API for work. After a month offline, only receipts sent within the last seven days are eligible to print. The home router needs no incoming connection.
 
 1. **Register the board once.** An admin gives the installer a device ID and a one-time enrollment grant. On first enrollment, the ESP32 generates a key pair and keeps the private key in its flash. It sends the grant, its public key, and a signature to the API over HTTPS. The API verifies the signature, consumes the grant, and saves the public key against that device ID in Neon Postgres. Someone who downloads the firmware or knows the device ID still needs a valid grant to enroll a new board.
-2. **Authorize the sender.** A person claims or joins the printer with a printed invitation and a passkey. They can create a token for a script today, and the [build plan](docs/build-plan.md) adds their own agent over MCP and the full web app. The service renders the document into final ESC/POS bytes and saves them with the print job in one transaction. Jobs expire seven days from submission.
+2. **Authorize the sender.** A person claims or joins the printer with a printed invitation and a passkey. They can create a token for a script, connect their own agent over MCP, or use the full web app and Eve. The service renders the document into final ESC/POS bytes and saves them with the print job in one transaction. Jobs expire seven days from submission.
 3. **Authenticate the board when it comes online.** The ESP32 requests a fresh challenge and signs it with its private key. The signature covers the challenge, the device ID, and the service it is contacting. The API checks the signature with the registered public key and issues a five-minute token. The board keeps the token in memory, sends it with its HTTPS requests, and signs a new challenge when the token expires.
 4. **Fetch only this printer’s job.** On every poll, download, and acknowledgment, the API looks up the token, checks its expiry and the device’s revocation status, and gets the printer from that registration. An empty poll returns HTTP `204`. When work is ready, the API returns the ID of the oldest waiting job for the printer's current household. When the board requests the bytes, the API leases the job for 120 seconds. Even if printer A learns printer B’s job ID, the API checks the job’s printer again before allowing A to download or acknowledge it.
 5. **Deliver the bytes and report the outcome.** The ESP32 streams the bytes over USB. The Rongta prints the raster and cuts the paper if the job includes a cut command. Once USB accepts the full transfer, the board reports delivery to the API, which records that USB accepted the job. If the printer cuts the receipt and the acknowledgment is lost, the lease can expire and the same receipt may print again. Expired jobs are never offered.
@@ -50,6 +50,10 @@ In full mode each member has a private chat with their printer. The agent, Eve, 
 ## Print from your own agent
 
 The same page shows the installation's MCP address. Add it to Claude, ChatGPT or another agent, sign in with your passkey and choose a printer. The agent can then preview slips, print them and check on its own prints. [Steps](docs/workflows.md#print-from-your-own-agent)
+
+## Groups, photos and lists
+
+In full mode, printers join groups through printed invites. Members send a slip to a whole group, some of its printers or one person, and people reply on paper from the slip's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the colour photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Decisions](docs/build-plan.md#household-and-social)
 
 ## Bring your own hardware
 
@@ -93,8 +97,12 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) MCP and the Eve agent are next in the [build plan](docs/build-plan.md) and use the same print service. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
+The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
 
 To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
 
 The hosted security model is in the [device and household access design](docs/hosted-access.md). The build order is in the [build plan](docs/build-plan.md), and the unattended hardware tests are in the [bench record](docs/bench.md#unattended-test-plan).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

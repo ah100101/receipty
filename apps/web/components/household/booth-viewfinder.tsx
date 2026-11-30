@@ -85,8 +85,6 @@ export function BoothViewfinder({
     async (direction: "user" | "environment", deviceId?: string) => {
       release();
       const id = request.current;
-      setCamera("starting");
-      setError("");
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs HTTPS.");
         const next = await navigator.mediaDevices.getUserMedia({
@@ -148,6 +146,9 @@ export function BoothViewfinder({
     [release],
   );
   useEffect(() => {
+    // The camera is the outside system this effect starts. Its state arrives from the camera's
+    // promise, except on a browser with no camera API, where the start fails at once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!initial?.sample) void startCamera(initial?.facing ?? "user");
     const interrupt = () => {
       if (document.hidden) sequence.current?.abort();
@@ -348,7 +349,15 @@ export function BoothViewfinder({
                 </span>
                 <div className={styles.recovery}>
                   {camera === "failed" && (
-                    <button onClick={() => void startCamera(facing)}>Try camera again</button>
+                    <button
+                      onClick={() => {
+                        setCamera("starting");
+                        setError("");
+                        void startCamera(facing);
+                      }}
+                    >
+                      Try camera again
+                    </button>
                   )}
                   <button
                     onClick={() => {
@@ -409,9 +418,11 @@ export function BoothViewfinder({
             <button
               className={styles.flip}
               disabled={shooting}
-              onClick={() =>
-                void startCamera(facing === "user" ? "environment" : "user", otherCamera)
-              }
+              onClick={() => {
+                setCamera("starting");
+                setError("");
+                void startCamera(facing === "user" ? "environment" : "user", otherCamera);
+              }}
               aria-label="Switch camera"
             >
               <SwitchCamera />

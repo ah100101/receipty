@@ -28,8 +28,6 @@ function Elements({ elements }: { elements: readonly PrintElement[] }) {
             description={element.description}
           />
         ) : (
-          // The app's own route checks who may see the photo, so it is not an optimized static image.
-          // eslint-disable-next-line @next/next/no-img-element
           <img key={index} className="paper-photo" src={`/media/${element.mediaId}`} alt={element.description} />
         );
       case "qr":

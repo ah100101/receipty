@@ -240,8 +240,6 @@ export function CameraCapture({ destination, returnPath }: { destination: Camera
       ) : (
         shot && (
           <>
-            {/* A photo still in the browser, before it is stored. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="camera-review" src={shot.previewUrl} alt="The photo you took" />
             {stage === "countdown" ? (
               <SlipCountdown

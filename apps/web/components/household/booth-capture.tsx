@@ -47,7 +47,7 @@ export function BoothCapture({
   const [frames, setFrames] = useState<BoothFrame[] | null>(null);
   const [printing, setPrinting] = useState(false);
   const [notice, setNotice] = useState("");
-  const preferences = useRef<BoothPreferences | undefined>(undefined);
+  const [preferences, setPreferences] = useState<BoothPreferences>();
   // One keepsake per capture, so printing it again after a lost answer prints nothing more.
   const keepsakeId = useRef("");
 
@@ -132,13 +132,13 @@ export function BoothCapture({
     return (
       <>
         <BoothViewfinder
-          initial={preferences.current}
+          initial={preferences}
           mood={<CaptionMood tone={tone} onChange={setTone} />}
           budgetUsed={!captionsAvailable}
           settings={settings}
           hasPrinters={printers.length > 0}
           onCapture={(captured, captureNotice, chosen) => {
-            preferences.current = chosen;
+            setPreferences(chosen);
             keepsakeId.current = crypto.randomUUID();
             setNotice(captureNotice);
             setFrames(captured);
@@ -156,8 +156,6 @@ export function BoothCapture({
       <div className={boothStyle.contact} role="group" aria-label="Your three photos">
         <div>
           {frames.map((frame) => (
-            // Photos still in the browser, before they are stored.
-            // eslint-disable-next-line @next/next/no-img-element
             <img key={frame.description} alt={frame.description} src={frame.src} width={240} height={240} />
           ))}
         </div>

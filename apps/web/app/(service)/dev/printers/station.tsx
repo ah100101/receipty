@@ -48,7 +48,15 @@ export function PrinterStation() {
     setPrinters(state.printers); setReceipts(state.receipts);
     select(current => current || state.printers[0]?.id || "");
   }, []);
-  useEffect(() => { refresh().catch(e => setError(e.message)); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    request().then(state => {
+      if (!active) return;
+      setPrinters(state.printers); setReceipts(state.receipts);
+      select(current => current || state.printers[0]?.id || "");
+    }).catch(e => setError(e.message));
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!selected || !online) return;
     let active = true;
