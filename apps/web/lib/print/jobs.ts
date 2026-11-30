@@ -7,7 +7,7 @@ import type { PrinterGrantAuthority } from "./grants";
 export type PrintJobState = "pending" | "sending" | "usb_accepted" | "expired" | "canceled";
 
 /** What a caller sees. A pending job reads as expired once its time is up, and as sending while the board holds a lease. */
-const visibleState = sql<PrintJobState>`CASE
+export const visibleState = sql<PrintJobState>`CASE
   WHEN ${printJob.state} <> 'pending' THEN ${printJob.state}
   WHEN ${printJob.expiresAt} <= now() THEN 'expired'
   WHEN ${printJob.leaseExpiresAt} > now() THEN 'sending'

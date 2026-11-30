@@ -36,7 +36,14 @@ export function memberGroups(userId: string, groupId?: string) {
     .orderBy(printerGroup.name, printerGroup.id);
 }
 
-export type GroupPrinter = { id: string; name: string; icon: string; color: string; memberNames: string[] };
+export type GroupPrinter = {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  members: { userId: string; name: string }[];
+  memberNames: string[];
+};
 
 /** The printers in a group with the people at each, or null when the person is not in the group. */
 export async function readGroup(
@@ -52,6 +59,7 @@ export async function readGroup(
       icon: printerOwnership.icon,
       color: printerOwnership.color,
       memberName: householdUser.name,
+      memberUserId: householdUser.id,
     })
     .from(groupPrinter)
     .innerJoin(
@@ -63,8 +71,9 @@ export async function readGroup(
     .where(eq(groupPrinter.groupId, groupId))
     .orderBy(printerOwnership.name, printerOwnership.id, householdUser.name);
   const printers = new Map<string, GroupPrinter>();
-  for (const { memberName, ...printer } of rows) {
-    const entry = printers.get(printer.id) ?? { ...printer, memberNames: [] };
+  for (const { memberName, memberUserId, ...printer } of rows) {
+    const entry = printers.get(printer.id) ?? { ...printer, members: [], memberNames: [] };
+    entry.members.push({ userId: memberUserId, name: memberName });
     entry.memberNames.push(memberName);
     printers.set(printer.id, entry);
   }

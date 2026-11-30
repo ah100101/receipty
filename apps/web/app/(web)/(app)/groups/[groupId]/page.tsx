@@ -6,14 +6,14 @@ export const metadata = { title: "Group" };
 
 type Route = PageProps<"/groups/[groupId]">;
 
-export default function Page({ params }: Route) {
+export default function Page(route: Route) {
   return (
     <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
+      <Content {...route} />
     </Suspense>
   );
 }
 
-async function Content({ params }: Pick<Route, "params">) {
-  return <GroupScreen id={(await params).groupId} />;
+async function Content({ params, searchParams }: Route) {
+  return <GroupScreen id={(await params).groupId} before={(await searchParams).before} />;
 }

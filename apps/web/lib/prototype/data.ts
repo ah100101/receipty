@@ -7,9 +7,7 @@ import {
   printers,
   PROTOTYPE_NOW,
   type Delivery,
-  type DeliveryState,
   type QuietRange,
-  type FeedEntry,
   type Group,
   type PersonId,
   type Printer,
@@ -102,27 +100,6 @@ export function accessibleLists(data: ReviewData, viewer: PersonId, printers: Pr
 export function hasGroupAccess(group: Group, owned: Printer[]) {
   return owned.some((printer) => group.printerIds.includes(printer.id));
 }
-export function getGroupFeed(
-  feed: FeedEntry[],
-  group: Group,
-  viewer: PersonId,
-  owned: Printer[],
-  personId?: PersonId,
-) {
-  if (!hasGroupAccess(group, owned)) return [];
-  return feed.filter(
-    (entry) =>
-      entry.groupId === group.id &&
-      (!entry.subset ||
-        entry.author === viewer ||
-        owned.some(
-          (p) =>
-            group.printerIds.includes(p.id) && entry.deliveries.some((d) => d.printerId === p.id),
-        )) &&
-      (!personId || entry.personId === personId) &&
-      (!entry.personId || entry.personId === viewer || entry.author === viewer),
-  );
-}
 const printerClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "America/Chicago",
   hour: "2-digit",
@@ -152,38 +129,12 @@ export function printAvailability(
     resumeAt: undefined,
   };
 }
-export function localTimeLabel(time: string) {
-  const [hours, minutes] = time.split(":");
-  return (Number(hours) % 12 || 12) + ":" + minutes + (Number(hours) < 12 ? " AM" : " PM");
-}
-export function deliveryStatus(delivery: Pick<Delivery, "state" | "resumeAt" | "printedAt">) {
-  if (delivery.state === "printed" && delivery.printedAt)
-    return "Printed " + clockTime(delivery.printedAt);
-  if (delivery.state === "held" && delivery.resumeAt)
-    return "Napping, prints at " + localTimeLabel(delivery.resumeAt);
-  return deliveryCopy[delivery.state];
-}
-const deliveryCopy: Record<DeliveryState, string> = {
-  queued: "Waiting to print",
-  held: "Napping",
-  offline: "Offline, will print when back",
-  printed: "Printed 12:02 PM",
-  failed: "Didn’t print the first time",
-  expired: "Expired after 7 days",
-};
 export function clockTime(instant: number) {
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "America/Chicago",
   }).format(instant);
-}
-export function feedTime(instant: number) {
-  return PROTOTYPE_NOW - instant < 12 * hour
-    ? clockTime(instant)
-    : new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/Chicago" }).format(
-        instant,
-      );
 }
 export function keepsakeAge(scenario: string) {
   const captureTime =

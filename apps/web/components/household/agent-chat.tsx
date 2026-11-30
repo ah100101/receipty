@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useEveAgent } from "eve/react";
 import { ClientError, TurnFailedError, type EveMessagePart } from "eve/client";
@@ -20,6 +20,7 @@ import {
   restartAgentThreadAction,
 } from "@/lib/agent/actions";
 import { printJobStateLabels } from "@/lib/print/job-state-labels";
+import { SlipCountdown } from "./slip-countdown";
 import type { PrintJobState } from "@/lib/print/jobs";
 
 type ToolPart = Extract<EveMessagePart, { type: "tool" }>;
@@ -421,53 +422,6 @@ function PrintCallStatus({
       </span>
     );
   return <span className="text-meta">Sending to the print queue…</span>;
-}
-
-/** Five seconds to stop a print. It prints on its own when the time runs out. */
-function SlipCountdown({
-  countsDown,
-  disabled,
-  onPrint,
-  onStop,
-}: {
-  countsDown: boolean;
-  disabled: boolean;
-  onPrint: () => void;
-  onStop: () => void;
-}) {
-  const [seconds, setSeconds] = useState(5);
-  const [paused, setPaused] = useState(!countsDown);
-  const finish = useEffectEvent(onPrint);
-  useEffect(() => {
-    if (paused || disabled) return;
-    if (!seconds) {
-      finish();
-      return;
-    }
-    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [paused, disabled, seconds]);
-  return (
-    <section className="countdown stack">
-      <div className="row between countdown-status">
-        <strong role="status">{paused ? "Waiting for you" : "Printing in " + seconds}</strong>
-        {!paused && (
-          <Button variant="ghost" onClick={() => setPaused(true)}>
-            Pause
-          </Button>
-        )}
-      </div>
-      <progress max="5" value={5 - seconds} aria-label="Print countdown" />
-      <div className="actions">
-        <Button onClick={onPrint} disabled={disabled}>
-          Print now
-        </Button>
-        <Button variant="outline" onClick={onStop} disabled={disabled}>
-          Stop
-        </Button>
-      </div>
-    </section>
-  );
 }
 
 const unsettledStates: readonly PrintJobState[] = ["pending", "sending"];

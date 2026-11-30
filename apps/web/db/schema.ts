@@ -14,6 +14,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { PrintDocument } from "../lib/print/document.ts";
 
@@ -373,9 +374,12 @@ export const printJob = pgTable(
     idempotencyKey: text("idempotency_key"),
     // Null for claim and invitation slips, which never appear in job history.
     document: jsonb("document").$type<PrintDocument>(),
+    // The group message this slip carries, when it carries one. Its jobs are the message's deliveries.
+    messageId: uuid("message_id").references((): AnyPgColumn => message.id, { onDelete: "cascade" }),
   },
   (table) => [
     index("print_job_delivery_order").on(table.ownershipPeriodId, table.state, table.createdAt),
+    index("print_job_message").on(table.messageId),
     uniqueIndex("print_job_lease_token").on(table.leaseTokenHash),
     uniqueIndex("print_job_idempotency").on(table.printerGrantId, table.idempotencyKey),
     // A job a member submits without a grant, such as one Eve prints for them, is keyed to that person.
@@ -477,4 +481,32 @@ export const groupInvite = pgTable("group_invite", {
   secretHash: text("secret_hash").notNull(),
   expiresAt: instant("expires_at").notNull(),
 });
+
+/** Something a person sent to a group, to some of its printers, or to one person in it. Its print jobs are its deliveries. */
+export const message = pgTable(
+  "message",
+  {
+    // Chosen by the sender's browser, so a retried send is the same message.
+    id: uuid("id").primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => printerGroup.id, { onDelete: "cascade" }),
+    senderUserId: text("sender_user_id")
+      .notNull()
+      .references(() => householdUser.id, { onDelete: "cascade" }),
+    // Who may read it on screen. everyone: all of the group, including people who join later.
+    // printers: the sender and the people at the printers it went to. person: the sender and that person.
+    audience: text("audience", { enum: ["everyone", "printers", "person"] }).notNull(),
+    addressedToUserId: text("addressed_to_user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: instant("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("message_group_feed").on(table.groupId, table.createdAt),
+    check(
+      "message_audience",
+      sql`${table.audience} IN ('everyone', 'printers', 'person') AND (${table.audience} = 'person') = (${table.addressedToUserId} IS NOT NULL)`,
+    ),
+  ],
+);
 

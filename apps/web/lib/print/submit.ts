@@ -111,15 +111,22 @@ export async function renderSlip(document: PrintDocument): Promise<RenderedSlip>
  */
 export async function queueSlips(
   transaction: DatabaseTransaction,
-  slips: { slip: RenderedSlip; ownershipPeriodId: string; submittedByUserId: string; keptInHistory: boolean }[],
+  slips: {
+    slip: RenderedSlip;
+    ownershipPeriodId: string;
+    submittedByUserId: string;
+    keptInHistory: boolean;
+    messageId?: string;
+  }[],
 ): Promise<{ ownershipPeriodId: string; printJobId: string }[]> {
   if (!slips.length) return [];
   return transaction
     .insert(printJob)
     .values(
-      slips.map(({ slip, ownershipPeriodId, submittedByUserId, keptInHistory }) => ({
+      slips.map(({ slip, ownershipPeriodId, submittedByUserId, keptInHistory, messageId }) => ({
         ownershipPeriodId,
         submittedByUserId,
+        messageId,
         document: keptInHistory ? slip.document : null,
         escposBytes: slip.escposBytes,
         expiresAt: sql`now() + interval '7 days'`,

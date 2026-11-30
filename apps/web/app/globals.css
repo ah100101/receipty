@@ -369,6 +369,9 @@ nav[aria-label="Workspace"] {
   line-height: 1.5;
   text-wrap: nowrap;
 }
+.header-title {
+  min-width: 0;
+}
 .header-actions {
   display: flex;
   align-items: center;
@@ -504,6 +507,9 @@ nav[aria-label="Workspace"] {
 }
 .paper-heading {
   font-weight: 600;
+}
+.slip header + .paper-caption {
+  margin-top: 0;
 }
 .paper-photo,
 .frame-placeholder {
@@ -2093,7 +2099,7 @@ button[data-variant="default"]:disabled {
 @media (min-width: 1024px) {
   /* The live chat page is a workspace without the prototype's sidebar. */
   .app-shell,
-  .agent-page {
+  .live-workspace {
     --workspace-gutter: clamp(24px, 3vw, 64px);
     --workspace-paper: color-mix(in srgb, var(--paper-deep) 62%, var(--paper));
     --toolbar-height: 72px;
@@ -2412,8 +2418,12 @@ button[data-variant="default"]:disabled {
     background: var(--workspace-paper);
     border-radius: 18px 0 0 0;
   }
-  .feed-history .feed-item {
+  .feed-history .feed-item,
+  .feed-history .feed-paging {
     display: none;
+  }
+  .history-index .feed-paging {
+    margin: 14px 12px;
   }
   .feed-history .feed-item[data-selected="true"] {
     display: grid;
@@ -2555,6 +2565,6 @@ button[data-variant="default"]:disabled {
 .household-screen button { align-self: flex-start; }
 .household-members { display: grid; gap: .25rem; list-style: none; padding: 0; }
 .script-token { padding: .75rem; background: var(--paper-deep); font: 400 .8125rem/1.25rem var(--paper-family), monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
-.agent-page { height: 100dvh; }
+.live-workspace { height: 100dvh; }
 .slip-raster { padding: 0 0 10px; width: min(100%, 288px); }
 .slip-raster img { display: block; width: 100%; height: auto; }

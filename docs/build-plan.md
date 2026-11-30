@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 4 are built. Step 5, household and social, is next.
+**Progress.** Steps 0 to 4 are built. Step 5, household and social, is under way: printer settings, groups and messages are built. Paper replies are next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -67,6 +67,9 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | What a join prints | The first time a printer joins, each printer already in the group gets a notice and the new printer gets a welcome. They are queued in the same transaction that saves the membership, so a repeat scan prints nothing. |
 | Slips a person asks for at the printer | A claim slip, a member invitation and a group invite are not kept in history and print during quiet hours. Every other slip carries its document and waits. |
 | Group photos | They arrive with media in step 6. Until then a group shows its printers' tiles. |
+| Who reads a message on screen | A message to the whole group: everyone in the group, including people who join later. A message to chosen printers: the sender and the people at those printers now. A message to one person: the sender and that person. Anyone standing at a destination printer can read the paper. |
+| Sending a message | Five seconds to stop, as in the chat. The sender's browser picks the message's ID, so a retried send saves nothing new. The message and one job per destination printer commit in one transaction. A slip for one person reads **For Morgan · From Alex**. |
+| The feed | Thirty slips a page, newest first, with an **Earlier slips** link. While a slip waits to print, the page checks again every five seconds for up to two minutes. A slip held by quiet hours reads "Napping, prints at 7:00 AM Chicago time". Photos join messages with media in step 6. |
 
 ## Data model
 
@@ -116,7 +119,20 @@ A grant holds exactly one of the two credentials, which a check constraint enfor
 | `agent_thread` | `user_id`, `ownership_period_id`, `eve_session_id`; primary key (`user_id`, `ownership_period_id`) | Finds a person's private chat with a printer. The app writes it when it starts the session. |
 | `ai_usage_event` | `event_idempotency_key` (primary key), `ownership_period_id`, `cost_usd`, `recorded_at` | One row per model answer. The month's spend is a sum. |
 
-Memory needs no table. A job Eve prints has no grant, so its idempotency key belongs to the person: (`submitted_by_user_id`, `idempotency_key`) is unique where `printer_grant_id` is null. The key is the tool call's ID. Design the tables for groups, messages, replies, to-dos and media when their step starts, following rule 3.
+Memory needs no table. A job Eve prints has no grant, so its idempotency key belongs to the person: (`submitted_by_user_id`, `idempotency_key`) is unique where `printer_grant_id` is null. The key is the tool call's ID.
+
+### Household and social tables (step 5)
+
+| Table or column | Columns | Purpose |
+| --- | --- | --- |
+| `printer_ownership` additions | `icon`, `color`, `voice`, `quiet_start`, `quiet_end`, `time_zone` | The printer's identity and Eve's voice. Quiet hours are set together with their time zone, or not at all. |
+| `printer_group` | `id`, `name` | A group. It has no owner. |
+| `group_printer` | `group_id`, `ownership_period_id`; primary key on both | A printer's membership, for one household's ownership of it. |
+| `group_invite` | `id`, `group_id`, `secret_hash`, `expires_at` | A printed, reusable invite. |
+| `message` | `id`, `group_id`, `sender_user_id`, `audience` (`everyone`, `printers` or `person`), `addressed_to_user_id`, `body`, `created_at` | What a person sent. `addressed_to_user_id` is set exactly when `audience` is `person`. |
+| `print_job.message_id` | uuid, references `message`, nullable | The message a slip carries. A message's jobs are its deliveries. |
+
+Design the tables for replies, to-dos and media when their step starts, following rule 3.
 
 ## Print API
 
@@ -228,7 +244,7 @@ One slice at a time, in this order:
 
 1. Printer settings and quiet hours. Quiet hours are one more condition on which job the board gets. (done)
 2. Groups and group invitations. (done)
-3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction.
+3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction. (done)
 4. Paper replies and digests. Vercel Workflow arrives here, as one sleep until the reply deadline.
 5. To-dos.
 

@@ -50,7 +50,7 @@ export function ScreenLoading() {
   );
 }
 
-function timeAgo(moment: Date) {
+export function timeAgo(moment: Date) {
   const minutes = Math.floor((Date.now() - moment.getTime()) / 60_000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
@@ -221,7 +221,7 @@ export async function AgentChatScreen({ id }: { id: string }) {
   ]);
   if (!thread) notFound();
   return (
-    <div className="agent-page workspace">
+    <div className="live-workspace workspace">
       <div className="main-column">
         <AgentChat
           printerId={id}

@@ -34,7 +34,7 @@ function openOwnershipPeriodIds(deviceId: string) {
  * none and prints at once, because someone standing at the printer just asked for it.
  */
 const printerLocalTime = sql`(now() AT TIME ZONE ${printerOwnership.timeZone})::time`;
-const heldByQuietHours = sql`${printJob.document} IS NOT NULL AND ${printerOwnership.quietStart} IS NOT NULL AND CASE
+export const heldByQuietHours = sql`${printJob.document} IS NOT NULL AND ${printerOwnership.quietStart} IS NOT NULL AND CASE
   WHEN ${printerOwnership.quietStart} < ${printerOwnership.quietEnd}
     THEN ${printerLocalTime} >= ${printerOwnership.quietStart} AND ${printerLocalTime} < ${printerOwnership.quietEnd}
   ELSE ${printerLocalTime} >= ${printerOwnership.quietStart} OR ${printerLocalTime} < ${printerOwnership.quietEnd} END`;
