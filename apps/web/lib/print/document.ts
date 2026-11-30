@@ -88,6 +88,12 @@ export const printDocumentSchema = z
  * A photo the app stored, which prints dithered across the slip. Only documents the app composes
  * carry photos. The REST and MCP schema above does not accept them yet.
  */
-export type PhotoElement = { type: "photo"; mediaId: string; description: string };
+export type PhotoElement = {
+  type: "photo";
+  mediaId: string;
+  description: string;
+  /** A short silent clip of the moment, played on screen. Paper shows the photo. */
+  clipMediaId?: string;
+};
 export type PrintElement = z.infer<typeof printElementSchema> | PhotoElement;
 export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements"> & { elements: PrintElement[] };

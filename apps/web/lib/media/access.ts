@@ -5,7 +5,7 @@ import { messageReadableBy } from "@/lib/household/messages";
 
 /**
  * Whether a person may see a stored file: they took it, or it is the photo of a message they may
- * read. Expired files are seen by no one.
+ * read, or the clip of such a photo. Expired files are seen by no one.
  */
 export async function mayViewMedia(actor: { userId: string }, mediaId: string): Promise<boolean> {
   const [found] = await database()
@@ -21,7 +21,12 @@ export async function mayViewMedia(actor: { userId: string }, mediaId: string): 
             database()
               .select({ found: sql`1` })
               .from(message)
-              .where(and(eq(message.photoMediaId, media.id), messageReadableBy(actor.userId))),
+              .where(
+                and(
+                  eq(message.photoMediaId, sql`coalesce(${media.clipOfMediaId}, ${media.id})`),
+                  messageReadableBy(actor.userId),
+                ),
+              ),
           ),
         ),
       ),

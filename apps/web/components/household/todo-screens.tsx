@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { PrinterTile } from "@/components/printswarm/identity";
-import { fullModeEnabled } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
-import { householdSession } from "@/lib/household/session";
+import { requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
 import { listTodoLists, readTodoList, type TodoListSummary } from "@/lib/household/todos";
 import { Screen } from "./screens";
@@ -12,12 +10,6 @@ import { NewTodoListForm, TodoListEditor } from "./todo-controls";
 
 // To-dos belong to full mode. Personal lists stay with the person. Shared lists stay with a printer.
 
-async function signedInPerson() {
-  if (!fullModeEnabled()) notFound();
-  const session = await householdSession();
-  if (!session) redirect("/");
-  return { userId: session.user.id };
-}
 
 function ListLink({ list }: { list: TodoListSummary }) {
   const preview = list.openTasks.slice(0, 2).join(" · ");
@@ -43,7 +35,7 @@ function ListLink({ list }: { list: TodoListSummary }) {
 }
 
 export async function TodoIndexScreen() {
-  const person = await signedInPerson();
+  const person = await requireFullModePerson();
   const [lists, printers] = await Promise.all([listTodoLists(person), memberPrinters(person.userId)]);
   const sections = [
     { title: "Personal", lists: lists.filter((list) => !list.printer) },
@@ -72,7 +64,7 @@ export async function TodoIndexScreen() {
 }
 
 export async function TodoListScreen({ listId }: { listId: string }) {
-  const person = await signedInPerson();
+  const person = await requireFullModePerson();
   const list = uuidPattern.test(listId) ? await readTodoList(person, listId) : null;
   if (!list)
     return (

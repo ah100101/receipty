@@ -168,6 +168,11 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
       <Link className="text-link" href={`/printers/${id}/settings`}>
         Printer settings
       </Link>
+      {fullModeEnabled() && (
+        <Link className="text-link" href={`/printers/${id}/camera`}>
+          Camera
+        </Link>
+      )}
       <section className="stack">
         <h2>People at this printer</h2>
         <ul className="household-members">

@@ -2568,3 +2568,6 @@ button[data-variant="default"]:disabled {
 .live-workspace { height: 100dvh; }
 .slip-raster { padding: 0 0 10px; width: min(100%, 288px); }
 .slip-raster img { display: block; width: 100%; height: auto; }
+.camera-review { width: 100%; max-width: 640px; border-radius: var(--radius-card); }
+.own-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-photos img { display: block; width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }

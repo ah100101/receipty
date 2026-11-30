@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 5 are built. Step 6 is under way: photos in messages are built. The Camera page is next.
+**Progress.** Steps 0 to 5 are built. Step 6 is under way: photos in messages and the Camera are built. Photo Booth is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -56,6 +56,9 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | How long | 30 days. Every read checks the expiry, and Blob deletes the file a day later. |
 | Who sees a photo | The person who took it, and whoever may read the message it is on. Anyone else, signed out or not, gets 404 from `/media/{mediaId}`. |
 | On paper | Floyd–Steinberg dithering across the slip's width, at most 90 mm tall. Photos are dithered apart from the text, so their dots line up with the head. |
+| Clips | Where the browser can, the Camera records 0.8 seconds of silent video after the still. On screen the clip plays over its photo, and paper shows the still. Whoever may see the photo may see its clip. |
+| Kept photos | **Keep without printing**, or **Stop** during the countdown, keeps a photo for its owner alone for 30 days. The Camera page lists them. |
+| Where the Camera sends | From a group, to everyone in it or one person. From a printer's console, to that printer. A device with no camera, or a declined permission, offers **Choose a photo**. |
 | Photos over REST and MCP | Not yet. Only documents the app composes carry photos, and the published schema is unchanged. They arrive with an upload route when an outside caller needs one. |
 
 ### App and platform
@@ -165,6 +168,7 @@ Memory needs no table. A job Eve prints has no grant, so its idempotency key bel
 | --- | --- | --- |
 | `media` | `id`, `owner_user_id`, `kind` (`photo` or `clip`), `content_type`, `byte_size`, `created_at`, `expires_at` | One stored file. Its Blob pathname is the environment, `media/` and the ID. |
 | `message.photo_media_id` | uuid, references `media`, nullable | A message's photo. A message has words, a photo or both. |
+| `media.clip_of_media_id` | uuid, references `media`, nullable | Set exactly on a clip, naming the photo it moves from. |
 
 Design the tables for keepsakes when the booth slice starts, following rule 3.
 
@@ -289,7 +293,7 @@ Eve gains social and to-do tools after each feature exists. (done)
 One slice at a time, in this order:
 
 1. Photos in messages: the `photo` element, Blob storage, and attaching a photo to a slip. (done)
-2. The Camera page: take a photo with a short silent clip, review it, and send it.
+2. The Camera page: take a photo with a short silent clip, review it, and send it. (done)
 3. Photo Booth: three shots, a strip with captions, party strips, and keepsakes with their clips.
 
 ### Step 7. Before a real recipient

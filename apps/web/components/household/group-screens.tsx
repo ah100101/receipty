@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { Settings } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/printswarm/disclosure";
@@ -9,7 +9,7 @@ import { readGroup, readGroupInvite, readJoinCandidates, type GroupPrinter } fro
 import { memberPrinters } from "@/lib/household/membership";
 import { listFeed, type FeedDelivery, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { clockTimeLabel, timeZoneLabel } from "@/lib/household/printer-identity";
-import { householdSession } from "@/lib/household/session";
+import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
 import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameForm, GroupPrinterList } from "./group-controls";
 import { PasskeySignIn } from "./household-controls";
@@ -20,15 +20,9 @@ import { Screen, timeAgo, timeUntil } from "./screens";
 
 // Groups belong to full mode. A person sees a group only while one of their printers is in it.
 
-async function signedInPerson() {
-  if (!fullModeEnabled()) notFound();
-  const session = await householdSession();
-  if (!session) redirect("/");
-  return { userId: session.user.id, name: session.user.name };
-}
 
 export async function GroupEntryScreen() {
-  const person = await signedInPerson();
+  const person = await requireFullModePerson();
   const printers = await memberPrinters(person.userId);
   return (
     <Screen title="Groups">
@@ -144,7 +138,7 @@ const composerPrinters = (printers: GroupPrinter[]) =>
 
 /** A group's feed and composer. Everyone at a printer in the group can read and write here. */
 export async function GroupScreen({ id, before }: { id: string; before: SearchParameter }) {
-  const person = await signedInPerson();
+  const person = await requireFullModePerson();
   const group = uuidPattern.test(id) ? await readGroup(person, id) : null;
   const beforeMessageId = messageIdFrom(before);
   const page = group && (await listFeed(person, id, { beforeMessageId }));
@@ -215,7 +209,7 @@ export async function GroupPersonScreen({
   personId: string;
   before: SearchParameter;
 }) {
-  const person = await signedInPerson();
+  const person = await requireFullModePerson();
   const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
   const otherPrinter = group?.printers.find((printer) => printer.members.some((member) => member.userId === personId));
   const other = otherPrinter?.members.find((member) => member.userId === personId);
@@ -251,7 +245,7 @@ export async function GroupPersonScreen({
 }
 
 export async function GroupSettingsScreen({ id }: { id: string }) {
-  const person = await signedInPerson();
+  const person = await requireFullModePerson();
   const group = uuidPattern.test(id) ? await readGroup(person, id) : null;
   if (!group) notFound();
   const ownPrinterIds = new Set((await memberPrinters(person.userId)).map((printer) => printer.id));

@@ -7,7 +7,7 @@ import { visibleState } from "@/lib/print/jobs";
 import { heldByQuietHours } from "@/lib/print/mailbox";
 import { PrintDocumentRenderError } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
-import { ownUnexpiredPhoto } from "@/lib/media/media";
+import { ownUnexpiredPhoto, photoElement, type PhotoChoice } from "@/lib/media/media";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
 import { maximumMessageCharacters, type MessageAudience, type replyWindowHours } from "./message-limits";
@@ -26,7 +26,7 @@ function messageDocument(
   senderName: string,
   audience: string,
   body: string,
-  photoMediaId: string | null,
+  photo: PhotoChoice | null,
   forOnePerson: boolean,
   closing: PrintElement[],
 ): PrintDocument {
@@ -37,7 +37,7 @@ function messageDocument(
       { type: "heading", text: forOnePerson ? `For ${audience} · From ${senderName}` : `From ${senderName}` },
       { type: "caption", text: `To ${audience}` },
       { type: "divider" },
-      ...(photoMediaId ? [{ type: "photo", mediaId: photoMediaId, description: `Photo from ${senderName}` } as const] : []),
+      ...(photo ? [photoElement(photo, `Photo from ${senderName}`)] : []),
       ...(body ? [{ type: "text", text: body } as const] : []),
       ...closing,
     ],
@@ -92,12 +92,12 @@ export async function sendMessage(
   body: string,
   audience: MessageAudience,
   replyWindow: ReplyWindow | null,
-  photoMediaId: string | null = null,
+  photo: PhotoChoice | null = null,
 ): Promise<SendMessageResult> {
   const words = body.trim();
-  if ((!words && !photoMediaId) || words.length > maximumMessageCharacters)
+  if ((!words && !photo) || words.length > maximumMessageCharacters)
     return { outcome: "refused", reason: `Add a photo or write up to ${maximumMessageCharacters} characters.` };
-  if (photoMediaId && !(await ownUnexpiredPhoto(actor, photoMediaId)))
+  if (photo && !(await ownUnexpiredPhoto(actor, photo)))
     return { outcome: "refused", reason: "This photo has expired. Take it again." };
   const group = await readGroup(actor, groupId);
   if (!group) return { outcome: "refused", reason: "You are no longer in this group." };
@@ -121,7 +121,7 @@ export async function sendMessage(
       let slip = renderedByTimeZone.get(timeZone);
       if (!slip) {
         const closing = replies ? replyElements(messageId, replies.secret, replies.deadline, timeZone) : [];
-        slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, photoMediaId, Boolean(addressedTo), closing));
+        slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, photo, Boolean(addressedTo), closing));
         renderedByTimeZone.set(timeZone, slip);
       }
       deliveries.push({ ownershipPeriodId: printer.id, slip });
@@ -140,7 +140,7 @@ export async function sendMessage(
         audience: audience.kind,
         addressedToUserId: addressedTo?.userId,
         body: words,
-        photoMediaId,
+        photoMediaId: photo?.mediaId ?? null,
         replyDeadline: replies ? replies.deadline : null,
         replySecretHash: replies ? secretHash(replies.secret) : null,
         digestOwnershipPeriodId: replies ? senderPrinter.id : null,

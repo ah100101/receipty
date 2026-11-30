@@ -1,10 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
+import { Camera, ImagePlus, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "@/components/printswarm/common";
 import { PrinterTile } from "@/components/printswarm/identity";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
@@ -83,7 +84,7 @@ export function MessageComposer({
       body,
       audience,
       replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
-      photoMediaId,
+      photoMediaId ? { mediaId: photoMediaId, clipMediaId: null } : null,
     );
     setSending(false);
     setPendingMessageId("");
@@ -151,6 +152,14 @@ export function MessageComposer({
                 else if (body.trim() || photoMediaId) setPendingMessageId(crypto.randomUUID());
               }}
             >
+              <Link
+                className={buttonVariants({ variant: "ghost", size: "icon" })}
+                href={`/groups/${groupId}/camera` + (fixedRecipient ? `?to=${fixedRecipient.userId}` : "")}
+                aria-label="Open the camera"
+                title="Open the camera"
+              >
+                <Camera aria-hidden="true" />
+              </Link>
               <Button
                 type="button"
                 variant="ghost"

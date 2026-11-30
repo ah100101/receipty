@@ -1,4 +1,4 @@
-import { uploadPhotoAction } from "@/lib/household/message-actions";
+import { uploadClipAction, uploadPhotoAction } from "@/lib/media/media-actions";
 
 /** Shrinks a photo in the browser to a JPEG at most 1280 dots on its long side, the size the server keeps. */
 async function shrinkPhoto(photo: Blob): Promise<Blob> {
@@ -30,4 +30,12 @@ export async function uploadPhoto(photo: Blob): Promise<string> {
   const mediaId = await uploadPhotoAction(form);
   if (!mediaId) throw new Error("This photo could not be saved. Try again.");
   return mediaId;
+}
+
+/** Stores the clip taken around a photo. Returns its media ID, or null when the clip could not be kept. */
+export async function uploadClip(clip: Blob, photoMediaId: string): Promise<string | null> {
+  const form = new FormData();
+  form.set("clip", clip);
+  form.set("photoMediaId", photoMediaId);
+  return uploadClipAction(form);
 }

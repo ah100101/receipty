@@ -494,12 +494,18 @@ export const media = pgTable(
       .notNull()
       .references(() => householdUser.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: ["photo", "clip"] }).notNull(),
+    // A clip is the moment around a photo. Whoever may see the photo may see its clip.
+    clipOfMediaId: uuid("clip_of_media_id").references((): AnyPgColumn => media.id),
     contentType: text("content_type").notNull(),
     byteSize: integer("byte_size").notNull(),
     createdAt: instant("created_at").defaultNow().notNull(),
     expiresAt: instant("expires_at").notNull(),
   },
-  (table) => [check("media_kind", sql`${table.kind} IN ('photo', 'clip')`)],
+  (table) => [
+    index("media_owner").on(table.ownerUserId, table.createdAt),
+    check("media_kind", sql`${table.kind} IN ('photo', 'clip')`),
+    check("media_clip_of_a_photo", sql`(${table.kind} = 'clip') = (${table.clipOfMediaId} IS NOT NULL)`),
+  ],
 );
 
 /** Something a person sent to a group, to some of its printers, or to one person in it. Its print jobs are its deliveries. */

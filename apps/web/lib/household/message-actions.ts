@@ -3,7 +3,7 @@ import { messageAudienceSchema, replyWindowHours, type MessageAudience } from ".
 import { sendMessage, type SendMessageResult } from "./messages";
 import { validTimeZone } from "./printer-identity";
 import { replyToMessage, shareReplyDigest, type ReplyResult, type ShareDigestResult } from "./replies";
-import { savePhoto } from "@/lib/media/media";
+import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
 import { fullModeMember } from "./session";
 import { isUuid } from "./store";
 
@@ -26,10 +26,10 @@ export async function sendMessageAction(
   body: string,
   audience: MessageAudience,
   replyWindow: { hours: (typeof replyWindowHours)[number]; timeZone: string } | null,
-  photoMediaId: string | null,
+  photo: PhotoChoice | null,
 ): Promise<SendMessageResult> {
   if (!isUuid(groupId) || !isUuid(messageId) || typeof body !== "string" || !messageAudienceSchema.safeParse(audience).success) return unavailable;
-  if (photoMediaId !== null && !isUuid(photoMediaId)) return unavailable;
+  if (photo !== null && !isPhotoChoice(photo)) return unavailable;
   if (!validReplyWindow(replyWindow)) return unavailable;
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to send." };
@@ -40,16 +40,8 @@ export async function sendMessageAction(
     body,
     audience,
     replyWindow && { hours: replyWindow.hours, senderTimeZone: replyWindow.timeZone },
-    photoMediaId,
+    photo,
   );
-}
-
-/** Stores a photo the person took or picked, for attaching to a slip. Returns its media ID. */
-export async function uploadPhotoAction(form: FormData): Promise<string | null> {
-  const photo = form.get("photo");
-  if (!(photo instanceof Blob)) return null;
-  const member = await fullModeMember();
-  return member && savePhoto(member, photo);
 }
 
 /** Saves the signed-in person's reply. `replySecret` is the secret from the slip's code. */

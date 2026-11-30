@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { fullModeEnabled, prototypeEnabled } from "@/lib/environment";
 import { householdAuth } from "./auth";
@@ -22,4 +23,12 @@ export async function fullModeMember() {
   if (prototypeEnabled() || !fullModeEnabled()) return null;
   const session = await householdSession();
   return session && { userId: session.user.id, name: session.user.name };
+}
+
+/** The signed-in person for a page of the full app. Not found outside full mode, and the home page when signed out. */
+export async function requireFullModePerson() {
+  if (!fullModeEnabled()) notFound();
+  const session = await householdSession();
+  if (!session) redirect("/");
+  return { userId: session.user.id, name: session.user.name };
 }
