@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
-import { database } from "@/lib/database";
+import { database, type DatabaseTransaction } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "./document";
 import type { PrinterGrantAuthority } from "./grants";
@@ -96,3 +96,35 @@ export async function submitPrintJobAsMember(
   if (!printer) return null;
   return acceptPrintJob({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, submission);
 }
+
+/** A document laid out for the printer once, ready to queue for any number of printers. */
+export type RenderedSlip = { document: PrintDocument; escposBytes: Buffer };
+
+export async function renderSlip(document: PrintDocument): Promise<RenderedSlip> {
+  return { document, escposBytes: encodeEscpos(await renderPrintDocument(document)) };
+}
+
+/**
+ * Queues slips inside the caller's transaction, so what the app sends reaches every printer or none.
+ * The caller has already checked that the person may print on each destination.
+ * A slip that is not kept in history, such as an invitation, also prints during quiet hours.
+ */
+export async function queueSlips(
+  transaction: DatabaseTransaction,
+  slips: { slip: RenderedSlip; ownershipPeriodId: string; submittedByUserId: string; keptInHistory: boolean }[],
+): Promise<{ ownershipPeriodId: string; printJobId: string }[]> {
+  if (!slips.length) return [];
+  return transaction
+    .insert(printJob)
+    .values(
+      slips.map(({ slip, ownershipPeriodId, submittedByUserId, keptInHistory }) => ({
+        ownershipPeriodId,
+        submittedByUserId,
+        document: keptInHistory ? slip.document : null,
+        escposBytes: slip.escposBytes,
+        expiresAt: sql`now() + interval '7 days'`,
+      })),
+    )
+    .returning({ ownershipPeriodId: printJob.ownershipPeriodId, printJobId: printJob.id });
+}
+

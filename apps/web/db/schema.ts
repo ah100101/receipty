@@ -447,3 +447,34 @@ export const aiUsageEvent = pgTable(
   },
   (table) => [index("ai_usage_event_printer_month").on(table.ownershipPeriodId, table.recordedAt)],
 );
+
+/** A set of printers whose people send each other slips. Printers join a group, and people take part through their printers. */
+export const printerGroup = pgTable("printer_group", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+});
+
+/** A printer's membership of a group, for one household's ownership of it. A transferred printer drops out. */
+export const groupPrinter = pgTable(
+  "group_printer",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => printerGroup.id, { onDelete: "cascade" }),
+    ownershipPeriodId: uuid("ownership_period_id")
+      .notNull()
+      .references(() => printerOwnership.id),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.ownershipPeriodId] })],
+);
+
+/** A printed, reusable invitation. Until it expires, anyone holding it can add one of their printers to the group. */
+export const groupInvite = pgTable("group_invite", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  groupId: uuid("group_id")
+    .notNull()
+    .references(() => printerGroup.id, { onDelete: "cascade" }),
+  secretHash: text("secret_hash").notNull(),
+  expiresAt: instant("expires_at").notNull(),
+});
+

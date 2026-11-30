@@ -10,6 +10,7 @@ import { householdSession } from "@/lib/household/session";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
 import { fullModeEnabled, mcpEndpoint, serviceOrigin } from "@/lib/environment";
+import { memberGroups } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
 import { clockTimeLabel, quietAt, timeZoneLabel } from "@/lib/household/printer-identity";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
@@ -31,7 +32,7 @@ import {
 import { PrinterIdentityForm } from "./printer-identity-form";
 import { QuietHoursForm } from "./quiet-hours-form";
 
-function Screen({ title, children }: { title: string; children: ReactNode }) {
+export function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="household-screen stack">
       <h1>{title}</h1>
@@ -369,8 +370,9 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
 export async function AccountScreen() {
   const session = await householdSession();
   if (!session) redirect("/");
-  const [printers, keys] = await Promise.all([
+  const [printers, groups, keys] = await Promise.all([
     memberPrinters(session.user.id),
+    fullModeEnabled() ? memberGroups(session.user.id) : [],
     database()
       .select({ id: householdPasskey.id })
       .from(householdPasskey)
@@ -390,6 +392,21 @@ export async function AccountScreen() {
           <p>Scan a claim slip or a member invitation to join a printer.</p>
         )}
       </section>
+      {fullModeEnabled() && (
+        <section className="stack">
+          <h2>Your groups</h2>
+          {groups.map((group) => (
+            <Link key={group.id} className="text-link" href={"/groups/" + group.id}>
+              {group.name}
+            </Link>
+          ))}
+          {printers.length > 0 && (
+            <Link className="text-link" href="/groups/new">
+              Create or join a group
+            </Link>
+          )}
+        </section>
+      )}
       <section className="stack">
         <h2>Passkeys</h2>
         <p>

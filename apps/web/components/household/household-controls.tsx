@@ -58,7 +58,8 @@ function check(result: { error?: { message?: string; code?: string } | null }) {
   throw new Error(result.error.message || "The passkey could not be verified. Try again.");
 }
 
-export function PasskeySignIn() {
+/** `staysOnPage` is for a page a person reached by scanning paper, which continues where they are once signed in. */
+export function PasskeySignIn({ staysOnPage = false }: { staysOnPage?: boolean }) {
   const { pending, run, feedback } = useOperation();
   const router = useRouter();
   return (
@@ -70,7 +71,8 @@ export function PasskeySignIn() {
             check(await auth.signIn.passkey());
             // When an agent's sign-in request is in the address, Better Auth is already sending the browser on to it.
             if (new URLSearchParams(window.location.search).has("sig")) return;
-            router.replace(await signInDestination());
+            if (staysOnPage) router.refresh();
+            else router.replace(await signInDestination());
           })
         }
       >

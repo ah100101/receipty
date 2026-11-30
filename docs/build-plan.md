@@ -57,6 +57,17 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Printer identity | Each printer has a name, one of six pixel icons, one of eight colours and an optional voice for Eve. Names are saved in lower case, as in the reviewed prototype. Any member can change them. |
 | Previews | A preview takes its origin from Vercel's branch URL, so passkeys made on a preview stay there. Every preview shares one database, so two open branches with different migrations collide. Reset the preview database when that happens. [How to test on a preview](workflows.md#test-a-pull-request-on-its-preview) |
 
+### Household and social
+
+| Question | Decision |
+| --- | --- |
+| Who is in a group | Printers are. A printer joins through its ownership period, and everyone at that printer takes part through it. A transferred printer drops out with its closed period. |
+| Group permissions | Every member can rename the group, print an invite and remove any printer, their own included. There is no manager. A group whose last printer is removed stays in the database, and a still-valid invite revives it. |
+| Group invites | A printed link that works any number of times for 60, 14 or 1 days. The path names the invite and the fragment carries its secret, which is stored as a hash. Expiry is the only control. |
+| What a join prints | The first time a printer joins, each printer already in the group gets a notice and the new printer gets a welcome. They are queued in the same transaction that saves the membership, so a repeat scan prints nothing. |
+| Slips a person asks for at the printer | A claim slip, a member invitation and a group invite are not kept in history and print during quiet hours. Every other slip carries its document and waits. |
+| Group photos | They arrive with media in step 6. Until then a group shows its printers' tiles. |
+
 ## Data model
 
 ### `print_job`
@@ -216,7 +227,7 @@ Steps 3 and 4 do not depend on each other.
 One slice at a time, in this order:
 
 1. Printer settings and quiet hours. Quiet hours are one more condition on which job the board gets. (done)
-2. Groups and group invitations.
+2. Groups and group invitations. (done)
 3. Messages to a group or a person. One message inserts one `print_job` per destination printer in one transaction.
 4. Paper replies and digests. Vercel Workflow arrives here, as one sleep until the reply deadline.
 5. To-dos.
