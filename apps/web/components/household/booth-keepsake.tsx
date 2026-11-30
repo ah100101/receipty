@@ -1,23 +1,11 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import { Download, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { PrintDocument } from "@/lib/prototype/print-document";
 import styles from "./booth.module.css";
 
-type Moment = { src?: string; description: string; caption?: string };
-
-function momentsFrom(doc: PrintDocument) {
-  const moments: Moment[] = [];
-  for (const element of doc.elements) {
-    if (element.type === "photo")
-      moments.push({ src: element.src, description: element.description });
-    if (element.type === "caption" && moments.length)
-      moments[moments.length - 1].caption = element.text;
-  }
-  return moments;
-}
+/** One of a keepsake's photos, with the clip around it and its caption. */
+export type Moment = { photoSrc: string; clipSrc: string | null; description: string; caption: string | null };
 
 async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   const canvas = document.createElement("canvas");
@@ -46,28 +34,21 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   context.font = captionFont;
   let y = margin;
   for (const [index, photo] of moments.entries()) {
-    if (photo.src) {
-      const image = new Image();
-      image.src = photo.src;
-      await image.decode();
-      const square = Math.min(image.naturalWidth, image.naturalHeight);
-      context.drawImage(
-        image,
-        (image.naturalWidth - square) / 2,
-        (image.naturalHeight - square) / 2,
-        square,
-        square,
-        margin,
-        y,
-        photoSize,
-        photoSize,
-      );
-    } else {
-      context.fillStyle = theme.getPropertyValue("--booth-sage");
-      context.fillRect(margin, y, photoSize, photoSize);
-      context.fillStyle = theme.getPropertyValue("--booth-ink");
-      context.fillText(photo.description, 288, y + photoSize / 2);
-    }
+    const image = new Image();
+    image.src = photo.photoSrc;
+    await image.decode();
+    const square = Math.min(image.naturalWidth, image.naturalHeight);
+    context.drawImage(
+      image,
+      (image.naturalWidth - square) / 2,
+      (image.naturalHeight - square) / 2,
+      square,
+      square,
+      margin,
+      y,
+      photoSize,
+      photoSize,
+    );
     y += photoSize;
     context.fillStyle = theme.getPropertyValue("--booth-ink");
     for (const line of captions[index]) {
@@ -92,24 +73,14 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function BoothKeepsake({
-  document: doc,
-  clips = [],
-  notice,
-  access,
-}: {
-  document: PrintDocument;
-  clips?: (string | null)[];
-  notice?: string;
-  access: string;
-}) {
-  const moments = momentsFrom(doc);
+/** A booth keepsake: the colour photos, their clips when motion is on, the captions and a download. */
+export function BoothKeepsake({ moments, notice, access }: { moments: Moment[]; notice: string; access: string }) {
   const surface = useRef<HTMLDivElement>(null);
   const [animate, setAnimate] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [unplayable, setUnplayable] = useState<string[]>([]);
-  const hasMotion = clips.some((clip) => clip && !unplayable.includes(clip));
+  const hasMotion = moments.some((moment) => moment.clipSrc && !unplayable.includes(moment.clipSrc));
   useEffect(() => {
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setAnimate(!preference.matches);
@@ -130,9 +101,7 @@ export function BoothKeepsake({
               setExporting(true);
               await downloadStrip(moments, surface.current);
             } catch (reason) {
-              setError(
-                reason instanceof Error ? reason.message : "The download failed. Try again.",
-              );
+              setError(reason instanceof Error ? reason.message : "The download failed. Try again.");
             } finally {
               setExporting(false);
             }
@@ -148,39 +117,34 @@ export function BoothKeepsake({
         )}
       </div>
       <div className={styles.keepsakeStrip}>
-        {moments.map((frame, index) => {
-          const clip = clips[index];
-          return (
-            <figure key={index}>
-              <div className={styles.moment}>
-                {frame.src ? (
-                  <img src={frame.src} alt={frame.description} width="528" height="528" />
-                ) : (
-                  <div className="frame-placeholder">{frame.description}</div>
-                )}
-                {animate && clip && !unplayable.includes(clip) && (
-                  <video
-                    src={clip}
-                    poster={frame.src}
-                    muted
-                    loop
-                    playsInline
-                    autoPlay
-                    aria-label={"Motion around photo " + (index + 1)}
-                    onError={() => setUnplayable((items) => [...items, clip])}
-                  />
-                )}
-              </div>
-              {frame.caption && <figcaption>{frame.caption}</figcaption>}
-            </figure>
-          );
-        })}
+        {moments.map((moment, index) => (
+          <figure key={moment.photoSrc}>
+            <div className={styles.moment}>
+              {/* The app's own route checks who may see these photos. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={moment.photoSrc} alt={moment.description} width="528" height="528" />
+              {animate && moment.clipSrc && !unplayable.includes(moment.clipSrc) && (
+                <video
+                  src={moment.clipSrc}
+                  poster={moment.photoSrc}
+                  muted
+                  loop
+                  playsInline
+                  autoPlay
+                  aria-label={"Motion around photo " + (index + 1)}
+                  onError={() => setUnplayable((items) => [...items, moment.clipSrc!])}
+                />
+              )}
+            </div>
+            {moment.caption && <figcaption>{moment.caption}</figcaption>}
+          </figure>
+        ))}
         <div className={styles.flowers} aria-hidden="true">
           ✿ ✿
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
-      {(notice || unplayable.length > 0) && (
+      {(notice || unplayable.length > 0 || moments.some((moment) => !moment.clipSrc)) && (
         <p className="text-meta">{notice || "Some moments are available as photos only."}</p>
       )}
       <p className="text-meta">{access}</p>

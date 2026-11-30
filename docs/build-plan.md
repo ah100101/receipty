@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 5 are built. Step 6 is under way: photos in messages and the Camera are built. Photo Booth is next.
+**Progress.** Steps 0 to 6 are built. Step 7, before a real recipient, is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -59,6 +59,10 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Clips | Where the browser can, the Camera records 0.8 seconds of silent video after the still. On screen the clip plays over its photo, and paper shows the still. Whoever may see the photo may see its clip. |
 | Kept photos | **Keep without printing**, or **Stop** during the countdown, keeps a photo for its owner alone for 30 days. The Camera page lists them. |
 | Where the Camera sends | From a group, to everyone in it or one person. From a printer's console, to that printer. A device with no camera, or a declined permission, offers **Choose a photo**. |
+| Photo Booth strips | Three poses, cropped square, each with a clip where the browser can. A strip prints at each destination printer: the three photos, a caption under each and a code to the keepsake. At a party printer, each person in the photos gets a strip titled with an invented name, such as "For The Table Captain". With nobody to name, the party printer gets one strip. |
+| Captions | One call to the chat's model with the three photos, in Roast or Compliment mode, charged to the printer the booth ran from. Roasts tease the poses and the scene, never bodies or anything people cannot change. When the allowance is used up or the call fails, the strip prints without captions and the keepsake says why. |
+| Keepsakes | The colour photos and their clips. The strip's code opens a keepsake for 48 hours to whoever holds the paper: the page trades the paper's secret once for a cookie that opens that keepsake alone. A strip for one person carries no secret, so that person signs in. After 48 hours the owner and whoever may see the strip can open it, and after 30 days no one can. |
+| Deleting a keepsake | Its owner can delete the photos and clips early. Strips not yet printed are canceled, the files are deleted, and the feed and the keepsake say the photos are gone. |
 | Photos over REST and MCP | Not yet. Only documents the app composes carry photos, and the published schema is unchanged. They arrive with an upload route when an outside caller needs one. |
 
 ### App and platform
@@ -170,8 +174,9 @@ Memory needs no table. A job Eve prints has no grant, so its idempotency key bel
 | `media` | `id`, `owner_user_id`, `kind` (`photo` or `clip`), `content_type`, `byte_size`, `created_at`, `expires_at` | One stored file. Its Blob pathname is the environment, `media/` and the ID. |
 | `message.photo_media_id` | uuid, references `media`, nullable | A message's photo. A message has words, a photo or both. |
 | `media.clip_of_media_id` | uuid, references `media`, nullable | Set exactly on a clip, naming the photo it moves from. |
-
-Design the tables for keepsakes when the booth slice starts, following rule 3.
+| `keepsake` | `id`, `owner_user_id`, `ownership_period_id`, `message_id`, `secret_hash`, `tone`, `notice`, `created_at`, `guest_access_until`, `expires_at`, `deleted_at` | One booth capture. `message_id` is set when the strips went to a group, and `secret_hash` is null for a strip to one person. |
+| `keepsake_shot` | `keepsake_id`, `position`, `photo_media_id`, `clip_media_id`, `caption`; primary key (`keepsake_id`, `position`) | Its three photos. |
+| `print_job.keepsake_id` | uuid, references `keepsake`, nullable | The keepsake a strip belongs to, so deleting it early cancels unprinted strips. |
 
 ## Print API
 
@@ -295,7 +300,7 @@ One slice at a time, in this order:
 
 1. Photos in messages: the `photo` element, Blob storage, and attaching a photo to a slip. (done)
 2. The Camera page: take a photo with a short silent clip, review it, and send it. (done)
-3. Photo Booth: three shots, a strip with captions, party strips, and keepsakes with their clips.
+3. Photo Booth: three shots, a strip with captions, party strips, and keepsakes with their clips. (done)
 
 ### Step 7. Before a real recipient
 

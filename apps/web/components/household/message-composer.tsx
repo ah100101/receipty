@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Camera, ImagePlus, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
+import { Aperture, Camera, ImagePlus, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "@/components/printswarm/common";
 import { PrinterTile } from "@/components/printswarm/identity";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -159,6 +159,14 @@ export function MessageComposer({
                 title="Open the camera"
               >
                 <Camera aria-hidden="true" />
+              </Link>
+              <Link
+                className={buttonVariants({ variant: "ghost", size: "icon" })}
+                href={`/groups/${groupId}/booth` + (fixedRecipient ? `?to=${fixedRecipient.userId}` : "")}
+                aria-label="Open the photo booth"
+                title="Open the photo booth"
+              >
+                <Aperture aria-hidden="true" />
               </Link>
               <Button
                 type="button"

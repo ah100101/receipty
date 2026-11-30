@@ -62,13 +62,24 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
     .join(" · ");
   return (
     <>
-      <PaperSlip document={entry.document} printer={entry.senderPrinter} />
+      {entry.boothKeepsake?.deleted ? (
+        <p className="text-meta">The photos on this strip were deleted.</p>
+      ) : (
+        <PaperSlip document={entry.document} printer={entry.senderPrinter} />
+      )}
       <div className="feed-caption">
         <p className="text-meta">
           <strong>{entry.senderName}</strong>{" "}
-          {entry.sharesDigest ? "shared a reply digest" : "sent a slip"}
+          {entry.boothKeepsake ? "printed a booth strip" : entry.sharesDigest ? "shared a reply digest" : "sent a slip"}
           {entry.addressedToName ? " to " + entry.addressedToName : ""} · {timeAgo(entry.createdAt)}
         </p>
+        {entry.boothKeepsake && !entry.boothKeepsake.deleted && (
+          <p className="text-meta">
+            <Link className="text-link" href={`/keepsake/${entry.boothKeepsake.id}`}>
+              Open the keepsake
+            </Link>
+          </p>
+        )}
         {entry.replyWindow && (
           <p className="text-meta">
             {entry.replyWindow.open

@@ -376,10 +376,13 @@ export const printJob = pgTable(
     document: jsonb("document").$type<PrintDocument>(),
     // The group message this slip carries, when it carries one. Its jobs are the message's deliveries.
     messageId: uuid("message_id").references((): AnyPgColumn => message.id, { onDelete: "cascade" }),
+    // The booth keepsake whose strip this slip is. Deleting the keepsake early cancels unprinted strips.
+    keepsakeId: uuid("keepsake_id").references((): AnyPgColumn => keepsake.id),
   },
   (table) => [
     index("print_job_delivery_order").on(table.ownershipPeriodId, table.state, table.createdAt),
     index("print_job_message").on(table.messageId),
+    index("print_job_keepsake").on(table.keepsakeId),
     uniqueIndex("print_job_lease_token").on(table.leaseTokenHash),
     uniqueIndex("print_job_idempotency").on(table.printerGrantId, table.idempotencyKey),
     // A job a member submits without a grant, such as one Eve prints for them, is keyed to that person.
@@ -610,3 +613,55 @@ export const todoTask = pgTable(
   },
   (table) => [index("todo_task_list").on(table.listId, table.createdAt)],
 );
+
+/**
+ * A Photo Booth capture: three photos with their clips and captions, printed as strips. The strip's
+ * code opens it for 48 hours to whoever holds the paper. After that only people who may see the
+ * strip can, and after 30 days no one can.
+ */
+export const keepsake = pgTable(
+  "keepsake",
+  {
+    // Chosen by the browser, so a retried print makes one keepsake.
+    id: uuid("id").primaryKey(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => householdUser.id, { onDelete: "cascade" }),
+    // The printer the booth ran from. Its AI allowance pays for the captions.
+    ownershipPeriodId: uuid("ownership_period_id")
+      .notNull()
+      .references(() => printerOwnership.id),
+    // Set when the strips went to a group. Who may read that message may open the keepsake.
+    messageId: uuid("message_id").references(() => message.id, { onDelete: "cascade" }),
+    // The hash of the paper's secret. Null for strips to one person, who must sign in.
+    secretHash: text("secret_hash"),
+    // Roast or Compliment. Null when the strip printed without captions.
+    tone: text("tone", { enum: ["Roast", "Compliment"] }),
+    // What went wrong, such as captions that could not be written. Shown on the keepsake only.
+    notice: text("notice").default("").notNull(),
+    createdAt: instant("created_at").defaultNow().notNull(),
+    guestAccessUntil: instant("guest_access_until").notNull(),
+    expiresAt: instant("expires_at").notNull(),
+    // Set when the person who took the photos deletes them early.
+    deletedAt: instant("deleted_at"),
+  },
+  (table) => [uniqueIndex("keepsake_message").on(table.messageId)],
+);
+
+/** One of a keepsake's three photos, with its clip and caption. */
+export const keepsakeShot = pgTable(
+  "keepsake_shot",
+  {
+    keepsakeId: uuid("keepsake_id")
+      .notNull()
+      .references(() => keepsake.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    photoMediaId: uuid("photo_media_id")
+      .notNull()
+      .references(() => media.id),
+    clipMediaId: uuid("clip_media_id").references(() => media.id),
+    caption: text("caption"),
+  },
+  (table) => [primaryKey({ columns: [table.keepsakeId, table.position] })],
+);
+

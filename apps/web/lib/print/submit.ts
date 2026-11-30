@@ -134,16 +134,18 @@ export async function queueSlips(
     submittedByUserId: string;
     keptInHistory: boolean;
     messageId?: string;
+    keepsakeId?: string;
   }[],
 ): Promise<{ ownershipPeriodId: string; printJobId: string }[]> {
   if (!slips.length) return [];
   return transaction
     .insert(printJob)
     .values(
-      slips.map(({ slip, ownershipPeriodId, submittedByUserId, keptInHistory, messageId }) => ({
+      slips.map(({ slip, ownershipPeriodId, submittedByUserId, keptInHistory, messageId, keepsakeId }) => ({
         ownershipPeriodId,
         submittedByUserId,
         messageId,
+        keepsakeId,
         document: keptInHistory ? slip.document : null,
         escposBytes: slip.escposBytes,
         expiresAt: sql`now() + interval '7 days'`,

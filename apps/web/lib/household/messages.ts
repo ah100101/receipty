@@ -1,6 +1,6 @@
 import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { groupPrinter, householdUser, message, messageReply, printJob, printerMember, printerOwnership } from "@/db/schema";
+import { groupPrinter, householdUser, keepsake, message, messageReply, printJob, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
 import { visibleState } from "@/lib/print/jobs";
@@ -49,7 +49,7 @@ export type SendMessageResult = { outcome: "sent" } | { outcome: "refused"; reas
 type Group = NonNullable<Awaited<ReturnType<typeof readGroup>>>;
 
 /** Which of the group's printers a message goes to, and the words the slip uses for them. */
-function resolveAudience(group: Group, audience: MessageAudience) {
+export function resolveAudience(group: Group, audience: MessageAudience) {
   const addressedTo =
     audience.kind === "person"
       ? group.printers.flatMap((printer) => printer.members).find((member) => member.userId === audience.userId)
@@ -185,6 +185,8 @@ export type FeedMessage = {
   replyWindow: { closesAt: Date; open: boolean; replyCount: number } | null;
   /** True for a message that shares another message's reply digest. */
   sharesDigest: boolean;
+  /** Set for a Photo Booth strip. Its photos are gone once its owner deletes them. */
+  boothKeepsake: { id: string; deleted: boolean } | null;
 };
 
 export type FeedPage = { messages: FeedMessage[]; hasEarlier: boolean };
@@ -260,9 +262,12 @@ export async function listFeed(
       replyWindowOpen,
       replyCount: sql<number>`(SELECT count(*) FROM ${messageReply} WHERE ${messageReply.messageId} = ${message.id})`.mapWith(Number),
       sharesDigestOfMessageId: message.sharesDigestOfMessageId,
+      keepsakeId: keepsake.id,
+      keepsakeDeleted: sql<boolean>`${keepsake.deletedAt} IS NOT NULL`,
     })
     .from(message)
     .innerJoin(householdUser, eq(householdUser.id, message.senderUserId))
+    .leftJoin(keepsake, eq(keepsake.messageId, message.id))
     .where(
       and(
         eq(message.groupId, groupId),
@@ -320,6 +325,7 @@ export async function listFeed(
         ? { closesAt: entry.replyDeadline, open: entry.replyWindowOpen, replyCount: entry.replyCount }
         : null,
       sharesDigest: entry.sharesDigestOfMessageId !== null,
+      boothKeepsake: entry.keepsakeId ? { id: entry.keepsakeId, deleted: entry.keepsakeDeleted } : null,
       deliveries: ownJobs.map((job): FeedDelivery => {
         const printer = { id: job.printerId, name: job.printerName, icon: job.icon, color: job.color };
         if (job.state === "usb_accepted") {

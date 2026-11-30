@@ -169,9 +169,14 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
         Printer settings
       </Link>
       {fullModeEnabled() && (
-        <Link className="text-link" href={`/printers/${id}/camera`}>
-          Camera
-        </Link>
+        <>
+          <Link className="text-link" href={`/printers/${id}/camera`}>
+            Camera
+          </Link>
+          <Link className="text-link" href={`/printers/${id}/booth`}>
+            Photo Booth
+          </Link>
+        </>
       )}
       <section className="stack">
         <h2>People at this printer</h2>

@@ -1,0 +1,57 @@
+"use server";
+import { cookies } from "next/headers";
+import { refresh } from "next/cache";
+import { fullModeEnabled, prototypeEnabled } from "@/lib/environment";
+import { messageAudienceSchema } from "@/lib/household/message-limits";
+import { fullModeMember } from "@/lib/household/session";
+import { isUuid } from "@/lib/household/store";
+import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
+import type { BoothTone } from "./captions";
+import { claimGuestAccess, deleteKeepsake, printBoothStrip, type BoothDestination, type PrintStripResult } from "./keepsakes";
+
+const isDestination = (value: BoothDestination) =>
+  value?.kind === "printer"
+    ? isUuid(value.printerId)
+    : value?.kind === "group" && isUuid(value.groupId) && messageAudienceSchema.safeParse(value.audience).success;
+
+/** Prints the strip for three booth photos and keeps them as a keepsake. */
+export async function printBoothStripAction(
+  keepsakeId: string,
+  destination: BoothDestination,
+  partyPrinterId: string | null,
+  tone: BoothTone | null,
+  shots: PhotoChoice[],
+): Promise<PrintStripResult> {
+  const invalid = { outcome: "refused", reason: "This strip could not be printed." } as const;
+  if (!isUuid(keepsakeId) || !isDestination(destination) || (partyPrinterId !== null && !isUuid(partyPrinterId))) return invalid;
+  if (tone !== null && tone !== "Roast" && tone !== "Compliment") return invalid;
+  if (!Array.isArray(shots) || !shots.every(isPhotoChoice)) return invalid;
+  const member = await fullModeMember();
+  if (!member) return { outcome: "refused", reason: "Sign in again to print." };
+  return printBoothStrip(member, keepsakeId, destination, partyPrinterId, tone, shots);
+}
+
+/** Exchanges the paper's secret for a cookie that opens this keepsake for its first 48 hours. */
+export async function claimKeepsakeAccessAction(keepsakeId: string, secret: string): Promise<boolean> {
+  if (prototypeEnabled() || !fullModeEnabled() || !isUuid(keepsakeId) || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret))
+    return false;
+  const cookie = await claimGuestAccess(keepsakeId, secret);
+  if (!cookie) return false;
+  (await cookies()).set(cookie.name, cookie.value, {
+    expires: cookie.expires,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+  return true;
+}
+
+/** Deletes the person's own keepsake photos early. */
+export async function deleteKeepsakeAction(keepsakeId: string): Promise<boolean> {
+  const member = await fullModeMember();
+  if (!member || !isUuid(keepsakeId)) return false;
+  const deleted = await deleteKeepsake(member, keepsakeId);
+  refresh();
+  return deleted;
+}
