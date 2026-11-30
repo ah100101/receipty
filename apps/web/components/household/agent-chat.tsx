@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEveAgent } from "eve/react";
 import { ClientError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
-import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, SquarePen, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, Send, SquarePen, X } from "lucide-react";
 import { PrinterTile } from "@/components/printswarm/identity";
 import { MonthlyAllowance } from "@/components/printswarm/monthly-allowance";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -14,11 +14,13 @@ import { Message, MessageContent } from "@/components/ui/message";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import {
   agentAccessTokenAction,
+  describeGroupMessageAction,
   previewSlipAction,
   printJobStateAction,
   printOwnWordsAction,
   restartAgentThreadAction,
 } from "@/lib/agent/actions";
+import type { MessageAudience } from "@/lib/household/message-limits";
 import { printJobStateLabels } from "@/lib/print/job-state-labels";
 import { SlipCountdown } from "./slip-countdown";
 import type { PrintJobState } from "@/lib/print/jobs";
@@ -142,7 +144,8 @@ function Thread({
     });
   }
 
-  function decidePrint(call: ToolPart, optionId: "approve" | "deny") {
+  /** Answers a tool call that waits for the person: a print's countdown, or a draft for other people. */
+  function decide(call: ToolPart, optionId: "approve" | "deny") {
     if (!call.interaction) return;
     agent
       .respond([{ interactionId: call.interaction.interactionId, optionId }])
@@ -228,6 +231,16 @@ function Thread({
                             </p>
                           );
                         if (part.type !== "tool" || part.hidden) return null;
+                        if (part.name === "send_group_message")
+                          return (
+                            <GroupMessageCall
+                              key={part.callId}
+                              call={part}
+                              printerId={printerId}
+                              disabled={resuming}
+                              onDecide={(optionId) => decide(part, optionId)}
+                            />
+                          );
                         if (part.name !== "print_on_my_printer")
                           return (
                             <Trace key={part.callId}>
@@ -262,7 +275,7 @@ function Thread({
                               printerId={printerId}
                               countsDown={!atOpen?.waitingCallIds.has(part.callId)}
                               disabled={resuming}
-                              onDecide={(optionId) => decidePrint(part, optionId)}
+                              onDecide={(optionId) => decide(part, optionId)}
                             />
                             {!wide && selected && (
                               <div id="agent-slip-preview" className="agent-inline-preview">
@@ -392,6 +405,90 @@ function activityLabel(call: ToolPart): string {
     return slip?.lengthMillimeters ? `Checked a slip · ${slip.lengthMillimeters} mm long` : "Checking a slip";
   }
   return call.label;
+}
+
+type GroupMessageDraft = { groupId: string; text: string; audience: MessageAudience };
+
+/**
+ * Eve's draft of a slip for other people. Nothing is sent until the person presses the button here.
+ * It shows the exact words and where they go, read again from the app when the card opens.
+ */
+function GroupMessageCall({
+  call,
+  printerId,
+  disabled,
+  onDecide,
+}: {
+  call: ToolPart;
+  printerId: string;
+  disabled: boolean;
+  onDecide: (optionId: "approve" | "deny") => void;
+}) {
+  const draft = call.state === "streaming" ? undefined : (call.input as GroupMessageDraft | undefined);
+  const waiting = call.interaction?.status === "open" && !call.interaction.answer;
+  // undefined while it loads, null when the draft can no longer go there.
+  const [destination, setDestination] = useState<{ groupName: string; audienceLabel: string; printerCount: number } | null>();
+  const draftKey = draft && JSON.stringify([draft.groupId, draft.audience]);
+  useEffect(() => {
+    if (!draftKey) return;
+    let current = true;
+    const [groupId, audience] = JSON.parse(draftKey) as [string, MessageAudience];
+    describeGroupMessageAction(printerId, groupId, audience).then((described) => {
+      if (current) setDestination(described);
+    });
+    return () => {
+      current = false;
+    };
+  }, [printerId, draftKey]);
+  const printers = destination ? `${destination.printerCount} ${destination.printerCount === 1 ? "printer" : "printers"}` : "";
+  return (
+    <Trace className="group-message-tool">
+      <TraceLine>
+        <TraceIcon>
+          <Send />
+        </TraceIcon>
+        <TraceTitle>{destination ? `Slip for ${destination.groupName}` : "Slip for a group"}</TraceTitle>
+      </TraceLine>
+      {draft && (
+        <article className="slip" data-draft={waiting}>
+          {destination && <p className="paper-caption">To {destination.audienceLabel}</p>}
+          <hr />
+          <p className="paper-text">{draft.text}</p>
+        </article>
+      )}
+      {waiting ? (
+        destination === null ? (
+          <div className="stack compact">
+            <p className="text-meta" role="alert">
+              This slip can no longer go there.
+            </p>
+            <Button variant="ghost" disabled={disabled} onClick={() => onDecide("deny")}>
+              Don&apos;t send
+            </Button>
+          </div>
+        ) : (
+          <div className="actions">
+            <Button disabled={disabled || !destination} onClick={() => onDecide("approve")}>
+              {destination ? `Print to ${printers}` : "Checking where it goes…"}
+            </Button>
+            <Button variant="ghost" disabled={disabled} onClick={() => onDecide("deny")}>
+              Don&apos;t send
+            </Button>
+          </div>
+        )
+      ) : call.state === "completed" ? (
+        <span className="text-meta">Sent{destination ? ` to ${printers} in ${destination.groupName}` : ""}</span>
+      ) : call.state === "rejected" || call.state === "cancelled" ? (
+        <span className="text-meta">Not sent</span>
+      ) : call.state === "failed" ? (
+        <span className="text-meta" role="alert">
+          {call.error?.message ?? "This slip could not be sent."}
+        </span>
+      ) : (
+        <span className="text-meta">Sending…</span>
+      )}
+    </Trace>
+  );
 }
 
 /** Where one print call stands: counting down, on its way, printed, stopped or failed. */

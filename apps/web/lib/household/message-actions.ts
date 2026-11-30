@@ -1,6 +1,6 @@
 "use server";
-import { replyWindowHours } from "./message-limits";
-import { sendMessage, type MessageAudience, type SendMessageResult } from "./messages";
+import { messageAudienceSchema, replyWindowHours, type MessageAudience } from "./message-limits";
+import { sendMessage, type SendMessageResult } from "./messages";
 import { validTimeZone } from "./printer-identity";
 import { replyToMessage, shareReplyDigest, type ReplyResult, type ShareDigestResult } from "./replies";
 import { fullModeMember } from "./session";
@@ -8,13 +8,6 @@ import { isUuid } from "./store";
 
 const isPaperSecret = (value: unknown): value is string => typeof value === "string" && /^[\w-]{43}$/.test(value);
 const unavailable = { outcome: "refused", reason: "This could not be done." } as const;
-
-function validAudience(audience: MessageAudience): boolean {
-  if (audience?.kind === "everyone") return true;
-  if (audience?.kind === "printers")
-    return Array.isArray(audience.printerIds) && audience.printerIds.length <= 100 && audience.printerIds.every(isUuid);
-  return audience?.kind === "person" && typeof audience.userId === "string" && audience.userId.length <= 200;
-}
 
 function validReplyWindow(replyWindow: { hours: number; timeZone: string } | null): boolean {
   if (replyWindow === null) return true;
@@ -33,7 +26,7 @@ export async function sendMessageAction(
   audience: MessageAudience,
   replyWindow: { hours: (typeof replyWindowHours)[number]; timeZone: string } | null,
 ): Promise<SendMessageResult> {
-  if (!isUuid(groupId) || !isUuid(messageId) || typeof body !== "string" || !validAudience(audience)) return unavailable;
+  if (!isUuid(groupId) || !isUuid(messageId) || typeof body !== "string" || !messageAudienceSchema.safeParse(audience).success) return unavailable;
   if (!validReplyWindow(replyWindow)) return unavailable;
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to send." };

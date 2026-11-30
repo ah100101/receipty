@@ -9,19 +9,13 @@ import { PrintDocumentRenderError } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
-import { maximumMessageCharacters, type replyWindowHours } from "./message-limits";
+import { maximumMessageCharacters, type MessageAudience, type replyWindowHours } from "./message-limits";
 import { replyElements, replyWindowOpen } from "./replies";
 
 // Messages. A person sends words to a group, to some of its printers, or to one person in it.
 // One message is one row, and each destination printer gets one print job in the same transaction.
 
 const feedPageSize = 30;
-
-/** Who a message goes to: every printer in the group, a chosen few, or the printers of one person. */
-export type MessageAudience =
-  | { kind: "everyone" }
-  | { kind: "printers"; printerIds: string[] }
-  | { kind: "person"; userId: string };
 
 /** A reply window the sender chose, and the sender's time zone for printers that have none. */
 export type ReplyWindow = { hours: (typeof replyWindowHours)[number]; senderTimeZone: string };
@@ -49,6 +43,39 @@ function messageDocument(
 
 export type SendMessageResult = { outcome: "sent" } | { outcome: "refused"; reason: string };
 
+type Group = NonNullable<Awaited<ReturnType<typeof readGroup>>>;
+
+/** Which of the group's printers a message goes to, and the words the slip uses for them. */
+function resolveAudience(group: Group, audience: MessageAudience) {
+  const addressedTo =
+    audience.kind === "person"
+      ? group.printers.flatMap((printer) => printer.members).find((member) => member.userId === audience.userId)
+      : undefined;
+  const destinations =
+    audience.kind === "everyone"
+      ? group.printers
+      : audience.kind === "printers"
+        ? group.printers.filter((printer) => audience.printerIds.includes(printer.id))
+        : group.printers.filter((printer) => printer.members.some((member) => member.userId === audience.userId));
+  const audienceLabel =
+    addressedTo?.name ??
+    (audience.kind === "everyone" ? group.name : destinations.map((printer) => printer.name).join(", "));
+  return { addressedTo, destinations, audienceLabel };
+}
+
+/** Where a message would go, for the card on which a person approves Eve's draft. Null when it cannot go. */
+export async function describeMessageAudience(
+  actor: { userId: string },
+  groupId: string,
+  audience: MessageAudience,
+): Promise<{ groupName: string; audienceLabel: string; printerCount: number } | null> {
+  const group = await readGroup(actor, groupId);
+  if (!group) return null;
+  const { addressedTo, destinations, audienceLabel } = resolveAudience(group, audience);
+  if (!destinations.length || (audience.kind === "person" && !addressedTo)) return null;
+  return { groupName: group.name, audienceLabel, printerCount: destinations.length };
+}
+
 /**
  * Sends a message. `messageId` comes from the sender's browser, so sending again with the same ID
  * does nothing. The message and one job per destination printer are saved together. With a reply
@@ -68,22 +95,10 @@ export async function sendMessage(
     return { outcome: "refused", reason: `Write 1 to ${maximumMessageCharacters} characters.` };
   const group = await readGroup(actor, groupId);
   if (!group) return { outcome: "refused", reason: "You are no longer in this group." };
-  const addressedTo =
-    audience.kind === "person"
-      ? group.printers.flatMap((printer) => printer.members).find((member) => member.userId === audience.userId)
-      : undefined;
+  const { addressedTo, destinations, audienceLabel } = resolveAudience(group, audience);
   if (audience.kind === "person" && !addressedTo)
     return { outcome: "refused", reason: "That person is no longer in this group." };
-  const destinations =
-    audience.kind === "everyone"
-      ? group.printers
-      : audience.kind === "printers"
-        ? group.printers.filter((printer) => audience.printerIds.includes(printer.id))
-        : group.printers.filter((printer) => printer.members.some((member) => member.userId === audience.userId));
   if (!destinations.length) return { outcome: "refused", reason: "Choose at least one printer in this group." };
-  const audienceLabel =
-    addressedTo?.name ??
-    (audience.kind === "everyone" ? group.name : destinations.map((printer) => printer.name).join(", "));
   const senderPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === actor.userId));
   if (!senderPrinter) throw new Error(`${actor.userId} reads group ${groupId} without a printer in it.`);
   const replies = replyWindow && {

@@ -2,7 +2,7 @@
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
-**Progress.** Steps 0 to 4 are built. Step 5's five features are built: printer settings, groups, messages, paper replies and to-dos. Eve's social and to-do tools are next.
+**Progress.** Steps 0 to 5 are built. Step 6, Camera and Photo Booth, is next.
 
 **Goal.** A person can print to their receipt printer three ways: a script over REST, their own agent over MCP, and the built-in agent, Eve. All three use one print service.
 
@@ -36,13 +36,16 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | --- | --- |
 | Hosting | eve runs as its own service: `agent/` at the repo root, a root `vercel.ts`, Vercel Services. The Vercel project's root directory is the repository root. |
 | Model | Claude Sonnet 5.5 through AI Gateway. `PRINTSWARM_AGENT_MODEL` names another one. |
-| How Eve reaches the print service | Through four internal routes under `/api/agent`, with a service secret both sides derive from the auth secret. Slips are rendered with a native image library that the agent's bundle cannot carry, so rendering stays in the app. The agent has no database connection. |
+| How Eve reaches the print service | Through internal routes under `/api/agent`, with a service secret both sides derive from the auth secret. Slips are rendered with a native image library that the agent's bundle cannot carry, so rendering stays in the app. The agent has no database connection. |
 | Who may use a chat | eve checks that a caller is signed in but keeps no list of who owns which session. So only the app starts sessions, and it signs a 10-minute token that names the person, the printer and the session. The agent accepts only that token, for that session. |
 | Service mode | The agent service still deploys. The app signs no tokens in service mode, so nothing can reach it. |
 | Memory | eve's built-in file memory, one document per person (`byPrincipal`). |
 | Chats | Store only the eve session ID per person and printer. eve keeps the transcript. It ends a chat after 30 idle days and deletes a private chat's transcript when the chat ends. **New chat** ends one on request. Memory outlives chats. |
 | Spend | One `ai_usage_event` row per model answer, summed per printer per UTC month. The agent asks for the sum once per turn and refuses the turn's model calls when it has passed the allowance. A turn that starts inside the allowance may finish. The chat then prints the person's own words with no model call. One project budget on AI Gateway limits the total. |
 | Approval | A print to your own printer starts after a 5-second countdown you can stop. The print tool asks for approval, and the page answers when the countdown ends. A print that was already waiting when the page opened is not counted down. A send to other people waits for the requester's own approval, which is eve's default. |
+| Eve's group slips | `send_group_message` drafts a slip for a group, some of its printers or one person. The chat shows a card with the exact words and where they go, read again from the app, and nothing sends until the person presses **Print to N printers**. The tool call's ID makes the message's ID, so a call that runs twice sends one message. Eve's slips take no replies. |
+| Eve's to-do tools | `list_todo_lists` reads every list the person can open with its tasks, `add_todo_tasks` adds tasks and `set_todo_task_completed` checks one off or reopens it. Eve prints a list with the ordinary print tool: a checklist and a code to the live list. |
+| Who Eve acts for | Every internal route checks again that the person still belongs to the printer whose chat the call came from, then calls the same data functions as the web app. |
 
 ### App and platform
 
@@ -261,7 +264,7 @@ One slice at a time, in this order:
 4. Paper replies and digests. The window closes on the sender's printer's first poll after the deadline. (done)
 5. To-dos. (done)
 
-Eve gains social and to-do tools after each feature exists.
+Eve gains social and to-do tools after each feature exists. (done)
 
 ### Step 6. Camera and Photo Booth
 

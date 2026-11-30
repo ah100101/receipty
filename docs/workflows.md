@@ -73,6 +73,7 @@ Eve is the built-in agent. In full mode each member has a private chat with each
 1. Run `pnpm dev:household` and claim a virtual printer as above.
 2. Give the agent a model credential, or Eve cannot answer. Either set `AI_GATEWAY_API_KEY` in your shell, or in a directory linked to a Vercel project run `vercel env pull` and export the `VERCEL_OIDC_TOKEN` it writes.
 3. Open the chat and ask for a slip. The page shows the slip and counts down five seconds. **Stop** keeps it off the paper.
+4. Ask Eve to send a slip to a group, or to add tasks to a list. A slip for other people waits on a card until you press **Print to N printers**.
 
 Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in a private Vercel Blob store. Create and connect that store once with `pnpm exec eve integration setup file-memory`.
 

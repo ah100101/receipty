@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
-import { maximumMessageCharacters, replyWindowHours } from "@/lib/household/message-limits";
-import type { MessageAudience } from "@/lib/household/messages";
+import { maximumMessageCharacters, replyWindowHours, type MessageAudience } from "@/lib/household/message-limits";
 import { SlipCountdown } from "./slip-countdown";
 
 type ComposerPrinter = { id: string; name: string; icon: string; color: string; memberUserIds: string[] };

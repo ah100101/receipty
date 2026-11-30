@@ -1,5 +1,7 @@
 "use server";
 import { prototypeEnabled } from "@/lib/environment";
+import { messageAudienceSchema } from "@/lib/household/message-limits";
+import { describeMessageAudience } from "@/lib/household/messages";
 import { householdSession } from "@/lib/household/session";
 import { printDocumentSchema, type PrintDocument } from "@/lib/print/document";
 import { readPrintJobAsMember, type PrintJobState } from "@/lib/print/jobs";
@@ -43,6 +45,18 @@ export async function previewSlipAction(
     if (!(error instanceof PrintDocumentRenderError)) throw error;
     return { outcome: "refused", reason: error.message };
   }
+}
+
+/** Where a draft of Eve's would go, for the card on which the person approves it. Null when it cannot go there. */
+export async function describeGroupMessageAction(
+  printerId: string,
+  groupId: string,
+  audience: unknown,
+): Promise<{ groupName: string; audienceLabel: string; printerCount: number } | null> {
+  const member = await signedInMember(printerId);
+  const parsedAudience = messageAudienceSchema.safeParse(audience);
+  if (!member || typeof groupId !== "string" || !uuidPattern.test(groupId) || !parsedAudience.success) return null;
+  return describeMessageAudience(member, groupId, parsedAudience.data);
 }
 
 /** Where a slip the agent printed has got to. */

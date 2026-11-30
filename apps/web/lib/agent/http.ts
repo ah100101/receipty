@@ -1,4 +1,7 @@
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { householdUser, printerMember, printerOwnership } from "@/db/schema";
+import { database } from "@/lib/database";
 import { prototypeEnabled } from "@/lib/environment";
 import { problem } from "@/lib/print/http";
 import { fromAgentService } from "./credentials";
@@ -42,4 +45,18 @@ export async function readAgentServiceRequest<Schema extends z.ZodType>(
 /** The 403 for a person who is not a member of the printer the agent named. */
 export function notAMember(): Response {
   return problem(403, "Forbidden", { detail: "This person is not a member of that printer." });
+}
+
+/**
+ * The person a request acts for, with their display name, while they still belong to the printer
+ * whose chat it came from. Null once they have left it.
+ */
+export async function actingPerson(member: z.infer<typeof actingMemberSchema>): Promise<{ userId: string; name: string } | null> {
+  const [person] = await database()
+    .select({ userId: householdUser.id, name: householdUser.name })
+    .from(printerMember)
+    .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
+    .innerJoin(printerOwnership, and(eq(printerOwnership.id, printerMember.periodId), isNull(printerOwnership.closedAt)))
+    .where(and(eq(printerMember.userId, member.userId), eq(printerMember.periodId, member.ownershipPeriodId)));
+  return person ?? null;
 }
