@@ -7,7 +7,10 @@ import { PrinterStation } from "./station";
 export const instant = false;
 
 export default async function DevelopmentPrinters() {
-  const host = (await headers()).get("host");
+  // Behind a proxy, such as vercel dev locally, Host is the proxy's own address and the
+  // forwarded host is the one the visitor used.
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
   if (!virtualPrintersEnabled()) notFound();
   // A preview also answers on a per-deployment address. Passkeys and the station only work on the branch address.
   const origin = serviceOrigin();

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import jsQR from "jsqr";
 import styles from "./station.module.css";
 
 const api = "/dev/printers/api";
@@ -11,10 +12,22 @@ async function request(data?: object) {
   if (!response.ok) throw new Error(`Printer request failed (HTTP ${response.status}). Check the deployment or local service logs.`);
   return response.json();
 }
+/** The link in a slip's QR code, so a claim or invitation can be opened on this computer. */
+async function slipLink(paper: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(paper);
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = canvas.getContext("2d");
+  if (!context) return "";
+  context.drawImage(bitmap, 0, 0);
+  const code = jsQR(context.getImageData(0, 0, bitmap.width, bitmap.height).data, bitmap.width, bitmap.height);
+  bitmap.close();
+  return code && /^https?:\/\//.test(code.data) ? code.data : "";
+}
 function Paper({ receipt }: { receipt: Receipt }) {
   const [error, setError] = useState("");
   const [url, setUrl] = useState("");
   const [cuts, setCuts] = useState("");
+  const [link, setLink] = useState("");
   useEffect(() => {
     if (!receipt.visible) return;
     let active = true, image = "";
@@ -22,14 +35,18 @@ function Paper({ receipt }: { receipt: Receipt }) {
     (async () => {
       const response = await fetch(api + "?receipt=" + receipt.id, { signal: controller.signal });
       if (!response.ok) throw new Error(response.status === 422 ? (await response.json()).error : "Paper image unavailable");
-      image = URL.createObjectURL(await response.blob());
+      const paper = await response.blob();
+      image = URL.createObjectURL(paper);
       if (active) { setUrl(image); setCuts(response.headers.get("x-paper-cuts") || ""); }
       else URL.revokeObjectURL(image);
+      const found = await slipLink(paper);
+      if (active) setLink(found);
     })().catch(e => { if (active) setError(String(e.message)); });
     return () => { active = false; controller.abort(); if (image) URL.revokeObjectURL(image); };
   }, [receipt.id, receipt.visible]);
   return <article><p>{receipt.outcome} · {receipt.accepted.toLocaleString()} / {receipt.expected_bytes.toLocaleString()} bytes</p>
     {!receipt.visible && <p>Waiting for paper or lid closure.</p>}{error && <p role="alert">{error}</p>}{url && <><a href={url} download={`receipt-${receipt.id}.png`}><img alt="Virtual receipt" src={url}/></a>
+    {link && <p><a href={link}>Open the link on this slip</a></p>}
     <small>Native text uses an approximate font. {cuts ? "Cut at row " + cuts : "No cut received"}</small></>}</article>;
 }
 export function PrinterStation() {

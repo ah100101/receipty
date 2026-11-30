@@ -57,12 +57,25 @@ export async function POST(req: NextRequest) {
     return status ? NextResponse.json({ status }) : empty(404);
   }
   if (input.action === "claim" && typeof input.requestId === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.requestId)) {
-    const status = await tickPrinter(owner, input.id, "normal", { claimRequest: input.requestId });
+    const status = await whenPrinterIsFree(() => tickPrinter(owner, input.id, "normal", { claimRequest: input.requestId }));
     return NextResponse.json({ status });
   }
   if (input.action === "reset-ownership")
-    return NextResponse.json({ status: await tickPrinter(owner, input.id, "normal", { resetOwnership: true }) });
+    return NextResponse.json({ status: await whenPrinterIsFree(() => tickPrinter(owner, input.id, "normal", { resetOwnership: true })) });
   if (input.action === "tick" && ["normal", "disconnect", "drop-request", "drop-response"].includes(input.fault))
     return NextResponse.json({ status: await tickPrinter(owner, input.id, input.fault) });
   return empty(400);
 }
+
+/**
+ * A button press can land while the station's own poll holds the printer, which answers
+ * "Unavailable". Try again for up to ten seconds, as a person would press the button again.
+ */
+async function whenPrinterIsFree(cycle: () => Promise<string>): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const status = await cycle();
+    if (status !== "Unavailable" || attempt === 10) return status;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
