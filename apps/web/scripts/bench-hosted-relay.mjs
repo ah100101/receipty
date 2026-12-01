@@ -11,7 +11,7 @@ process.umask(0o077);
 const origin = process.env.PRINTSWARM_BENCH_UPSTREAM_ORIGIN ?? process.env.PRINTSWARM_SERVICE_ORIGIN;
 const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin || !bypass)
-  throw new Error("Set the canonical HTTPS origin and the Vercel automation bypass in the root .env.local");
+  throw new Error("Set PRINTSWARM_SERVICE_ORIGIN to the canonical HTTPS origin and VERCEL_AUTOMATION_BYPASS_SECRET in this shell. See Hosted operator values in docs/workflows.md");
 const hostname = execFileSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).trim() + ".local";
 const localAddresses = Object.values(networkInterfaces()).flat().filter(n => !n.internal).map(n => n.address);
 const address = (await lookup(hostname, { family: 4, all: true })).find(n => localAddresses.includes(n.address))?.address;

@@ -1,5 +1,5 @@
-import { PrinterTile } from "@/components/printswarm/identity";
-import { PaperCode } from "@/components/printswarm/paper-code";
+import { PrinterTile } from "./identity";
+import { PaperCode } from "./paper-code";
 import { serviceOrigin } from "@/lib/environment";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
 import { MotionPhoto } from "./motion-photo";

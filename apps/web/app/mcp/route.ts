@@ -1,5 +1,5 @@
 import { requireMcpAuth } from "@better-auth/mcp";
-import { mcpEndpoint, prototypeEnabled, serviceOrigin } from "@/lib/environment";
+import { mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { householdAuth, mcpPrintScope } from "@/lib/household/auth";
 import { authorizeMcpClient } from "@/lib/print/grants";
 import { printMcpHandler } from "@/lib/print/mcp";
@@ -27,7 +27,6 @@ let handleAuthorizedRequest: ((request: Request) => Promise<Response>) | undefin
 
 /** The MCP endpoint. An agent signs a person in over OAuth, then previews and prints on the printer that person chose. */
 export async function POST(request: Request) {
-  if (prototypeEnabled()) return new Response(null, { status: 404 });
   handleAuthorizedRequest ??= requireMcpAuth(
     householdAuth(),
     async (authorizedRequest, accessTokenClaims) => {

@@ -3,10 +3,9 @@ import { signInDestination } from "@/lib/household/actions";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowUpRight } from "lucide-react";
-import { HomeSignIn } from "@/components/printswarm/home-sign-in";
-import { Slip } from "@/components/printswarm/slip";
-import { prototypeEnabled } from "@/lib/environment";
-import { messageDocument } from "@/lib/prototype/print-document";
+import { PaperSlip } from "@/components/household/paper-slip";
+import { fullModeEnabled } from "@/lib/environment";
+import type { PrintDocument } from "@/lib/print/document";
 import styles from "./home.module.css";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
@@ -20,24 +19,22 @@ export const metadata = {
     "An open-source project for printing with agents and sending paper slips to friends and family.",
 };
 
-const exampleNote = messageDocument(
-  "From Nell",
-  "To the kitchen",
-  "sample-kitchen",
-  "Pancakes on Sunday?\nI’ll put the coffee on at ten.",
-);
+const exampleNote: PrintDocument = {
+  version: 1,
+  theme: "message",
+  elements: [
+    { type: "heading", text: "From Nell" },
+    { type: "caption", text: "To the kitchen" },
+    { type: "divider" },
+    { type: "text", text: "Pancakes on Sunday?\nI’ll put the coffee on at ten." },
+  ],
+};
 
-export default async function Home({ searchParams }: PageProps<"/">) {
+export default async function Home() {
   await connection();
-  const prototype = prototypeEnabled();
-  const mode = process.env.PRINTSWARM_MODE ?? (prototype ? "full" : "service");
-  if (mode !== "full") redirect("/setup");
-  if (prototype && (await searchParams).mode === "service") redirect("/setup?mode=service");
-
-  if (!prototype) {
-    const destination = await signInDestination();
-    if (destination !== "/") redirect(destination);
-  }
+  if (!fullModeEnabled()) redirect("/setup");
+  const destination = await signInDestination();
+  if (destination !== "/") redirect(destination);
 
   return (
     <main className={styles.home}>
@@ -52,11 +49,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             Printswarm is open source. Host your own network or join this one by invitation.
           </p>
           <div className={styles.actions}>
-            {prototype ? (
-              <HomeSignIn />
-            ) : (
-              <PasskeySignIn />
-            )}
+            <PasskeySignIn />
             <a className={styles.projectLink} href="https://github.com/ah100101/printswarm#readme">
               Read more on GitHub <ArrowUpRight size={16} aria-hidden="true" />
             </a>
@@ -67,7 +60,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           </p>
         </section>
         <figure className={styles.example} aria-label="Example of a printed note">
-          <Slip document={exampleNote} printer={{ icon: "pip", color: "blue" }} />
+          <PaperSlip document={exampleNote} printer={{ icon: "pip", color: "blue" }} />
         </figure>
       </div>
     </main>

@@ -6,9 +6,12 @@ import postgres from "postgres";
 
 import { virtualPrintersEnabled } from "../lib/environment.ts";
 
-// Each environment migrates its own database. Production has one, and every preview shares another.
+// Each environment migrates its own database: production's, the one every preview shares, and the development one.
 const url = process.env.DATABASE_URL_UNPOOLED;
-if (!url) throw new Error("Set DATABASE_URL_UNPOOLED to the direct Postgres connection string for migrations");
+if (!url)
+  throw new Error(
+    "Set DATABASE_URL_UNPOOLED to the direct Postgres connection string for migrations. Locally, `pnpm dev` pulls the development database's into .env.local.",
+  );
 
 const client = postgres(url, { max: 1 });
 try {

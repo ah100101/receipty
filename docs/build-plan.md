@@ -69,9 +69,11 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 
 | Question | Decision |
 | --- | --- |
-| Database | Two Neon databases: production's, and one shared by every preview. Each environment's build migrates its own. |
+| Database | Three Neon branches: production, `preview` shared by every preview, and `development` for local work. Each deployment's build migrates its own environment's; `pnpm dev` migrates `development`. |
+| Local development | `pnpm dev` pulls Vercel's Development values into `.env.local`, migrates the development branch and runs `vercel dev --local --listen 3417` as `dev:all`. `vercel dev` refuses a `dev` script that calls it. `.env.local` holds Development values only. Preview and production values live only in Vercel, and hosted operator commands take them from the shell. |
+| Deployment Protection | Production stays behind Vercel's login for now. The app and Eve send the project's automation bypass when calling themselves if the project has one, so turning protection off needs no code change. Previews require the bypass. |
 | Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
-| Routes | Live routes are in `app/(web)/(app)/`. Fixture screens are in `app/(web)/(review)/`, and one is deleted when its live version ships. |
+| Routes | Live routes are in `app/(web)/(app)/`. The fixture prototype and `PRINTSWARM_PROTOTYPE` are removed; the tag `prototype-v1` keeps their designs. |
 | Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
 | Deadlines and Blob | A reply deadline closes on the sender's printer's next poll, so no Vercel Workflow runs in the app (see the reply rows below). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
 | Quiet hours | A daily range in the printer's own time zone, which is taken from the browser that saves it. The board is not offered a slip that carries a document while the range is running. A claim or invitation slip has no document and prints at once, because someone at the printer just asked for it. |
@@ -246,7 +248,7 @@ Build:
 
 Delete: `lib/queue-request.ts`, `lib/print-queue.ts`, `publishPendingClaim`, the `pending_receipt` column, `app/api/bench/receipt/route.ts`, the hosted-queue and preview-isolation scripts, and the `@vercel/oidc` dependency.
 
-Done when `pnpm dev:printers` prints a claim slip on a virtual printer with no Vercel login, and the desk printer prints one from production. The first half is checked. The desk printer check waits for the operator.
+Done when `pnpm dev` prints a claim slip on a virtual printer, and the desk printer prints one from production. The first half is checked. The desk printer check waits for the operator.
 
 ### Step 2. REST print API (done)
 

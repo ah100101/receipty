@@ -37,7 +37,7 @@ For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-
 
 ## Develop with a virtual printer
 
-Run `pnpm dev:printers` and open `http://localhost:3417/dev/printers`. It needs no Vercel login and no internet connection. Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
+Run `pnpm dev` and open `http://localhost:3417/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
 
 ## Print from a script
 

@@ -50,15 +50,25 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000/setup for the hardware setup page. The full-mode welcome is at http://localhost:3000. Run `curl -fsS http://localhost:3000/api/health` to check the web process. This route reports the web service only. To test a production build, stop the dev server, then run `pnpm typecheck && pnpm build && pnpm start`. The scaffold runs locally without model credentials or a database.
+Run `vercel login` and `vercel link` once first. `pnpm dev` then does three things:
+
+1. `vercel env pull` writes the project's Development values into the gitignored root `.env.local`. This also renews the 12-hour Vercel OIDC token that AI Gateway and Blob use.
+2. `pnpm db:migrate` brings the development database, the Neon `development` branch, up to date. Previews and production migrate in their builds.
+3. `pnpm dev:all` runs `vercel dev --local --listen 3417`. It starts the web app and the Eve agent as `vercel.ts` describes them and routes `/eve/v1/*` to Eve. `vercel dev` refuses to start when the `dev` script itself calls it, so that call lives in `dev:all`.
+
+The port is fixed because Development's `PRINTSWARM_SERVICE_ORIGIN` is `http://localhost:3417`, and passkeys, device signatures and printed links bind to it.
+
+`.env.local` holds Development values only. Preview and production values live only in the Vercel project. `pnpm dev`, `pnpm build` and `pnpm db:migrate` read `.env.local`, so another environment's values there would reach its database. Hosted commands take their values from the shell instead: see [Hosted operator values](#hosted-operator-values).
+
+Open http://localhost:3417 for the full-mode welcome, http://localhost:3417/setup for the hardware setup page and http://localhost:3417/dev/printers for virtual printers. Run `curl -fsS http://localhost:3417/api/health` to check the web service.
 
 ## Claim a printer and sign back in
 
-1. Run `pnpm dev:household` from the repository root. This starts the live full-mode app with the local printer station, persistent embedded Postgres, and a local auth secret. It runs the web app and the Eve agent together through `vercel dev --local`, as `vercel.ts` describes them. Set `PRINTSWARM_MODE=service` to exercise the setup-page entry instead.
-2. Open the localhost station URL printed by the command, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
+1. Run `pnpm dev` from the repository root.
+2. Open http://localhost:3417/dev/printers, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
 4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
-5. For a live deployment, set `PRINTSWARM_PROTOTYPE=0`, a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin. A preview uses its branch URL as its origin instead, and every build migrates its own environment's database. The Vercel project's root directory is the repository root, because `vercel.ts` deploys two services. Full mode also needs the settings in [Chat with Eve](#chat-with-eve).
+5. For a live deployment, set a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin. A preview uses its branch URL as its origin instead, and every build migrates its own environment's database. The Vercel project's root directory is the repository root, because `vercel.ts` deploys two services. Full mode also needs the settings in [Chat with Eve](#chat-with-eve).
 
 For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
@@ -72,8 +82,7 @@ The claim lives for 30 minutes. A replacement invalidates the earlier slip. The 
 
 Eve is the built-in agent. In full mode each member has a private chat with each of their printers at `/printers/PRINTER_ID`, and the printer console links to it.
 
-1. Run `pnpm dev:household` and claim a virtual printer as above.
-2. Give the agent a model credential, or Eve cannot answer. Either set `AI_GATEWAY_API_KEY` in your shell, or in a directory linked to a Vercel project run `vercel env pull` and export the `VERCEL_OIDC_TOKEN` it writes.
+1. Run `pnpm dev` and claim a virtual printer as above. Eve reaches AI Gateway with the Vercel OIDC token that `pnpm dev` pulls.
 3. Open the chat and ask for a slip. The page shows the slip and counts down five seconds. **Stop** keeps it off the paper.
 4. Ask Eve to send a slip to a group, or to add tasks to a list. A slip for other people waits on a card until you press **Print to N printers**.
 
@@ -130,7 +139,7 @@ An agent cannot log in to Vercel, so Deployment Protection has to be off for the
 
 ## Test a pull request on its preview
 
-Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full`, `PRINTSWARM_VIRTUAL_PRINTERS=1`, `BLOB_STORE_ID` (the private Blob store's ID) and `VERCEL_FORCE_NO_BUILD_CACHE=1`. Leave `PRINTSWARM_PROTOTYPE` unset. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
+Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full`, `PRINTSWARM_VIRTUAL_PRINTERS=1`, `BLOB_STORE_ID` (the private Blob store's ID) and `VERCEL_FORCE_NO_BUILD_CACHE=1`. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
 
 1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
 2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
@@ -149,9 +158,25 @@ pnpm verify:device-auth
 
 The command builds Next.js and runs two software printer identities against the production handlers over HTTPS on loopback. It starts a temporary PostgreSQL cluster, trusts a temporary certificate inside the test client, and removes the database and certificate when the run finishes. The test issues and revokes grants through the operator CLI using credentials for that temporary database. A passing run prints four PASS lines. The expiry checks advance the stored deadlines in the test database.
 
+## Hosted operator values
+
+Commands that act on a hosted deployment read its values from the shell, never from a file. `.env.local` holds development values, and a hosted command must fail rather than reach the development database. Enter the values for one terminal session. `read -rs` keeps each one off the screen and out of shell history:
+
+```sh
+for name in PRINTSWARM_SERVICE_ORIGIN DATABASE_URL DATABASE_URL_UNPOOLED VERCEL_AUTOMATION_BYPASS_SECRET; do
+  printf '%s: ' "$name"; read -rs value; export "$name=$value"; echo
+done; unset value
+```
+
+- `PRINTSWARM_SERVICE_ORIGIN`: the deployment's canonical HTTPS origin.
+- `DATABASE_URL` and `DATABASE_URL_UNPOOLED`: the pooled and direct connection strings for that environment's branch, from the Neon console. Vercel stores them as sensitive and cannot show them.
+- `VERCEL_AUTOMATION_BYPASS_SECRET`: the project's Protection Bypass for Automation, under Deployment Protection in the Vercel project settings.
+
+Close the terminal when you finish.
+
 ## Verify device authentication on a hosted deployment
 
-From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations. Set `PRINTSWARM_SERVICE_ORIGIN` to the canonical HTTPS origin and `DATABASE_URL_UNPOOLED` to that deployment’s database in the gitignored root `.env.local`. All hosted tests run with Vercel Deployment Protection enabled. Set `VERCEL_AUTOMATION_BYPASS_SECRET` on the process that connects to Vercel. This includes health checks and requests that deliberately omit Printswarm device credentials to check for HTTP 401. The Mac sends the bypass header to that origin and refuses redirects.
+From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations, with the [hosted operator values](#hosted-operator-values) set. All hosted tests run with Vercel Deployment Protection enabled. Set `VERCEL_AUTOMATION_BYPASS_SECRET` on the process that connects to Vercel. This includes health checks and requests that deliberately omit Printswarm device credentials to check for HTTP 401. The Mac sends the bypass header to that origin and refuses redirects.
 
 The test creates two temporary registrations through the operator CLI, enrolls both software printers, checks grant and challenge reuse, and waits five minutes for natural session expiry. It renews sessions, revokes one device while the other still polls, and removes the registrations it created. A passing run prints three PASS lines and a cleanup count. This exercises the empty-queue API and requires no hardware.
 
@@ -179,7 +204,7 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 
    ```sh
    GRANT_FILE="$(dirname "$NODE_EXTRA_CA_CERTS")/board-grant.json"
-   (umask 077; cd apps/web && node --env-file=../../.env.local scripts/device-admin.ts grant > "$GRANT_FILE")
+   (umask 077; cd apps/web && node scripts/device-admin.ts grant > "$GRANT_FILE")
    ```
 
    With the Rongta powered and its USB cable on OTG, run the installer using the canonical hosted origin for `HOSTED_ORIGIN`:
@@ -194,14 +219,14 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 
    ```sh
    DEVICE_ID="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).deviceId' "$GRANT_FILE")"
-   (cd apps/web && node --env-file=../../.env.local scripts/device-admin.ts revoke "$DEVICE_ID")
+   (cd apps/web && node scripts/device-admin.ts revoke "$DEVICE_ID")
    ```
 
    Stop the relay with Ctrl-C to close the port and remove its TLS files. A future relay run requires reprovisioning the board with the new CA.
 
 ## Flash the desk board for protected Vercel tests
 
-Create a dedicated **Protection Bypass for Automation** in the Printswarm Vercel project. Give it a recognizable name so it can be revoked independently. Save its value as `PRINTSWARM_BENCH_BYPASS_SECRET` in the gitignored root `.env.local`. The operator’s existing bypass continues to serve the Mac tooling.
+Create a dedicated **Protection Bypass for Automation** in the Printswarm Vercel project. Give it a recognizable name so it can be revoked independently. Enter it as `PRINTSWARM_BENCH_BYPASS_SECRET` in the shell you flash from, the same way as the [hosted operator values](#hosted-operator-values). Do not save it in a file. The project’s main bypass continues to serve the Mac tooling.
 
 Use a candidate bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`, a fresh signed enrollment file, and a trusted CA for the deployment. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact. `HOSTED_ORIGIN` is the canonical service origin used to verify its signature. If they match, omit `--service-url`.
 
@@ -219,7 +244,7 @@ After boot or power loss the board reads its desk bypass from the provisioning p
 2. Create a script token for it and print a note with the commands in [Print from a script](#print-from-a-script). Put a unique word in the note.
 3. Match the word to the cut slip, then reset the board. Confirm a new session and an empty poll after reboot, and that the job reads `usb_accepted`.
 
-To test a lost acknowledgment, start the relay with `cd apps/web && node --env-file=../../.env.local scripts/bench-hosted-relay.mjs --drop-first-ack`. Print one note for the board. The relay closes the connection on the first acknowledgment matching the downloaded lease, before sending it upstream. Keep the board powered. After the two-minute lease, look for a second download, the same note on both cut slips, a successful acknowledgment, and then an empty poll.
+To test a lost acknowledgment, start the relay with `cd apps/web && node scripts/bench-hosted-relay.mjs --drop-first-ack`. Print one note for the board. The relay closes the connection on the first acknowledgment matching the downloaded lease, before sending it upstream. Keep the board powered. After the two-minute lease, look for a second download, the same note on both cut slips, a successful acknowledgment, and then an empty poll.
 
 ## Power-cycle the Rongta while the ESP32 stays online
 

@@ -3,7 +3,7 @@ import { useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUp, Check, ChevronRight, ListFilter, LockKeyhole, Printer as PrintIcon, Trash2, Users } from "lucide-react";
-import { Choice } from "@/components/printswarm/common";
+import { Choice } from "./common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";

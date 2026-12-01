@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Avatar } from "@/components/printswarm/identity";
+import { Avatar } from "./identity";
 
 export type FeedEntry = {
   id: string;

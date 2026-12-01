@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import type { ReactNode } from "react";
-import { PrinterTile } from "@/components/printswarm/identity";
+import { PrinterTile } from "./identity";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";

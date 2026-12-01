@@ -22,15 +22,15 @@ export function mcpEndpoint(): string {
 }
 
 /**
- * The secret this deployment sends, as x-vercel-protection-bypass, to call its own address.
- * Only a preview needs it, because a preview sits behind Vercel's login.
+ * The secret this deployment sends, as x-vercel-protection-bypass, to call its own address through
+ * Vercel's login. Previews are always behind it, so they must have one. Production sends it when
+ * the project has one, so production works the same with Deployment Protection on or off.
  */
 export function ownProtectionBypass(): string | undefined {
-  if (process.env.VERCEL_ENV !== "preview") return undefined;
-  const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  if (!protectionBypass)
+  const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
+  if (process.env.VERCEL_ENV === "preview" && !protectionBypass)
     throw new Error("Create a Protection Bypass for Automation secret in the Vercel project so this preview can call itself");
-  return protectionBypass;
+  return process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production" ? protectionBypass : undefined;
 }
 
 /**
@@ -39,14 +39,6 @@ export function ownProtectionBypass(): string | undefined {
  */
 export function fullModeEnabled(): boolean {
   return process.env.PRINTSWARM_MODE === "full";
-}
-
-/** Fixture screens for design review. They never run in production. */
-export function prototypeEnabled(): boolean {
-  const enabled = process.env.PRINTSWARM_PROTOTYPE === "1";
-  if (enabled && process.env.VERCEL_ENV === "production")
-    throw new Error("PRINTSWARM_PROTOTYPE must be disabled in production");
-  return enabled;
 }
 
 /** Software printers for development and previews. They can enroll devices without an operator, so they never run in production. */

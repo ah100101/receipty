@@ -1,5 +1,4 @@
 "use server";
-import { prototypeEnabled } from "@/lib/environment";
 import { messageAudienceSchema } from "@/lib/household/message-limits";
 import { describeMessageAudience } from "@/lib/household/messages";
 import { householdSession } from "@/lib/household/session";
@@ -12,7 +11,7 @@ import { restartAgentThread, signThreadAccessToken } from "./threads";
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 async function signedInMember(printerId: unknown) {
-  if (prototypeEnabled() || typeof printerId !== "string" || !uuidPattern.test(printerId)) return null;
+  if (typeof printerId !== "string" || !uuidPattern.test(printerId)) return null;
   const session = await householdSession();
   return session ? { userId: session.user.id, name: session.user.name, printerId } : null;
 }

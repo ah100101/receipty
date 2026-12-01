@@ -6,7 +6,8 @@
     "node": "24.x || 26.x"
   },
   "scripts": {
-    "dev": "pnpm --filter @printswarm/web dev",
+    "dev": "vercel env pull --yes && pnpm db:migrate && pnpm dev:all",
+    "dev:all": "vercel dev --local --listen 3417",
     "build": "pnpm --filter @printswarm/web build",
     "start": "pnpm --filter @printswarm/web start",
     "typecheck": "pnpm --filter @printswarm/web typecheck && tsc --noEmit",
@@ -18,9 +19,7 @@
     "db:migrate": "pnpm --filter @printswarm/web db:migrate",
     "verify:device-auth:hosted": "pnpm --filter @printswarm/web verify:device-auth:hosted",
     "bench:hosted-relay": "pnpm --filter @printswarm/web bench:hosted-relay",
-    "dev:printers": "pnpm --filter @printswarm/web dev:printers",
     "test:printers": "pnpm --filter @printswarm/web test:printers",
-    "dev:household": "pnpm --filter @printswarm/web dev:household",
     "verify:household": "pnpm --filter @printswarm/web verify:household"
   },
   "dependencies": {

@@ -1,12 +1,12 @@
 # Static web app plan
 
-**Status.** This plan was completed. It describes the fixture prototype as tagged `prototype-v1`. Screens that have gone live were removed from the prototype, and the browser walkthrough script was retired with them. The current build order is in the [build plan](build-plan.md).
+**Status.** This plan was completed. It describes the fixture prototype as tagged `prototype-v1`. The prototype, its `PRINTSWARM_PROTOTYPE` flag and its remaining fixture screens have since been removed from the app. Check out the tag to see them. The current build order is in the [build plan](build-plan.md).
 
 Build the Printswarm web app as a clickable, static prototype inside `apps/web`, so we can review real pages on a phone and a laptop before any of it is wired to accounts, Neon, Queues or Eve. Every screen follows the [Paper Route design language](design.md) and the [product scope](product-scope.md). The canvas mockups are a starting point, not the spec. When a page disagrees with the scope, the scope wins and `design.md` gets updated.
 
 **Implementation status** — All seven phases are implemented on `paper-route-static-app`. The full-mode homepage welcomes visitors at `/` and opens their workspace through simulated passkey sign-in. Open `/printers/pip` for the private chat, `/groups/friday-friends` for the print feed, or `/review/slips` for all 13 paper designs.
 
-For a local review, set `PRINTSWARM_PROTOTYPE=1` in the repository root’s `.env.local` and run `pnpm dev`. The browser walkthroughs run against a running app with `pnpm verify:prototype`. Install Chromium once with `pnpm --filter @printswarm/web exec playwright install chromium`, or set `PRINTSWARM_BROWSER_CHANNEL=chrome` to use installed Chrome. Set `PRINTSWARM_REVIEW_URL` to test a different origin.
+At the tag, a local review set `PRINTSWARM_PROTOTYPE=1` in the repository root’s `.env.local` and ran `pnpm dev`.
 
 The walkthroughs simulate passkeys and use locally held fixtures. Real phone camera permissions, iOS Safari and scanning printed QRs still need a device walkthrough.
 

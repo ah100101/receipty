@@ -1,4 +1,3 @@
-import type { Group, Printer } from "@/lib/prototype/fixtures";
 const glyphs: Record<string, string> = {
   pip: "M1 2h6v4H1zM2 1h1v1H2zm3 0h1v1H5zM2 6h1v1H2zm3 0h1v1H5zM2 3v1h1V3zm3 0v1h1V3z",
   biscuit: "M2 1h4v1h1v4H6v1H2V6H1V2h1zM2 3v1h1V3zm2-1v1h1V2zm1 3v1h1V5z",
@@ -12,7 +11,7 @@ export function PrinterTile({
   size = 24,
   held = false,
 }: {
-  printer: Pick<Printer, "color" | "icon">;
+  printer: { color: string; icon: string };
   size?: 20 | 24 | 28 | 40;
   held?: boolean;
 }) {
@@ -27,25 +26,6 @@ export function PrinterTile({
       <svg viewBox="0 0 8 8" shapeRendering="crispEdges">
         <path d={glyphs[printer.icon]} fill="currentColor" fillRule="evenodd" />
       </svg>
-    </span>
-  );
-}
-export function PrinterName({ printer }: { printer: Printer }) {
-  return <span className="font-printer">{printer.name}</span>;
-}
-export function GroupMosaic({ group, printers }: { group: Group; printers: Printer[] }) {
-  if (group.image)
-    return <img className="mosaic" src={group.image} alt="" width="28" height="28" />;
-  return (
-    <span className="mosaic" aria-hidden="true">
-      {Array.from({ length: 4 }, (_, i) => (
-        <i
-          key={i}
-          data-color={
-            printers.find((p) => p.id === group.printerIds[i % group.printerIds.length])?.color
-          }
-        />
-      ))}
     </span>
   );
 }

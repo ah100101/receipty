@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { PrinterTile } from "@/components/printswarm/identity";
+import { PrinterTile } from "./identity";
 import { memberPrinters } from "@/lib/household/membership";
 import { requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";

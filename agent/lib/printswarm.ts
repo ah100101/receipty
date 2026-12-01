@@ -51,13 +51,13 @@ export function callPrintService(route: string, body: unknown, abortSignal?: Abo
     authorization: "Bearer " + derivedSecret("printswarm agent service"),
     "content-type": "application/json",
   };
-  // A preview sits behind Vercel Deployment Protection, which this server-to-server call has to pass.
-  if (process.env.VERCEL_ENV === "preview") {
-    const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-    if (!protectionBypass)
-      throw new Error("A preview needs a Protection Bypass for Automation secret so the agent can reach the app");
+  // Vercel's Deployment Protection covers previews always, and production while it is turned on.
+  // This call passes it with the project's automation bypass whenever the project has one.
+  const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
+  if (process.env.VERCEL_ENV === "preview" && !protectionBypass)
+    throw new Error("A preview needs a Protection Bypass for Automation secret so the agent can reach the app");
+  if (protectionBypass && (process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production"))
     headers["x-vercel-protection-bypass"] = protectionBypass;
-  }
   return fetch(serviceOrigin() + "/api/agent/" + route, {
     method: "POST",
     headers,

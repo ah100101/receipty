@@ -13,12 +13,10 @@
     "bench:device": "next build && node scripts/bench-device.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=../../.env.local scripts/migrate.mjs",
-    "verify:device-auth:hosted": "node --env-file-if-exists=../../.env.local scripts/verify-hosted-device-auth.mjs",
-    "bench:hosted-relay": "node --env-file-if-exists=../../.env.local scripts/bench-hosted-relay.mjs",
-    "dev:printers": "node scripts/dev-printers.mjs",
+    "verify:device-auth:hosted": "node scripts/verify-hosted-device-auth.mjs",
+    "bench:hosted-relay": "node scripts/bench-hosted-relay.mjs",
     "test:printers": "node --test scripts/test-virtual-printer.mjs",
     "build:next": "next build",
-    "dev:household": "node scripts/dev-printers.mjs --household",
     "verify:household": "pnpm build && node scripts/verify-household.mjs"
   },
   "dependencies": {

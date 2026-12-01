@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Shuffle, Check } from "lucide-react";
-import { PrinterTile } from "@/components/printswarm/identity";
+import { PrinterTile } from "./identity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";

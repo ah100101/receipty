@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2", "python-dotenv==1.2.1"]
+# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2"]
 # ///
 """Install Printswarm on an 8 MB ESP32-S3 USB-host board over its UART port."""
 import argparse
@@ -17,7 +17,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import esptool
-from dotenv import dotenv_values
 from firmware_bundle import SHIPPED, read_bundle
 from serial.tools import list_ports
 
@@ -92,10 +91,8 @@ def main():
                     parser.error("Choose a firmware bundle with persisted test-bypass support")
                 variable = "PRINTSWARM_BENCH_BYPASS_SECRET"
                 bypass = os.environ.get(variable)
-                if bypass is None:
-                    bypass = dotenv_values(ROOT / ".env.local", interpolate=False).get(variable)
                 if not bypass or not re.fullmatch(r"[A-Za-z0-9]{32}", bypass):
-                    parser.error(f"Set {variable} to the dedicated 32-character Vercel automation bypass")
+                    parser.error(f"Set {variable} in this shell to the dedicated 32-character Vercel automation bypass")
                 fields["bench_url"] = args.test_flash.rstrip("/")
                 fields["bench_bypass"] = bypass
             if args.bench_relay_url:

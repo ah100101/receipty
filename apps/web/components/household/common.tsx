@@ -11,8 +11,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
-import { PageHeader } from "./shell-parts";
-import { ReviewLink } from "./review";
 export function Confirm({
   trigger,
   triggerLabel,
@@ -70,24 +68,5 @@ export function Choice({
         {children}
       </NativeSelect>
     </label>
-  );
-}
-export function Unavailable({
-  message = "Choose one of your printers or groups in navigation.",
-  home,
-}: {
-  message?: string;
-  home?: string;
-}) {
-  return (
-    <>
-      <PageHeader title="Access unavailable" />
-      <div className="content">
-        <p>{message}</p>
-        <ReviewLink className="text-link" href={home ?? "/account"}>
-          Open {home ? "printer console" : "account"}
-        </ReviewLink>
-      </div>
-    </>
   );
 }

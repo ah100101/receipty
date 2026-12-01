@@ -5,7 +5,7 @@ import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { useRouter } from "next/navigation";
 import { KeyRound, LogOut, Plus, Printer } from "lucide-react";
-import { Choice, Confirm } from "@/components/printswarm/common";
+import { Choice, Confirm } from "./common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

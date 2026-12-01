@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera as CameraIcon } from "lucide-react";
-import { Choice } from "@/components/printswarm/common";
+import { Choice } from "./common";
 import { Button } from "@/components/ui/button";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@/lib/household/message-limits";

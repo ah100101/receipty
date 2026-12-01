@@ -1,7 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
 import { refresh } from "next/cache";
-import { fullModeEnabled, prototypeEnabled } from "@/lib/environment";
+import { fullModeEnabled } from "@/lib/environment";
 import { messageAudienceSchema } from "@/lib/household/message-limits";
 import { fullModeMember } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
@@ -33,7 +33,7 @@ export async function printBoothStripAction(
 
 /** Exchanges the paper's secret for a cookie that opens this keepsake for its first 48 hours. */
 export async function claimKeepsakeAccessAction(keepsakeId: string, secret: string): Promise<boolean> {
-  if (prototypeEnabled() || !fullModeEnabled() || !isUuid(keepsakeId) || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret))
+  if (!fullModeEnabled() || !isUuid(keepsakeId) || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret))
     return false;
   const cookie = await claimGuestAccess(keepsakeId, secret);
   if (!cookie) return false;

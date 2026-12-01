@@ -2,7 +2,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { householdUser, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
-import { prototypeEnabled } from "@/lib/environment";
 import { problem } from "@/lib/print/http";
 import { fromAgentService } from "./credentials";
 
@@ -21,7 +20,6 @@ export async function readAgentServiceRequest<Schema extends z.ZodType>(
   request: Request,
   schema: Schema,
 ): Promise<z.infer<Schema> | Response> {
-  if (prototypeEnabled()) return new Response(null, { status: 404 });
   if (!fromAgentService(request))
     return problem(401, "Unauthorized", { detail: "Only the agent service may call this route." });
   let json: unknown;

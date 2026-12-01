@@ -259,7 +259,7 @@ Nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion
 - Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card` and `--popover` are `--slip`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, and `--radius` is 20 px. Remove shadcn's default shadows.
 - Add the type roles as Tailwind utilities (`text-title`, `text-section`, `text-body`, `text-meta`, `font-printer`, `font-slip`). Do not use raw `text-sm` or `text-lg` in product code.
 - Controls come from shadcn/ui. The Eve thread uses shadcn AI Elements, which reads the same variables. [UI SDK](https://ui-sdk.dev) can replace individual controls later where its Agent Bridge is needed. Each control comes from exactly one library.
-- Build the Printswarm components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`, `ApprovalCard`) on those primitives. Keep them in `components/printswarm/`.
+- Build the Printswarm components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`, `ApprovalCard`) on those primitives. Keep them in `components/household/`.
 - `Slip` should render from the same document JSON the print API accepts, so the on-screen preview and the paper match.
 - Light theme only for the gift release. Do not add a theme switcher.
 

@@ -1,6 +1,5 @@
 "use server";
 import { headers } from "next/headers";
-import { prototypeEnabled } from "@/lib/environment";
 import { householdSession } from "@/lib/household/session";
 import { createScriptToken, maximumGrantLabelCharacters, revokePrinterGrant } from "./grants";
 import { approveMcpConnection, declineMcpConnection } from "./mcp-connection";
@@ -13,7 +12,6 @@ export type CreateScriptTokenResult =
 
 /** Creates a script token for one of the signed-in person's printers. The token is returned this once. */
 export async function createScriptTokenAction(printerId: string, displayLabel: string): Promise<CreateScriptTokenResult> {
-  if (prototypeEnabled()) return { outcome: "refused", reason: "Tokens are unavailable in the prototype." };
   if (typeof printerId !== "string" || !uuidPattern.test(printerId) || typeof displayLabel !== "string")
     return { outcome: "refused", reason: "This request is not valid." };
   const label = displayLabel.trim();
@@ -41,7 +39,6 @@ export async function approveMcpConnectionAction(
   printerId: string,
 ): Promise<McpConnectionDecision> {
   if (
-    prototypeEnabled() ||
     typeof signedOAuthQuery !== "string" ||
     typeof printerId !== "string" ||
     !uuidPattern.test(printerId)
@@ -55,7 +52,7 @@ export async function approveMcpConnectionAction(
 
 /** Refuses an MCP client's request. `continueAt` hands the browser back to the client with the refusal. */
 export async function declineMcpConnectionAction(signedOAuthQuery: string): Promise<McpConnectionDecision> {
-  if (prototypeEnabled() || typeof signedOAuthQuery !== "string")
+  if (typeof signedOAuthQuery !== "string")
     return { outcome: "refused", reason: "This request is not valid." };
   if (!(await householdSession())) return { outcome: "refused", reason: "Sign in again to continue." };
   const continueAt = await declineMcpConnection(signedOAuthQuery, await headers());
@@ -64,7 +61,7 @@ export async function declineMcpConnectionAction(signedOAuthQuery: string): Prom
 
 /** True when the signed-in person owned the token or connection and it is now revoked. */
 export async function revokePrinterGrantAction(printerGrantId: string): Promise<boolean> {
-  if (prototypeEnabled() || typeof printerGrantId !== "string" || !uuidPattern.test(printerGrantId)) return false;
+  if (typeof printerGrantId !== "string" || !uuidPattern.test(printerGrantId)) return false;
   const session = await householdSession();
   return !!session && revokePrinterGrant({ userId: session.user.id }, printerGrantId);
 }

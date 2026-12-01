@@ -45,7 +45,6 @@ const env = {
   ...process.env,
   DATABASE_URL: url,
   DATABASE_URL_UNPOOLED: url,
-  PRINTSWARM_PROTOTYPE: "0",
   PRINTSWARM_MODE: "service",
   PRINTSWARM_SERVICE_ORIGIN: origin,
   BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),

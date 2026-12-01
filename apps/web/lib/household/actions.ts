@@ -1,7 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
 import { householdSession } from "./session";
-import { fullModeEnabled, prototypeEnabled, serviceOrigin } from "@/lib/environment";
+import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
 import { memberPrinters } from "./membership";
 import type { PrinterIdentity, QuietHours } from "./printer-identity";
@@ -10,7 +10,6 @@ import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern }
 
 export async function prepareSignup(id: string, secret: string, name: string) {
   if (
-    prototypeEnabled() ||
     typeof name !== "string" ||
     !name.trim() ||
     name.trim().length > 80 ||
@@ -34,7 +33,6 @@ export async function prepareSignup(id: string, secret: string, name: string) {
 
 export async function confirmClaim(id: string, secret: string) {
   if (
-    prototypeEnabled() ||
     typeof id !== "string" ||
     typeof secret !== "string" ||
     !/^[\w-]{43}$/.test(secret)
@@ -55,7 +53,6 @@ export async function signInDestination() {
 
 export async function printMemberInvite(periodId: string, requestId: string) {
   if (
-    prototypeEnabled() ||
     typeof periodId !== "string" ||
     !uuidPattern.test(periodId) ||
     typeof requestId !== "string" ||
@@ -67,7 +64,7 @@ export async function printMemberInvite(periodId: string, requestId: string) {
 }
 
 export async function leavePrinter(periodId: string) {
-  if (prototypeEnabled() || typeof periodId !== "string" || !uuidPattern.test(periodId)) return false;
+  if (typeof periodId !== "string" || !uuidPattern.test(periodId)) return false;
   const session = await householdSession();
   return !!session && leaveMembership(periodId, session.user.id);
 }
@@ -75,7 +72,6 @@ export async function leavePrinter(periodId: string) {
 /** Saves a printer's name, icon, colour and voice for one of its members. */
 export async function savePrinterIdentityAction(printerId: string, identity: PrinterIdentity): Promise<boolean> {
   if (
-    prototypeEnabled() ||
     typeof printerId !== "string" ||
     !uuidPattern.test(printerId) ||
     typeof identity?.name !== "string" ||
@@ -89,7 +85,6 @@ export async function savePrinterIdentityAction(printerId: string, identity: Pri
 /** Sets a printer's quiet hours, or clears them with null. */
 export async function saveQuietHoursAction(printerId: string, quietHours: QuietHours | null): Promise<boolean> {
   if (
-    prototypeEnabled() ||
     typeof printerId !== "string" ||
     !uuidPattern.test(printerId) ||
     (quietHours !== null &&
