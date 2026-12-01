@@ -10,7 +10,7 @@ import { submitPrintJob } from "./submit";
 // The route verifies the access token and resolves the printer before a request reaches this file.
 
 const serverInstructions =
-  "Printswarm prints on one thermal receipt printer that its owner connected. " +
+  "Receipty prints on one thermal receipt printer that its owner connected. " +
   "A slip is 72 mm wide, black on white, and as long as its content. " +
   "Paper cannot be taken back, so preview a slip first when its layout matters.";
 
@@ -50,7 +50,7 @@ function renderFailure(error: unknown) {
 }
 
 function createPrintServer(authority: PrinterGrantAuthority): McpServer {
-  const server = new McpServer({ name: "printswarm", version: "1.0.0" }, { instructions: serverInstructions });
+  const server = new McpServer({ name: "receipty", version: "1.0.0" }, { instructions: serverInstructions });
 
   server.registerTool(
     "preview_document",

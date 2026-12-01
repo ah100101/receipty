@@ -22,7 +22,7 @@ export function createTestPrinterClient(origin, env, bypassSecret, transportOrig
       signal: AbortSignal.timeout(10000) });
   }
   function proof(printer, operation, nonce) {
-    const message = ["printswarm-v1", origin, operation, printer.deviceId, nonce].join("\n");
+    const message = ["receipty-v1", origin, operation, printer.deviceId, nonce].join("\n");
     return sign("sha256", Buffer.from(message), printer.privateKey).toString("base64url");
   }
   function enrollment(printer) {

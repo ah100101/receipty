@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { maximumTagCharacters, maximumTaskCharacters, tagPattern } from "../../apps/web/lib/household/todo-limits";
-import { actingMember, callPrintService, printServiceError } from "../lib/printswarm";
+import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
 
 export default defineTool({
   description:

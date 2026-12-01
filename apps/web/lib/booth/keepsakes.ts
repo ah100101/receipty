@@ -181,12 +181,12 @@ export async function printBoothStrip(
 // Guest access. Opening the code exchanges the paper's secret for a cookie that opens this one
 // keepsake until its 48 hours are up. The secret itself never leaves the browser's address bar.
 
-const guestCookiePrefix = "printswarm_keepsake_";
+const guestCookiePrefix = "receipty_keepsake_";
 
 function guestSignature(keepsakeId: string, until: number) {
   const authSecret = process.env.BETTER_AUTH_SECRET;
   if (!authSecret || authSecret.length < 32) throw new Error("Set BETTER_AUTH_SECRET to a random secret of at least 32 characters.");
-  const key = createHmac("sha256", authSecret).update("printswarm keepsake guest access").digest();
+  const key = createHmac("sha256", authSecret).update("receipty keepsake guest access").digest();
   return createHmac("sha256", key).update(`${keepsakeId}.${until}`).digest("base64url");
 }
 

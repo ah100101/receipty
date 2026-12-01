@@ -1,12 +1,12 @@
-# Printswarm architecture
+# Receipty architecture
 
-Printswarm is one self-hostable print service in a Next.js app, with one Vercel project, one HTTPS origin and one Neon Postgres database per installation. The conversation-first web app is an optional client of this service. A person can use their own agent for the lifetime of the printer. The [build plan](build-plan.md) lists what is built and what comes next.
+Receipty is one self-hostable print service in a Next.js app, with one Vercel project, one HTTPS origin and one Neon Postgres database per installation. The conversation-first web app is an optional client of this service. A person can use their own agent for the lifetime of the printer. The [build plan](build-plan.md) lists what is built and what comes next.
 
 ## Who chooses what
 
 | Who | Path from setup to first print |
 | --- | --- |
-| Gift recipient using Printswarm | Follow the offline Wi-Fi slip, scan the online claim slip, register a passkey and open a private conversation with the named printer. A group is optional. |
+| Gift recipient using Receipty | Follow the offline Wi-Fi slip, scan the online claim slip, register a passkey and open a private conversation with the named printer. A group is optional. |
 | Person bringing their own agent | Use the same claim or join an existing printer. Choose **Connect my agent**, add the installation's MCP URL in the client, authorize one printer and ask the client to print. This path exists in both deployment modes. |
 | Independent operator | Deploy their own instance, configure its origin and database, and flash supported boards using the prebuilt installer and an enrollment grant from that instance. Each installation controls its own users, grants and devices. |
 
@@ -14,8 +14,8 @@ The operator selects the deployment mode. Each person selects their own client.
 
 | Server setting | Routes and dependencies |
 | --- | --- |
-| `PRINTSWARM_MODE=service` | The root opens a small printer console for claims, passkeys, connections, revocation, printer status and recent jobs. REST, remote MCP, the renderer and device routes operate with zero AI credentials. Full-mode routes are disabled on the server. |
-| Full mode, the default (`PRINTSWARM_MODE` unset) | Serves the same console and APIs alongside private Eve chats, people and group feeds, Photo Booth, Camera and To-dos. Changing an installation to full mode on the same origin and database preserves claims and grants. |
+| `RECEIPTY_MODE=service` | The root opens a small printer console for claims, passkeys, connections, revocation, printer status and recent jobs. REST, remote MCP, the renderer and device routes operate with zero AI credentials. Full-mode routes are disabled on the server. |
+| Full mode, the default (`RECEIPTY_MODE` unset) | Serves the same console and APIs alongside private Eve chats, people and group feeds, Photo Booth, Camera and To-dos. Changing an installation to full mode on the same origin and database preserves claims and grants. |
 
 ## Data flow
 

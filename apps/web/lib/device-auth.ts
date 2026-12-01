@@ -39,7 +39,7 @@ function validProof(publicKey: unknown, signature: unknown, operation: string, d
   }
   if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return false;
   if (key.export({ format: "der", type: "spki" }).toString("base64url") !== publicKey) return false;
-  const message = ["printswarm-v1", origin, operation, deviceId, nonce].join("\n");
+  const message = ["receipty-v1", origin, operation, deviceId, nonce].join("\n");
   return verify("sha256", Buffer.from(message), key, Buffer.from(signature, "base64url"));
 }
 

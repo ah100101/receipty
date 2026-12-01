@@ -20,7 +20,7 @@ async function availablePort() {
 }
 
 const port = await availablePort();
-const directory = await mkdtemp(join(tmpdir(), "printswarm-auth-"));
+const directory = await mkdtemp(join(tmpdir(), "receipty-auth-"));
 const password = randomBytes(24).toString("hex");
 const cluster = new EmbeddedPostgres({
   databaseDir: join(directory, "database"), port, password, authMethod: "scram-sha-256",

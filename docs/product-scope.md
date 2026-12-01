@@ -1,4 +1,4 @@
-# Printswarm product scope
+# Receipty product scope
 
 The first gift release uses the full, English-language, mobile-first conversation UI with a desktop widescreen layout. Members can take a photo, keep a list, talk to their agent and send something to a friend's receipt printer. Start with about ten printers, support growth beyond ten, and design for overlapping groups such as ten, three and two people. One printer with no group remains a complete experience. Both deployment modes also support people who connect their own agent and use only the print service. See the [approved architecture](architecture.md) for the self-hosted service and the full app.
 
@@ -34,7 +34,7 @@ Proposed onboarding uses two different pieces of paper. The first works in a hou
 sequenceDiagram
     participant I as Authorized installer
     participant B as ESP32 and printer
-    participant S as Printswarm service
+    participant S as Receipty service
     participant P as Recipient's phone
     I->>B: Provision for this service using a one-time device grant
     B->>S: Enroll the board's public key with proof of possession
@@ -106,7 +106,7 @@ Quiet hours use a daily start and end in printer-local time. Overnight ranges en
 | External REST or MCP client | Expose a standards-based MCP contract for many clients and verify Claude Code first. Use OAuth discovery and scoped, audience-bound, revocable grants. Provide a user-created revocable single-printer token for unattended REST scripts. Permit preview and submission to the printer on the grant. External clients cannot send to groups, invite people, use social routes or inherit the built-in Eve's group approval. [MCP authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization) |
 | ESP32 | An authorized installer admits a particular board. The board holds its private key and proves possession to the API. The service derives the printer from the resulting session for each poll, download and acknowledgment. Installing public firmware grants no household access. [Signed device protocol](hosted-access.md) |
 
-Production uses app authentication. Hosted tests retain Deployment Protection and the approved bypass alongside normal device and user checks. The authenticated Eve web channel and server tools derive identity from the caller. Evaluate Vercel Connect for supported external credentials. Printswarm enforces its own to-do, group and printer membership in the service. [Eve authentication](https://eve.dev/docs/guides/auth-and-route-protection) · [Vercel Connect](https://vercel.com/docs/connect)
+Production uses app authentication. Hosted tests retain Deployment Protection and the approved bypass alongside normal device and user checks. The authenticated Eve web channel and server tools derive identity from the caller. Evaluate Vercel Connect for supported external credentials. Receipty enforces its own to-do, group and printer membership in the service. [Eve authentication](https://eve.dev/docs/guides/auth-and-route-protection) · [Vercel Connect](https://vercel.com/docs/connect)
 
 ```mermaid
 sequenceDiagram
@@ -149,7 +149,7 @@ Use native TTLs where the backing service supports them and durable, one-shot de
 
 Two first-party platform behaviors need a prototype against the installed Eve version:
 
-- Eve can gate an individual tool call before execution. By default only the person whose turn requested the call can approve it, and Printswarm keeps that default. Give unanswered approvals a deadline. [Eve human-in-the-loop](https://eve.dev/docs/human-in-the-loop)
+- Eve can gate an individual tool call before execution. By default only the person whose turn requested the call can approve it, and Receipty keeps that default. Give unanswered approvals a deadline. [Eve human-in-the-loop](https://eve.dev/docs/human-in-the-loop)
 - Eve's default session timeout is 30 idle days and an open turn can outlive it. Workflow payload retention applies after a run finishes. Eve memory providers control deletion of their own records. Bound pending turns, define a transcript lifetime, and verify expiry for sessions, persisted copies and memory independently. Proposed chat baseline: 30 idle days with earlier manual deletion. Avoid diagnostics containing private content. [Eve session lifecycle](https://eve.dev/docs/concepts/sessions-runs-and-streaming) · [Eve memory](https://eve.dev/docs/memory) · [Workflow retention](https://vercel.com/docs/workflows/retention)
 
 ## Can the operator read the content?

@@ -10,7 +10,7 @@ export async function createBenchCertificate(directory, hostname) {
     execFileSync("openssl", args, { cwd: directory, stdio: ["ignore", "ignore", "pipe"] });
   }
   openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "7", "-sha256",
-    "-keyout", "ca.key", "-out", ca, "-subj", "/CN=Printswarm local bench CA",
+    "-keyout", "ca.key", "-out", ca, "-subj", "/CN=Receipty local bench CA",
     "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign");
   openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", "server.csr",
     "-subj", `/CN=${hostname}`);

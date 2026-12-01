@@ -8,7 +8,7 @@ import { householdSession } from "@/lib/household/session";
 export default function Setup() {
   return (
     <main className="household-screen stack">
-      <h1>Printswarm</h1>
+      <h1>Receipty</h1>
       <Suspense fallback={null}>
         <VisitorLinks />
       </Suspense>

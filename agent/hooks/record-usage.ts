@@ -1,5 +1,5 @@
 import { defineHook } from "eve/hooks";
-import { actingMember, callPrintService, printServiceError } from "../lib/printswarm";
+import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
 
 /** Reports what each model answer cost, so the print service can hold the printer to its monthly allowance. */
 export default defineHook({

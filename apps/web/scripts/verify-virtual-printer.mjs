@@ -107,7 +107,7 @@ if (process.argv.includes("--faults")) {
     assert.equal(await untilJob(printer), "Delivered");
     const [held] = printer.receipts;
     assert.equal(held.visible, false);
-    assert.equal(held.acceptedBytes, 55);
+    assert.equal(held.acceptedBytes, 53);
     printer.printer.paperState = "ready";
     assert.equal(await tick(printer), "Queue empty");
     assert.equal(printer.receipts.length, 1);

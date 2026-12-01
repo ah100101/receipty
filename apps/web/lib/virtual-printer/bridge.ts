@@ -19,7 +19,7 @@ export async function openSession(origin: string, printer: BridgeIdentity, call:
   const { deviceId } = printer;
   const privateKey = createPrivateKey(printer.privateKey);
   function proof(operation: string, nonce: string) {
-    return sign("sha256", Buffer.from(["printswarm-v1", origin, operation, deviceId, nonce].join("\n")), privateKey).toString("base64url");
+    return sign("sha256", Buffer.from(["receipty-v1", origin, operation, deviceId, nonce].join("\n")), privateKey).toString("base64url");
   }
   let challengeReply = await call("challenge", { deviceId });
   if (challengeReply.status === 401 && printer.grant) {
@@ -55,7 +55,7 @@ export async function pollOnce(token: string, call: DeviceCall, save: SaveAttemp
     await finish("Acknowledgment request dropped");
     return "Acknowledgment request dropped";
   }
-  const ack = await call("acknowledge", { lease: response.headers.get("x-printswarm-lease") }, token);
+  const ack = await call("acknowledge", { lease: response.headers.get("receipty-lease") }, token);
   if (fault === "drop-response") {
     expectStatus(ack, 204, "Acknowledgment");
     await finish("Acknowledgment response lost");

@@ -23,12 +23,12 @@ function configureAuth() {
   if (!secret || secret.length < 32)
     throw new Error("Set BETTER_AUTH_SECRET to a random secret of at least 32 characters.");
   return betterAuth({
-    appName: "Printswarm",
+    appName: "Receipty",
     secret,
     baseURL: origin.origin,
     trustedOrigins: [origin.origin],
     database: drizzleAdapter(database(), { provider: "pg", schema: betterAuthTables, transaction: true }),
-    advanced: { cookiePrefix: "printswarm" },
+    advanced: { cookiePrefix: "receipty" },
     // The JWT plugin exists only to sign MCP access tokens. Its own session-token route stays off.
     disabledPaths: ["/token"],
     hooks: {
@@ -43,7 +43,7 @@ function configureAuth() {
     plugins: [
       passkey({
         rpID: origin.hostname,
-        rpName: "Printswarm",
+        rpName: "Receipty",
         origin: origin.origin,
         authenticatorSelection: {
           residentKey: "required",

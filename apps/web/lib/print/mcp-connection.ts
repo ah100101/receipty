@@ -88,7 +88,7 @@ export async function approveMcpConnection(
     headers: requestHeaders,
   });
   if (!(await connectMcpClient(actor, ownershipPeriodId, request.oauthClientId, request.clientName))) return null;
-  // Better Auth remembers an approval and skips this page next time. Printswarm forgets it,
+  // Better Auth remembers an approval and skips this page next time. Receipty forgets it,
   // because every connection has to say which printer.
   await database()
     .delete(oauthConsent)

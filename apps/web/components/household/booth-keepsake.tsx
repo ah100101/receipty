@@ -68,7 +68,7 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "printswarm-keepsake.png";
+  link.download = "receipty-keepsake.png";
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

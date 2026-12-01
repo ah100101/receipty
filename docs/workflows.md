@@ -1,20 +1,19 @@
-# Printswarm workflows
+# Receipty workflows
 
-Run commands from the repository root. Use the commit containing this guide or later on main. The v0.1 firmware tag predates the prebuilt installer. The release bundle contains the shared binaries retained from the tested v0.1 install. No per-device provisioning image is shipped.
+Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.2/` contains the shared binaries. No per-device provisioning image is shipped.
 
 ## Repository layout
 
 ```text
 apps/web/app/             Next.js App Router UI and API routes
 firmware/src/             ESP32 application source
-firmware/releases/v0.1/   bootloader, partition table, OTA selection, app and SHA-256 manifest
+firmware/releases/v0.2/   bootloader, partition table, OTA selection, app and SHA-256 manifest
 scripts/flash.py          verify, provision and install a bundle
 scripts/build_firmware.py compile and package a new bundle
-stub/                     single-job service and offline setup-slip generator
 docs/                     operating instructions and bench evidence
 ```
 
-Device auth handlers live under `apps/web/app/api/device/`. The current prebuilt firmware still uses the bench bearer protocol. Its Wi-Fi onboarding can run independently of the new service.
+Device auth handlers live under `apps/web/app/api/device/`. The prebuilt firmware signs in to the service as a device with its own key. Its Wi-Fi onboarding works without a service.
 
 ## Dependencies by role
 
@@ -23,15 +22,14 @@ Device auth handlers live under `apps/web/app/api/device/`. The current prebuilt
 | Firmware user | Git, uv, USB serial access | uv supplies a compatible Python (3.10–3.13), esptool 5.6.0, Espressif NVS generator 0.3.0, and qrcode 8.2. |
 | Web contributor | Git, Node 24 and pnpm 10.28.2 | The pnpm lockfile pins Next.js, React, React DOM, TypeScript and type packages. |
 | Firmware contributor | Same as firmware user | The build script installs PlatformIO 6.1.18 and pip 25.3 for its toolchain bootstrap. The firmware project selects Espressif32 6.12.0 and its framework and compiler packages. |
-| Remote bench operator | Firmware-user tools plus Python 3 for the stub, a reachable HTTPS endpoint and its trusted root | The bench service uses Python's standard library and SQLite. A temporary Cloudflare tunnel worked on the bench. |
 
 ## Install or reinstall a prebuilt release
 
-1. Clone the repository from its Git remote, enter `printswarm`, and run `uv run scripts/flash.py --verify-only`. This checks SHA-256, required images, partition layout and flash bounds without touching USB. For a local clone, use `git clone /path/to/printswarm printswarm-clean` and enter that directory.
+1. Clone the repository from its Git remote, enter `receipty`, and run `uv run scripts/flash.py --verify-only`. This checks SHA-256, required images, partition layout and flash bounds without touching USB. For a local clone, use `git clone /path/to/receipty receipty-clean` and enter that directory.
 2. Back up anything you want to keep on the board before installation. Connect the supported 8 MB ESP32-S3 by UART. Run `uv run scripts/flash.py`. If several serial devices are available, use `uv run scripts/flash.py --port PORT` with the board's port, such as `COM4` or `/dev/cu.usbmodem…`. Provisioning uses the actual board MAC.
 3. Connect the powered receipt printer to OTG and power the board. Follow the printed slip. Check that the setup page accepts Wi-Fi and the local confirmation receipt prints. A connected print service is optional.
-4. For an ordinary reinstall, use the same flash command. It regenerates the setup-slip password. On the Printswarm layout the home Wi-Fi survives. To repeat onboarding, hold BOOT on the running board for five seconds and release.
-5. For a service-enabled install, set `PRINTSWARM_DEVICE_SECRET` to the device's registered secret in your shell, then run `uv run scripts/flash.py --service-url "$HTTPS_URL" --ca-pem "$ROOT_PEM"`. To reproduce the stub test, use the [bench service instructions](bench.md#4-pull-one-receipt-over-https) for service startup and tunnel setup, then use this prebuilt flash command in place of the historical build steps. Confirm a job is delivered once and the next poll is idle.
+4. For an ordinary reinstall, use the same flash command. It regenerates the setup-slip password. On the Receipty layout the home Wi-Fi survives. To repeat onboarding, hold BOOT on the running board for five seconds and release.
+5. For a service-enabled install, create the board's enrollment with `(umask 077; cd apps/web && node scripts/device-admin.ts grant > "$GRANT_FILE")`, with the service's database set as in [Hosted operator values](#hosted-operator-values). Then run `uv run scripts/flash.py --service-url "$HTTPS_URL" --ca-pem "$ROOT_PEM" --enrollment-file "$GRANT_FILE"`. The board enrolls with its own key on first contact.
 
 A developer who already uses the pnpm workspace can run `pnpm flash` with the same arguments. Firmware users can skip the web dependencies entirely.
 
@@ -65,16 +63,16 @@ Open http://localhost:3000 for the full-mode welcome, http://localhost:3000/setu
 1. Run `pnpm dev` from the repository root.
 2. Open http://localhost:3000/dev/printers, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
-4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
+4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `RECEIPTY_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
 5. For a live deployment, follow [Deploy your own](../README.md#deploy-your-own). Passkeys bind to the production domain, and on a preview to its branch URL. Adding or changing the production domain changes that address, so earlier passkeys and enrolled boards stop matching.
 
 For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
-To hand a printer to a new household, hold its button for 30 seconds while the board is online. The current household loses the printer and everything that came with it, and a new claim slip prints. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**. The 30-second hold is in the `printswarm-s3` firmware source. The checked-in v0.1 images predate it.
+To hand a printer to a new household, hold its button for 30 seconds while the board is online. The current household loses the printer and everything that came with it, and a new claim slip prints. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**. The 30-second hold is in the checked-in v0.2 firmware.
 
 A signed-in member can choose **Print invitation** from the printer console. Each slip admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 
-The claim lives for 30 minutes. A replacement invalidates the earlier slip. The source firmware requests the first household slip after the installer clears Wi-Fi and the enrolled board reconnects. The shipped v0.1 binary still uses the bench protocol. The physical action for requesting a replacement depends on the final enclosure.
+The claim lives for 30 minutes. A replacement invalidates the earlier slip. The source firmware requests the first household slip after the installer clears Wi-Fi and the enrolled board reconnects. The physical action for requesting a replacement depends on the final enclosure.
 
 ## Chat with Eve
 
@@ -90,26 +88,26 @@ These settings shape Eve:
 
 | Setting | What it does |
 | --- | --- |
-| `PRINTSWARM_MODE=service` | Turns the chat and the social app off. Leave it unset for full mode. |
-| `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
-| `PRINTSWARM_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
+| `RECEIPTY_MODE=service` | Turns the chat and the social app off. Leave it unset for full mode. |
+| `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
+| `RECEIPTY_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
 | `BLOB_READ_WRITE_TOKEN` | Written by `vercel blob create-store` when it connects a photo store. Production has its own store. Previews and development share one, each in its own folder. |
 
 ## Print from a script
 
-1. Sign in, open the printer console and choose **Connect an agent or a script**. Under **Your scripts**, name a token and create it. Copy the token then, because it is shown once. Save it as `PRINTSWARM_TOKEN` in your shell.
+1. Sign in, open the printer console and choose **Connect an agent or a script**. Under **Your scripts**, name a token and create it. Copy the token then, because it is shown once. Save it as `RECEIPTY_TOKEN` in your shell.
 2. Send a document. The token decides which printer it prints on.
 
    ```sh
-   curl -X POST "$PRINTSWARM_ORIGIN/api/v1/print-jobs" \
-     -H "Authorization: Bearer $PRINTSWARM_TOKEN" \
+   curl -X POST "$RECEIPTY_ORIGIN/api/v1/print-jobs" \
+     -H "Authorization: Bearer $RECEIPTY_TOKEN" \
      -H "Idempotency-Key: $(uuidgen)" \
      -H "Content-Type: application/json" \
      -d '{"version":1,"theme":"message","elements":[{"type":"heading","text":"Hello"},{"type":"text","text":"Printed from a script."}]}'
    ```
 
    The response is the job: `id`, `state`, `createdAt`, `expiresAt` and `usbAcceptedAt`. A new job returns `201`. Sending the same `Idempotency-Key` and document again returns `200` with the first job, so a retry never prints twice. The same key with a different document returns `409`.
-3. Read the job with `curl "$PRINTSWARM_ORIGIN/api/v1/print-jobs/$JOB_ID" -H "Authorization: Bearer $PRINTSWARM_TOKEN"`. `state` moves from `pending` to `sending` to `usb_accepted`. A job the printer never collects reads `expired` after seven days. `usb_accepted` means the printer took the bytes. Paper can still come out later, and a lost acknowledgment can print a slip twice.
+3. Read the job with `curl "$RECEIPTY_ORIGIN/api/v1/print-jobs/$JOB_ID" -H "Authorization: Bearer $RECEIPTY_TOKEN"`. `state` moves from `pending` to `sending` to `usb_accepted`. A job the printer never collects reads `expired` after seven days. `usb_accepted` means the printer took the bytes. Paper can still come out later, and a lost acknowledgment can print a slip twice.
 4. To see a slip without printing it, post the same body to `/api/v1/print-previews`. It returns a PNG and stores nothing.
 
 The document format is published as JSON Schema at `/api/v1/print-document-schema`. Elements are `heading`, `text`, `caption`, `tag`, `qr` and `divider`, plus `row` and `stack` to group them. Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field. The slip font covers Latin and Cyrillic text, and a document with other characters, such as emoji, is refused with the characters named.
@@ -124,7 +122,7 @@ Any agent that speaks MCP over HTTP can print: Claude, Claude Code, ChatGPT and 
 2. Add that address to the agent as an MCP server. In Claude Code:
 
    ```sh
-   claude mcp add --transport http printswarm "$PRINTSWARM_ORIGIN/mcp"
+   claude mcp add --transport http receipty "$RECEIPTY_ORIGIN/mcp"
    ```
 
 3. The agent opens a browser. Sign in with your passkey, choose a printer and choose **Allow access**.
@@ -139,7 +137,7 @@ An agent cannot log in to Vercel, so Deployment Protection has to be off for the
 
 Every preview shares one database, separate from production's. Its settings are in [Deploy your own](../README.md#deploy-your-own). Deployments pass Vercel's login to reach themselves with their own OIDC token, so they need no shared secret. Your own scripts reach a preview with `pnpm exec vercel curl`, or with your development token from `pnpm exec vercel env run --`.
 
-1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
+1. Open the pull request's branch URL, which looks like `https://receipty-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
 2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
 3. Create a token on the **Connect** page and use the commands in [Print from a script](#print-from-a-script) with `pnpm exec vercel curl`. The virtual printer shows the slip.
 
@@ -161,12 +159,12 @@ The command builds Next.js and runs two software printer identities against the 
 Commands that act on a hosted deployment read its values from the shell, never from a file, so a missing value fails instead of reaching the wrong database. Enter the values for one terminal session. `read -rs` keeps each one off the screen and out of shell history:
 
 ```sh
-for name in PRINTSWARM_SERVICE_ORIGIN DATABASE_URL DATABASE_URL_UNPOOLED VERCEL_AUTOMATION_BYPASS_SECRET; do
+for name in RECEIPTY_SERVICE_ORIGIN DATABASE_URL DATABASE_URL_UNPOOLED VERCEL_AUTOMATION_BYPASS_SECRET; do
   printf '%s: ' "$name"; read -rs value; export "$name=$value"; echo
 done; unset value
 ```
 
-- `PRINTSWARM_SERVICE_ORIGIN`: the deployment's canonical HTTPS origin.
+- `RECEIPTY_SERVICE_ORIGIN`: the deployment's canonical HTTPS origin.
 - `DATABASE_URL` and `DATABASE_URL_UNPOOLED`: the pooled and direct connection strings for that environment's branch, from the Neon console. Vercel stores them as sensitive and cannot show them.
 - `VERCEL_AUTOMATION_BYPASS_SECRET`: the project's Protection Bypass for Automation, under Deployment Protection in the Vercel project settings. Only these operator tools use it, while production is protected. Delete it at launch.
 
@@ -174,13 +172,13 @@ Close the terminal when you finish.
 
 ## Verify device authentication on a hosted deployment
 
-From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations, with the [hosted operator values](#hosted-operator-values) set. All hosted tests run with Vercel Deployment Protection enabled. Set `VERCEL_AUTOMATION_BYPASS_SECRET` on the process that connects to Vercel. This includes health checks and requests that deliberately omit Printswarm device credentials to check for HTTP 401. The Mac sends the bypass header to that origin and refuses redirects.
+From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations, with the [hosted operator values](#hosted-operator-values) set. All hosted tests run with Vercel Deployment Protection enabled. Set `VERCEL_AUTOMATION_BYPASS_SECRET` on the process that connects to Vercel. This includes health checks and requests that deliberately omit Receipty device credentials to check for HTTP 401. The Mac sends the bypass header to that origin and refuses redirects.
 
 The test creates two temporary registrations through the operator CLI, enrolls both software printers, checks grant and challenge reuse, and waits five minutes for natural session expiry. It renews sessions, revokes one device while the other still polls, and removes the registrations it created. A passing run prints three PASS lines and a cleanup count. This exercises the empty-queue API and requires no hardware.
 
 ## Test one ESP32 against a Mac on the LAN
 
-This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 image uses the earlier bearer protocol.
+This maintainer walkthrough uses a local candidate bundle.
 
 1. From the repo root run `uv run scripts/build_firmware.py --output dist/lan-auth-candidate` once and verify it with `uv run scripts/flash.py --bundle dist/lan-auth-candidate --verify-only`.
 2. Run `pnpm bench:device` on the Mac. It resolves the Mac’s Bonjour name, binds HTTPS to its LAN IPv4 address on port 8443, verifies the health route, and prints the service origin and public CA path. Keep that terminal open. PostgreSQL listens on loopback. Stopping the bench removes its temporary registrations and certificates.
@@ -197,7 +195,7 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 ## Test the hosted service through a Mac relay
 
 1. Set the hosted verification variables from the previous section. Run `pnpm bench:hosted-relay` on the Mac and keep it running. It binds HTTPS on the Mac’s LAN address and prints its Bonjour URL and a temporary public CA file. Each run creates a new CA. The relay forwards the health check and the device routes for authentication and delivery to the configured origin, adds the deployment-protection header on the Mac, and logs timestamps, paths and HTTP statuses.
-2. In a second terminal, set `PRINTSWARM_BENCH_RELAY_URL` to the printed URL and `NODE_EXTRA_CA_CERTS` to the printed CA file. Run `pnpm verify:device-auth:hosted`. The software printers connect to the Mac, sign the hosted origin, and complete the five-minute expiry and revocation checks against the hosted database.
+2. In a second terminal, set `RECEIPTY_BENCH_RELAY_URL` to the printed URL and `NODE_EXTRA_CA_CERTS` to the printed CA file. Run `pnpm verify:device-auth:hosted`. The software printers connect to the Mac, sign the hosted origin, and complete the five-minute expiry and revocation checks against the hosted database.
 3. Build a candidate with `uv run scripts/build_firmware.py --output dist/hosted-relay-candidate` (use a fresh output directory for each build). For the physical bench, save a fresh ten-minute grant in the relay’s private temporary directory. From the repo root run:
 
    ```sh
@@ -209,7 +207,7 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 
    ```sh
    uv run scripts/flash.py --bundle dist/hosted-relay-candidate \
-     --service-url "$HOSTED_ORIGIN" --bench-relay-url "$PRINTSWARM_BENCH_RELAY_URL" \
+     --service-url "$HOSTED_ORIGIN" --bench-relay-url "$RECEIPTY_BENCH_RELAY_URL" \
      --ca-pem "$NODE_EXTRA_CA_CERTS" --enrollment-file "$GRANT_FILE"
    ```
 
@@ -224,7 +222,7 @@ This maintainer walkthrough uses a local candidate bundle. The shipped v0.1 imag
 
 ## Flash the desk board for protected Vercel tests
 
-Create a dedicated **Protection Bypass for Automation** in the Printswarm Vercel project. Give it a recognizable name so it can be revoked independently. Enter it as `PRINTSWARM_BENCH_BYPASS_SECRET` in the shell you flash from, the same way as the [hosted operator values](#hosted-operator-values). Do not save it in a file. The project’s main bypass continues to serve the Mac tooling.
+Create a dedicated **Protection Bypass for Automation** in the Receipty Vercel project. Give it a recognizable name so it can be revoked independently. Enter it as `RECEIPTY_BENCH_BYPASS_SECRET` in the shell you flash from, the same way as the [hosted operator values](#hosted-operator-values). Do not save it in a file. The project’s main bypass continues to serve the Mac tooling.
 
 Use a candidate bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`, a fresh signed enrollment file, and a trusted CA for the deployment. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact. `HOSTED_ORIGIN` is the canonical service origin used to verify its signature. If they match, omit `--service-url`.
 
@@ -277,7 +275,6 @@ To test a lost acknowledgment, start the relay with `cd apps/web && node scripts
 | Build your modified source | `uv run scripts/build_firmware.py --output dist/my-firmware` |
 | Validate a custom build | `uv run scripts/flash.py --bundle dist/my-firmware --verify-only` |
 | Install the custom build | `uv run scripts/flash.py --bundle dist/my-firmware --port PORT`. Add service arguments for a connected device. |
-| Prepare the next maintainer release | Bump the integer OTA release in `env:printswarm-s3`, then build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.2`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and record the test evidence before tagging. |
-| Test OTA | Use the candidate bundle's `firmware.bin` with the stub's `--ota-image` and matching `--ota-version`. Test on a service-provisioned board running an earlier compatible release. Confirm the new partition boots and prints. [OTA bench procedure](bench.md#6-test-the-direct-printer-cable-and-ota) |
+| Prepare the next maintainer release | Bump the integer OTA release in `env:receipty-s3`, then build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.2`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and record the test evidence before tagging. |
 
 Keep custom build output in ignored `dist/`. The packaging command requires a new output directory so an accidental rebuild cannot replace a tested release. SHA-256 detects missing or changed release files relative to the checked-in manifest. Release authenticity relies on obtaining the repository from a trusted source.

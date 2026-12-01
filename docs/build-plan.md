@@ -1,4 +1,4 @@
-# Printswarm build plan
+# Receipty build plan
 
 This is the one plan for the web app, the print service and Eve. It replaces the earlier plan documents. [Product scope](product-scope.md) describes what the product does, [architecture](architecture.md) shows how the parts fit, and [screen data flows](screen-data-flows.md) lists every route.
 
@@ -35,7 +35,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Question | Decision |
 | --- | --- |
 | Hosting | eve runs as its own service: `agent/` at the repo root, a root `vercel.ts`, Vercel Services. The Vercel project's root directory is the repository root. |
-| Model | Claude Sonnet 5.5 through AI Gateway. `PRINTSWARM_AGENT_MODEL` names another one. |
+| Model | Claude Sonnet 5.5 through AI Gateway. `RECEIPTY_AGENT_MODEL` names another one. |
 | How Eve reaches the print service | Through internal routes under `/api/agent`, with a service secret both sides derive from the auth secret. Slips are rendered with a native image library that the agent's bundle cannot carry, so rendering stays in the app. The agent has no database connection. |
 | Who may use a chat | eve checks that a caller is signed in but keeps no list of who owns which session. So only the app starts sessions, and it signs a 10-minute token that names the person, the printer and the session. The agent accepts only that token, for that session. |
 | Service mode | The agent service still deploys. The app signs no tokens in service mode, so nothing can reach it. |
@@ -71,12 +71,14 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | --- | --- |
 | Database | Three Neon branches: production, `preview` shared by every preview, and `development` for local work. Each deployment's build migrates its own environment's; `pnpm dev` migrates `development`. |
 | Local development | `pnpm dev` runs `dev:all`, which runs `vercel dev` on its default port 3000 with the linked project's Development values. `vercel dev` refuses a `dev` script that calls it. There is no `.env.local`: every environment's values live in Vercel, local migrations run through `vercel env run`, and hosted operator commands take their values from the shell. |
-| Service address | Vercel supplies it: `VERCEL_PROJECT_PRODUCTION_URL` in production, `VERCEL_BRANCH_URL` on previews and `VERCEL_URL` under `vercel dev`. `PRINTSWARM_SERVICE_ORIGIN` exists only for `next start` outside Vercel in the check scripts. |
-| Mode | Full mode is the default. `PRINTSWARM_MODE=service` turns the agent and social app off. |
+| Service address | Vercel supplies it: `VERCEL_PROJECT_PRODUCTION_URL` in production, `VERCEL_BRANCH_URL` on previews and `VERCEL_URL` under `vercel dev`. `RECEIPTY_SERVICE_ORIGIN` exists only for `next start` outside Vercel in the check scripts. |
+| Name | Receipty, formerly Printswarm, at `receipty.sh`. The device protocol uses `receipty-v1` signatures and `Receipty-Lease` and `Receipty-Bytes` headers, without the deprecated `X-` prefix. Bench records and test fixtures from before the rename keep the old name. |
+| Firmware | One device build, `receipty-s3`, signs in with the board's own key. Two USB-only builds remain for bench bring-up. The installer ships `firmware/releases/v0.2`. The earlier shared-secret firmware, its over-the-air update check and the single-job Python service are removed. |
+| Mode | Full mode is the default. `RECEIPTY_MODE=service` turns the agent and social app off. |
 | Environment variables | Each environment holds only what its code reads, and a value shared by several environments is one variable. Blob and Eve's memory variables are written by the commands that connect their stores. Neon is wired by hand, by choice, rather than through the Marketplace. |
 | Deployment Protection | Production stays behind Vercel's login for now. The app reaches Eve over a Vercel Services binding, which skips it. Eve reaches the app's public address with its own OIDC token (Vercel Trusted Sources: a project may always call its own deployments in the same environment), because `withEve` cannot give its generated service a binding. The virtual printer station does the same, because it calls the public device routes the way a board does. No app code holds a bypass secret, and turning protection off needs no code change. The project's automation bypass remains only for the hosted operator tools and the desk board's test flash, until launch. |
 | Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
-| Routes | Live routes are in `app/(web)/(app)/`. The fixture prototype and `PRINTSWARM_PROTOTYPE` are removed; the tag `prototype-v1` keeps their designs. |
+| Routes | Live routes are in `app/(web)/(app)/`. The fixture prototype and `RECEIPTY_PROTOTYPE` are removed; the tag `prototype-v1` keeps their designs. |
 | Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
 | Deadlines and Blob | A reply deadline closes on the sender's printer's next poll, so no Vercel Workflow runs in the app (see the reply rows below). Vercel Blob arrives with Eve's memory (step 4) and photos (step 6). |
 | Quiet hours | A daily range in the printer's own time zone, which is taken from the browser that saves it. The board is not offered a slip that carries a document while the range is running. A claim or invitation slip has no document and prints at once, because someone at the printer just asked for it. |
@@ -245,7 +247,7 @@ Build:
 
 1. Define every table once with `pgTable` in `db/schema.ts`. Remove `printerScope()`, `scopedRegistration()` and `householdTables(scope)` from the 14 files that use them.
 2. Run migrations in every build. Production and Preview point at different databases.
-3. Turn the virtual printer page and its two tables on with `PRINTSWARM_VIRTUAL_PRINTERS=1`. They run locally and on previews. They refuse to run in production, because one can enroll a device without an operator.
+3. Turn the virtual printer page and its two tables on with `RECEIPTY_VIRTUAL_PRINTERS=1`. They run locally and on previews. They refuse to run in production, because one can enroll a device without an operator.
 4. Add `print_job`. Write poll, download and acknowledge in `lib/print/mailbox.ts` against it.
 5. Issue a claim or invitation slip by inserting the claim row and its `print_job` row in one transaction.
 
@@ -283,7 +285,7 @@ Build:
 2. Add `agent_thread`. The app starts each eve session and signs the token that reaches it. The agent accepts a session only for the person it belongs to.
 3. Add the tools `preview_document` and `print_on_my_printer`. They call the print service through `/api/agent`.
 4. Add `agent/memory/file.ts` with `fileMemory()` and `byPrincipal`, and connect one private Vercel Blob store.
-5. Add `ai_usage_event`, the `usage.recorded` hook that reports each answer's cost, and the check in the model function. The allowance comes from `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD`.
+5. Add `ai_usage_event`, the `usage.recorded` hook that reports each answer's cost, and the check in the model function. The allowance comes from `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD`.
 6. Make `/printers/[printerId]` live with `useEveAgent`. It replays the conversation from eve.
 
 Done when Eve answers "hi", "print that" prints after the countdown, a new chat the next day recalls something you told it, and the header shows this month's spend. This is checked in a browser on the preview with a virtual printer. The desk printer and a real phone wait for the operator.
@@ -324,10 +326,10 @@ Only a person can do these.
 
 1. Add `BETTER_AUTH_SECRET` to the Production environment, then merge the pull request for steps 0 to 2. The production deploy runs migrations `0001` to `0005`, because production has only the first one.
 2. Flash the desk board's provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
-3. Set the AI Gateway project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`. Until then, the per-printer allowance is the only cap on Eve's spending.
-4. Choose the domain and add it to the Vercel project. The service's address follows it automatically, and passkeys and each board's signed identity bind to it.
+3. Set the AI Gateway project budget with `vercel ai-gateway budgets set project receipty --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`. Until then, the per-printer allowance is the only cap on Eve's spending.
+4. Buy `receipty.sh` and add it to the Vercel project. The service's address follows it automatically, and passkeys and each board's signed identity bind to it.
 5. Give the preview database an empty parent in Neon, so previews stop starting from a copy of production's data.
-6. Build and flash the `printswarm-s3` firmware to the desk board, then hold its button for 30 seconds and confirm a new claim slip prints.
+6. Flash the desk board with the v0.2 release for the production address, then hold its button for 30 seconds and confirm a new claim slip prints.
 7. After a week of real traffic, review the three rate limit rules in the Firewall dashboard and switch each from logging to returning 429.
 
 ## Open questions

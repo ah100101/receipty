@@ -80,7 +80,7 @@ export async function queueFixture(printer: VirtualPrinter, fixture: "bands" | "
   const { deviceId } = printer;
   const file = fixture === "bands" ? join(process.cwd(), "../../firmware/fixtures/raster.escpos") : join(process.cwd(), "fixtures/hosted-qr.escpos");
   const bytes = fixture === "short" || fixture === "expiring"
-    ? Buffer.from("\x1b@PRINTSWARM\nHosted queue test\nReceipt 4B444877\n\n\n\n\n\x1dV\x00", "ascii")
+    ? Buffer.from("\x1b@RECEIPTY\nHosted queue test\nReceipt 4B444877\n\n\n\n\n\x1dV\x00", "ascii")
     : await readFile(file);
   const secondsUntilExpiry = fixture === "expiring" ? 60 : 7 * 24 * 60 * 60;
   await database().$client.begin(async (transaction) => {

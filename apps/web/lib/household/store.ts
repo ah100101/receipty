@@ -22,7 +22,7 @@ const claimDetails = {
   redeemedBy: claim.redeemedBy,
   invitedBy: claim.invitedBy,
 };
-export const attemptCookie = "printswarm_signup";
+export const attemptCookie = "receipty_signup";
 
 export async function lookupClaim(id: string) {
   if (!uuidPattern.test(id)) return null;

@@ -199,7 +199,7 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
                 {printJobStateLabels[job.state]}
                 <span className="text-meta">
                   {" "}
-                  · {job.connectionLabel ?? "Printswarm"}
+                  · {job.connectionLabel ?? "Receipty"}
                   {job.submittedByName ? ` · ${job.submittedByName}` : ""} ·{" "}
                   <time dateTime={job.createdAt.toISOString()}>{timeAgo(job.createdAt)}</time>
                 </span>
@@ -300,7 +300,7 @@ export async function ConnectScreen({ id }: { id: string }) {
   const connections = grants.filter((grant) => grant.isMcpConnection);
   const exampleRequest = [
     `curl -X POST ${serviceOrigin()}/api/v1/print-jobs \\`,
-    '  -H "Authorization: Bearer $PRINTSWARM_TOKEN" \\',
+    '  -H "Authorization: Bearer $RECEIPTY_TOKEN" \\',
     '  -H "Idempotency-Key: $(uuidgen)" \\',
     '  -H "Content-Type: application/json" \\',
     `  -d '{"version":1,"theme":"message","elements":[{"type":"text","text":"Hello from a script"}]}'`,

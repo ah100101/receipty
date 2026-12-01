@@ -1,5 +1,5 @@
 {
-  "name": "printswarm",
+  "name": "receipty",
   "private": true,
   "packageManager": "pnpm@10.28.2",
   "engines": {
@@ -8,19 +8,19 @@
   "scripts": {
     "dev": "pnpm dev:all",
     "dev:all": "vercel dev",
-    "build": "pnpm --filter @printswarm/web build",
-    "start": "pnpm --filter @printswarm/web start",
-    "typecheck": "pnpm --filter @printswarm/web typecheck && tsc --noEmit",
-    "lint": "pnpm --filter @printswarm/web lint",
+    "build": "pnpm --filter @receipty/web build",
+    "start": "pnpm --filter @receipty/web start",
+    "typecheck": "pnpm --filter @receipty/web typecheck && tsc --noEmit",
+    "lint": "pnpm --filter @receipty/web lint",
     "flash": "uv run scripts/flash.py",
-    "verify:device-auth": "pnpm --filter @printswarm/web verify:device-auth",
-    "bench:device": "pnpm --filter @printswarm/web bench:device",
-    "db:generate": "pnpm --filter @printswarm/web db:generate",
-    "db:migrate": "pnpm --filter @printswarm/web db:migrate",
-    "verify:device-auth:hosted": "pnpm --filter @printswarm/web verify:device-auth:hosted",
-    "bench:hosted-relay": "pnpm --filter @printswarm/web bench:hosted-relay",
-    "test:printers": "pnpm --filter @printswarm/web test:printers",
-    "verify:household": "pnpm --filter @printswarm/web verify:household"
+    "verify:device-auth": "pnpm --filter @receipty/web verify:device-auth",
+    "bench:device": "pnpm --filter @receipty/web bench:device",
+    "db:generate": "pnpm --filter @receipty/web db:generate",
+    "db:migrate": "pnpm --filter @receipty/web db:migrate",
+    "verify:device-auth:hosted": "pnpm --filter @receipty/web verify:device-auth:hosted",
+    "bench:hosted-relay": "pnpm --filter @receipty/web bench:hosted-relay",
+    "test:printers": "pnpm --filter @receipty/web test:printers",
+    "verify:household": "pnpm --filter @receipty/web verify:household"
   },
   "dependencies": {
     "@vercel/oidc": "4.0.9",

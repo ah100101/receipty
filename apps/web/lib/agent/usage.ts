@@ -7,10 +7,10 @@ import { database } from "@/lib/database";
 
 /** The operator's monthly allowance per printer, in US dollars. */
 export function monthlyAiAllowanceUsd(): number {
-  const configured = process.env.PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD;
+  const configured = process.env.RECEIPTY_MONTHLY_AI_ALLOWANCE_USD;
   const allowance = Number(configured);
   if (!configured || !Number.isFinite(allowance) || allowance < 0)
-    throw new Error("Set PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD to each printer's monthly AI allowance in dollars, for example 5");
+    throw new Error("Set RECEIPTY_MONTHLY_AI_ALLOWANCE_USD to each printer's monthly AI allowance in dollars, for example 5");
   return allowance;
 }
 

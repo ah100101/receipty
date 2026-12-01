@@ -13,11 +13,11 @@ if (!url)
 const client = postgres(url, { max: 1 });
 try {
   // Serialize builds targeting the same database. Closing this session releases the lock.
-  await client`SELECT pg_advisory_lock(hashtextextended('printswarm:drizzle:migrations', 0))`;
+  await client`SELECT pg_advisory_lock(hashtextextended('receipty:drizzle:migrations', 0))`;
   await migrate(drizzle(client), {
     migrationsFolder: fileURLToPath(new URL("../db/migrations/", import.meta.url)),
   });
-  console.log("Printswarm database migrations are up to date.");
+  console.log("Receipty database migrations are up to date.");
 } finally {
   await client.end();
 }

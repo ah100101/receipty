@@ -2,9 +2,9 @@ export function downloadLength(headers: Headers) {
   const type = headers.get("content-type");
   const encoding = headers.get("content-encoding")?.toLowerCase();
   if (type !== "application/octet-stream" || headers.has("transfer-encoding") ||
-      (encoding !== undefined && encoding !== "identity") || !headers.get("x-printswarm-lease"))
+      (encoding !== undefined && encoding !== "identity") || !headers.get("receipty-lease"))
     throw new Error("Invalid download headers for the ESP32");
-  const declared = headers.get("x-printswarm-bytes");
+  const declared = headers.get("receipty-bytes");
   const httpLength = headers.get("content-length");
   const digits = /^\d{1,10}$/;
   if ((declared && !digits.test(declared)) || (httpLength !== null && !digits.test(httpLength)))

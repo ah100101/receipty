@@ -161,7 +161,7 @@ export const oauthClient = pgTable("oauth_client", {
   metadata: jsonb("metadata"),
 });
 
-/** An API that tokens can be issued for. Printswarm has one: its MCP endpoint. */
+/** An API that tokens can be issued for. Receipty has one: its MCP endpoint. */
 export const oauthResource = pgTable("oauth_resource", {
   id: text("id").primaryKey(),
   identifier: text("identifier").notNull().unique(),
@@ -239,7 +239,7 @@ export const oauthAccessToken = pgTable("oauth_access_token", {
   scopes: text("scopes").array().notNull(),
 });
 
-/** Written while a person approves a connection. Printswarm deletes the row afterwards, so every connection asks which printer. */
+/** Written while a person approves a connection. Receipty deletes the row afterwards, so every connection asks which printer. */
 export const oauthConsent = pgTable("oauth_consent", {
   id: text("id").primaryKey(),
   clientId: oauthClientReference(),

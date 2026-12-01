@@ -14,7 +14,7 @@ const server = https.createServer({ key: readFileSync(keyPath), cert: readFileSy
   return handleRequest(request, response);
 });
 server.listen(Number(port), address, () => {
-  process.env.PRINTSWARM_SERVICE_ORIGIN = `https://${hostname}:${server.address().port}`;
-  process.send(process.env.PRINTSWARM_SERVICE_ORIGIN);
+  process.env.RECEIPTY_SERVICE_ORIGIN = `https://${hostname}:${server.address().port}`;
+  process.send(process.env.RECEIPTY_SERVICE_ORIGIN);
 });
 process.on("disconnect", () => process.exit());

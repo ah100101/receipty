@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { actingMember, callPrintService, printServiceError } from "../lib/printswarm";
+import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
 
 export default defineTool({
   description: "Checks a task off, or opens it again, on one of this person's to-do lists.",

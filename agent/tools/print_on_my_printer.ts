@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { always } from "eve/tools/approval";
 import { z } from "zod";
 import { printDocumentSchema } from "../../apps/web/lib/print/document";
-import { actingMember, callPrintService, printServiceError } from "../lib/printswarm";
+import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
 
 export default defineTool({
   description:

@@ -1,24 +1,12 @@
 #include <Arduino.h>
 #include <algorithm>
-#ifdef PULL_HTTPS_JOB
-#include <WiFi.h>
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
-#ifdef PRINTSWARM_RELEASE
-#include <HTTPUpdate.h>
-#include <esp_ota_ops.h>
-#endif
-#ifdef PHONE_SETUP
+// Two builds share this file. Without PROVISIONED_DEVICE it prints one test receipt over USB.
+// With it, the board joins Wi-Fi through phone setup and prints for the service as a signed device.
 #ifdef PROVISIONED_DEVICE
+#include <WiFi.h>
 #include "device_config.h"
 #include "device_auth.h"
-#else
-#include "setup_config.h"
-#endif
 #include "phone_setup.h"
-#else
-#include "bench_config.h"
-#endif
 #endif
 #include "usb/usb_host.h"
 #include "usb/usb_helpers.h"
@@ -97,7 +85,7 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
     return result;
 }
 
-#ifndef PULL_HTTPS_JOB
+#ifndef PROVISIONED_DEVICE
 static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
 #ifdef PRINT_RASTER_FIXTURE
     extern const uint8_t rasterStart[] asm("_binary_fixtures_raster_escpos_start");
@@ -106,7 +94,7 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
     const size_t receiptSize = rasterEnd - rasterStart;
 #else
     // Initialize, print a line, feed past the cutter, and cut.
-    static const uint8_t receipt[] = "\x1b@Printswarm: hello from ESP32-S3!\n\n\n\n\n\x1d\x56\x00";
+    static const uint8_t receipt[] = "\x1b@Receipty: hello from ESP32-S3!\n\n\n\n\n\x1d\x56\x00";
     const size_t receiptSize = sizeof(receipt) - 1;
 #endif
     return streamReceipt(printer, endpoint, receiptSize,
@@ -116,53 +104,6 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
         });
 }
 #else
-static bool beginRequest(HTTPClient &request, WiFiClientSecure &tls, const String &path) {
-    static const char *protocols[] = {"http/1.1", nullptr};
-    tls.setAlpnProtocols(protocols);
-#ifdef PROVISIONED_DEVICE
-    const char *trustedRoot = deviceRootPem.c_str();
-    const char *serviceUrl = deviceServiceUrl.c_str();
-    const char *deviceSecret = deviceToken.c_str();
-#endif
-    tls.setCACert(trustedRoot);
-    if (!request.begin(tls, String(serviceUrl) + path)) return false;
-    request.useHTTP10(true);
-    request.setTimeout(10000);
-    request.addHeader("X-Device-ID", WiFi.macAddress());
-    request.addHeader("Authorization", String("Bearer ") + deviceSecret);
-    return true;
-}
-
-#ifdef PRINTSWARM_RELEASE
-static void checkFirmwareUpdate() {
-    WiFiClientSecure tls;
-    HTTPClient request;
-    if (!beginRequest(request, tls, "/device/firmware")) {
-        Serial.println("Could not initialize the firmware request.");
-        return;
-    }
-    HTTPUpdate updater(30000);
-    updater.onStart([]() { Serial.println("Installing firmware over HTTPS."); });
-    updater.onEnd([]() { Serial.println("OTA image verified. Rebooting."); });
-    auto result = updater.update(request, String(PRINTSWARM_RELEASE));
-    if (result == HTTP_UPDATE_FAILED) {
-        Serial.printf("Update check failed: %s\n", updater.getLastErrorString().c_str());
-    } else if (result == HTTP_UPDATE_NO_UPDATES) {
-        Serial.println("Firmware is current.");
-    }
-}
-#endif
-
-static int jobRequest(const String &path, const char *method, String *reply = nullptr) {
-    WiFiClientSecure tls;
-    HTTPClient request;
-    if (!beginRequest(request, tls, path)) return -1;
-    int status = request.sendRequest(method);
-    if (reply && status == 200) *reply = request.getString();
-    request.end();
-    return status;
-}
-
 static bool printHttpBody(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
                           Stream &body, size_t length) {
     return streamReceipt(printer, endpoint, length,
@@ -171,41 +112,18 @@ static bool printHttpBody(usb_device_handle_t printer, const usb_ep_desc_t *endp
         }) == ESP_OK;
 }
 
-static bool fetchAndPrint(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
-                          const String &jobPath) {
-    WiFiClientSecure tls;
-    HTTPClient request;
-    if (!beginRequest(request, tls, jobPath)) return false;
-    const char *headerNames[] = {"Content-Type"};
-    request.collectHeaders(headerNames, 1);
-    int status = request.GET();
-    int length = request.getSize();
-    Serial.printf("Job download HTTP %d, %d bytes.\n", status, length);
-    if (status != 200 || length <= 0 ||
-        request.header("Content-Type") != "application/octet-stream") return false;
-    return printHttpBody(printer, endpoint, *request.getStreamPtr(), length);
-}
-
 static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
-#ifdef PHONE_SETUP
     bool newlyConnected = false;
-#ifdef PROVISIONED_DEVICE
-    const auto *welcomeReceipt = setupReceipt;
-    size_t welcomeSize = setupReceiptLength;
-#else
-    size_t welcomeSize = sizeof(welcomeReceipt) - 1;
-#endif
     esp_err_t result = connectWithPhoneSetup(newlyConnected, [&]() {
-        return streamReceipt(printer, endpoint, welcomeSize,
+        return streamReceipt(printer, endpoint, setupReceiptLength,
             [&](uint8_t *destination, size_t offset, size_t length) {
-                memcpy(destination, welcomeReceipt + offset, length);
+                memcpy(destination, setupReceipt + offset, length);
                 return true;
             });
     });
     if (result != ESP_OK) return result;
-#ifdef PROVISIONED_DEVICE
     if (newlyConnected) {
-        static const uint8_t confirmation[] = "\x1b@PRINTSWARM\nConnected to Wi-Fi.\n\nTo change Wi-Fi: while powered on, hold BOOT\nfor 5 seconds, then release.\n\n\n\n\n\x1dV\x00";
+        static const uint8_t confirmation[] = "\x1b@RECEIPTY\nConnected to Wi-Fi.\n\nTo change Wi-Fi: while powered on, hold BOOT\nfor 5 seconds, then release.\n\n\n\n\n\x1dV\x00";
         result = streamReceipt(printer, endpoint, sizeof(confirmation) - 1,
             [](uint8_t *destination, size_t offset, size_t length) {
                 memcpy(destination, confirmation + offset, length);
@@ -218,70 +136,15 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
         Serial.println("Local setup complete. No print service configured.");
         return ESP_OK;
     }
-#endif
-#else
-    WiFi.persistent(false);
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(wifiName, wifiPassword);
-    Serial.println("Joining Wi-Fi.");
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(5000);
-        Serial.printf("Wi-Fi status %d\n", WiFi.status());
-    }
-#endif
     Serial.println("Wi-Fi connected. Synchronizing clock for TLS.");
     configTime(0, 0, "time.apple.com", "pool.ntp.org");
     while (time(nullptr) < 1700000000) {
-#ifdef PROVISIONED_DEVICE
         applyRequestedWifiReset();
-#endif
         delay(250);
     }
-#ifdef PROVISIONED_DEVICE
-    if (!deviceId.isEmpty()) {
-        return runDeviceAuth([] { return updatePrinterConnection(0); }, [](Stream &body, size_t length) {
-            return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, body, length);
-        });
-    }
-#endif
-#ifdef PRINTSWARM_RELEASE
-    checkFirmwareUpdate();
-    uint32_t lastUpdateCheck = millis();
-#endif
-    String reportPath;
-    bool delivered = false;
-    for (;;) {
-#ifdef PROVISIONED_DEVICE
-        applyRequestedWifiReset();
-#endif
-        if (reportPath.length()) {
-            int status = jobRequest(reportPath, delivered ? "DELETE" : "POST");
-            Serial.printf("Job report HTTP %d\n", status);
-            if (status == 204) reportPath = "";
-        } else {
-            String jobId;
-            int status = jobRequest("/device/poll", "POST", &jobId);
-            Serial.printf("Poll HTTP %d\n", status);
-            if (status == 200) {
-                if (jobId.isEmpty() || jobId.length() > 64) return ESP_ERR_INVALID_RESPONSE;
-                for (size_t index = 0; index < jobId.length(); ++index) {
-                    char ch = jobId[index];
-                    if (!isalnum(static_cast<unsigned char>(ch)) && ch != '-') return ESP_ERR_INVALID_RESPONSE;
-                }
-                String jobPath = String("/device/jobs/") + jobId;
-                delivered = fetchAndPrint(printer, endpoint, jobPath);
-                reportPath = delivered ? jobPath : jobPath + "/failed";
-                continue;
-            }
-        }
-#ifdef PRINTSWARM_RELEASE
-        if (reportPath.isEmpty() && millis() - lastUpdateCheck >= 60000) {
-            checkFirmwareUpdate();
-            lastUpdateCheck = millis();
-        }
-#endif
-        delay(5000);
-    }
+    return runDeviceAuth([] { return updatePrinterConnection(0); }, [](Stream &body, size_t length) {
+        return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, body, length);
+    });
 }
 #endif
 
@@ -357,10 +220,6 @@ void setup() {
 #ifdef PROVISIONED_DEVICE
     loadDeviceConfig();
     startWifiResetButton();
-#endif
-#ifdef PRINTSWARM_RELEASE
-    Serial.printf("Printswarm release %d running from %s.\n",
-                  PRINTSWARM_RELEASE, esp_ota_get_running_partition()->label);
 #endif
     usb_host_config_t hostConfig = {};
     hostConfig.intr_flags = ESP_INTR_FLAG_LEVEL1;

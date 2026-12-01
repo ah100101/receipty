@@ -15,7 +15,7 @@ import styles from "./home.module.css";
 export const instant = false;
 
 export const metadata = {
-  title: { absolute: "Welcome to Printswarm" },
+  title: { absolute: "Welcome to Receipty" },
   description:
     "An open-source project for printing with agents and sending paper slips to friends and family.",
 };
@@ -41,17 +41,17 @@ export default async function Home() {
     <main className={styles.home}>
       <div className={styles.welcome}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
-          <h1 id="welcome-title">Welcome to Printswarm</h1>
+          <h1 id="welcome-title">Welcome to Receipty</h1>
           <p>
             Print anything with our built-in agent or one you connect via MCP. Link receipt
             printers with friends and family to send each other slips.
           </p>
           <p className={styles.project}>
-            Printswarm is open source. Host your own network or join this one by invitation.
+            Receipty is open source. Host your own network or join this one by invitation.
           </p>
           <div className={styles.actions}>
             <PasskeySignIn />
-            <a className={styles.projectLink} href="https://github.com/ah100101/printswarm#readme">
+            <a className={styles.projectLink} href="https://github.com/ah100101/receipty#readme">
               Read more on GitHub <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </div>

@@ -13,7 +13,7 @@ export async function serveOAuthMetadata(request: Request): Promise<Response> {
 
 export async function householdSession() {
   const jar = await cookies();
-  if (!jar.has("printswarm.session_token") && !jar.has("__Secure-printswarm.session_token")) return null;
+  if (!jar.has("receipty.session_token") && !jar.has("__Secure-receipty.session_token")) return null;
   return householdAuth().api.getSession({ headers: await headers() });
 }
 

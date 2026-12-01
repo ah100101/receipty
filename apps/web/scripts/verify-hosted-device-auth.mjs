@@ -3,14 +3,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
 import { createTestPrinterClient } from "./test-printer-client.mjs";
 
-const origin = process.env.PRINTSWARM_SERVICE_ORIGIN;
+const origin = process.env.RECEIPTY_SERVICE_ORIGIN;
 if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin)
-  throw new Error("Set PRINTSWARM_SERVICE_ORIGIN to the canonical HTTPS origin");
+  throw new Error("Set RECEIPTY_SERVICE_ORIGIN to the canonical HTTPS origin");
 const databaseUrl = process.env.DATABASE_URL_UNPOOLED;
 if (!databaseUrl) throw new Error("Set DATABASE_URL_UNPOOLED to the direct connection for this deployment");
-const relay = process.env.PRINTSWARM_BENCH_RELAY_URL;
+const relay = process.env.RECEIPTY_BENCH_RELAY_URL;
 if (relay && (new URL(relay).protocol !== "https:" || new URL(relay).origin !== relay))
-  throw new Error("Set PRINTSWARM_BENCH_RELAY_URL to the bench HTTPS origin");
+  throw new Error("Set RECEIPTY_BENCH_RELAY_URL to the bench HTTPS origin");
 const bypass = relay ? undefined : process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 if (!relay && !bypass)
   throw new Error("Hosted tests require VERCEL_AUTOMATION_BYPASS_SECRET. The bench relay supplies it in relay mode.");
@@ -26,7 +26,7 @@ try {
   const health = await fetch((relay ?? origin) + "/api/health", { headers: bypass ? { "x-vercel-protection-bypass": bypass } : {},
     redirect: "error", signal: AbortSignal.timeout(15000) });
   assert.equal(health.status, 200, "Health endpoint unreachable; check deployment protection");
-  assert.equal((await health.json()).service, "printswarm-web");
+  assert.equal((await health.json()).service, "receipty-web");
   assert.equal((await post("poll", {})).status, 401, "An unsigned poll should be denied");
   for (let index = 0; index < 2; index++) {
     shutdown.signal.throwIfAborted();

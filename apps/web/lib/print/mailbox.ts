@@ -104,8 +104,8 @@ export async function download(request: Request) {
     headers: {
       "Content-Type": "application/octet-stream",
       "Content-Length": byteCount,
-      "X-Printswarm-Bytes": byteCount,
-      "X-Printswarm-Lease": leaseToken,
+      "Receipty-Bytes": byteCount,
+      "Receipty-Lease": leaseToken,
       "Cache-Control": "no-store, no-transform",
     },
   });

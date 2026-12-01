@@ -1,7 +1,7 @@
 import { getVercelOidcToken } from "@vercel/oidc";
 import { createHmac } from "node:crypto";
 
-// How the agent reaches the Printswarm app, which signs people in and owns the print service.
+// How the agent reaches the Receipty app, which signs people in and owns the print service.
 // apps/web/lib/agent/credentials.ts derives the same two secrets. Change the labels there too.
 
 function derivedSecret(purpose: string): string {
@@ -12,8 +12,8 @@ function derivedSecret(purpose: string): string {
 }
 
 /** Verifies the access tokens the app signs for signed-in members. */
-export const accessTokenSecret = () => derivedSecret("printswarm agent access tokens");
-export const accessTokenAudience = "printswarm-agent";
+export const accessTokenSecret = () => derivedSecret("receipty agent access tokens");
+export const accessTokenAudience = "receipty-agent";
 
 /** The app's origin, worked out the same way as the app's own serviceOrigin(). It issues this agent's access tokens and serves the print service. */
 export function serviceOrigin(): string {
@@ -25,9 +25,9 @@ export function serviceOrigin(): string {
     case "development":
       return "http://" + vercelHost("VERCEL_URL");
   }
-  const configuredOrigin = process.env.PRINTSWARM_SERVICE_ORIGIN;
+  const configuredOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
   if (!configuredOrigin)
-    throw new Error("Outside Vercel, set PRINTSWARM_SERVICE_ORIGIN to the app's origin, for example http://localhost:3000");
+    throw new Error("Outside Vercel, set RECEIPTY_SERVICE_ORIGIN to the app's origin, for example http://localhost:3000");
   return configuredOrigin;
 }
 
@@ -51,15 +51,15 @@ type SessionCaller = {
 export function actingMember(session: { readonly auth: { readonly initiator?: SessionCaller | null } }): ActingMember {
   const initiator = session.auth.initiator;
   const ownershipPeriodId = initiator?.attributes.ownershipPeriodId;
-  if (initiator?.authenticator !== "printswarm" || typeof ownershipPeriodId !== "string")
-    throw new Error("This session was not started by the Printswarm app, so it has no person or printer");
+  if (initiator?.authenticator !== "receipty" || typeof ownershipPeriodId !== "string")
+    throw new Error("This session was not started by the Receipty app, so it has no person or printer");
   return { userId: initiator.principalId, ownershipPeriodId };
 }
 
 /** Calls one of the app's internal routes under /api/agent. */
 export async function callPrintService(route: string, body: unknown, abortSignal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = {
-    authorization: "Bearer " + derivedSecret("printswarm agent service"),
+    authorization: "Bearer " + derivedSecret("receipty agent service"),
     "content-type": "application/json",
   };
   // Eve cannot reach the app over a Vercel Services binding, so it calls the app's public address.

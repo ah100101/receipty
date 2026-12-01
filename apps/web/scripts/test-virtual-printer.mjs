@@ -9,7 +9,7 @@ import { generateKeyPairSync } from "node:crypto";
 function readParts(...parts) {
   return new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(Buffer.alloc(p))); c.close(); } });
 }
-const headers = { "content-type": "application/octet-stream", "x-printswarm-lease": "handle", "x-printswarm-bytes":"2048" };
+const headers = { "content-type": "application/octet-stream", "receipty-lease": "handle", "receipty-bytes":"2048" };
 test("A torn final block never counts as USB accepted", async () => {
   const result = await acceptTransfer(readParts(317, 800, 383), 2048);
   assert.equal(result.bytes.length, 1024);
@@ -19,7 +19,7 @@ test("A torn final block never counts as USB accepted", async () => {
 test("Board framing supports declared close-delimited bodies and rejects unusable headers", () => {
   assert.equal(downloadLength(new Headers(headers)), 2048);
   for (const override of [{"content-length":"2047"}, {"content-encoding":"gzip"}, {"transfer-encoding":"chunked"},
-    {"x-printswarm-lease":""}, {"x-printswarm-bytes":"0"},{"content-type":"text/html"}])
+    {"receipty-lease":""}, {"receipty-bytes":"0"},{"content-type":"text/html"}])
     assert.throws(() => downloadLength(new Headers({...headers, ...override})));
 });
 test("An enrollment whose response was lost recovers by challenging with the saved key", async () => {
@@ -43,7 +43,7 @@ for (const [fault, expectedAck, accepted] of [["disconnect",false,14336],["drop-
     let saved = false, ack = false;
     await pollOnce("token", async route => {
       if (route === "poll") return Response.json({jobId:"raster"});
-      if (route === "download") return new Response(readParts(58, 3000, 70732), {headers:{...headers,"x-printswarm-bytes":"73790"}});
+      if (route === "download") return new Response(readParts(58, 3000, 70732), {headers:{...headers,"receipty-bytes":"73790"}});
       assert.equal(route,"acknowledge");
       assert.equal(saved,true);
       ack = true;

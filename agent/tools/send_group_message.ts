@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { always } from "eve/tools/approval";
 import { z } from "zod";
 import { maximumMessageCharacters, messageAudienceSchema } from "../../apps/web/lib/household/message-limits";
-import { actingMember, callPrintService, printServiceError } from "../lib/printswarm";
+import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
 
 export default defineTool({
   description:

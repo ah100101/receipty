@@ -28,7 +28,7 @@ export async function writeBoothWords(
   namePeople: boolean,
 ): Promise<{ words: BoothWords; costUsd: number }> {
   const result = await generateText({
-    model: process.env.PRINTSWARM_AGENT_MODEL ?? "anthropic/claude-sonnet-5.5",
+    model: process.env.RECEIPTY_AGENT_MODEL ?? "anthropic/claude-sonnet-5.5",
     output: Output.object({ schema: boothWordsSchema }),
     messages: [
       {

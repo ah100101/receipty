@@ -1,4 +1,6 @@
-# Printswarm bench bring-up
+# Receipty bench bring-up
+
+Records dated before December 1, 2026 were made while the project was called Printswarm. Quoted outputs and fixtures keep that name.
 
 On this Mac the bench uses PlatformIO Core (`pio`), Python 3, `uvx` for esptool, and the cloudflared CLI for the HTTPS test.
 
@@ -24,28 +26,12 @@ uvx --from esptool esptool -p "$PORT" verify-flash 0 "$backup_dir/original.bin"
 ## 3. Prove USB text and raster printing
 
 1. Leave the UART cable in place. Move the printer cable's rectangular plug into a **USB-C male to USB-A female** adapter. Plug the adapter into the board's **left** socket. The borrowed USB-A to USB-B cable used here worked.
-2. From the repository root, run `pio run -d firmware -e freenove-s3 -t upload --upload-port "$PORT"`. A passing receipt reads “Printswarm: hello from ESP32-S3!” and the cutter fires.
+2. From the repository root, run `pio run -d firmware -e freenove-s3 -t upload --upload-port "$PORT"`. A passing receipt reads “Receipty: hello from ESP32-S3!” and the cutter fires.
 3. Run `pio run -d firmware -e freenove-s3-raster -t upload --upload-port "$PORT"`. Check all eight bands and the END footer. The test sends 73,746 bytes in transfers of up to 1,024 bytes. Both local test images print once per boot.
 
 ## 4. Pull one receipt over HTTPS
 
-This bench stub serves a single fixed job. It binds to loopback. The temporary tunnel exposes only the stub. The Mac and board need internet access, and the board needs a 2.4 GHz network and time synchronization for certificate validation.
-
-1. Set the board's station MAC in `DEVICE_ID` (uppercase, colon separated). Export a random shared secret in the shell you will use to start the stub and configure the build.
-
-   ```sh
-   export PRINTSWARM_DEVICE_SECRET=$(openssl rand -hex 32)
-   bench_dir=$(mktemp -d)
-   python3 stub/server.py firmware/fixtures/raster.escpos "$bench_dir/job.db" "$DEVICE_ID" &
-   stub_pid=$!
-   ```
-
-2. Start `cloudflared tunnel --url http://127.0.0.1:18765` in another terminal. Copy its HTTPS URL. Inspect the certificate chain with `openssl s_client -connect HOST:443 -servername HOST -verify_return_error -CAfile /etc/ssl/cert.pem </dev/null`, substituting its hostname for HOST. Obtain the matching trusted root as a PEM file. The successful test used GTS Root R4. [Download the GTS Root R4 PEM](https://pki.goog/repo/certs/gtsr4.pem)
-3. Back in the first shell, run `python3 stub/configure_bench.py "$HTTPS_URL" "$ROOT_PEM"` with those variables set to the URL and PEM path. Enter Wi-Fi credentials locally. The generated header and build artifacts contain credentials and are excluded from version control.
-4. Run `pio run -d firmware -e freenove-s3-https -t upload --upload-port "$PORT"`. To watch serial logs, use `pio device monitor -p "$PORT" -b 115200`. The board polls every five seconds, downloads the job and sends a delivery acknowledgment after the full transfer.
-5. Check the eight bands, END footer and cut. Verify the server state with `sqlite3 "$bench_dir/job.db" 'SELECT state FROM job;'`. A passing protocol trace shows poll 200, download 200, acknowledgment 204, then idle poll 204. Stop the tunnel with Ctrl-C and stop the background stub with `kill "$stub_pid"` in the first shell.
-
-The stub claims the job before sending bytes. A lost acknowledgment or partial transfer cannot make the same database offer it again. A reset mid-delivery leaves the job in `delivering` for inspection. Start with a fresh database only when you intend another physical copy. The HTTPS test build keeps polling its configured endpoint while powered.
+This step ran an earlier firmware build that polled a single-job Python service with a shared secret. That build and the service were removed when boards moved to signed device identity. The result below is the record.
 
 ## Verified bench result
 
@@ -53,31 +39,13 @@ On November 18, 2026 the ESP32 pulled the job through a temporary public HTTPS t
 
 ## 5. Set up home Wi-Fi from a phone
 
-1. Start the stub with a fresh job database and a Cloudflare tunnel as in section 4. Set the same device secret, HTTPS URL and trusted root PEM in the build shell.
-2. Generate the offline welcome receipt with `uv run --no-project --with qrcode python -B stub/configure_setup.py "$HTTPS_URL" "$ROOT_PEM" "$DEVICE_ID"`. It creates a private setup-network password and pre-renders its Wi-Fi join QR in an ignored build header. The home Wi-Fi credentials come from the phone.
-3. Flash with `pio run -d firmware -e freenove-s3-setup -t upload --upload-port "$PORT"`. On a board with no saved Printswarm network, the printer outputs one setup slip. Scan it with the phone camera and accept the prompt to join the printed network.
-4. Enter the home network name and password on the setup page. If the page does not open automatically, stay on the printed network and visit `http://192.168.4.1`. The board keeps the setup form available after a failed attempt and saves credentials in NVS after it joins the network.
-5. Verify the remote raster receipt and the server's delivered state. Disconnect UART power, reconnect it, and check that the board polls the same queue again using saved Wi-Fi. Keep the stub and tunnel running until that check finishes.
-
-The setup build tries saved Wi-Fi for 30 seconds at boot before offering setup again. The USB printer needs to be attached for the bench firmware to enter setup or start polling.
+This step ran an earlier firmware build that polled a single-job Python service with a shared secret. That build and the service were removed when boards moved to signed device identity. The result below is the record.
 
 On November 18, 2026 the phone submitted credentials through this setup flow. The board saved them, closed the hotspot, streamed the 73,746-byte job over USB and acknowledged delivery. After UART power was disconnected and restored, the board logged a power-on reset, reconnected using saved Wi-Fi and received HTTP 204 from the queue. The server recorded exactly one job download.
 
 ## 6. Test the direct printer cable and OTA
 
-1. Keep the Rongta on its 24 V brick. Connect its USB-B socket to the Freenove's left OTG socket with the direct C-to-B cable. Connect UART on the right to the Mac. Keep the board powered through the whole update.
-2. Start the HTTPS tunnel and prepare the private setup header as in section 5. Build both application images against that same endpoint and secret with `pio run -d firmware -e freenove-s3-ota-baseline -e freenove-s3-ota-update`.
-3. Start the stub with a fresh job database and the release 2 image. Run this in the shell containing the exported device secret.
-
-   ```sh
-   python3 stub/server.py firmware/fixtures/raster.escpos "$bench_dir/job.db" "$DEVICE_ID" \
-     --ota-image firmware/.pio/build/freenove-s3-ota-update/firmware.bin --ota-version 2
-   ```
-
-4. Install **release 1** over UART with `pio run -d firmware -e freenove-s3-ota-baseline -t upload --upload-port "$PORT"`. Open the serial monitor. The board enumerates the printer, joins Wi-Fi and checks the authenticated HTTPS endpoint. Release 1 downloads the release 2 application to the other OTA partition, checks the transfer checksum and reboots.
-5. Check that serial shows release 2 on the other partition, saved Wi-Fi restored, a current-firmware response and all receipt bytes accepted. Confirm the receipt and cut on paper. Verify that SQLite recorded delivery. Stop the temporary tunnel and stub after verification.
-
-The firmware checks at startup and at one-minute intervals between jobs when it has no pending delivery report. This bench uses HTTPS server validation and an authenticated firmware route. Signed production releases and automatic boot-health rollback are separate from this test.
+This step ran an earlier firmware build that polled a single-job Python service with a shared secret. That build and the service were removed when boards moved to signed device identity. The result below is the record.
 
 On November 19, 2026 the direct USB-C to USB-B cable enumerated the Rongta before flashing. With the Mac powering UART, release 1 booted from app0, downloaded the 988,816-byte release 2 image over HTTPS and rebooted into app1. Release 2 reused saved Wi-Fi, received HTTP 304 on the version check, sent all 73,782 bytes of the labeled test receipt over USB, and acknowledged delivery. The operator confirmed the “direct USB cable test” heading on paper. The next queue poll returned HTTP 204.
 
@@ -141,7 +109,7 @@ Neon showed the same registered public key and an invalidated session after revo
 
 ## Hosted queue to paper
 
-On November 24, 2026, the protected staged Printswarm deployment used Neon for device authentication and Vercel Queues in `iad1` for receipt delivery. The production alias stayed on the prior deployment. The Mac supplied the deployment-protection header and powered the Freenove via UART. The Rongta used the direct USB-C to USB-B cable.
+On November 24, 2026, the protected staged Receipty deployment used Neon for device authentication and Vercel Queues in `iad1` for receipt delivery. The production alias stayed on the prior deployment. The Mac supplied the deployment-protection header and powered the Freenove via UART. The Rongta used the direct USB-C to USB-B cable.
 
 | Check | Observation |
 | --- | --- |
@@ -165,7 +133,7 @@ On November 24, 2026 the same Freenove, Rongta and direct USB cable ran the exis
 
 ## Direct ESP32 to protected Vercel
 
-On November 24, 2026 the Freenove used home Wi-Fi to connect by TLS directly to a protected staged deployment. The Mac supplied power, serial monitoring and a one-time UART load of the existing Vercel automation bypass into board RAM. The Mac relay was stopped. The bench image allowed only the chosen HTTPS destination, verified its public certificate chain and refused redirects. The bypass alone reached Printswarm and received 401 on a poll without a device session.
+On November 24, 2026 the Freenove used home Wi-Fi to connect by TLS directly to a protected staged deployment. The Mac supplied power, serial monitoring and a one-time UART load of the existing Vercel automation bypass into board RAM. The Mac relay was stopped. The bench image allowed only the chosen HTTPS destination, verified its public certificate chain and refused redirects. The bypass alone reached Receipty and received 401 on a poll without a device session.
 
 The board enrolled and leased receipt `2D9CF41B`. Its first HTTP/1.0 download returned 200 with no transport length. It sent nothing to USB and did not acknowledge. After the fix, on the same registration and queued job, the board downloaded the 55 bytes, reported USB acceptance of all 55 and received 204 on acknowledgment. The next poll was empty. The operator confirmed one matching cut slip.
 
@@ -282,7 +250,7 @@ Record what happened, the fix that worked, and anything that still needs physica
 
 ### Hosted auth bench
 
-Vercel Authentication on all URLs redirects unauthenticated device requests before the Next.js handlers run. The Mac’s hosted verification command sends the automation bypass as a header only to the configured HTTPS origin and refuses redirects. With that header, the production health check returned 200 and Printswarm independently denied the unsigned poll with 401. The ESP32 firmware currently sends its own device credentials and has no deployment-protection credential.
+Vercel Authentication on all URLs redirects unauthenticated device requests before the Next.js handlers run. The Mac’s hosted verification command sends the automation bypass as a header only to the configured HTTPS origin and refuses redirects. With that header, the production health check returned 200 and Receipty independently denied the unsigned poll with 401. The ESP32 firmware currently sends its own device credentials and has no deployment-protection credential.
 
 The signed proof includes the canonical service origin. Pointing a signer at the LAN URL alone produced 401. The bench installer now provisions the hosted signing origin and a separate HTTPS transport origin. The software client and Freenove both authenticated through the relay with the bypass on the Mac. Opening UART on this board can trigger a reset; the explicit reset in the bench notes was timed from the monitor’s reset request.
 
@@ -294,7 +262,7 @@ The Vercel CLI supplied a development-scoped OIDC token even when `vercel env ru
 
 For the lost-acknowledgment test the relay must drop the request before forwarding it. Dropping only the HTTP response would allow the queue to record success. Use `--drop-first-ack` for one matching delivery. Start the UART monitor before publishing a job if you need its USB byte count. Opening the monitor reset this Freenove during the bench.
 
-The Mac relay set HTTP `Content-Length` on every download. Vercel served the same receipt to an HTTP/1.0 client with a close-delimited body and no length header. The ESP32 reported a successful download with size `-1` and left the job unacknowledged. The service now includes the ESC/POS byte count in `X-Printswarm-Bytes`. The firmware checks that count against HTTP length when both are present, accepts raw unencoded receipt bytes, and acknowledges only after USB accepts the declared length.
+The Mac relay set HTTP `Content-Length` on every download. Vercel served the same receipt to an HTTP/1.0 client with a close-delimited body and no length header. The ESP32 reported a successful download with size `-1` and left the job unacknowledged. The service now includes the ESC/POS byte count in `Receipty-Bytes`. The firmware checks that count against HTTP length when both are present, accepts raw unencoded receipt bytes, and acknowledges only after USB accepts the declared length.
 
 The first direct hardware run loaded the Vercel bypass into RAM over UART. A reboot then needed operator input before a test could resume. The explicit test flash now provisions a separate revocable desk-board secret and the target HTTPS origin. Reboots keep using the board’s own signing key and the stored test bypass.
 

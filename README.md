@@ -1,6 +1,6 @@
-# Printswarm
+# Receipty
 
-Printswarm connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The printer itself guides first-time setup, even before the board has internet access.
+Receipty connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The printer itself guides first-time setup, even before the board has internet access.
 
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
@@ -26,14 +26,14 @@ Rows that mention Vercel Queues used the earlier delivery path. Jobs now wait in
 | --- | --- |
 | **Claim slip → passkey → printer console** | On November 28, the operator claimed the desk printer from its paper QR code using their phone. The protected preview recorded one member for that printer. The same phone also signed back in with a passkey while the virtual printer was paused. [Physical claim test](docs/bench.md#physical-printer-claim) |
 | **Vercel Queues → ESP32 → paper** | A protected staged deployment queued a marked receipt before the board enrolled. The Freenove signed in, streamed it to the Rongta and acknowledged it. The operator confirmed one matching slip and cut. After a reset the board signed in again and its queue was empty. A second software printer could neither fetch the job nor acknowledge its lease. [Hosted queue bench](docs/bench.md#hosted-queue-to-paper) |
-| **Hosted API → authenticated ESP32 poll** | The Freenove enrolled against the production Next.js API and Neon through a temporary HTTPS relay on the Mac. The Mac supplied the Vercel Deployment Protection credential. The ESP32 proved its own identity to Printswarm. After reboot it rejoined Wi-Fi and received an authenticated `204` in 7.8 seconds. It renewed after natural session expiry, and revocation denied its next poll and challenge. The hosted queue was empty throughout. [Hardware bench](docs/bench.md#physical-esp32-against-protected-vercel-through-the-mac) |
+| **Hosted API → authenticated ESP32 poll** | The Freenove enrolled against the production Next.js API and Neon through a temporary HTTPS relay on the Mac. The Mac supplied the Vercel Deployment Protection credential. The ESP32 proved its own identity to Receipty. After reboot it rejoined Wi-Fi and received an authenticated `204` in 7.8 seconds. It renewed after natural session expiry, and revocation denied its next poll and challenge. The hosted queue was empty throughout. [Hardware bench](docs/bench.md#physical-esp32-against-protected-vercel-through-the-mac) |
 | **Two devices using the hosted API** | Two simulated printers enrolled independently. Reused grants and challenges were rejected. Revoking one printer stopped its polls while the other continued to receive `204`. [Hosted auth bench](docs/bench.md#hosted-software-printer-authentication) |
 | **ESP32 Wi-Fi → protected Vercel → USB** | With the Mac relay off, the board authenticated directly, fetched the queued bytes and received an empty poll after acknowledgment. The operator confirmed the marked slip and cut. The bypass was loaded into RAM over UART for this bench run. [Direct hardware bench](docs/bench.md#direct-esp32-to-protected-vercel) |
 | **Printer power-cycle recovery** | With the ESP32 running, the Rongta was switched off and back on. The board found it again and delivered the original queued receipt once. [Hardware bench](docs/bench.md#printer-power-cycle-with-the-esp32-running) |
 | **Hosted retry and full-width raster** | With the first acknowledgment deliberately dropped, the board printed the same marker twice and acknowledged the retry. A separate 84,748-byte image-and-QR receipt reached the same printer and cut cleanly. [Hardware evidence](docs/bench.md#lost-acknowledgment-and-full-width-hosted-raster) |
 | **Queued bytes → ESP32 → paper** | A separate Python test service queued a fixed raster receipt. Using the earlier bearer-secret firmware, the ESP32 polled, downloaded the bytes, streamed them to the Rongta over USB, and acknowledged delivery. We saw the receipt and cut on paper, and the next poll was empty. [USB print bench](docs/bench.md#6-test-the-direct-printer-cable-and-ota) |
 
-For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-desk-board-for-protected-vercel-tests) stores a dedicated Vercel bypass in the desk board’s provisioning partition so it can reboot unattended. Every hosted test uses the Vercel bypass, including device-auth denial checks. Production rollout is where devices switch to their own credentials alone. The checked-in v0.1 installer is the local-only release.
+For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-desk-board-for-protected-vercel-tests) stores a dedicated Vercel bypass in the desk board’s provisioning partition so it can reboot unattended. Every hosted test uses the Vercel bypass, including device-auth denial checks. Production rollout is where devices switch to their own credentials alone. The checked-in v0.2 release signs in with the board's own key.
 
 ## Develop with a virtual printer
 
@@ -73,7 +73,7 @@ From the repository root with Python package manager `uv` installed, run:
 uv run scripts/flash.py
 ```
 
-Use the current checkout of main for the prebuilt installer. The historical v0.1 Git tag uses the original source-building installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.1 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. This installs the local-only firmware profile. A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Printswarm's layout, a reflash retains the previously saved household network.
+Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.2 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, flash it with `--service-url` and an enrollment from `device-admin grant` ([workflows](docs/workflows.md#install-or-reinstall-a-prebuilt-release)). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Receipty's layout, a reflash retains the previously saved household network.
 
 The firmware application is shared across devices. The installer reads the chip MAC, generates the setup password and pre-renders the matching paper instructions. Each board gets its own provisioning data. A Wi-Fi reset removes the saved home network and preserves that provisioning data.
 
@@ -85,23 +85,13 @@ The firmware application is shared across devices. The installer reads the chip 
 4. Power-cycle the board. With home Wi-Fi available it reconnects quietly.
 5. To start over, hold **BOOT** for at least five seconds **while the board is running**, then release. The board forgets the household Wi-Fi, restarts and prints its setup slip again. Repeat from step 2. A short press leaves the network in place.
 
-## Run the single-job Python test service
-
-For this earlier printing test, flash with your service URL, CA certificate and per-device bearer secret. Set `PRINTSWARM_DEVICE_SECRET` in the environment and use the same secret on the service. The device ID is the chip's station MAC as uppercase colon-separated hex. The installer prints it. These credentials live in the device's provisioning partition, so the shared application image contains no household or service secrets.
-
-```sh
-uv run scripts/flash.py --service-url "$HTTPS_URL" --ca-pem "$ROOT_PEM"
-```
-
-The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel. Its startup command and the device poll, fetch and acknowledgment sequence are in the [bench guide](docs/bench.md). For OTA, publish the **printswarm-s3** application image built for this partition layout with a newer release number. The earlier spike images use a different provisioning scheme.
-
 ## Deploy your own
 
 One Vercel project runs the web app and the Eve agent as two services, as `vercel.ts` describes. Set up a new one once:
 
 1. Import the repository into Vercel with the repository root as the root directory. Leave Secure Backend Access with OIDC Federation on: the app and Eve use it to pass Vercel's login when they call their own deployment.
 2. In Neon, create a database with three branches: production, `preview` and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
-3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `PRINTSWARM_VIRTUAL_PRINTERS=1` once for Preview and Development.
+3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `RECEIPTY_VIRTUAL_PRINTERS=1` once for Preview and Development.
 4. Create the stores. Each command connects its store and writes its own variables. Delete any `.env.local` the CLI writes, because nothing reads it.
 
    ```sh
@@ -114,7 +104,7 @@ One Vercel project runs the web app and the Eve agent as two services, as `verce
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](docs/bench.md#friction-log)
+The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The firmware uses these Next.js routes. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](docs/bench.md#friction-log)
 
 To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
 

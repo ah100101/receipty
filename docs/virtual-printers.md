@@ -11,7 +11,7 @@ A virtual printer is a software board for local development and for previews. It
 
 The app runs in full mode, so you can also claim a virtual printer, create a script token and print through the REST API.
 
-Virtual printers are enabled by `PRINTSWARM_VIRTUAL_PRINTERS=1`, which the Development and Preview environments set. They can enroll devices without an operator, so the service refuses to start them in production. On a preview they are at `/dev/printers` on the branch URL. [Test a pull request on its preview](workflows.md#test-a-pull-request-on-its-preview)
+Virtual printers are enabled by `RECEIPTY_VIRTUAL_PRINTERS=1`, which the Development and Preview environments set. They can enroll devices without an operator, so the service refuses to start them in production. On a preview they are at `/dev/printers` on the branch URL. [Test a pull request on its preview](workflows.md#test-a-pull-request-on-its-preview)
 
 ## What matches the board
 
@@ -31,4 +31,4 @@ With `pnpm dev` running, run `node scripts/verify-virtual-printer.mjs http://loc
 
 The source fixtures are the [eight-band raster](../firmware/fixtures/raster.escpos) and the [original marked QR slip](../apps/web/fixtures/hosted-qr.escpos). The latter is exactly 84,748 bytes, SHA-256 `56eea214140b6fab486087dfecf874192cc3e4a8b0a95dabccbb7cfdcd212c1e`. The end-to-end check compares accepted SHA-256, all 589,824 band pixels, the QR decoded by an independent reader, and the cut position. A hand-specified asymmetric raster checks bit order independently of the large fixture.
 
-Use virtual printers for app work. For receipt encoding, device protocol or firmware changes, send a slip through the installed board and inspect the paper. Record the build under test. The November 24 comparison qualifies receipt output and the virtual bridge against the recorded desk behavior. The checked-in v0.1 bundle uses the earlier bearer protocol. [Bench evidence and firmware hashes](bench.md#virtual-and-physical-receipt-comparison)
+Use virtual printers for app work. For receipt encoding, device protocol or firmware changes, send a slip through the installed board and inspect the paper. Record the build under test. The November 24 comparison qualifies receipt output and the virtual bridge against the recorded desk behavior. [Bench evidence and firmware hashes](bench.md#virtual-and-physical-receipt-comparison)

@@ -17,7 +17,7 @@ const printer = Silkscreen({
   display: "swap",
 });
 export const metadata: Metadata = {
-  title: { default: "Printswarm", template: "%s · Printswarm" },
+  title: { default: "Receipty", template: "%s · Receipty" },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

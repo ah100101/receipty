@@ -1,8 +1,8 @@
 import { defineAgent } from "eve";
 import { defineDynamic } from "eve/models";
-import { actingMember, callPrintService, printServiceError } from "./lib/printswarm";
+import { actingMember, callPrintService, printServiceError } from "./lib/receipty";
 
-// The operator chooses the model with PRINTSWARM_AGENT_MODEL, an AI Gateway model ID.
+// The operator chooses the model with RECEIPTY_AGENT_MODEL, an AI Gateway model ID.
 const defaultModel = "anthropic/claude-sonnet-5.5";
 
 export default defineAgent({
@@ -19,6 +19,6 @@ export default defineAgent({
       return (await response.json()) as { exhausted: boolean };
     });
     if (allowance.exhausted) throw new Error("This printer has used its AI allowance for the month.");
-    return process.env.PRINTSWARM_AGENT_MODEL ?? defaultModel;
+    return process.env.RECEIPTY_AGENT_MODEL ?? defaultModel;
   }),
 });

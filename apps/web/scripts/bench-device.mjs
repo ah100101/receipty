@@ -19,7 +19,7 @@ const probe = net.createServer().listen(0, "127.0.0.1");
 await once(probe, "listening");
 const databasePort = probe.address().port;
 await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
-const directory = await mkdtemp(join(tmpdir(), "printswarm-board-"));
+const directory = await mkdtemp(join(tmpdir(), "receipty-board-"));
 const password = randomBytes(24).toString("hex");
 const cluster = new EmbeddedPostgres({
   databaseDir: join(directory, "database"), port: databasePort, password, authMethod: "scram-sha-256",
@@ -47,7 +47,7 @@ try {
   });
   tls.setDefaultCACertificates([await readFile(ca, "utf8")]);
   const health = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(10000) });
-  if (health.status !== 200 || (await health.json()).service !== "printswarm-web") throw new Error("Unexpected HTTPS health response");
+  if (health.status !== 200 || (await health.json()).service !== "receipty-web") throw new Error("Unexpected HTTPS health response");
   console.log(`Verified from Mac: ${origin}/api/health\nPublic CA: ${ca}\nCommands: grant, revoke DEVICE_ID, stop`);
   const input = createInterface({ input: process.stdin });
   server.once("exit", () => input.close());

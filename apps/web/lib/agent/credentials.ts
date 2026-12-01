@@ -6,7 +6,7 @@ import { serviceOrigin } from "@/lib/environment";
 // auth secret, so an installation has nothing extra to configure:
 // - a person's browser shows the agent a short-lived access token that this app signs, and
 // - the agent shows this app a service secret when it calls the internal routes under /api/agent.
-// agent/lib/printswarm.ts derives the same two values. Change the labels there too.
+// agent/lib/receipty.ts derives the same two values. Change the labels there too.
 
 function derivedSecret(purpose: string): string {
   const authSecret = process.env.BETTER_AUTH_SECRET;
@@ -15,7 +15,7 @@ function derivedSecret(purpose: string): string {
   return createHmac("sha256", authSecret).update(purpose).digest("base64url");
 }
 
-export const agentAccessTokenAudience = "printswarm-agent";
+export const agentAccessTokenAudience = "receipty-agent";
 const accessTokenLifetime = "10 minutes";
 
 export type AgentAccessTokenClaims = {
@@ -48,12 +48,12 @@ export function signAgentAccessToken(claims: AgentAccessTokenClaims): Promise<st
     .setSubject(claims.userId)
     .setIssuedAt()
     .setExpirationTime(accessTokenLifetime)
-    .sign(new TextEncoder().encode(derivedSecret("printswarm agent access tokens")));
+    .sign(new TextEncoder().encode(derivedSecret("receipty agent access tokens")));
 }
 
 /** True when the request carries the agent service's secret. */
 export function fromAgentService(request: Request): boolean {
   const presented = Buffer.from(/^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "");
-  const expected = Buffer.from(derivedSecret("printswarm agent service"));
+  const expected = Buffer.from(derivedSecret("receipty agent service"));
   return presented.length === expected.length && timingSafeEqual(presented, expected);
 }

@@ -23,7 +23,7 @@ async function unusedPort() {
   await new Promise((resolve) => socket.close(resolve));
   return port;
 }
-const directory = await mkdtemp(join(tmpdir(), "printswarm-household-"));
+const directory = await mkdtemp(join(tmpdir(), "receipty-household-"));
 const password = randomBytes(32).toString("hex");
 const dbPort = await unusedPort();
 const port = await unusedPort();
@@ -45,14 +45,14 @@ const env = {
   ...process.env,
   DATABASE_URL: url,
   DATABASE_URL_UNPOOLED: url,
-  PRINTSWARM_MODE: "service",
-  PRINTSWARM_SERVICE_ORIGIN: origin,
+  RECEIPTY_MODE: "service",
+  RECEIPTY_SERVICE_ORIGIN: origin,
   BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
   NEXT_TELEMETRY_DISABLED: "1",
 };
 delete env.VERCEL;
 delete env.VERCEL_ENV;
-delete env.PRINTSWARM_LOCAL_PRINTER;
+delete env.RECEIPTY_LOCAL_PRINTER;
 let server, browser;
 const device = createTestPrinterClient(origin, env);
 
@@ -153,7 +153,7 @@ try {
   assert.notEqual(slip, first.slip);
   assert.equal((await device.post("claim", replacing, first.token)).status, 204);
   assert.equal(await slipFor(first.printer), slip);
-  browser = await chromium.launch({ channel: process.env.PRINTSWARM_BROWSER_CHANNEL });
+  browser = await chromium.launch({ channel: process.env.RECEIPTY_BROWSER_CHANNEL });
   const people = await Promise.all([newPerson(), newPerson()]);
   await people[0].page.goto(first.slip);
   await people[0].page.getByRole("heading", { name: "This slip has expired" }).waitFor();
@@ -338,7 +338,7 @@ try {
     const job = await device.post("download", await poll.json(), token);
     assert.equal(job.status, 200);
     const address = await readPrintedUrl(Buffer.from(await job.arrayBuffer()));
-    const ack = await device.post("acknowledge", { lease: job.headers.get("x-printswarm-lease") }, token);
+    const ack = await device.post("acknowledge", { lease: job.headers.get("receipty-lease") }, token);
     assert.equal(ack.status, 204);
     assert.ok(address.startsWith(origin + "/printers/" + owner.id + "/member-invites/"));
     return address;
