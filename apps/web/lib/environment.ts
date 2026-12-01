@@ -1,3 +1,5 @@
+import { getVercelOidcToken } from "@vercel/oidc";
+
 /**
  * The service's canonical origin. Passkeys, device signatures and printed links all bind to it.
  * On Vercel it comes from Vercel's own variables: the production domain, each preview's branch
@@ -36,15 +38,16 @@ export function mcpEndpoint(): string {
 }
 
 /**
- * The secret the virtual printer station sends, as x-vercel-protection-bypass, to reach this
- * deployment's public device routes the way a board does. Previews are always behind Vercel's
- * login, so they must have one. Production sends it when the project has one.
+ * Headers that let this deployment call its own public address through Vercel's login. A project
+ * may always call its own deployments in the same environment with its OIDC token (Trusted
+ * Sources), so no shared secret is needed. Local development has no login to pass.
  */
-export function ownProtectionBypass(): string | undefined {
-  const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
-  if (process.env.VERCEL_ENV === "preview" && !protectionBypass)
-    throw new Error("Create a Protection Bypass for Automation secret in the Vercel project so this preview can call itself");
-  return process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production" ? protectionBypass : undefined;
+export async function ownDeploymentHeaders(): Promise<Record<string, string>> {
+  if (process.env.VERCEL_ENV !== "preview" && process.env.VERCEL_ENV !== "production") return {};
+  const token = await getVercelOidcToken();
+  if (!token)
+    throw new Error("This deployment has no Vercel OIDC token. Turn on Secure Backend Access with OIDC Federation in the Vercel project.");
+  return { "x-vercel-trusted-oidc-idp-token": token };
 }
 
 /**

@@ -23,6 +23,7 @@
     "verify:household": "pnpm --filter @printswarm/web verify:household"
   },
   "dependencies": {
+    "@vercel/oidc": "4.0.9",
     "ai": "^7.0.185",
     "eve": "1.6.0",
     "zod": "^4.6.7"

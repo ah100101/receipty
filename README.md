@@ -4,7 +4,7 @@ Printswarm connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The
 
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
-The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md), [design language](docs/design.md), [static app plan](docs/static-app-plan.md) and [build plan](docs/build-plan.md) for planned work.
+The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md), [design language](docs/design.md) and [build plan](docs/build-plan.md) for planned work.
 
 ## How a receipt reaches the printer
 
@@ -37,7 +37,7 @@ For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-
 
 ## Develop with a virtual printer
 
-Run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
+Run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printers.md)
 
 ## Print from a script
 
@@ -99,7 +99,7 @@ The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel
 
 One Vercel project runs the web app and the Eve agent as two services, as `vercel.ts` describes. Set up a new one once:
 
-1. Import the repository into Vercel with the repository root as the root directory. Under Deployment Protection, create a Protection Bypass for Automation. Previews need it.
+1. Import the repository into Vercel with the repository root as the root directory. Leave Secure Backend Access with OIDC Federation on: the app and Eve use it to pass Vercel's login when they call their own deployment.
 2. In Neon, create a database with three branches: production, `preview` and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
 3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `PRINTSWARM_VIRTUAL_PRINTERS=1` once for Preview and Development.
 4. Create the stores. Each command connects its store and writes its own variables. Delete any `.env.local` the CLI writes, because nothing reads it.
@@ -114,7 +114,7 @@ One Vercel project runs the web app and the Eve agent as two services, as `verce
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](FRICTION.md)
+The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The signed-auth firmware candidate uses these Next.js routes. The earlier fixed-job printing test uses the separate API in `stub/`. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](docs/bench.md#friction-log)
 
 To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
 

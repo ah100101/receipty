@@ -1,81 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
-import { randomSecret, secretHash } from "@/lib/secrets";
-import { startPrinter, changePaperState, listPrinters, queueFixture, receiptImage, tickPrinter } from "@/lib/virtual-printer/station";
+import { paperStates, queueFixture, runPrinterCycle, startPrinter, type VirtualPrinter } from "@/lib/virtual-printer/station";
 
 export const maxDuration = 120;
-const cookieName = "printswarm_printer_operator";
+const uuidPattern = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const secretPattern = /^[A-Za-z0-9_-]{43}$/;
+const fixtures = ["bands", "qr", "short", "expiring"] as const;
+const faults = ["normal", "disconnect", "drop-request", "drop-response"] as const;
 const empty = (status: number) => new Response(null, { status });
-function ownerCookie(req: NextRequest) {
-  const cookie = req.cookies.get(cookieName)?.value;
-  return cookie && /^[\w-]{43}$/.test(cookie) ? cookie : null;
-}
-export async function GET(req: NextRequest) {
-  if (!virtualPrintersEnabled()) return empty(404);
-  const cookie = ownerCookie(req);
-  const attempt = req.nextUrl.searchParams.get("receipt");
-  if (attempt !== null) {
-    if (!cookie || !/^\d{1,18}$/.test(attempt)) return empty(404);
-    try {
-      const paper = await receiptImage(secretHash(cookie), attempt);
-      return paper ? new Response(new Uint8Array(paper.png), { headers: {
-        "content-type": "image/png", "cache-control": "private, no-store", "x-paper-cuts": paper.cuts.join(",")
-      } }) : empty(404);
-    } catch (error) {
-      if (error instanceof Error && /^(Unsupported ESC\/POS|Incomplete raster|Invalid raster|Receipt preview exceeds)/.test(error.message))
-        return NextResponse.json({ error: error.message }, { status: 422 });
-      throw error;
-    }
-  }
-  return NextResponse.json(cookie ? await listPrinters(secretHash(cookie)) : { printers: [], receipts: [] },
-    { headers: { "cache-control": "private, no-store" } });
+
+/** The printer the browser sent, when every field has the shape this station writes. */
+function postedPrinter(value: unknown): VirtualPrinter | null {
+  if (!value || typeof value !== "object") return null;
+  const printer = value as Record<string, unknown>;
+  if (typeof printer.deviceId !== "string" || !uuidPattern.test(printer.deviceId)) return null;
+  if (typeof printer.privateKey !== "string" || printer.privateKey.length > 1000 || !printer.privateKey.startsWith("-----BEGIN PRIVATE KEY-----")) return null;
+  if (printer.grant !== null && (typeof printer.grant !== "string" || !secretPattern.test(printer.grant))) return null;
+  if (printer.sessionToken !== null && (typeof printer.sessionToken !== "string" || !secretPattern.test(printer.sessionToken))) return null;
+  if (!paperStates.includes(printer.paperState as VirtualPrinter["paperState"])) return null;
+  return {
+    deviceId: printer.deviceId,
+    privateKey: printer.privateKey,
+    grant: printer.grant,
+    sessionToken: printer.sessionToken,
+    paperState: printer.paperState as VirtualPrinter["paperState"],
+  };
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest) {
   if (!virtualPrintersEnabled()) return empty(404);
-  if (req.headers.get("origin") !== serviceOrigin() || !req.headers.get("content-type")?.startsWith("application/json")) return empty(403);
+  if (request.headers.get("origin") !== serviceOrigin() || !request.headers.get("content-type")?.startsWith("application/json")) return empty(403);
   let input;
-  try { input = await req.json(); } catch { return empty(400); }
+  try {
+    input = await request.json();
+  } catch {
+    return empty(400);
+  }
   if (!input || typeof input !== "object") return empty(400);
-  const existingCookie = ownerCookie(req);
-  if (input.action === "start") {
-    const cookie = existingCookie || randomSecret();
-    const response = NextResponse.json({ id: await startPrinter(secretHash(cookie)) });
-    if (!existingCookie) response.cookies.set(cookieName, cookie, { httpOnly: true, secure: serviceOrigin().startsWith("https:"),
-      sameSite: "strict", path: "/dev/printers", maxAge: 60 * 60 * 24 * 7 });
-    return response;
-  }
-  if (!existingCookie) return empty(403);
-  if (typeof input.id !== "string" || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.id)) return empty(400);
-  const owner = secretHash(existingCookie);
-  if (input.action === "paper" && ["ready", "empty", "open", "disconnected"].includes(input.state)) {
-    const changed = await changePaperState(owner, input.id, input.state);
-    return changed ? NextResponse.json({ status: "Printer updated" }) : empty(409);
-  }
-  if (input.action === "print" && ["bands", "qr", "short", "expiring"].includes(input.fixture)) {
-    const status = await queueFixture(owner, input.id, input.fixture);
+  if (input.action === "start") return NextResponse.json({ printer: await startPrinter() });
+  const printer = postedPrinter(input.printer);
+  if (!printer) return empty(400);
+  if (input.action === "print" && fixtures.includes(input.fixture)) {
+    const status = await queueFixture(printer, input.fixture);
     return status ? NextResponse.json({ status }) : empty(404);
   }
-  if (input.action === "claim" && typeof input.requestId === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.requestId)) {
-    const status = await whenPrinterIsFree(() => tickPrinter(owner, input.id, "normal", { claimRequest: input.requestId }));
-    return NextResponse.json({ status });
-  }
-  if (input.action === "reset-ownership")
-    return NextResponse.json({ status: await whenPrinterIsFree(() => tickPrinter(owner, input.id, "normal", { resetOwnership: true })) });
-  if (input.action === "tick" && ["normal", "disconnect", "drop-request", "drop-response"].includes(input.fault))
-    return NextResponse.json({ status: await tickPrinter(owner, input.id, input.fault) });
+  if (input.action === "claim" && typeof input.requestId === "string" && uuidPattern.test(input.requestId))
+    return NextResponse.json(await runPrinterCycle(printer, "normal", { claimRequest: input.requestId }));
+  if (input.action === "reset-ownership") return NextResponse.json(await runPrinterCycle(printer, "normal", { resetOwnership: true }));
+  if (input.action === "tick" && faults.includes(input.fault)) return NextResponse.json(await runPrinterCycle(printer, input.fault));
   return empty(400);
 }
-
-/**
- * A button press can land while the station's own poll holds the printer, which answers
- * "Unavailable". Try again for up to ten seconds, as a person would press the button again.
- */
-async function whenPrinterIsFree(cycle: () => Promise<string>): Promise<string> {
-  for (let attempt = 1; ; attempt++) {
-    const status = await cycle();
-    if (status !== "Unavailable" || attempt === 10) return status;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-}
-

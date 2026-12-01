@@ -43,7 +43,7 @@ From a fresh clone, install the prebuilt firmware with `uv run scripts/flash.py 
 
 ## Develop the web app
 
-Use [the virtual printer workflow](virtual-printer-plan.md) to print from a local app and inspect the resulting paper.
+Use [the virtual printer workflow](virtual-printers.md) to print from a local app and inspect the resulting paper.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -114,7 +114,7 @@ These settings shape Eve:
 
 The document format is published as JSON Schema at `/api/v1/print-document-schema`. Elements are `heading`, `text`, `caption`, `tag`, `qr` and `divider`, plus `row` and `stack` to group them. Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field. The slip font covers Latin and Cyrillic text, and a document with other characters, such as emoji, is refused with the characters named.
 
-A deployment behind Vercel Deployment Protection also needs `-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET"` on each request. Revoke a token on the same page. It also stops working when you leave the printer.
+For a deployment behind Vercel Deployment Protection, replace `curl` with `pnpm exec vercel curl`, which signs in as you. Revoke a token on the same page. It also stops working when you leave the printer.
 
 ## Print from your own agent
 
@@ -133,15 +133,15 @@ Any agent that speaks MCP over HTTP can print: Claude, Claude Code, ChatGPT and 
 
 An agent identifies itself with a Client ID Metadata Document, which is how Claude, Claude Code and ChatGPT sign in today. Dynamic Client Registration is off. The endpoint answers MCP revision 2026-07-28 and, without sessions, clients that still speak a 2025 revision.
 
-An agent cannot log in to Vercel, so Deployment Protection has to be off for the address it uses. Against a protected preview, an agent that sends custom headers can carry the bypass header instead.
+An agent cannot log in to Vercel, so Deployment Protection has to be off for the address it uses. Against a protected preview, an agent that sends custom headers can carry your development token as `x-vercel-trusted-oidc-idp-token` instead.
 
 ## Test a pull request on its preview
 
-Every preview shares one database, separate from production's. Its settings are in [Deploy your own](../README.md#deploy-your-own). The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
+Every preview shares one database, separate from production's. Its settings are in [Deploy your own](../README.md#deploy-your-own). Deployments pass Vercel's login to reach themselves with their own OIDC token, so they need no shared secret. Your own scripts reach a preview with `pnpm exec vercel curl`, or with your development token from `pnpm exec vercel env run --`.
 
 1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
 2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
-3. Create a token on the **Connect** page and use the commands in [Print from a script](#print-from-a-script), adding the bypass header. The virtual printer shows the slip.
+3. Create a token on the **Connect** page and use the commands in [Print from a script](#print-from-a-script) with `pnpm exec vercel curl`. The virtual printer shows the slip.
 
 Each branch has its own address, so each branch needs a fresh virtual printer and passkey. If two open branches carry different migrations, the second preview can end up with the wrong tables. Reset the preview database from its parent in Neon, then redeploy.
 
@@ -168,7 +168,7 @@ done; unset value
 
 - `PRINTSWARM_SERVICE_ORIGIN`: the deployment's canonical HTTPS origin.
 - `DATABASE_URL` and `DATABASE_URL_UNPOOLED`: the pooled and direct connection strings for that environment's branch, from the Neon console. Vercel stores them as sensitive and cannot show them.
-- `VERCEL_AUTOMATION_BYPASS_SECRET`: the project's Protection Bypass for Automation, under Deployment Protection in the Vercel project settings.
+- `VERCEL_AUTOMATION_BYPASS_SECRET`: the project's Protection Bypass for Automation, under Deployment Protection in the Vercel project settings. Only these operator tools use it, while production is protected. Delete it at launch.
 
 Close the terminal when you finish.
 

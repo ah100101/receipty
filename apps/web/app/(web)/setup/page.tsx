@@ -1,25 +1,17 @@
-import { PasskeySignIn } from "@/components/household/household-controls";
-import { householdSession } from "@/lib/household/session";
+import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { PasskeySignIn } from "@/components/household/household-controls";
 import { virtualPrintersEnabled } from "@/lib/environment";
+import { householdSession } from "@/lib/household/session";
 
-// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
-// Remove this opt-out after verifying the segment passes validation without it.
-// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
-export const instant = false;
-
-export default async function Setup() {
-  await connection();
+export default function Setup() {
   return (
     <main className="household-screen stack">
       <h1>Printswarm</h1>
-      {virtualPrintersEnabled() && (
-        <p>
-          <a href="/dev/printers">Open virtual printers</a>
-        </p>
-      )}
-      {(await householdSession()) ? <Link href="/account">Your printers</Link> : <PasskeySignIn />}
+      <Suspense fallback={null}>
+        <VisitorLinks />
+      </Suspense>
       <h2>Set up your printer</h2>
       <p>
         Connect the receipt printer to the bridge’s USB host port. Power the printer and bridge,
@@ -31,5 +23,20 @@ export default async function Setup() {
         <pre>uv run scripts/flash.py</pre>
       </details>
     </main>
+  );
+}
+
+/** Links that depend on the visitor and this deployment's settings, read at request time. */
+async function VisitorLinks() {
+  await connection();
+  return (
+    <>
+      {virtualPrintersEnabled() && (
+        <p>
+          <a href="/dev/printers">Open virtual printers</a>
+        </p>
+      )}
+      {(await householdSession()) ? <Link href="/account">Your printers</Link> : <PasskeySignIn />}
+    </>
   );
 }

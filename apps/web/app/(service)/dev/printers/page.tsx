@@ -3,7 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
 import { PrinterStation } from "./station";
 
-// The flag is a runtime setting, so this page waits for a request before reading it.
+// This page answers a real 404 when virtual printers are off and redirects a per-deployment address
+// to the branch address. Both only work before streaming starts, so the page is allowed to block.
+// See: https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant
 export const instant = false;
 
 export default async function DevelopmentPrinters() {

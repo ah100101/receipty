@@ -8,9 +8,10 @@ import { fullModeEnabled } from "@/lib/environment";
 import type { PrintDocument } from "@/lib/print/document";
 import styles from "./home.module.css";
 
-// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
-// Remove this opt-out after verifying the segment passes validation without it.
-// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+// This page decides where a visitor belongs before showing anything: signed-in people go to their
+// printers, and service mode goes to /setup. A redirect is only a real HTTP redirect when it happens
+// before streaming starts, so the page is allowed to block.
+// See: https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant
 export const instant = false;
 
 export const metadata = {

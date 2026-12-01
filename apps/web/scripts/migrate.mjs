@@ -1,10 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
-
-import { virtualPrintersEnabled } from "../lib/environment.ts";
 
 // Each environment migrates its own database: production's, the one every preview shares, and the development one.
 const url = process.env.DATABASE_URL_UNPOOLED;
@@ -20,7 +17,6 @@ try {
   await migrate(drizzle(client), {
     migrationsFolder: fileURLToPath(new URL("../db/migrations/", import.meta.url)),
   });
-  if (virtualPrintersEnabled()) await client.unsafe(await readFile(new URL("./virtual-printer.sql", import.meta.url), "utf8"));
   console.log("Printswarm database migrations are up to date.");
 } finally {
   await client.end();

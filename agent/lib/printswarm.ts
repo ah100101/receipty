@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { createHmac } from "node:crypto";
 
 // How the agent reaches the Printswarm app, which signs people in and owns the print service.
@@ -56,18 +57,19 @@ export function actingMember(session: { readonly auth: { readonly initiator?: Se
 }
 
 /** Calls one of the app's internal routes under /api/agent. */
-export function callPrintService(route: string, body: unknown, abortSignal?: AbortSignal): Promise<Response> {
+export async function callPrintService(route: string, body: unknown, abortSignal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = {
     authorization: "Bearer " + derivedSecret("printswarm agent service"),
     "content-type": "application/json",
   };
-  // Vercel's Deployment Protection covers previews always, and production while it is turned on.
-  // This call passes it with the project's automation bypass whenever the project has one.
-  const protectionBypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
-  if (process.env.VERCEL_ENV === "preview" && !protectionBypass)
-    throw new Error("A preview needs a Protection Bypass for Automation secret so the agent can reach the app");
-  if (protectionBypass && (process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production"))
-    headers["x-vercel-protection-bypass"] = protectionBypass;
+  // Eve cannot reach the app over a Vercel Services binding, so it calls the app's public address.
+  // A project may always call its own deployments in the same environment with its OIDC token
+  // (Trusted Sources), which passes Vercel's login without a shared secret.
+  if (process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production") {
+    const token = await getVercelOidcToken();
+    if (!token) throw new Error("This deployment has no Vercel OIDC token, so the agent cannot reach the app");
+    headers["x-vercel-trusted-oidc-idp-token"] = token;
+  }
   return fetch(serviceOrigin() + "/api/agent/" + route, {
     method: "POST",
     headers,
