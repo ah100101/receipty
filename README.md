@@ -37,7 +37,7 @@ For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-
 
 ## Develop with a virtual printer
 
-Run `pnpm dev` and open `http://localhost:3417/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
+Run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printer-plan.md)
 
 ## Print from a script
 
@@ -94,6 +94,23 @@ uv run scripts/flash.py --service-url "$HTTPS_URL" --ca-pem "$ROOT_PEM"
 ```
 
 The Python stub serves one authenticated fixed job over a temporary HTTPS tunnel. Its startup command and the device poll, fetch and acknowledgment sequence are in the [bench guide](docs/bench.md). For OTA, publish the **printswarm-s3** application image built for this partition layout with a newer release number. The earlier spike images use a different provisioning scheme.
+
+## Deploy your own
+
+One Vercel project runs the web app and the Eve agent as two services, as `vercel.ts` describes. Set up a new one once:
+
+1. Import the repository into Vercel with the repository root as the root directory. Under Deployment Protection, create a Protection Bypass for Automation. Previews need it.
+2. In Neon, create a database with three branches: production, `preview` and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
+3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `PRINTSWARM_VIRTUAL_PRINTERS=1` once for Preview and Development.
+4. Create the stores. Each command connects its store and writes its own variables. Delete any `.env.local` the CLI writes, because nothing reads it.
+
+   ```sh
+   pnpm exec vercel blob create-store receipty-media --access private --environment production
+   pnpm exec vercel blob create-store receipty-media-preview --access private --environment preview --environment development
+   pnpm exec eve integration setup file-memory
+   ```
+
+5. Deploy. Each build migrates its own environment's database. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
 
 ## Repository scope
 

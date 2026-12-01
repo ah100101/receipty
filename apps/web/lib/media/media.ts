@@ -7,8 +7,9 @@ import { media } from "@/db/schema";
 import { database } from "@/lib/database";
 import type { PrintElement } from "@/lib/print/document";
 
-// Photos and short clips people take. Each file lives in the private Vercel Blob store under this
-// environment's prefix, named by its media ID. Blob deletes a file a day after its 30 days are up,
+// Photos and short clips people take. Each file lives in the private Vercel Blob store connected
+// to this environment, under the environment's folder, named by its media ID. Production has its own
+// store; previews and development share one. Blob deletes a file a day after its 30 days are up,
 // and every read here checks the expiry itself, so nothing is served after 30 days.
 
 export const mediaLifetimeDays = 30;
@@ -17,7 +18,6 @@ export const maximumUploadBytes = 900_000;
 const maximumPhotoSide = 1280;
 
 function mediaPathname(mediaId: string) {
-  if (!process.env.BLOB_STORE_ID) throw new Error("Set BLOB_STORE_ID to the private Vercel Blob store that holds photos.");
   return `${process.env.VERCEL_ENV ?? "development"}/media/${mediaId}`;
 }
 

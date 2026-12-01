@@ -6,7 +6,7 @@ A virtual printer is a software board for local development and for previews. It
 
 1. Install Node 24 and pnpm 10, then run `pnpm install --frozen-lockfile`.
 2. Run `pnpm dev`. It uses the development database and settings from Vercel. [Develop the web app](workflows.md#develop-the-web-app)
-3. Open `http://localhost:3417/dev/printers`. Select **Start printer**, then **Print QR receipt**. A second tab can drive a second selected printer.
+3. Open `http://localhost:3000/dev/printers`. Select **Start printer**, then **Print QR receipt**. A second tab can drive a second selected printer.
 4. Choose **Pause polling** or close the tab to take the bridge offline after its in-flight cycle. **Printer conditions** exercises disconnects, held paper, and lost acknowledgments. The tab polls about every five seconds, subject to browser throttling. Opening the same origin in the same browser restores its printer list.
 
 The app runs in full mode, so you can also claim a virtual printer, create a script token and print through the REST API.
@@ -25,7 +25,7 @@ Virtual printers are enabled by `PRINTSWARM_VIRTUAL_PRINTERS=1`, which the Devel
 
 ## Run the end-to-end checks
 
-With `pnpm dev` running, run `node scripts/verify-virtual-printer.mjs http://localhost:3417 --faults` from `apps/web`. The checks create disposable virtual printers and poll for their jobs. Allow three minutes for real lease expiry. Omit `--faults` for one raster and QR test. Run `pnpm test:printers` for offline raster, framing, enrollment and transfer tests.
+With `pnpm dev` running, run `node scripts/verify-virtual-printer.mjs http://localhost:3000 --faults` from `apps/web`. The checks create disposable virtual printers and poll for their jobs. Allow three minutes for real lease expiry. Omit `--faults` for one raster and QR test. Run `pnpm test:printers` for offline raster, framing, enrollment and transfer tests.
 
 ## Reference receipts
 

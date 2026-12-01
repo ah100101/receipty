@@ -50,25 +50,23 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Run `vercel login` and `vercel link` once first. `pnpm dev` then does three things:
+Run `vercel login` and `vercel link` once first. `pnpm dev` runs `pnpm dev:all`, which runs `vercel dev`. It starts the web app and the Eve agent as `vercel.ts` describes them, routes `/eve/v1/*` to Eve, connects the app to Eve over its private binding, and gives both the project's Development values: the development database, the development Blob store and a fresh token for AI Gateway and Blob. Nothing is written to disk. `vercel dev` refuses to start when the `dev` script itself calls it, so that call lives in `dev:all`.
 
-1. `vercel env pull` writes the project's Development values into the gitignored root `.env.local`. This also renews the 12-hour Vercel OIDC token that AI Gateway and Blob use.
-2. `pnpm db:migrate` brings the development database, the Neon `development` branch, up to date. Previews and production migrate in their builds.
-3. `pnpm dev:all` runs `vercel dev --local --listen 3417`. It starts the web app and the Eve agent as `vercel.ts` describes them and routes `/eve/v1/*` to Eve. `vercel dev` refuses to start when the `dev` script itself calls it, so that call lives in `dev:all`.
+The service's address is the one `vercel dev` listens on, http://localhost:3000 by default. Passkeys, device signatures and printed links bind to it.
 
-The port is fixed because Development's `PRINTSWARM_SERVICE_ORIGIN` is `http://localhost:3417`, and passkeys, device signatures and printed links bind to it.
+When a branch adds a migration, apply it to the development database with `pnpm exec vercel env run -- pnpm db:migrate`. Previews and production migrate in their builds.
 
-`.env.local` holds Development values only. Preview and production values live only in the Vercel project. `pnpm dev`, `pnpm build` and `pnpm db:migrate` read `.env.local`, so another environment's values there would reach its database. Hosted commands take their values from the shell instead: see [Hosted operator values](#hosted-operator-values).
+There is no `.env.local`. Every environment's values live in the Vercel project. Hosted commands take theirs from the shell: see [Hosted operator values](#hosted-operator-values).
 
-Open http://localhost:3417 for the full-mode welcome, http://localhost:3417/setup for the hardware setup page and http://localhost:3417/dev/printers for virtual printers. Run `curl -fsS http://localhost:3417/api/health` to check the web service.
+Open http://localhost:3000 for the full-mode welcome, http://localhost:3000/setup for the hardware setup page and http://localhost:3000/dev/printers for virtual printers. Run `curl -fsS http://localhost:3000/api/health` to check the web service.
 
 ## Claim a printer and sign back in
 
 1. Run `pnpm dev` from the repository root.
-2. Open http://localhost:3417/dev/printers, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
+2. Open http://localhost:3000/dev/printers, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
 4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `PRINTSWARM_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
-5. For a live deployment, set a random secret of at least 32 characters in `BETTER_AUTH_SECRET`, the deployment mode, and the canonical HTTPS `PRINTSWARM_SERVICE_ORIGIN`. Passkeys bind to that origin. A preview uses its branch URL as its origin instead, and every build migrates its own environment's database. The Vercel project's root directory is the repository root, because `vercel.ts` deploys two services. Full mode also needs the settings in [Chat with Eve](#chat-with-eve).
+5. For a live deployment, follow [Deploy your own](../README.md#deploy-your-own). Passkeys bind to the production domain, and on a preview to its branch URL. Adding or changing the production domain changes that address, so earlier passkeys and enrolled boards stop matching.
 
 For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
 
@@ -88,14 +86,14 @@ Eve is the built-in agent. In full mode each member has a private chat with each
 
 Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in a private Vercel Blob store. Create and connect that store once with `pnpm exec eve integration setup file-memory`.
 
-Three settings shape Eve on a deployment:
+These settings shape Eve:
 
 | Setting | What it does |
 | --- | --- |
-| `PRINTSWARM_MODE=full` | Turns the chat on. Service mode has no chat. |
+| `PRINTSWARM_MODE=service` | Turns the chat and the social app off. Leave it unset for full mode. |
 | `PRINTSWARM_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
 | `PRINTSWARM_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
-| `BLOB_STORE_ID` | The private Vercel Blob store for photos. Each environment keeps its photos in its own folder. Locally, pull it with `vercel env pull` along with `VERCEL_OIDC_TOKEN`. |
+| `BLOB_READ_WRITE_TOKEN` | Written by `vercel blob create-store` when it connects a photo store. Production has its own store. Previews and development share one, each in its own folder. |
 
 ## Print from a script
 
@@ -139,7 +137,7 @@ An agent cannot log in to Vercel, so Deployment Protection has to be off for the
 
 ## Test a pull request on its preview
 
-Every preview shares one database, separate from production's. Set these once for the Preview environment in Vercel: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for the preview database, `BETTER_AUTH_SECRET`, `PRINTSWARM_MODE=full`, `PRINTSWARM_VIRTUAL_PRINTERS=1`, `BLOB_STORE_ID` (the private Blob store's ID) and `VERCEL_FORCE_NO_BUILD_CACHE=1`. The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
+Every preview shares one database, separate from production's. Its settings are in [Deploy your own](../README.md#deploy-your-own). The project also needs a Protection Bypass for Automation secret, which Vercel hands to each deployment.
 
 1. Open the pull request's branch URL, which looks like `https://printswarm-git-BRANCH-TEAM.vercel.app`, and log in to Vercel. Passkeys bind to this address. The per-deployment address will not work for sign-in.
 2. Open `/dev/printers`, start a virtual printer and choose **Print claim slip**. Open the QR link from its paper and claim the printer with a new passkey.
@@ -160,7 +158,7 @@ The command builds Next.js and runs two software printer identities against the 
 
 ## Hosted operator values
 
-Commands that act on a hosted deployment read its values from the shell, never from a file. `.env.local` holds development values, and a hosted command must fail rather than reach the development database. Enter the values for one terminal session. `read -rs` keeps each one off the screen and out of shell history:
+Commands that act on a hosted deployment read its values from the shell, never from a file, so a missing value fails instead of reaching the wrong database. Enter the values for one terminal session. `read -rs` keeps each one off the screen and out of shell history:
 
 ```sh
 for name in PRINTSWARM_SERVICE_ORIGIN DATABASE_URL DATABASE_URL_UNPOOLED VERCEL_AUTOMATION_BYPASS_SECRET; do

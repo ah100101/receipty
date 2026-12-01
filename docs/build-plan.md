@@ -51,7 +51,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 
 | Question | Decision |
 | --- | --- |
-| Where photos live | The private Vercel Blob store that holds Eve's memory, under a folder per environment. `BLOB_STORE_ID` names it, and the app reaches it with the deployment's OIDC token. No second store. |
+| Where photos live | Private Vercel Blob stores that `vercel blob create-store` created and connected: `receipty-media` for production, and `receipty-media-preview` shared by previews and development, each environment in its own folder. Eve's memory keeps its own store from `eve integration setup file-memory`. |
 | What is kept | The browser shrinks a photo to a JPEG at most 1,280 pixels on its long side. The server re-encodes it without metadata, so no location is kept. |
 | How long | 30 days. Every read checks the expiry, and Blob deletes the file a day later. |
 | Who sees a photo | The person who took it, and whoever may read the message it is on. Anyone else, signed out or not, gets 404 from `/media/{mediaId}`. |
@@ -70,8 +70,11 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Question | Decision |
 | --- | --- |
 | Database | Three Neon branches: production, `preview` shared by every preview, and `development` for local work. Each deployment's build migrates its own environment's; `pnpm dev` migrates `development`. |
-| Local development | `pnpm dev` pulls Vercel's Development values into `.env.local`, migrates the development branch and runs `vercel dev --local --listen 3417` as `dev:all`. `vercel dev` refuses a `dev` script that calls it. `.env.local` holds Development values only. Preview and production values live only in Vercel, and hosted operator commands take them from the shell. |
-| Deployment Protection | Production stays behind Vercel's login for now. The app and Eve send the project's automation bypass when calling themselves if the project has one, so turning protection off needs no code change. Previews require the bypass. |
+| Local development | `pnpm dev` runs `dev:all`, which runs `vercel dev` on its default port 3000 with the linked project's Development values. `vercel dev` refuses a `dev` script that calls it. There is no `.env.local`: every environment's values live in Vercel, local migrations run through `vercel env run`, and hosted operator commands take their values from the shell. |
+| Service address | Vercel supplies it: `VERCEL_PROJECT_PRODUCTION_URL` in production, `VERCEL_BRANCH_URL` on previews and `VERCEL_URL` under `vercel dev`. `PRINTSWARM_SERVICE_ORIGIN` exists only for `next start` outside Vercel in the check scripts. |
+| Mode | Full mode is the default. `PRINTSWARM_MODE=service` turns the agent and social app off. |
+| Environment variables | Each environment holds only what its code reads, and a value shared by several environments is one variable. Blob and Eve's memory variables are written by the commands that connect their stores. Neon is wired by hand, by choice, rather than through the Marketplace. |
+| Deployment Protection | Production stays behind Vercel's login for now. The app reaches Eve over a Vercel Services binding, which skips it. Eve reaches the app's public address with the project's automation bypass, because `withEve` cannot give its generated service a binding. The virtual printer station also uses the bypass, because it calls the public device routes the way a board does. Turning protection off needs no code change. |
 | Caching model | Cache Components and Partial Prefetching on (Next.js 16.4). Existing routes opt out with `export const instant = false` until converted. |
 | Routes | Live routes are in `app/(web)/(app)/`. The fixture prototype and `PRINTSWARM_PROTOTYPE` are removed; the tag `prototype-v1` keeps their designs. |
 | Page status codes | With Cache Components a page's 404 or sign-in redirect arrives as HTTP 200 with the not-found screen or a client redirect. The REST API returns exact status codes. |
@@ -82,7 +85,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Ownership transfer | Holding the board's button for 30 seconds asks the service to close the printer's ownership period. Every member's access, its tokens and agent connections, its groups, shared lists and chats end with it, and its unprinted slips are canceled. The board then asks for a claim slip, which opens a fresh period with no history. The board keeps the request until the service confirms it, so a reset asked for offline still happens. A 5-second hold still resets Wi-Fi only. |
 | Rate limits | Three Vercel Firewall rules count requests per IP each minute: 600 for `/api/device/`, where an idle board polls 12 times a minute, and 300 each for `/api/v1/` and `/mcp`. They log and block nothing until real traffic has been reviewed. |
 | Lint and CI | ESLint runs the Next.js core web vitals and TypeScript rules over the web app. The rule against plain `<img>` is off, because photos come from the access-checked media route or straight from the camera. One GitHub Actions job runs typecheck, lint and build. |
-| Build cache | Off for previews and production with `VERCEL_FORCE_NO_BUILD_CACHE=1`. A restored cache once left out a newly added package and failed the build. A clean build takes about a minute. |
+| Build cache | On, as Vercel ships it. If a restored cache ever leaves out a newly added package, redeploy once without the cache. |
 
 ### Household and social
 
@@ -322,7 +325,7 @@ Only a person can do these.
 1. Add `BETTER_AUTH_SECRET` to the Production environment, then merge the pull request for steps 0 to 2. The production deploy runs migrations `0001` to `0005`, because production has only the first one.
 2. Flash the desk board's provisioning once for the production origin, then enroll and claim it again. Print a note with the commands in [Print from a script](workflows.md#print-from-a-script).
 3. Set the AI Gateway project budget with `vercel ai-gateway budgets set project printswarm --limit <dollars> --refresh-period monthly`. Vercel CLI 65.4 and later names the flag `--amount`. Until then, the per-printer allowance is the only cap on Eve's spending.
-4. Choose the domain. Passkeys and each board's signed identity bind to it.
+4. Choose the domain and add it to the Vercel project. The service's address follows it automatically, and passkeys and each board's signed identity bind to it.
 5. Give the preview database an empty parent in Neon, so previews stop starting from a copy of production's data.
 6. Build and flash the `printswarm-s3` firmware to the desk board, then hold its button for 30 seconds and confirm a new claim slip prints.
 7. After a week of real traffic, review the three rate limit rules in the Firewall dashboard and switch each from logging to returning 429.

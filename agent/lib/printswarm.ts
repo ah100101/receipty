@@ -14,17 +14,27 @@ function derivedSecret(purpose: string): string {
 export const accessTokenSecret = () => derivedSecret("printswarm agent access tokens");
 export const accessTokenAudience = "printswarm-agent";
 
-/** The app's origin. It issues this agent's access tokens and serves the print service. */
+/** The app's origin, worked out the same way as the app's own serviceOrigin(). It issues this agent's access tokens and serves the print service. */
 export function serviceOrigin(): string {
-  if (process.env.VERCEL_ENV === "preview") {
-    const branchHost = process.env.VERCEL_BRANCH_URL;
-    if (!branchHost) throw new Error("A preview needs VERCEL_BRANCH_URL: deploy it from a Git branch");
-    return "https://" + branchHost;
+  switch (process.env.VERCEL_ENV) {
+    case "production":
+      return "https://" + vercelHost("VERCEL_PROJECT_PRODUCTION_URL");
+    case "preview":
+      return "https://" + vercelHost("VERCEL_BRANCH_URL");
+    case "development":
+      return "http://" + vercelHost("VERCEL_URL");
   }
   const configuredOrigin = process.env.PRINTSWARM_SERVICE_ORIGIN;
   if (!configuredOrigin)
-    throw new Error("Set PRINTSWARM_SERVICE_ORIGIN to the app's origin, for example https://print.example.com");
+    throw new Error("Outside Vercel, set PRINTSWARM_SERVICE_ORIGIN to the app's origin, for example http://localhost:3000");
   return configuredOrigin;
+}
+
+function vercelHost(name: string): string {
+  const host = process.env[name];
+  if (!host)
+    throw new Error(name + " is missing. Turn on system environment variables in the Vercel project, and deploy previews from a Git branch.");
+  return host;
 }
 
 /** The person a session belongs to and the printer they are talking with. */

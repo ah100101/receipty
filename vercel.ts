@@ -8,6 +8,8 @@ export default await withEve({
       framework: "nextjs",
       root: "apps/web",
       buildCommand: "pnpm build && pnpm db:migrate",
+      // The app starts Eve sessions over this private address, which skips Deployment Protection.
+      bindings: [{ type: "service", service: "eve", format: "url", env: "EVE_INTERNAL_URL" }],
     },
   },
   routes: [{ src: "^(.*)$", destination: { type: "service", service: "web" } }],

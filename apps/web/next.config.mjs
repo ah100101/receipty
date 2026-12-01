@@ -1,8 +1,5 @@
 // The reference raster is shared with the ESP32 bench outside the Next.js app.
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
-const localEnvironment = fileURLToPath(new URL("../../.env.local", import.meta.url));
-if (!process.env.VERCEL && existsSync(localEnvironment)) process.loadEnvFile(localEnvironment);
 
 const nextConfig = {
   agentRules: false,

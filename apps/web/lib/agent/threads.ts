@@ -2,7 +2,6 @@ import { Client } from "eve/client";
 import { and, eq } from "drizzle-orm";
 import { agentThread } from "@/db/schema";
 import { database } from "@/lib/database";
-import { ownProtectionBypass, serviceOrigin } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
 import { signAgentAccessToken } from "./credentials";
 
@@ -21,9 +20,10 @@ function findThread(userId: string, ownershipPeriodId: string) {
 
 /** Asks the agent service for a new, empty session that belongs to this person and printer. */
 async function startEveSession(actor: { userId: string; name: string }, printer: { id: string; name: string; voice: string }) {
-  const protectionBypass = ownProtectionBypass();
+  const agentServiceUrl = process.env.EVE_INTERNAL_URL;
+  if (!agentServiceUrl) throw new Error("EVE_INTERNAL_URL is missing. vercel.ts binds the web service to the eve service; run the app with vercel dev or deploy it on Vercel.");
   const agent = new Client({
-    baseUrl: serviceOrigin(),
+    baseUrl: agentServiceUrl,
     auth: {
       bearer: await signAgentAccessToken({
         userId: actor.userId,
@@ -34,7 +34,6 @@ async function startEveSession(actor: { userId: string; name: string }, printer:
         mayStartSession: true,
       }),
     },
-    headers: protectionBypass ? { "x-vercel-protection-bypass": protectionBypass } : undefined,
   });
   const { session } = await agent.sessions.create();
   return session.id;

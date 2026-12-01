@@ -6,8 +6,8 @@
     "node": "24.x || 26.x"
   },
   "scripts": {
-    "dev": "vercel env pull --yes && pnpm db:migrate && pnpm dev:all",
-    "dev:all": "vercel dev --local --listen 3417",
+    "dev": "pnpm dev:all",
+    "dev:all": "vercel dev",
     "build": "pnpm --filter @printswarm/web build",
     "start": "pnpm --filter @printswarm/web start",
     "typecheck": "pnpm --filter @printswarm/web typecheck && tsc --noEmit",

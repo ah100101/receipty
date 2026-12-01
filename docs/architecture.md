@@ -15,7 +15,7 @@ The operator selects the deployment mode. Each person selects their own client.
 | Server setting | Routes and dependencies |
 | --- | --- |
 | `PRINTSWARM_MODE=service` | The root opens a small printer console for claims, passkeys, connections, revocation, printer status and recent jobs. REST, remote MCP, the renderer and device routes operate with zero AI credentials. Full-mode routes are disabled on the server. |
-| `PRINTSWARM_MODE=full` | Serves the same console and APIs alongside private Eve chats, people and group feeds, Photo Booth, Camera and To-dos. Changing an installation to full mode on the same origin and database preserves claims and grants. |
+| Full mode, the default (`PRINTSWARM_MODE` unset) | Serves the same console and APIs alongside private Eve chats, people and group feeds, Photo Booth, Camera and To-dos. Changing an installation to full mode on the same origin and database preserves claims and grants. |
 
 ## Data flow
 

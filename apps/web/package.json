@@ -5,18 +5,17 @@
   "scripts": {
     "postinstall": "node scripts/prepare-booth-runtime.mjs",
     "dev": "next dev",
-    "build": "node --env-file-if-exists=../../.env.local --run build:next",
+    "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "verify:device-auth": "next build && node scripts/verify-device-auth.mjs",
     "bench:device": "next build && node scripts/bench-device.mjs",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=../../.env.local scripts/migrate.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
     "verify:device-auth:hosted": "node scripts/verify-hosted-device-auth.mjs",
     "bench:hosted-relay": "node scripts/bench-hosted-relay.mjs",
     "test:printers": "node --test scripts/test-virtual-printer.mjs",
-    "build:next": "next build",
     "verify:household": "pnpm build && node scripts/verify-household.mjs"
   },
   "dependencies": {
