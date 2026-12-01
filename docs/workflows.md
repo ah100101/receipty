@@ -91,7 +91,7 @@ These settings shape Eve:
 | `RECEIPTY_MODE=service` | Turns the chat and the social app off. Leave it unset for full mode. |
 | `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
 | `RECEIPTY_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
-| `BLOB_READ_WRITE_TOKEN` | Written by `vercel blob create-store` when it connects a photo store. Production has its own store. Previews and development share one, each in its own folder. |
+| `BLOB_STORE_ID` | Written by Vercel when a photo store connects with OIDC. Production has its own store. Previews and development share one, each in its own folder. |
 
 ## Print from a script
 

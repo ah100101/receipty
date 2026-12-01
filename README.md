@@ -92,13 +92,7 @@ One Vercel project runs the web app and the Eve agent as two services, as `verce
 1. Import the repository into Vercel with the repository root as the root directory. Leave Secure Backend Access with OIDC Federation on: the app and Eve use it to pass Vercel's login when they call their own deployment.
 2. In Neon, create a database with three branches: production, `preview` and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
 3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `RECEIPTY_VIRTUAL_PRINTERS=1` once for Preview and Development.
-4. Create the stores. Each command connects its store and writes its own variables. Delete any `.env.local` the CLI writes, because nothing reads it.
-
-   ```sh
-   pnpm exec vercel blob create-store receipty-media --access private --environment production
-   pnpm exec vercel blob create-store receipty-media-preview --access private --environment preview --environment development
-   pnpm exec eve integration setup file-memory
-   ```
+4. Create the stores. In the project's Storage tab, create two private Blob stores and leave **Add a read-write token** unticked, so each connects with OIDC and Vercel writes `BLOB_STORE_ID`: `receipty-media` for Production, and `receipty-media-preview` for Preview and Development. Then connect Eve's memory store with `pnpm exec eve integration setup file-memory`.
 
 5. Deploy. Each build migrates its own environment's database. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
 

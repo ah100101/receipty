@@ -51,7 +51,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 
 | Question | Decision |
 | --- | --- |
-| Where photos live | Private Vercel Blob stores that `vercel blob create-store` created and connected: `receipty-media` for production, and `receipty-media-preview` shared by previews and development, each environment in its own folder. Eve's memory keeps its own store from `eve integration setup file-memory`. |
+| Where photos live | Private Vercel Blob stores connected with OIDC, as Vercel's Blob docs prefer: `receipty-media` for production, and `receipty-media-preview` shared by previews and development, each environment in its own folder. Vercel writes `BLOB_STORE_ID`; there is no long-lived read-write token. Eve's memory keeps its own store from `eve integration setup file-memory`. |
 | What is kept | The browser shrinks a photo to a JPEG at most 1,280 pixels on its long side. The server re-encodes it without metadata, so no location is kept. |
 | How long | 30 days. Every read checks the expiry, and Blob deletes the file a day later. |
 | Who sees a photo | The person who took it, and whoever may read the message it is on. Anyone else, signed out or not, gets 404 from `/media/{mediaId}`. |
