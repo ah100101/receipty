@@ -117,7 +117,8 @@ async function main() {
   stage("Checking this computer");
   const whoami = vercel(["whoami"]);
   if (whoami.status !== 0) fail("You are not signed in to the Vercel CLI.", "Run `pnpm exec vercel login`.");
-  done("Signed in to Vercel as " + lastLine(whoami));
+  const username = whoami.stdout.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("<"));
+  done("Signed in to Vercel as " + (username ?? "your account"));
   let link;
   try {
     link = JSON.parse(readFileSync(".vercel/project.json", "utf8"));
