@@ -1,13 +1,11 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Shuffle, Check } from "lucide-react";
-import { PrinterTile } from "./identity";
+import { PrinterHero, PrinterTile } from "./identity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { savePrinterIdentityAction } from "@/lib/household/actions";
+import { finishWelcomeAction, savePrinterIdentityAction } from "@/lib/household/actions";
 import {
   maximumPrinterNameCharacters,
   maximumVoiceCharacters,
@@ -16,17 +14,20 @@ import {
   printerNameIdeas,
   type PrinterIdentity,
 } from "@/lib/household/printer-identity";
+import { welcomeSlipLines } from "@/lib/household/welcome-slip";
 import { useOperation } from "./household-controls";
 
-/** Edits a printer's name, colour, icon and voice. Used when a printer is first claimed and in its settings. */
+/**
+ * Edits a printer's name, colour, icon and voice. Settings save in place. The welcome step, right
+ * after claiming, shows the printer and its first slip as they change, then opens the printer.
+ */
 export function PrinterIdentityForm({
   printerId,
   identity,
   otherPrinterNames,
   nameLabel,
   editVoice,
-  submitLabel,
-  continueTo,
+  welcome = false,
 }: {
   printerId: string;
   identity: PrinterIdentity;
@@ -34,11 +35,8 @@ export function PrinterIdentityForm({
   otherPrinterNames: string[];
   nameLabel: string;
   editVoice: boolean;
-  submitLabel: string;
-  /** Where the welcome step goes next. Settings stay on the page. */
-  continueTo?: string;
+  welcome?: boolean;
 }) {
-  const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [saved, setSaved] = useState(identity);
   const [name, setName] = useState(identity.name);
@@ -62,25 +60,36 @@ export function PrinterIdentityForm({
   const normalizedName = name.trim().toLowerCase();
   const changed =
     normalizedName !== saved.name || color !== saved.color || icon !== saved.icon || voice.trim() !== saved.voice;
-  return (
+  // The preview keeps the saved name while the field is empty.
+  const shownPrinter = { name: normalizedName || saved.name, color, icon };
+  function finishWelcome(chosen: PrinterIdentity | null) {
+    run(async () => {
+      const refusal = await finishWelcomeAction(printerId, chosen);
+      // A finished step opens the printer, so reaching this line means it was refused.
+      throw new Error(refusal.reason);
+    });
+  }
+  const form = (
     <form
-      className="identity-form"
+      className={welcome ? "identity-form printer-accent" : "identity-form"}
+      data-color={welcome ? color : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         if (!normalizedName) return;
         const next = { name: normalizedName, color, icon, voice: voice.trim() };
+        if (welcome) return finishWelcome(next);
         run(async () => {
           setAnnouncement("");
           if (!(await savePrinterIdentityAction(printerId, next))) throw new Error("Could not save this printer.");
           setName(normalizedName);
           setSaved(next);
-          if (continueTo) router.replace(continueTo);
-          else setAnnouncement("Printer updated");
+          setAnnouncement("Printer updated");
         });
       }}
     >
+      {welcome && <PrinterHero printer={shownPrinter} />}
       <div className="identity-editor">
-        <PrinterTile printer={{ color, icon }} size={40} />
+        {!welcome && <PrinterTile printer={{ color, icon }} size={40} />}
         <div className="identity-name">
           <label htmlFor="printer-name">{nameLabel}</label>
           <div className="name-input">
@@ -163,16 +172,35 @@ export function PrinterIdentityForm({
         )}
       </div>
       <div className="actions">
-        <Button type="submit" disabled={pending || !normalizedName || (!continueTo && !changed)}>
-          {submitLabel}
+        <Button type="submit" disabled={pending || !normalizedName || (!welcome && !changed)}>
+          {welcome ? "Save and continue" : "Save changes"}
         </Button>
-        {continueTo && (
-          <Link className="text-link" href={continueTo}>
+        {welcome && (
+          <Button type="button" variant="link" disabled={pending} onClick={() => finishWelcome(null)}>
             Skip for now
-          </Link>
+          </Button>
         )}
       </div>
       {feedback}
     </form>
+  );
+  if (!welcome) return form;
+  const slip = welcomeSlipLines(shownPrinter.name);
+  return (
+    <>
+      {form}
+      <section className="welcome-slip workspace-aside" aria-labelledby="welcome-slip-title">
+        <h2 id="welcome-slip-title">First slip</h2>
+        <article className="slip" data-theme="message">
+          <header>
+            <strong>{slip.heading}</strong>
+            <PrinterTile printer={shownPrinter} size={20} />
+          </header>
+          <p className="paper-caption">{slip.caption}</p>
+          <p className="paper-text">{slip.text}</p>
+        </article>
+        <p className="text-meta">Prints when you save or skip.</p>
+      </section>
+    </>
   );
 }

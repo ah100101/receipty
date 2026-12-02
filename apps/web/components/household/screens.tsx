@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import { Cable, ChevronRight, KeyRound } from "lucide-react";
-import { Avatar, PrinterTile } from "./identity";
+import { Avatar, PrinterHero } from "./identity";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
-import { fullModeEnabled, mcpEndpoint, serviceOrigin } from "@/lib/environment";
+import { fullModeEnabled, mcpEndpoint, printerHomePath, serviceOrigin } from "@/lib/environment";
 import { memberGroups } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
@@ -53,7 +53,20 @@ export function timeAgo(moment: Date) {
   return `${Math.floor(minutes / (60 * 24))} d ago`;
 }
 
-export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invitedPrinterId?: string }) {
+function ClaimState({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="content stack">
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The claim and member invite pages. A claim introduces the printer and makes the person its first
+ * member. An invite asks them to join it. Both sign in or create a passkey in place.
+ */
+export async function ClaimContent({ id, invitedPrinterId }: { id: string; invitedPrinterId?: string }) {
   const [row, session] = await Promise.all([lookupClaim(id), householdSession()]);
   if (
     !row ||
@@ -62,51 +75,59 @@ export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invite
   )
     notFound();
   const invitation = !!row.claim.invitedBy;
-  if (invitation ? row.claim.redeemedBy : row.period.firstMember) {
-    const owned = session && (await memberPrinters(session.user.id, row.period.id)).length > 0;
+  const printer = row.period;
+  const member = !!session && (await memberPrinters(session.user.id, printer.id)).length > 0;
+  const openPrinter = (
+    <div>
+      <Link className="button primary" href={printerHomePath(printer.id)}>
+        Open printer
+      </Link>
+    </div>
+  );
+  const askForInvite = invitation
+    ? "Ask someone at the printer for a fresh member invite."
+    : "Use a member invite from someone at this printer.";
+  if (invitation ? row.claim.redeemedBy : printer.firstMember)
     return (
-      <TitledContent title={invitation ? "Invitation used" : "Already claimed"}>
-        {owned ? (
-          <Link className="button primary" href={"/printers/" + row.period.id + "/console"}>
-            Open printer
-          </Link>
-        ) : (
-          <p>
-            {invitation
-              ? "Ask a member for a new invitation."
-              : "This printer already belongs to a household."}
-          </p>
-        )}
-      </TitledContent>
+      <ClaimState title={invitation ? "Invitation used" : "Already claimed"}>
+        {member ? openPrinter : <p>{askForInvite}</p>}
+      </ClaimState>
     );
-  }
   if (row.claim.replacedAt || row.claim.expiresAt <= new Date())
     return (
-      <TitledContent title="This slip has expired">
-        <p>
-          {invitation
-            ? "Ask a member to print a fresh invitation."
-            : "Use the newest claim slip from this printer."}
-        </p>
-      </TitledContent>
+      <ClaimState title={invitation ? "This invitation expired" : "This claim slip expired"}>
+        <p>{invitation ? askForInvite : "Use the newest claim slip from this printer."}</p>
+      </ClaimState>
     );
-  if (invitation && session && (await memberPrinters(session.user.id, row.period.id)).length) {
-    return (
-      <TitledContent title="You’re already a member">
-        <Link className="button primary" href={`/printers/${row.period.id}/console`}>
-          Open printer
-        </Link>
-      </TitledContent>
-    );
-  }
+  if (invitation && member) return <ClaimState title="You’re already a member">{openPrinter}</ClaimState>;
   return (
-    <TitledContent title={invitation ? "Join this printer" : "Meet your printer"}>
-      <div className="row">
-        <PrinterTile printer={row.period} size={40} />
-        <strong>{row.period.name}</strong>
-      </div>
+    // The primary button takes the printer's colour.
+    <div className="content stack claim-content printer-accent" data-color={printer.color}>
+      {invitation ? (
+        <>
+          <h2>Join {printer.name}?</h2>
+          <p>
+            {fullModeEnabled()
+              ? "Members share the printer’s groups, history and shared lists. Private chats and personal lists belong to each account."
+              : "Members share the printer and its print history. Agents and tokens belong to each account."}
+          </p>
+        </>
+      ) : (
+        <>
+          <PrinterHero printer={printer} />
+          <div className="stack compact">
+            <p>
+              {printer.name}{" "}
+              {fullModeEnabled()
+                ? "prints notes from your people, your lists and your agent."
+                : "prints what your agents and scripts send."}
+            </p>
+            {!session && <p className="text-meta">Your phone saves a passkey, so there’s no password.</p>}
+          </div>
+        </>
+      )}
       <ClaimForm id={id} currentName={session?.user.name} invitation={invitation} />
-    </TitledContent>
+    </div>
   );
 }
 
@@ -135,15 +156,14 @@ export async function backToPrinter(address: PrinterAddress): Promise<BackLinkTa
 export async function PrinterWelcomeContent({ address }: { address: PrinterAddress }) {
   const { id, session, printer } = await memberPrinterSettings(address);
   return (
-    <div className="content stack">
+    <div className="content settings-content welcome-content">
       <PrinterIdentityForm
         printerId={id}
         identity={printer}
         otherPrinterNames={await otherPrinterNames(session.user.id, id)}
         nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
         editVoice={fullModeEnabled()}
-        submitLabel="Continue"
-        continueTo={`/printers/${id}/console`}
+        welcome
       />
     </div>
   );
@@ -264,7 +284,6 @@ export async function PrinterSettingsContent({ address }: { address: PrinterAddr
         otherPrinterNames={names}
         nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
         editVoice={fullModeEnabled()}
-        submitLabel="Save changes"
       />
       <div className="printer-preferences workspace-aside">
         <QuietHoursForm printerId={id} quietHours={printer.quietHours} />

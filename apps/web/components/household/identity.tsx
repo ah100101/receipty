@@ -12,7 +12,7 @@ export function PrinterTile({
   held = false,
 }: {
   printer: { color: string; icon: string };
-  size?: 20 | 24 | 28 | 40;
+  size?: 20 | 24 | 28 | 40 | 96;
   held?: boolean;
 }) {
   return (
@@ -27,6 +27,15 @@ export function PrinterTile({
         <path d={glyphs[printer.icon]} fill="currentColor" fillRule="evenodd" />
       </svg>
     </span>
+  );
+}
+/** A printer introduced at full size, with its name in the printer font, as claiming and welcoming show it. */
+export function PrinterHero({ printer }: { printer: { name: string; color: string; icon: string } }) {
+  return (
+    <div className="printer-hero">
+      <PrinterTile printer={printer} size={96} />
+      <span className="font-printer">{printer.name}</span>
+    </div>
   );
 }
 /** A group's four tiles in the colours of its printers, repeating them when it has fewer than four. */

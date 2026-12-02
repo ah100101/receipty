@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
-import { ClaimScreen } from "@/components/household/screens";
+import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { ClaimContent } from "@/components/household/screens";
 
 export const metadata = { title: "Meet your printer" };
 
@@ -9,7 +9,8 @@ type Route = PageProps<"/claim/[claimCode]">;
 export default function Page({ params }: Route) {
   return (
     <Workspace>
-      <Suspense fallback={<PagePlaceholder />}>
+      <PageHeader title="Meet your printer" />
+      <Suspense fallback={<ContentPlaceholder />}>
         <Claim params={params} />
       </Suspense>
     </Workspace>
@@ -17,5 +18,5 @@ export default function Page({ params }: Route) {
 }
 
 async function Claim({ params }: Pick<Route, "params">) {
-  return <ClaimScreen id={(await params).claimCode} />;
+  return <ClaimContent id={(await params).claimCode} />;
 }

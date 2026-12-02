@@ -154,7 +154,7 @@ Every kept page moves onto `Workspace` → `PageHeader` → content and gets its
 | `/connect/sign-in` | none | Bare column | Shell and header around the existing passkey sign-in. |
 | `/claim/[code]` | `onboarding.tsx` Claim | One page | Redesigned. See the next section. |
 | `/printers/[id]/welcome` | `onboarding.tsx` Welcome | Rename form | Redesigned. See the next section. |
-| `/printers/[id]/member-invites/[code]` | `onboarding.tsx` MemberInvite | Claim form | "Join pip?" with the design's explanation. Keeps the account choice and every state. |
+| `/printers/[id]/member-invites/[code]` | `onboarding.tsx` MemberInvite | Claim form | "Join pip?" with the design's explanation, saying "shared lists" where the design said "kitchen lists". Service mode names what it has: the printer, its history, and each person's own agents and tokens. Keeps the account choice and every state. |
 | `/groups/[id]` and `/groups/[id]/people/[personId]` | `feed.tsx`, `composer.tsx`, `composer-menu.tsx` | Ported | • Header with mosaic or avatar and the Group settings link.<br>• Event lines.<br>• Delivery states.<br>• The `+` menu. |
 | `/groups/[id]/settings` | `group-settings.tsx` | Bare column | • Name and photo form.<br>• On the right: Member printers with Remove, and Group invitation (lifetime, Print invite, preview). |
 | `/groups/new` | `onboarding.tsx` NewGroup | Tabs | Design layout, with the group photo picker. |
@@ -176,7 +176,7 @@ These stay inside the design's rules: no confetti, emoji, illustrations or bounc
 **`/claim/[code]` "Meet your printer"**
 - **The printer comes first:** its tile at 96 px and its generated name in Silkscreen, at display size.
 - **Two lines of copy:**
-  - A warm one: "pebble prints notes from your people, your lists and your agent."
+  - A warm one: "pebble prints notes from your people, your lists and your agent." Service mode has no groups, lists or chat, so it says "pebble prints what your agents and scripts send."
   - What claiming does: "Your phone saves a passkey, so there's no password."
 - **The live form stays:**
   - A display name for a new account.

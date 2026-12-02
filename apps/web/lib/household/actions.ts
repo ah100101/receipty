@@ -3,11 +3,12 @@ import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { householdSession } from "./session";
-import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
+import { printerHomePath, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
 import { memberPrinters } from "./membership";
 import type { PrinterIdentity, QuietHours } from "./printer-identity";
 import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
+import { finishWelcome } from "./welcome";
 import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern } from "./store";
 
 export async function prepareSignup(id: string, secret: string, name: string) {
@@ -44,8 +45,10 @@ export async function confirmClaim(id: string, secret: string): Promise<void> {
   const redeemed = await redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
   if (!redeemed) return;
   refresh();
-  // A new owner names the printer first. A member who joins by invitation goes straight to its console.
-  redirect("/printers/" + redeemed.printerId + (redeemed.joinedByInvitation ? "/console" : "/welcome"));
+  // A new owner names the printer first. A member who joins by invitation goes straight to it.
+  redirect(
+    redeemed.joinedByInvitation ? printerHomePath(redeemed.printerId) : `/printers/${redeemed.printerId}/welcome`,
+  );
 }
 
 /** After a passkey sign-in, opens the person's start page with the navigation refreshed for them. */
@@ -59,8 +62,7 @@ export async function signInDestination() {
   if (!session) return "/";
   const printers = await memberPrinters(session.user.id);
   if (printers.length !== 1) return "/account";
-  // With one printer, full mode opens its private chat and service mode opens its console.
-  return "/printers/" + printers[0].id + (fullModeEnabled() ? "" : "/console");
+  return printerHomePath(printers[0].id);
 }
 
 export async function printMemberInvite(periodId: string, requestId: string) {
@@ -94,6 +96,29 @@ export async function savePrinterIdentityAction(printerId: string, identity: Pri
   if (!session || !(await savePrinterIdentity({ userId: session.user.id }, printerId, identity))) return false;
   refresh();
   return true;
+}
+
+/**
+ * Ends the welcome step with the identity the person chose, or null to keep the generated one, and
+ * opens the printer. Returns only when it could not finish.
+ */
+export async function finishWelcomeAction(printerId: string, identity: PrinterIdentity | null) {
+  if (
+    typeof printerId !== "string" ||
+    !uuidPattern.test(printerId) ||
+    (identity !== null &&
+      (typeof identity?.name !== "string" ||
+        typeof identity.voice !== "string" ||
+        typeof identity.icon !== "string" ||
+        typeof identity.color !== "string"))
+  )
+    return { reason: "Could not save this printer." };
+  const session = await householdSession();
+  if (!session) redirect("/");
+  const refusal = await finishWelcome({ userId: session.user.id }, printerId, identity);
+  if (refusal) return refusal;
+  refresh();
+  redirect(printerHomePath(printerId));
 }
 
 /** Sets a printer's quiet hours, or clears them with null. */

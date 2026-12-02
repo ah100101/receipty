@@ -347,6 +347,11 @@ nav[aria-label="Workspace"] {
   height: 40px;
   border-radius: 12px;
 }
+.printer-tile[data-size="96"] {
+  width: 96px;
+  height: 96px;
+  border-radius: 28px;
+}
 .printer-tile svg {
   width: 68%;
   height: 68%;
@@ -1351,6 +1356,28 @@ progress {
   display: grid;
   gap: 14px;
   padding-bottom: 24px;
+}
+/* Claiming and the welcome step introduce the printer at full size. */
+.printer-hero {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding-block: 8px;
+}
+.printer-hero > .font-printer {
+  font-size: 2rem;
+  line-height: 2.5rem;
+  overflow-wrap: anywhere;
+}
+/* On an element with data-color, the primary button takes that printer's colour. */
+.printer-accent {
+  --accent: var(--identity);
+}
+.claim-content {
+  gap: 20px;
+}
+.welcome-slip {
+  gap: 14px;
 }
 .identity-editor {
   display: flex;

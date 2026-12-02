@@ -61,6 +61,11 @@ export function fullModeEnabled(): boolean {
   return mode !== "service";
 }
 
+/** Where a printer opens: its private chat in full mode, and its console in service mode. */
+export function printerHomePath(printerId: string) {
+  return "/printers/" + printerId + (fullModeEnabled() ? "" : "/console");
+}
+
 /** Software printers for development and previews. They can enroll devices without an operator, so they never run in production. */
 export function virtualPrintersEnabled(): boolean {
   const enabled = process.env.RECEIPTY_VIRTUAL_PRINTERS === "1";

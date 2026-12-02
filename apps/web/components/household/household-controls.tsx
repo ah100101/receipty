@@ -384,7 +384,8 @@ export function McpConnectionConsentForm({
         ))}
       </Choice>
       <p>
-        {clientName} can preview slips, print and read the status of its own prints at <strong>{printer.name}</strong>.
+        {clientName} can preview slips, print and read the status of its own prints at{" "}
+        <span className="font-printer">{printer.name}</span>.
       </p>
       <div className="actions">
         <Button disabled={pending} onClick={() => decide(() => approveMcpConnectionAction(signedOAuthQuery, printerId))}>
