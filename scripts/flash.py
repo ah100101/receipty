@@ -53,35 +53,41 @@ def main():
     parser.add_argument("--port", help="UART serial port (auto-selects a single attached USB serial port)")
     parser.add_argument("--service-url", help="HTTPS origin of your print service; omit for local-only setup")
     parser.add_argument("--ca-pem", type=Path, help="trusted service CA")
-    parser.add_argument("--enrollment-file", type=Path, help="private JSON from device-admin grant")
+    parser.add_argument("--enrollment-file", type=Path, help="private JSON with the board's deviceId and one-time grant")
     parser.add_argument("--bench-relay-url", help="LAN HTTPS transport for a signed-auth bench; --service-url remains the signed origin")
     parser.add_argument("--test-flash", metavar="HTTPS_ORIGIN",
                         help="provision a dedicated Vercel bypass for this protected test deployment")
     args = parser.parse_args()
+    # `pnpm flash-printer` hands over the board's one-time grant in the environment, so it never touches disk.
+    enrollment_json = os.environ.get("RECEIPTY_PRINTER_ENROLLMENT")
+    if enrollment_json and args.enrollment_file:
+        parser.error("Use either --enrollment-file or RECEIPTY_PRINTER_ENROLLMENT, not both")
+    if args.enrollment_file:
+        enrollment_json = args.enrollment_file.read_text()
     if args.test_flash is not None:
         target = urlsplit(args.test_flash)
         if (target.scheme != "https" or not target.hostname or target.username is not None
                 or target.password is not None or target.query or target.fragment or target.path not in ("", "/")):
             parser.error("--test-flash requires a protected HTTPS deployment origin")
-        if args.bench_relay_url or not args.enrollment_file:
+        if args.bench_relay_url or not enrollment_json:
             parser.error("--test-flash requires direct signed enrollment. Use --enrollment-file and omit --bench-relay-url")
         if not args.service_url:
             args.service_url = args.test_flash
-    if args.bench_relay_url and not args.enrollment_file:
+    if args.bench_relay_url and not enrollment_json:
         parser.error("--bench-relay-url requires signed device enrollment")
     service = None
-    if args.service_url or args.ca_pem or args.enrollment_file:
+    if args.service_url or args.ca_pem or enrollment_json:
         url = urlsplit(args.service_url or "")
         if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or not args.ca_pem:
             parser.error("Provide --service-url https://HOST and --ca-pem FILE together")
-        if not args.enrollment_file:
-            parser.error("Provide --enrollment-file from device-admin grant with --service-url")
+        if not enrollment_json:
+            parser.error("Provide the board's enrollment with --service-url. Run pnpm flash-printer, which creates it")
         manifest = json.loads((args.bundle / "manifest.json").read_text())
         if manifest.get("deviceAuth") != "p256-v1":
             parser.error("Choose a firmware bundle with p256-v1 device authentication")
         if url.path not in ("", "/"):
             parser.error("Use the HTTPS origin without a path for device enrollment")
-        enrollment = json.loads(args.enrollment_file.read_text())
+        enrollment = json.loads(enrollment_json)
         device_id = enrollment.get("deviceId", "")
         grant = enrollment.get("grant", "")
         if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", device_id) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant):

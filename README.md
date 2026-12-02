@@ -73,7 +73,7 @@ From the repository root with Python package manager `uv` installed, run:
 uv run scripts/flash.py
 ```
 
-Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.2 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, flash it with `--service-url` and an enrollment from `device-admin grant` ([workflows](docs/workflows.md#install-or-reinstall-a-prebuilt-release)). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Receipty's layout, a reflash retains the previously saved household network.
+Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.2 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Receipty's layout, a reflash retains the previously saved household network.
 
 The firmware application is shared across devices. The installer reads the chip MAC, generates the setup password and pre-renders the matching paper instructions. Each board gets its own provisioning data. A Wi-Fi reset removes the saved home network and preserves that provisioning data.
 
@@ -94,7 +94,17 @@ One Vercel project runs the web app and the Eve agent as two services, as `verce
 3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `RECEIPTY_VIRTUAL_PRINTERS=1` once for Preview and Development.
 4. Create the stores. In the project's Storage tab, create two private Blob stores and leave **Add a read-write token** unticked, so each connects with OIDC and Vercel writes `BLOB_STORE_ID`: `receipty-media` for Production, and `receipty-media-preview` for Preview and Development. Then connect Eve's memory store with `pnpm exec eve integration setup file-memory`.
 
-5. Deploy. Each build migrates its own environment's database. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
+5. Deploy, then [add a printer](#add-a-printer). Each build migrates its own environment's database. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
+
+## Add a printer
+
+With a board connected by USB-C and the repository linked to your Vercel project, run:
+
+```sh
+pnpm flash-printer
+```
+
+It creates a fresh printer enrollment key, saves it to your Vercel project and redeploys, registers the board, installs the firmware, and waits while you set up Wi-Fi from your phone. The printer then prints **Make this printer yours**. Nothing secret is saved on your computer, and running it again leaves boards that are already set up working. Add `--preview` to connect the board to this branch's preview. In Claude Code, the `flash-printer` skill runs this and answers questions about how it works.
 
 ## Repository scope
 

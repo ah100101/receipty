@@ -29,7 +29,7 @@ Device auth handlers live under `apps/web/app/api/device/`. The prebuilt firmwar
 2. Back up anything you want to keep on the board before installation. Connect the supported 8 MB ESP32-S3 by UART. Run `uv run scripts/flash.py`. If several serial devices are available, use `uv run scripts/flash.py --port PORT` with the board's port, such as `COM4` or `/dev/cu.usbmodem…`. Provisioning uses the actual board MAC.
 3. Connect the powered receipt printer to OTG and power the board. Follow the printed slip. Check that the setup page accepts Wi-Fi and the local confirmation receipt prints. A connected print service is optional.
 4. For an ordinary reinstall, use the same flash command. It regenerates the setup-slip password. On the Receipty layout the home Wi-Fi survives. To repeat onboarding, hold BOOT on the running board for five seconds and release.
-5. For a service-enabled install, create the board's enrollment with `(umask 077; cd apps/web && node scripts/device-admin.ts grant > "$GRANT_FILE")`, with the service's database set as in [Hosted operator values](#hosted-operator-values). Then run `uv run scripts/flash.py --service-url "$HTTPS_URL" --ca-pem "$ROOT_PEM" --enrollment-file "$GRANT_FILE"`. The board enrolls with its own key on first contact.
+5. For a service-enabled install, run `pnpm flash-printer` instead. It registers the board with your deployment, installs this same bundle and waits until the board is online. [Add a printer](../README.md#add-a-printer)
 
 A developer who already uses the pnpm workspace can run `pnpm flash` with the same arguments. Firmware users can skip the web dependencies entirely.
 

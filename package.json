@@ -13,6 +13,7 @@
     "typecheck": "pnpm --filter @receipty/web typecheck && tsc --noEmit",
     "lint": "pnpm --filter @receipty/web lint",
     "flash": "uv run scripts/flash.py",
+    "flash-printer": "node scripts/flash-printer.mjs",
     "verify:device-auth": "pnpm --filter @receipty/web verify:device-auth",
     "bench:device": "pnpm --filter @receipty/web bench:device",
     "db:generate": "pnpm --filter @receipty/web db:generate",

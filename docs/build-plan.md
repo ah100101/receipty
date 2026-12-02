@@ -328,14 +328,14 @@ Someone who has deployed Receipty adds a board with one command, and understands
 1. **`pnpm flash-printer`**, for whoever runs the deployment:
    - Checks first: the Vercel CLI is signed in and linked, `uv` is installed, one board is on USB.
    - Creates a fresh printer enrollment key, saves it to the linked project's Production as `RECEIPTY_PRINTER_ENROLLMENT_KEY` (sensitive), redeploys the current production build and waits until it is live. On a host other than Vercel it prints the key and the variable to set.
-   - Asks Receipty for this board's one-time grant, then runs the installer with it, the service address and bundled root certificates.
+   - Asks Receipty for this board's one-time grant, then runs the installer with it, the service address and the root certificate that the service's live TLS chain leads to. (`--preview` targets this branch's preview instead of production.)
    - Walks through the phone steps, waits until the board joins Wi-Fi and enrolls, and says so.
    - Offers another board, reusing the key, which it holds only in memory.
    - Explains itself: numbered stages, what each one does and why, how long it takes, and errors stated as cause and fix.
 2. **Service:** a route that turns the enrollment key into a device registration and grant, rate limited, and a status route the command polls until the board enrolls. A grant stays single-use but lasts long enough for Wi-Fi setup at the workbench. While production is behind Vercel's login, the command reaches it with `vercel curl`, and the board still needs the desk bench bypass.
-3. **Installer:** `scripts/flash.py` takes the grant directly and ships the root certificates for the service's TLS, so `--ca-pem` becomes optional. Flashing for local Wi-Fi only still needs nothing but `uv`.
+3. **Installer:** `scripts/flash.py` takes the grant from the command's environment, so it never touches disk. The board stores one root certificate, because its certificate setting is limited to about 4,000 bytes. Flashing for local Wi-Fi only still needs nothing but `uv`.
 4. **Skill:** `.claude/skills/flash-printer/SKILL.md` runs the flow, reads the board's serial log when something fails, and answers: what the board stores, what ties it to one deployment, why adding a board needs a key, what running the command again does, why the rejected options were rejected (see Decisions), gifts, the Wi-Fi reset, the 30-second hold, and the protection that lasts until launch.
-5. **Docs:** "Add a printer" in the README, "Deploy your own" ending with it, and `device-admin grant` removed. `device-admin revoke` stays.
+5. **Docs:** "Add a printer" in the README, "Deploy your own" ending with it. `device-admin grant` stays only for the automated device checks, which run against a throwaway database.
 
 Done when, from a fresh clone of a linked deployment, `pnpm flash-printer` takes a blank board to **Make this printer yours** with no secret pasted or saved, every stage of its output says what is happening, running it again leaves the first board printing, and the skill answers each question in item 4.
 
