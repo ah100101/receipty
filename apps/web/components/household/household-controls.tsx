@@ -1,11 +1,12 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { createAuthClient } from "better-auth/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { unstable_rethrow, useRouter } from "next/navigation";
-import { KeyRound, LogOut, Plus, Printer } from "lucide-react";
+import { Copy, KeyRound, LogOut, Plus, Printer } from "lucide-react";
 import { Choice, Confirm } from "./common";
+import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -158,52 +159,60 @@ export function ClaimForm({
   );
 }
 
+/** Inside "People at this printer": print a member invite, preview it, or leave. */
 export function MemberControls({
   printerId,
   printerName,
   onlyMember,
+  invitePreview,
 }: {
   printerId: string;
   printerName: string;
   onlyMember: boolean;
+  /** The invite slip as it prints, with a sample code. Each printed invite gets its own. */
+  invitePreview: ReactNode;
 }) {
   const { pending, run, feedback } = useOperation();
   const requestId = useRef<string | null>(null);
   const [queued, setQueued] = useState(false);
   return (
-    <div className="stack">
-      <Button
-        variant="outline"
-        disabled={pending}
-        onClick={() =>
-          run(async () => {
-            setQueued(false);
-            requestId.current ??= crypto.randomUUID();
-            if (!(await printMemberInvite(printerId, requestId.current)))
-              throw new Error("Could not issue this invitation.");
-            requestId.current = null;
-            setQueued(true);
-          })
-        }
-      >
-        <Printer aria-hidden />
-        Print invitation
-      </Button>
+    <>
+      <div>
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              setQueued(false);
+              requestId.current ??= crypto.randomUUID();
+              if (!(await printMemberInvite(printerId, requestId.current)))
+                throw new Error("Could not issue this invitation.");
+              requestId.current = null;
+              setQueued(true);
+            })
+          }
+        >
+          <Printer aria-hidden />
+          Print a member invite
+        </Button>
+      </div>
       {queued && (
         <p className="text-meta" role="status">
-          Invitation queued. The printed code is valid for 30 minutes.
+          Member invite queued. Its code works for 30 minutes.
         </p>
       )}
+      <Disclosure title="Preview member invite">{invitePreview}</Disclosure>
+      <p className="text-meta">
+        {onlyMember
+          ? "You’re its only member. Leaving ends your access to this printer."
+          : "Other people at this printer keep their access."}
+      </p>
       <div>
         <Confirm
           trigger="Leave printer"
           title={`Leave ${printerName}?`}
-          description={
-            onlyMember
-              ? "You’re the only member. Leaving removes your access and cancels your unused invitations."
-              : "You’ll lose access to this printer. Other members keep theirs."
-          }
-          confirm="Leave printer"
+          description="You will lose access to this printer, its shared lists and groups you belong to only through it. Member invites you printed stop working."
+          confirm={"Leave " + printerName}
           onConfirm={() =>
             run(async () => {
               if (!(await leavePrinter(printerId)))
@@ -214,7 +223,7 @@ export function MemberControls({
         />
       </div>
       {feedback}
-    </div>
+    </>
   );
 }
 
@@ -259,80 +268,89 @@ export function AccountControls({ name }: { name: string }) {
   );
 }
 
-export function ScriptTokenControls({
-  printerId,
-  tokens,
-}: {
-  printerId: string;
-  tokens: { id: string; displayLabel: string; createdDescription: string }[];
-}) {
+/** Copies a command or token. It says so in place, since the app shows no toasts. */
+export function CopyButton({ value }: { value: string }) {
+  const [outcome, setOutcome] = useState<"copied" | "blocked" | null>(null);
+  return (
+    <>
+      <Button
+        variant="outline"
+        type="button"
+        onClick={async () => {
+          // Browsers offer the clipboard only on secure pages, such as https and localhost.
+          if (!navigator.clipboard) return setOutcome("blocked");
+          try {
+            await navigator.clipboard.writeText(value);
+            setOutcome("copied");
+          } catch (error) {
+            // The browser refuses when the page lacks focus or clipboard permission.
+            if (!(error instanceof DOMException)) throw error;
+            setOutcome("blocked");
+          }
+        }}
+      >
+        <Copy aria-hidden />
+        {outcome === "copied" ? "Copied" : "Copy"}
+      </Button>
+      {outcome === "blocked" && (
+        <p className="text-meta" role="alert">
+          Select the text and copy it manually.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Makes a token a script prints with. The token shows once, here. `howToPrint` explains using it. */
+export function ScriptTokenControls({ printerId, howToPrint }: { printerId: string; howToPrint: ReactNode }) {
   const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [label, setLabel] = useState("");
   const [newToken, setNewToken] = useState<string | null>(null);
   return (
-    <div className="stack">
-      <form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          run(async () => {
-            setNewToken(null);
-            const result = await createScriptTokenAction(printerId, label);
-            if (result.outcome === "refused") throw new Error(result.reason);
-            setNewToken(result.scriptToken);
-            setLabel("");
-            router.refresh();
-          });
-        }}
-      >
-        <label className="field">
-          Token name
-          <Input
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="Kitchen laptop"
-            maxLength={60}
-            required
-          />
-        </label>
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        run(async () => {
+          setNewToken(null);
+          const result = await createScriptTokenAction(printerId, label);
+          if (result.outcome === "refused") throw new Error(result.reason);
+          setNewToken(result.scriptToken);
+          setLabel("");
+          router.refresh();
+        });
+      }}
+    >
+      <h2>Script token</h2>
+      <label className="field">
+        Token name
+        <Input
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          placeholder="Kitchen laptop"
+          maxLength={60}
+          required
+        />
+      </label>
+      <div>
         <Button type="submit" disabled={pending || !label.trim()}>
-          <Plus aria-hidden />
+          <KeyRound aria-hidden />
           Create token
         </Button>
-      </form>
+      </div>
       {newToken && (
         <div className="stack compact" role="status">
           <p>Copy this token now. It is shown once.</p>
-          <pre className="script-token">{newToken}</pre>
+          <code>{newToken}</code>
+          <div>
+            <CopyButton value={newToken} />
+          </div>
         </div>
       )}
       {feedback}
-      {tokens.length > 0 && (
-        <ul className="household-members">
-          {tokens.map((token) => (
-            <li key={token.id} className="row between">
-              <span>
-                {token.displayLabel} <span className="text-meta">· created {token.createdDescription}</span>
-              </span>
-              <Confirm
-                trigger="Revoke"
-                triggerLabel={"Revoke " + token.displayLabel}
-                title={`Revoke ${token.displayLabel}?`}
-                description="Scripts using this token stop printing at once. This cannot be undone."
-                confirm="Revoke token"
-                onConfirm={() =>
-                  run(async () => {
-                    if (!(await revokePrinterGrantAction(token.id))) throw new Error("This token is already revoked.");
-                    router.refresh();
-                  })
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      <Disclosure title="Print with a token">{howToPrint}</Disclosure>
+    </form>
   );
 }
 
@@ -385,40 +403,44 @@ export function McpConnectionConsentForm({
   );
 }
 
-export function McpConnectionList({
+/** The person's agents and script tokens at one printer, each with Revoke. */
+export function PrinterConnectionList({
+  printerName,
   connections,
 }: {
-  connections: { id: string; displayLabel: string; createdDescription: string }[];
+  printerName: string;
+  connections: { id: string; displayLabel: string; kind: "MCP" | "Token" }[];
 }) {
   const router = useRouter();
   const { run, feedback } = useOperation();
   return (
-    <div className="stack">
+    <>
+      {connections.map((connection) => (
+        <div key={connection.id} className="list-row">
+          <span>
+            {connection.displayLabel}
+            <small className="text-meta block">{connection.kind}</small>
+          </span>
+          <Confirm
+            trigger="Revoke"
+            triggerLabel={"Revoke " + connection.displayLabel}
+            title={`Revoke ${connection.displayLabel}?`}
+            description={
+              connection.kind === "MCP"
+                ? `This connection loses access to ${printerName} at once. To use it again, connect it again.`
+                : `Scripts using this token stop printing on ${printerName} at once.`
+            }
+            confirm="Revoke connection"
+            onConfirm={() =>
+              run(async () => {
+                if (!(await revokePrinterGrantAction(connection.id))) throw new Error("This connection is already revoked.");
+                router.refresh();
+              })
+            }
+          />
+        </div>
+      ))}
       {feedback}
-      <ul className="household-members">
-        {connections.map((connection) => (
-          <li key={connection.id} className="row between">
-            <span>
-              {connection.displayLabel}{" "}
-              <span className="text-meta">· connected {connection.createdDescription}</span>
-            </span>
-            <Confirm
-              trigger="Disconnect"
-              triggerLabel={"Disconnect " + connection.displayLabel}
-              title={`Disconnect ${connection.displayLabel}?`}
-              description="It stops printing at once. To use it again, connect it again and choose a printer."
-              confirm="Disconnect"
-              onConfirm={() =>
-                run(async () => {
-                  if (!(await revokePrinterGrantAction(connection.id)))
-                    throw new Error("This connection is already disconnected.");
-                  router.refresh();
-                })
-              }
-            />
-          </li>
-        ))}
-      </ul>
-    </div>
+    </>
   );
 }

@@ -1,7 +1,6 @@
-import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
-import { memberPrinters } from "@/lib/household/membership";
 import type { PrinterGrantAuthority } from "./grants";
 
 export type PrintJobState = "pending" | "sending" | "usb_accepted" | "expired" | "canceled";
@@ -35,25 +34,6 @@ export async function readPrintJob(authority: PrinterGrantAuthority, printJobId:
     .select(printJobView)
     .from(printJob)
     .where(and(eq(printJob.id, printJobId), eq(printJob.printerGrantId, authority.printerGrantId)));
-  return job ?? null;
-}
-
-/** A job on one of the person's own printers. Null when it is not there or they are not a member. */
-export async function readPrintJobAsMember(
-  actor: { userId: string },
-  ownershipPeriodId: string,
-  printJobId: string,
-): Promise<PrintJobView | null> {
-  const [job] = await database()
-    .select(printJobView)
-    .from(printJob)
-    .where(
-      and(
-        eq(printJob.id, printJobId),
-        eq(printJob.ownershipPeriodId, ownershipPeriodId),
-        exists(memberPrinters(actor.userId, ownershipPeriodId)),
-      ),
-    );
   return job ?? null;
 }
 

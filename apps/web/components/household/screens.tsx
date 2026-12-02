@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
-import { PrinterTile } from "./identity";
+import { Cable, ChevronRight, KeyRound } from "lucide-react";
+import { Avatar, PrinterTile } from "./identity";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";
@@ -19,16 +20,19 @@ import { listRecentPrintJobs, readPrinterStatus } from "@/lib/print/delivery";
 import { readMcpConnectionRequest } from "@/lib/print/mcp-connection";
 import { AgentChat } from "./agent-chat";
 import { DeliveryWords, PrinterStatusWords } from "./delivery-words";
+import { Disclosure } from "./disclosure";
 import {
   AccountControls,
   ClaimForm,
+  CopyButton,
   McpConnectionConsentForm,
-  McpConnectionList,
   MemberControls,
   PasskeySignIn,
+  PrinterConnectionList,
   ScriptTokenControls,
 } from "./household-controls";
 import { TitledContent, type BackLinkTarget } from "./page-frame";
+import { PaperSlip } from "./paper-slip";
 import { PrinterIdentityForm } from "./printer-identity-form";
 import { QuietHoursForm } from "./quiet-hours-form";
 
@@ -145,80 +149,66 @@ export async function PrinterWelcomeContent({ address }: { address: PrinterAddre
   );
 }
 
+/** The person's agents and script tokens at a printer, as the console and Manage connections list them. */
+async function printerConnections(userId: string, printerId: string) {
+  const grants = await listPrinterGrants({ userId }, printerId);
+  return grants.map((grant) => ({
+    id: grant.id,
+    displayLabel: grant.displayLabel,
+    kind: grant.isMcpConnection ? ("MCP" as const) : ("Token" as const),
+  }));
+}
+
 export async function PrinterConsoleContent({ address }: { address: PrinterAddress }) {
   const { id, session, printer } = await memberPrinterSettings(address);
-  const [members, recentJobs, status] = await Promise.all([
-    database()
-      .select({ name: householdUser.name, id: householdUser.id })
-      .from(printerMember)
-      .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
-      .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
-      .orderBy(householdUser.name),
+  const [recentJobs, status, connections] = await Promise.all([
     listRecentPrintJobs({ userId: session.user.id }, id),
     readPrinterStatus(id),
+    printerConnections(session.user.id, id),
   ]);
   return (
-    <div className="content stack">
-      <div className="row">
-        <PrinterTile printer={printer} size={40} />
-        <strong>{printer.name}</strong>
-      </div>
+    <div className="content console-content">
       <p className="text-meta">
+        <span className="console-printer">
+          <span className="font-printer">{printer.name}</span> ·{" "}
+        </span>
         <PrinterStatusWords status={status} />
       </p>
-      <Link className="text-link" href={`/printers/${id}/settings`}>
-        Printer settings
-      </Link>
-      {fullModeEnabled() && (
-        <>
-          <Link className="text-link" href={`/printers/${id}/camera`}>
-            Camera
-          </Link>
-          <Link className="text-link" href={`/printers/${id}/booth`}>
-            Photo Booth
-          </Link>
-        </>
-      )}
-      <section className="stack">
-        <h2>People at this printer</h2>
-        <ul className="household-members">
-          {members.map((member) => (
-            <li key={member.id}>
-              {member.name}
-              {member.id === session.user.id ? " (you)" : ""}
-            </li>
-          ))}
-        </ul>
-        <MemberControls printerId={id} printerName={printer.name} onlyMember={members.length === 1} />
-      </section>
-      <section className="stack">
-        <h2>Recent prints</h2>
+      <section className="console-jobs">
+        <h2>Recent jobs</h2>
         {recentJobs.length ? (
-          <ul className="household-members">
+          <ul>
             {recentJobs.map((job) => (
-              <li key={job.id}>
-                <DeliveryWords delivery={job.delivery} />
+              <li className="job-row" key={job.id}>
+                <span>{job.title}</span>
                 <span className="text-meta">
-                  {" "}
-                  · {job.connectionLabel ?? "Receipty"}
-                  {job.submittedByName ? ` · ${job.submittedByName}` : ""}
+                  <DeliveryWords delivery={job.delivery} />
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p>Nothing has printed yet.</p>
+          <p className="text-meta">Your first print will appear here.</p>
         )}
-        <Link className="text-link" href={`/printers/${id}/connect`}>
-          Connect an agent or a script
-        </Link>
       </section>
-      <section className="stack">
-        {fullModeEnabled() && (
-          <Link className="text-link" href={`/printers/${id}`}>
-            Chat with {printer.name}
-          </Link>
+      <section className="console-connections workspace-aside">
+        <h2>Connected agents</h2>
+        {connections.length ? (
+          <ul>
+            {connections.map((connection) => (
+              <li className="connection-row" key={connection.id}>
+                {connection.kind === "Token" ? <KeyRound aria-hidden="true" /> : <Cable aria-hidden="true" />}
+                <span>{connection.displayLabel}</span>
+                <small>{connection.kind}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-meta">No agents connected</p>
         )}
+        <Link className="manage-connections" href={`/printers/${id}/connect`}>
+          Manage connections <ChevronRight aria-hidden="true" />
+        </Link>
       </section>
     </div>
   );
@@ -257,17 +247,62 @@ async function otherPrinterNames(userId: string, exceptPrinterId: string) {
 
 export async function PrinterSettingsContent({ address }: { address: PrinterAddress }) {
   const { id, session, printer } = await memberPrinterSettings(address);
+  const [names, members] = await Promise.all([
+    otherPrinterNames(session.user.id, id),
+    database()
+      .select({ name: householdUser.name, id: householdUser.id })
+      .from(printerMember)
+      .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
+      .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
+      .orderBy(householdUser.name),
+  ]);
   return (
-    <div className="content stack">
+    <div className="content settings-content">
       <PrinterIdentityForm
         printerId={id}
         identity={printer}
-        otherPrinterNames={await otherPrinterNames(session.user.id, id)}
+        otherPrinterNames={names}
         nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
         editVoice={fullModeEnabled()}
         submitLabel="Save changes"
       />
-      <QuietHoursForm printerId={id} quietHours={printer.quietHours} />
+      <div className="printer-preferences workspace-aside">
+        <QuietHoursForm printerId={id} quietHours={printer.quietHours} />
+        <Disclosure
+          title={
+            <>
+              People at this printer <small>{members.length}</small>
+            </>
+          }
+        >
+          {members.map((member) => (
+            <div className="row" key={member.id}>
+              <Avatar color={printer.color} name={member.name} />
+              {member.name}
+              {member.id === session.user.id ? " (you)" : ""}
+            </div>
+          ))}
+          <MemberControls
+            printerId={id}
+            printerName={printer.name}
+            onlyMember={members.length === 1}
+            invitePreview={
+              <PaperSlip
+                printer={printer}
+                document={{
+                  version: 1,
+                  theme: "message",
+                  // The words claim-paper.ts prints. The sample code opens the start page.
+                  elements: [
+                    { type: "heading", text: "Share this printer" },
+                    { type: "qr", href: serviceOrigin(), label: "Scan with your phone to join." },
+                  ],
+                }}
+              />
+            }
+          />
+        </Disclosure>
+      </div>
     </div>
   );
 }
@@ -279,13 +314,8 @@ export async function ConnectContent({ address }: { address: PrinterAddress }) {
   if (!uuidPattern.test(id)) notFound();
   const [printer] = await memberPrinters(session.user.id, id);
   if (!printer) notFound();
-  const grants = (await listPrinterGrants({ userId: session.user.id }, id)).map((grant) => ({
-    id: grant.id,
-    displayLabel: grant.displayLabel,
-    createdDescription: timeAgo(grant.createdAt),
-    isMcpConnection: grant.isMcpConnection,
-  }));
-  const connections = grants.filter((grant) => grant.isMcpConnection);
+  const connections = await printerConnections(session.user.id, id);
+  const addCommand = `claude mcp add --transport http receipty ${mcpEndpoint()}`;
   const exampleRequest = [
     `curl -X POST ${serviceOrigin()}/api/v1/print-jobs \\`,
     '  -H "Authorization: Bearer $RECEIPTY_TOKEN" \\',
@@ -294,34 +324,37 @@ export async function ConnectContent({ address }: { address: PrinterAddress }) {
     `  -d '{"version":1,"theme":"message","elements":[{"type":"text","text":"Hello from a script"}]}'`,
   ].join("\n");
   return (
-    <div className="content stack">
-      <p>
-        Your own agent or a script can print on <strong>{printer.name}</strong> as you. Each one stops working when
-        you disconnect it or leave this printer.
-      </p>
+    <div className="content detail-content connection-settings">
       <section className="stack">
-        <h2>Your agent</h2>
-        <p>
-          Add this address as an MCP server in your agent. It asks you to sign in here and choose a printer.
-        </p>
-        <pre className="script-token">{mcpEndpoint()}</pre>
-        {connections.length > 0 && <McpConnectionList connections={connections} />}
+        <h2>Connect with MCP</h2>
+        <code>{addCommand}</code>
+        <div className="actions">
+          <CopyButton value={addCommand} />
+        </div>
       </section>
       <section className="stack">
-        <h2>Your scripts</h2>
-        <ScriptTokenControls printerId={id} tokens={grants.filter((grant) => !grant.isMcpConnection)} />
+        <h2>Connections</h2>
+        {connections.length ? (
+          <PrinterConnectionList printerName={printer.name} connections={connections} />
+        ) : (
+          <p>No agents connected.</p>
+        )}
       </section>
-      <section className="stack">
-        <h2>Print with a token</h2>
-        <pre className="script-token">{exampleRequest}</pre>
-        <p className="text-meta">
-          Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of printing
-          twice.
-        </p>
-        <a className="text-link" href="/api/v1/print-document-schema">
-          Document format (JSON Schema)
-        </a>
-      </section>
+      <ScriptTokenControls
+        printerId={id}
+        howToPrint={
+          <div className="stack compact">
+            <pre className="script-token">{exampleRequest}</pre>
+            <p className="text-meta">
+              Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of
+              printing twice.
+            </p>
+            <a className="text-link" href="/api/v1/print-document-schema">
+              Document format (JSON Schema)
+            </a>
+          </div>
+        }
+      />
     </div>
   );
 }

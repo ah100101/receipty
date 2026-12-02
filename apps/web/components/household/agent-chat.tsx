@@ -5,6 +5,7 @@ import { ClientError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, Send, SquarePen, X } from "lucide-react";
 import { PrinterTile } from "./identity";
+import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -16,14 +17,14 @@ import {
   agentAccessTokenAction,
   describeGroupMessageAction,
   previewSlipAction,
-  printJobStateAction,
+  printJobDeliveryAction,
   printOwnWordsAction,
   restartAgentThreadAction,
 } from "@/lib/agent/actions";
 import type { MessageAudience } from "@/lib/household/message-limits";
-import { printJobStateLabels } from "@/lib/print/job-state-labels";
 import { SlipCountdown } from "./slip-countdown";
-import type { PrintJobState } from "@/lib/print/jobs";
+import type { Delivery } from "@/lib/print/delivery";
+import { DeliveryWords } from "./delivery-words";
 
 type ToolPart = Extract<EveMessagePart, { type: "tool" }>;
 
@@ -296,7 +297,7 @@ function Thread({
                       <Bubble align="end" variant="muted">
                         <BubbleContent>{print.words}</BubbleContent>
                       </Bubble>
-                      <PrintJobStatus printerId={printerId} printJobId={print.printJobId} initialState="pending" />
+                      <PrintJobStatus printerId={printerId} printJobId={print.printJobId} />
                     </MessageContent>
                   </Message>
                 </MessageScroller.Item>
@@ -356,6 +357,7 @@ function Thread({
             }}
           />
           <div className="agent-input-actions">
+            <ComposerMenu captureBase={"/printers/" + printerId} />
             <Button
               size="icon"
               type="submit"
@@ -507,8 +509,8 @@ function PrintCallStatus({
   if (call.interaction?.status === "open" && !call.interaction.answer)
     return <SlipCountdown countsDown={countsDown} disabled={disabled} onPrint={() => onDecide("approve")} onStop={() => onDecide("deny")} />;
   if (call.state === "completed") {
-    const printJob = call.output as { id: string; state: PrintJobState };
-    return <PrintJobStatus printerId={printerId} printJobId={printJob.id} initialState={printJob.state} />;
+    const printJob = call.output as { id: string };
+    return <PrintJobStatus printerId={printerId} printJobId={printJob.id} />;
   }
   if (call.state === "rejected" || call.state === "cancelled") return <span className="text-meta">Print stopped</span>;
   if (call.state === "failed")
@@ -520,30 +522,33 @@ function PrintCallStatus({
   return <span className="text-meta">Sending to the print queue…</span>;
 }
 
-const unsettledStates: readonly PrintJobState[] = ["pending", "sending"];
+const checksPerJob = 60;
 
-/** Follows a job until the printer has taken it, for up to two minutes. */
-function PrintJobStatus({
-  printerId,
-  printJobId,
-  initialState,
-}: {
-  printerId: string;
-  printJobId: string;
-  initialState: PrintJobState;
-}) {
-  const [state, setState] = useState(initialState);
-  const [checksLeft, setChecksLeft] = useState(60);
+/**
+ * Follows a job, in the delivery words the feed uses, until the printer has taken it or two minutes
+ * pass. The first check runs at once, since a resumed chat shows jobs that may have printed long ago.
+ */
+function PrintJobStatus({ printerId, printJobId }: { printerId: string; printJobId: string }) {
+  const [delivery, setDelivery] = useState<Delivery>({ state: "waiting" });
+  const [checksLeft, setChecksLeft] = useState(checksPerJob);
+  const unsettled = delivery.state === "waiting" || delivery.state === "offline";
   useEffect(() => {
-    if (!unsettledStates.includes(state) || !checksLeft) return;
-    const timer = window.setTimeout(async () => {
-      const latest = await printJobStateAction(printerId, printJobId);
-      if (latest) setState(latest);
-      setChecksLeft(checksLeft - 1);
-    }, 2000);
+    if (!unsettled || !checksLeft) return;
+    const timer = window.setTimeout(
+      async () => {
+        const latest = await printJobDeliveryAction(printerId, printJobId);
+        if (latest) setDelivery(latest);
+        setChecksLeft(checksLeft - 1);
+      },
+      checksLeft === checksPerJob ? 0 : 2000,
+    );
     return () => window.clearTimeout(timer);
-  }, [printerId, printJobId, state, checksLeft]);
-  return <span className="text-meta">{printJobStateLabels[state]}</span>;
+  }, [printerId, printJobId, unsettled, checksLeft]);
+  return (
+    <span className="text-meta">
+      <DeliveryWords delivery={delivery} />
+    </span>
+  );
 }
 
 /** The slip exactly as the printer will print it. */

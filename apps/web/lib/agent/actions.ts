@@ -3,7 +3,7 @@ import { messageAudienceSchema } from "@/lib/household/message-limits";
 import { describeMessageAudience } from "@/lib/household/messages";
 import { householdSession } from "@/lib/household/session";
 import { printDocumentSchema, type PrintDocument } from "@/lib/print/document";
-import { readPrintJobAsMember, type PrintJobState } from "@/lib/print/jobs";
+import { readDeliveryAsMember, type Delivery } from "@/lib/print/delivery";
 import { encodePng, PrintDocumentRenderError, renderPrintDocument } from "@/lib/print/render";
 import { submitPrintJobAsMember } from "@/lib/print/submit";
 import { restartAgentThread, signThreadAccessToken } from "./threads";
@@ -59,10 +59,10 @@ export async function describeGroupMessageAction(
 }
 
 /** Where a slip the agent printed has got to. */
-export async function printJobStateAction(printerId: string, printJobId: string): Promise<PrintJobState | null> {
+export async function printJobDeliveryAction(printerId: string, printJobId: string): Promise<Delivery | null> {
   const member = await signedInMember(printerId);
   if (!member || typeof printJobId !== "string" || !uuidPattern.test(printJobId)) return null;
-  return (await readPrintJobAsMember(member, member.printerId, printJobId))?.state ?? null;
+  return readDeliveryAsMember(member, member.printerId, printJobId);
 }
 
 /**

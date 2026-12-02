@@ -136,9 +136,9 @@ The design's "Didn't print the first time" is dropped:
 It returns when the firmware reports failures.
 
 Console rows are titled by, in order:
-1. The slip's first heading element.
-2. "Slip for Morgan", for a slip addressed to one person.
-3. Otherwise, the slip's first line of text.
+1. The slip's first heading element. Group messages always start with one, such as "For Morgan · From Alex", so they need no rule of their own.
+2. Otherwise, the slip's first line of text.
+3. Otherwise "Photo" for a photo slip, else "Slip".
 
 ## Screens
 
