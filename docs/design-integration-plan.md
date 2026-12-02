@@ -267,6 +267,7 @@ Your steps at the end:
 3. **First run.** On the preview, a virtual printer goes from claim to welcome, and:
    - the welcome slip prints once
    - the sidebar shows the printer without a reload
+   - "Without a reload" is checked locally, on the same code. When an action redirects, Next fetches the next page from its own address with the visitor's cookies. The check signs in to the protected preview with a header, which isn't forwarded, so Vercel's login page answers that fetch and Next loads the page in full.
 4. **No leftovers.** No page-wide fallback and no loading text remain.
    - "Opening camera…" in the viewfinder and the booth's "Fitting your props…" are designed copy and stay.
    - The chat's print card keeps "Sending…" and "Sending to the print queue…", which describe the person's own action in progress.
