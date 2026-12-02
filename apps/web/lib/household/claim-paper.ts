@@ -12,6 +12,7 @@ import { database, type DatabaseTransaction } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import { cancelPendingPrintJobs } from "@/lib/print/jobs";
 import { randomSecret, secretHash } from "@/lib/secrets";
+import { openOwnershipPeriod } from "./ownership";
 
 function claimReceipt(url: string, heading: string) {
   const { modules } = QRCode.create(url, { errorCorrectionLevel: "M" });
@@ -121,12 +122,7 @@ export async function issueClaim(deviceId: string, replacementRequest?: string) 
       .from(period)
       .where(and(eq(period.deviceId, deviceId), isNull(period.closedAt)))
       .for("update");
-    if (!ownership) {
-      [ownership] = await tx
-        .insert(period)
-        .values({ deviceId, name: "Printer " + deviceId.slice(0, 4).toUpperCase() })
-        .returning();
-    }
+    ownership ??= await openOwnershipPeriod(tx, deviceId);
     if (ownership.firstMember) return false;
     if (replacementRequest) {
       const [previous] = await tx

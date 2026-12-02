@@ -6,6 +6,43 @@ export const printerIcons = ["pip", "biscuit", "lantern", "fig", "folio", "leaf"
 export const maximumPrinterNameCharacters = 48;
 export const maximumVoiceCharacters = 280;
 
+/** Names Shuffle suggests, and that a new printer starts with. All lowercase, like saved names. */
+export const printerNameIdeas = [
+  "thimble",
+  "cricket",
+  "pocket",
+  "dumpling",
+  "wiggle",
+  "sparrow",
+  "goose",
+  "tater",
+  "inkling",
+  "marzipan",
+  "crumb",
+  "pepper",
+  "tulip",
+  "puddle",
+  "walnut",
+  "postie",
+  "bramble",
+  "doodle",
+  "peach",
+  "waffle",
+  "miso",
+  "otto",
+  "hazel",
+  "pickles",
+  "sprout",
+  "clover",
+  "sunday",
+  "midge",
+  "turnip",
+  "juno",
+  ...["paper", "honey", "pocket", "little"].flatMap((word) =>
+    ["wren", "fox", "bee", "moth", "finch"].map((animal) => word + " " + animal),
+  ),
+];
+
 export type PrinterIdentity = {
   name: string;
   icon: (typeof printerIcons)[number];
@@ -34,19 +71,6 @@ export function validQuietHours(quietHours: QuietHours): boolean {
   if (!clockTimePattern.test(quietHours.start) || !clockTimePattern.test(quietHours.end)) return false;
   if (quietHours.start === quietHours.end) return false;
   return validTimeZone(quietHours.timeZone);
-}
-
-/** Whether the printer is in its quiet hours at this moment. */
-export function quietAt(quietHours: QuietHours, moment: Date): boolean {
-  const localTime = new Intl.DateTimeFormat("en-GB", {
-    timeZone: quietHours.timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(moment);
-  return quietHours.start < quietHours.end
-    ? localTime >= quietHours.start && localTime < quietHours.end
-    : localTime >= quietHours.start || localTime < quietHours.end;
 }
 
 /** "22:00" as "10:00 PM". */

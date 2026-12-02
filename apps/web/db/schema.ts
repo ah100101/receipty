@@ -35,6 +35,8 @@ export const deviceRegistration = pgTable("device_registration", {
   sessionHash: text("session_hash").unique("device_registration_session_hash_key"),
   sessionExpiresAt: instant("session_expires_at"),
   revokedAt: instant("revoked_at"),
+  // When the board last asked for paper, written at most once a minute. Three minutes without one reads as offline.
+  lastSeenAt: instant("last_seen_at"),
 });
 
 export const householdUser = pgTable("household_user", {
@@ -294,6 +296,8 @@ export const printerOwnership = pgTable(
     quietStart: time("quiet_start"),
     quietEnd: time("quiet_end"),
     timeZone: text("time_zone"),
+    // Set in the transaction that queues the welcome slip, so it prints once.
+    welcomeQueuedAt: instant("welcome_queued_at"),
   },
   (table) => [
     uniqueIndex("printer_current_period")
@@ -471,6 +475,8 @@ export const groupPrinter = pgTable(
     ownershipPeriodId: uuid("ownership_period_id")
       .notNull()
       .references(() => printerOwnership.id),
+    // For the feed's "pip joined Friday Friends". Rows from before this column have none and show no line.
+    joinedAt: instant("joined_at"),
   },
   (table) => [primaryKey({ columns: [table.groupId, table.ownershipPeriodId] })],
 );

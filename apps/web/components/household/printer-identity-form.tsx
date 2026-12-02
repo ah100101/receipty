@@ -13,45 +13,11 @@ import {
   maximumVoiceCharacters,
   printerColors,
   printerIcons,
+  printerNameIdeas,
   type PrinterIdentity,
 } from "@/lib/household/printer-identity";
 import { useOperation } from "./household-controls";
 
-const nameIdeas = [
-  "thimble",
-  "cricket",
-  "pocket",
-  "dumpling",
-  "wiggle",
-  "sparrow",
-  "goose",
-  "tater",
-  "inkling",
-  "marzipan",
-  "crumb",
-  "pepper",
-  "tulip",
-  "puddle",
-  "walnut",
-  "postie",
-  "bramble",
-  "doodle",
-  "peach",
-  "waffle",
-  "miso",
-  "otto",
-  "hazel",
-  "pickles",
-  "sprout",
-  "clover",
-  "sunday",
-  "midge",
-  "turnip",
-  "juno",
-  ...["paper", "honey", "pocket", "little"].flatMap((word) =>
-    ["wren", "fox", "bee", "moth", "finch"].map((animal) => word + " " + animal),
-  ),
-];
 /** Edits a printer's name, colour, icon and voice. Used when a printer is first claimed and in its settings. */
 export function PrinterIdentityForm({
   printerId,
@@ -83,12 +49,12 @@ export function PrinterIdentityForm({
   const [announcement, setAnnouncement] = useState("");
   function shuffleName() {
     const existing = new Set([name, ...otherPrinterNames].map((value) => value.toLowerCase()));
-    const pool = nameIdeas.filter((value) => !existing.has(value));
+    const pool = printerNameIdeas.filter((value) => !existing.has(value));
     const unused = pool.filter((value) => !suggestions.includes(value));
     const choices = unused.length ? unused : pool;
     const idea = choices.length
       ? choices[Math.floor(Math.random() * choices.length)]
-      : nameIdeas[Math.floor(Math.random() * nameIdeas.length)] + " " + (suggestions.length + 1);
+      : printerNameIdeas[Math.floor(Math.random() * printerNameIdeas.length)] + " " + (suggestions.length + 1);
     setSuggestions(unused.length ? [...suggestions, idea] : [idea]);
     setName(idea);
     setAnnouncement("Suggested name: " + idea);

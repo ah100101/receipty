@@ -1,5 +1,5 @@
-import { and, desc, eq, exists, inArray, isNotNull, sql } from "drizzle-orm";
-import { householdUser, printJob, printerGrant } from "@/db/schema";
+import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
 import type { PrinterGrantAuthority } from "./grants";
@@ -55,24 +55,6 @@ export async function readPrintJobAsMember(
       ),
     );
   return job ?? null;
-}
-
-/** The printer's latest jobs, for its members. Claim and invitation slips are left out. */
-export function listRecentPrintJobs(actor: { userId: string }, ownershipPeriodId: string) {
-  return database()
-    .select({ ...printJobView, submittedByName: householdUser.name, connectionLabel: printerGrant.displayLabel })
-    .from(printJob)
-    .leftJoin(householdUser, eq(householdUser.id, printJob.submittedByUserId))
-    .leftJoin(printerGrant, eq(printerGrant.id, printJob.printerGrantId))
-    .where(
-      and(
-        eq(printJob.ownershipPeriodId, ownershipPeriodId),
-        isNotNull(printJob.document),
-        exists(memberPrinters(actor.userId, ownershipPeriodId)),
-      ),
-    )
-    .orderBy(desc(printJob.createdAt), desc(printJob.id))
-    .limit(20);
 }
 
 /** Stops slips the printer has not taken yet. A slip that already reached USB keeps its state. */

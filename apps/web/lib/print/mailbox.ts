@@ -3,6 +3,8 @@ import { after } from "next/server";
 import { printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { authenticatedDeviceId } from "@/lib/device-auth";
+import { recordCheckIn } from "./check-in";
+import { heldByQuietHours } from "./quiet-hours";
 import { queueDueReplyDigests } from "@/lib/household/replies";
 import { randomSecret, secretHash } from "@/lib/secrets";
 
@@ -31,16 +33,6 @@ function openOwnershipPeriodIds(deviceId: string) {
     .where(and(eq(printerOwnership.deviceId, deviceId), isNull(printerOwnership.closedAt)));
 }
 
-/**
- * During a printer's quiet hours, slips that carry a document wait. A claim or invitation slip has
- * none and prints at once, because someone standing at the printer just asked for it.
- */
-const printerLocalTime = sql`(now() AT TIME ZONE ${printerOwnership.timeZone})::time`;
-export const heldByQuietHours = sql`${printJob.document} IS NOT NULL AND ${printerOwnership.quietStart} IS NOT NULL AND CASE
-  WHEN ${printerOwnership.quietStart} < ${printerOwnership.quietEnd}
-    THEN ${printerLocalTime} >= ${printerOwnership.quietStart} AND ${printerLocalTime} < ${printerOwnership.quietEnd}
-  ELSE ${printerLocalTime} >= ${printerOwnership.quietStart} OR ${printerLocalTime} < ${printerOwnership.quietEnd} END`;
-
 async function readBodyField(request: Request, field: string, pattern: RegExp): Promise<string | null> {
   let body;
   try {
@@ -59,6 +51,8 @@ export async function poll(request: Request) {
   // A reply window closes when the sender's printer first asks for paper after the deadline. The
   // digest it queues goes out on a later poll, so this poll answers without waiting for it.
   after(() => queueDueReplyDigests(deviceId));
+  // The console's online status and the offline delivery state read this.
+  after(() => recordCheckIn(deviceId));
   const [nextJob] = await database()
     .select({ id: printJob.id })
     .from(printJob)

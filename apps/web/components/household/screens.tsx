@@ -12,14 +12,13 @@ import { database } from "@/lib/database";
 import { fullModeEnabled, mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { memberGroups } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
-import { clockTimeLabel, quietAt, timeZoneLabel } from "@/lib/household/printer-identity";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
 import { lookupClaim, uuidPattern } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
-import { printJobStateLabels } from "@/lib/print/job-state-labels";
-import { listRecentPrintJobs } from "@/lib/print/jobs";
+import { listRecentPrintJobs, readPrinterStatus } from "@/lib/print/delivery";
 import { readMcpConnectionRequest } from "@/lib/print/mcp-connection";
 import { AgentChat } from "./agent-chat";
+import { DeliveryWords, PrinterStatusWords } from "./delivery-words";
 import {
   AccountControls,
   ClaimForm,
@@ -148,8 +147,7 @@ export async function PrinterWelcomeContent({ address }: { address: PrinterAddre
 
 export async function PrinterConsoleContent({ address }: { address: PrinterAddress }) {
   const { id, session, printer } = await memberPrinterSettings(address);
-  const quietNow = printer.quietHours !== null && quietAt(printer.quietHours, new Date());
-  const [members, recentJobs] = await Promise.all([
+  const [members, recentJobs, status] = await Promise.all([
     database()
       .select({ name: householdUser.name, id: householdUser.id })
       .from(printerMember)
@@ -157,6 +155,7 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
       .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
       .orderBy(householdUser.name),
     listRecentPrintJobs({ userId: session.user.id }, id),
+    readPrinterStatus(id),
   ]);
   return (
     <div className="content stack">
@@ -164,13 +163,9 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
         <PrinterTile printer={printer} size={40} />
         <strong>{printer.name}</strong>
       </div>
-      {printer.quietHours && (
-        <p className="text-meta">
-          {quietNow ? "Quiet now. Slips wait until " : "Quiet hours start at "}
-          {clockTimeLabel(quietNow ? printer.quietHours.end : printer.quietHours.start)},{" "}
-          {timeZoneLabel(printer.quietHours.timeZone)}.
-        </p>
-      )}
+      <p className="text-meta">
+        <PrinterStatusWords status={status} />
+      </p>
       <Link className="text-link" href={`/printers/${id}/settings`}>
         Printer settings
       </Link>
@@ -202,12 +197,11 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
           <ul className="household-members">
             {recentJobs.map((job) => (
               <li key={job.id}>
-                {printJobStateLabels[job.state]}
+                <DeliveryWords delivery={job.delivery} />
                 <span className="text-meta">
                   {" "}
                   · {job.connectionLabel ?? "Receipty"}
-                  {job.submittedByName ? ` · ${job.submittedByName}` : ""} ·{" "}
-                  <time dateTime={job.createdAt.toISOString()}>{timeAgo(job.createdAt)}</time>
+                  {job.submittedByName ? ` · ${job.submittedByName}` : ""}
                 </span>
               </li>
             ))}

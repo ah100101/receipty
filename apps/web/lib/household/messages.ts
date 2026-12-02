@@ -1,10 +1,19 @@
-import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { groupPrinter, householdUser, keepsake, message, messageReply, printJob, printerMember, printerOwnership } from "@/db/schema";
+import {
+  deviceRegistration,
+  groupPrinter,
+  householdUser,
+  keepsake,
+  message,
+  messageReply,
+  printJob,
+  printerMember,
+  printerOwnership,
+} from "@/db/schema";
 import { database } from "@/lib/database";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
-import { visibleState } from "@/lib/print/jobs";
-import { heldByQuietHours } from "@/lib/print/mailbox";
+import { deliveryColumns, deliveryOf, type Delivery } from "@/lib/print/delivery";
 import { PrintDocumentRenderError } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { ownUnexpiredPhoto, photoElement, type PhotoChoice } from "@/lib/media/media";
@@ -163,13 +172,7 @@ export async function sendMessage(
 }
 
 /** Where one printer's copy of a message has got to. */
-export type FeedDelivery = {
-  printer: { id: string; name: string; icon: string; color: string };
-} & (
-  | { outcome: "printed"; printedAt: Date }
-  | { outcome: "napping"; quietEnd: string; timeZone: string }
-  | { outcome: "queued" | "expired" | "canceled" }
-);
+export type FeedDelivery = { printer: { id: string; name: string; icon: string; color: string }; delivery: Delivery };
 
 export type FeedMessage = {
   id: string;
@@ -189,7 +192,11 @@ export type FeedMessage = {
   boothKeepsake: { id: string; deleted: boolean } | null;
 };
 
-export type FeedPage = { messages: FeedMessage[]; hasEarlier: boolean };
+/** A printer joining the group, shown as one line in the group's feed. */
+export type FeedEvent = { printerId: string; printerName: string; joinedAt: Date };
+
+/** `events` fall within the page's time range. The oldest page, and an empty feed, show every earlier event. */
+export type FeedPage = { messages: FeedMessage[]; events: FeedEvent[]; hasEarlier: boolean };
 
 /**
  * Whether a person may read a message on screen. They must be in its group through one of their
@@ -231,9 +238,10 @@ export function messageReadableBy(userId: string) {
 }
 
 /**
- * One page of a group's messages, newest first, with where each slip has got to. `withUserId` asks
- * for the slips between the reader and that person instead. `beforeMessageId` asks for the page
- * that comes before that message. Null when the reader is not in the group.
+ * One page of a group's messages, newest first, with where each slip has got to and the printers that
+ * joined in the same stretch of time. `withUserId` asks for the slips between the reader and that
+ * person instead, with no events. `beforeMessageId` asks for the page that comes before that message.
+ * Null when the reader is not in the group.
  * Each message shows only to people who may read it (see messageReadableBy).
  */
 export async function listFeed(
@@ -250,6 +258,11 @@ export async function listFeed(
         .from(cursor)
         .where(and(eq(cursor.id, beforeMessageId), eq(cursor.groupId, groupId)))})`
     : undefined;
+  const createdAtOf = (messageId: string) =>
+    database()
+      .select({ createdAt: cursor.createdAt })
+      .from(cursor)
+      .where(and(eq(cursor.id, messageId), eq(cursor.groupId, groupId)));
   const found = await database()
     .select({
       id: message.id,
@@ -286,23 +299,39 @@ export async function listFeed(
     .orderBy(desc(message.createdAt), desc(message.id))
     .limit(feedPageSize + 1);
   const messages = found.slice(0, feedPageSize);
-  if (!messages.length) return { messages: [], hasEarlier: false };
+  const hasEarlier = found.length > feedPageSize;
+  // A page's events run from its oldest message, or from the start on the oldest page, up to the
+  // message the page comes before, or to now on the latest page.
+  const joined = withUserId
+    ? []
+    : await database()
+        .select({ printerId: printerOwnership.id, printerName: printerOwnership.name, joinedAt: groupPrinter.joinedAt })
+        .from(groupPrinter)
+        .innerJoin(printerOwnership, eq(printerOwnership.id, groupPrinter.ownershipPeriodId))
+        .where(
+          and(
+            eq(groupPrinter.groupId, groupId),
+            isNotNull(groupPrinter.joinedAt),
+            hasEarlier ? sql`${groupPrinter.joinedAt} >= (${createdAtOf(messages.at(-1)!.id)})` : undefined,
+            beforeMessageId ? sql`${groupPrinter.joinedAt} < (${createdAtOf(beforeMessageId)})` : undefined,
+          ),
+        );
+  const events = joined.filter((event): event is FeedEvent => event.joinedAt !== null);
+  if (!messages.length) return { messages: [], events, hasEarlier };
   const jobs = await database()
     .select({
+      id: printJob.id,
       messageId: printJob.messageId,
       printerId: printerOwnership.id,
       printerName: printerOwnership.name,
       icon: printerOwnership.icon,
       color: printerOwnership.color,
-      state: visibleState,
-      printedAt: printJob.usbAcceptedAt,
-      heldByQuietHours: sql<boolean>`${heldByQuietHours}`,
-      quietEnd: printerOwnership.quietEnd,
-      timeZone: printerOwnership.timeZone,
+      ...deliveryColumns,
       document: printJob.document,
     })
     .from(printJob)
     .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
+    .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
     .where(inArray(printJob.messageId, messages.map((entry) => entry.id)))
     .orderBy(printerOwnership.name, printerOwnership.id);
   const people = new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member.name]));
@@ -326,20 +355,11 @@ export async function listFeed(
         : null,
       sharesDigest: entry.sharesDigestOfMessageId !== null,
       boothKeepsake: entry.keepsakeId ? { id: entry.keepsakeId, deleted: entry.keepsakeDeleted } : null,
-      deliveries: ownJobs.map((job): FeedDelivery => {
-        const printer = { id: job.printerId, name: job.printerName, icon: job.icon, color: job.color };
-        if (job.state === "usb_accepted") {
-          if (!job.printedAt) throw new Error(`Printed job for message ${entry.id} has no print time.`);
-          return { printer, outcome: "printed", printedAt: job.printedAt };
-        }
-        if (job.state === "expired" || job.state === "canceled") return { printer, outcome: job.state };
-        if (job.state === "pending" && job.heldByQuietHours) {
-          if (!job.quietEnd || !job.timeZone) throw new Error(`Printer ${job.printerId} is quiet without quiet hours.`);
-          return { printer, outcome: "napping", quietEnd: job.quietEnd, timeZone: job.timeZone };
-        }
-        return { printer, outcome: "queued" };
-      }),
+      deliveries: ownJobs.map((job) => ({
+        printer: { id: job.printerId, name: job.printerName, icon: job.icon, color: job.color },
+        delivery: deliveryOf(job),
+      })),
     };
   });
-  return { messages: feed, hasEarlier: found.length > feedPageSize };
+  return { messages: feed, events, hasEarlier };
 }

@@ -96,7 +96,7 @@ export async function createGroup(
   if (!printer) return null;
   return database().transaction(async (transaction) => {
     const [group] = await transaction.insert(printerGroup).values({ name: groupName }).returning({ id: printerGroup.id });
-    await transaction.insert(groupPrinter).values({ groupId: group.id, ownershipPeriodId });
+    await transaction.insert(groupPrinter).values({ groupId: group.id, ownershipPeriodId, joinedAt: sql`now()` });
     return group.id;
   });
 }
@@ -244,7 +244,7 @@ export async function joinGroup(
   return database().transaction(async (transaction) => {
     const joined = await transaction
       .insert(groupPrinter)
-      .values({ groupId: invite.groupId, ownershipPeriodId })
+      .values({ groupId: invite.groupId, ownershipPeriodId, joinedAt: sql`now()` })
       .onConflictDoNothing()
       .returning({ groupId: groupPrinter.groupId });
     if (!joined.length) return { outcome: "already_member", groupId: invite.groupId };

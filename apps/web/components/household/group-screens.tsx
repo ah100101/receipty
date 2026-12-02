@@ -8,17 +8,18 @@ import { Avatar, GroupMosaic, PrinterTile } from "./identity";
 import { fullModeEnabled } from "@/lib/environment";
 import { readGroup, readGroupInvite, readJoinCandidates, type GroupPrinter } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
-import { listFeed, type FeedDelivery, type FeedMessage, type FeedPage } from "@/lib/household/messages";
-import { clockTimeLabel, timeZoneLabel } from "@/lib/household/printer-identity";
+import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
 import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameForm, GroupPrinterList } from "./group-controls";
+import { ClockTime } from "./clock-time";
+import { DeliveryWords } from "./delivery-words";
 import { PasskeySignIn } from "./household-controls";
 import { MessageComposer } from "./message-composer";
-import { MessageFeed } from "./message-feed";
+import { MessageFeed, type FeedEntry } from "./message-feed";
 import { PageHeader, TitledContent, type BackLinkTarget } from "./page-frame";
 import { PaperSlip } from "./paper-slip";
-import { timeAgo, timeUntil } from "./screens";
+import { timeUntil } from "./screens";
 
 // Groups belong to full mode. A person sees a group only while one of their printers is in it.
 
@@ -51,29 +52,21 @@ export async function GroupEntryContent() {
   );
 }
 
-// The delivery words come from docs/design.md. "Printed" means USB accepted the bytes.
-const outcomeSummaryWords = { printed: "printed", napping: "napping", queued: "queued", expired: "expired", canceled: "canceled" };
-
-function deliveryStatus(delivery: FeedDelivery) {
-  switch (delivery.outcome) {
-    case "printed":
-      return "Printed " + timeAgo(delivery.printedAt);
-    case "napping":
-      return `Napping, prints at ${clockTimeLabel(delivery.quietEnd)} ${timeZoneLabel(delivery.timeZone)}`;
-    case "queued":
-      return "Waiting to print";
-    case "expired":
-      return "Expired after 7 days";
-    case "canceled":
-      return "Canceled";
-  }
-}
+/** The collapsed delivery summary, such as "2 printed · 1 queued", in this order. */
+const deliverySummaryWords = {
+  printed: "printed",
+  napping: "napping",
+  waiting: "queued",
+  offline: "offline",
+  expired: "expired",
+  canceled: "canceled",
+};
 
 /** One sent message: its slip, a caption, and where each printer's copy has got to. */
 function FeedSlip({ entry }: { entry: FeedMessage }) {
-  const summary = Object.entries(outcomeSummaryWords)
-    .flatMap(([outcome, word]) => {
-      const count = entry.deliveries.filter((delivery) => delivery.outcome === outcome).length;
+  const summary = Object.entries(deliverySummaryWords)
+    .flatMap(([state, word]) => {
+      const count = entry.deliveries.filter(({ delivery }) => delivery.state === state).length;
       return count ? [count + " " + word] : [];
     })
     .join(" · ");
@@ -88,7 +81,8 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
         <p className="text-meta">
           <strong>{entry.senderName}</strong>{" "}
           {entry.boothKeepsake ? "printed a booth strip" : entry.sharesDigest ? "shared a reply digest" : "sent a slip"}
-          {entry.addressedToName ? " to " + entry.addressedToName : ""} · {timeAgo(entry.createdAt)}
+          {entry.addressedToName ? " to " + entry.addressedToName : ""} ·{" "}
+          <ClockTime instant={entry.createdAt} form="feed" />
         </p>
         {entry.boothKeepsake && !entry.boothKeepsake.deleted && (
           <p className="text-meta">
@@ -106,11 +100,17 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
         )}
         <Disclosure className="delivery-details" title={summary} label={"Delivery details: " + summary}>
           <div className="delivery-list">
-            {entry.deliveries.map((delivery) => (
-              <div className="delivery" key={delivery.printer.id}>
-                <PrinterTile printer={delivery.printer} size={20} held={delivery.outcome === "napping"} />
-                <span className="font-printer">{delivery.printer.name}</span>
-                <span className="text-meta">{deliveryStatus(delivery)}</span>
+            {entry.deliveries.map(({ printer, delivery }) => (
+              <div className="delivery" key={printer.id}>
+                <PrinterTile
+                  printer={printer}
+                  size={20}
+                  held={delivery.state === "napping" || delivery.state === "offline"}
+                />
+                <span className="font-printer">{printer.name}</span>
+                <span className="text-meta">
+                  <DeliveryWords delivery={delivery} />
+                </span>
               </div>
             ))}
           </div>
@@ -121,7 +121,34 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
 }
 
 /** `path` is the page's own address, and `showsEarlier` says it is not on the latest slips. */
-function Feed({ page, path, showsEarlier }: { page: FeedPage; path: string; showsEarlier: boolean }) {
+function Feed({
+  page,
+  path,
+  showsEarlier,
+  groupName,
+}: {
+  page: FeedPage;
+  path: string;
+  showsEarlier: boolean;
+  groupName: string;
+}) {
+  const slips = page.messages.map((entry) => ({
+    at: entry.createdAt,
+    entry: {
+      kind: "slip",
+      id: entry.id,
+      senderName: entry.senderName,
+      senderColor: entry.senderPrinter?.color,
+      excerpt: entry.body || "Photo",
+      sentAt: entry.createdAt,
+      slip: <FeedSlip entry={entry} />,
+    } satisfies FeedEntry,
+  }));
+  const events = page.events.map((event) => ({
+    at: event.joinedAt,
+    entry: { kind: "event", id: "joined-" + event.printerId, text: `${event.printerName} joined ${groupName}` } satisfies FeedEntry,
+  }));
+  const entries = [...slips, ...events].sort((first, second) => second.at.getTime() - first.at.getTime());
   const earlierHref = page.hasEarlier ? `${path}?before=${page.messages.at(-1)!.id}` : null;
   return (
     <MessageFeed
@@ -142,15 +169,10 @@ function Feed({ page, path, showsEarlier }: { page: FeedPage; path: string; show
           </p>
         )
       }
-      entries={page.messages.map((entry) => ({
-        id: entry.id,
-        senderName: entry.senderName,
-        senderColor: entry.senderPrinter?.color,
-        excerpt: entry.body || "Photo",
-        sentAgo: timeAgo(entry.createdAt),
-        slip: <FeedSlip entry={entry} />,
-      }))}
-      unsettled={page.messages.some((entry) => entry.deliveries.some((delivery) => delivery.outcome === "queued"))}
+      entries={entries.map(({ entry }) => entry)}
+      unsettled={page.messages.some((entry) =>
+        entry.deliveries.some(({ delivery }) => delivery.state === "waiting" || delivery.state === "offline"),
+      )}
     />
   );
 }
@@ -192,7 +214,7 @@ export async function GroupScreen({ address, before }: { address: GroupAddress; 
           </Link>
         }
       />
-      <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} />
+      <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} groupName={group.name} />
       <MessageComposer
         groupId={id}
         groupName={group.name}
@@ -225,7 +247,7 @@ export async function GroupPersonScreen({
   return (
     <>
       <PageHeader icon={<Avatar name={other.name} color={otherPrinter.color} />} title={other.name} />
-      <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} />
+      <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} groupName={group.name} />
       <MessageComposer
         groupId={groupId}
         groupName={group.name}
