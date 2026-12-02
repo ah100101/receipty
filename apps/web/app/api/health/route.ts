@@ -1,3 +1,3 @@
 export function GET() {
-  return Response.json({ service: "printswarm-web", status: "ok" });
+  return Response.json({ service: "receipty-web", status: "ok" });
 }

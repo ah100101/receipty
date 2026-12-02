@@ -1,11 +1,7 @@
-#ifdef PHONE_SETUP
-#include "phone_setup.h"
 #ifdef PROVISIONED_DEVICE
+#include "phone_setup.h"
 #include "device_config.h"
 #include <atomic>
-#else
-#include "setup_config.h"
-#endif
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <WebServer.h>
@@ -19,7 +15,7 @@ struct HomeNetwork {
 
 static constexpr char setupForm[] = R"html(<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Printswarm Wi-Fi</title><style>
+<title>Receipty Wi-Fi</title><style>
 body{font:18px system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem;color:#17261c;background:#fafaf6}
 h1{font-size:1.7rem}input,button{box-sizing:border-box;font:inherit;width:100%;padding:.65rem;margin:.3rem 0 1rem}
 button{background:#225c40;color:white;border:0;border-radius:.4rem}
@@ -35,9 +31,10 @@ static bool connected() {
     return WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0);
 }
 
-#ifdef PROVISIONED_DEVICE
 static std::atomic<bool> wifiResetRequested{false};
+static std::atomic<bool> ownershipResetRequested{false};
 
+// Held for 30 seconds, BOOT hands the printer to a new household. Held for 5, it resets Wi-Fi.
 static void watchBootButton(void *) {
     constexpr int bootButton = 0;
     pinMode(bootButton, INPUT_PULLUP);
@@ -45,8 +42,14 @@ static void watchBootButton(void *) {
         while (digitalRead(bootButton) == HIGH) delay(25);
         uint32_t pressedAt = millis();
         while (digitalRead(bootButton) == LOW) delay(25);
-        if (millis() - pressedAt >= 5000) wifiResetRequested.store(true);
+        uint32_t heldFor = millis() - pressedAt;
+        if (heldFor >= 30000) ownershipResetRequested.store(true);
+        else if (heldFor >= 5000) wifiResetRequested.store(true);
     }
+}
+
+bool takeOwnershipResetRequest() {
+    return ownershipResetRequested.exchange(false);
 }
 
 void startWifiResetButton() {
@@ -58,22 +61,23 @@ void startWifiResetButton() {
 void applyRequestedWifiReset() {
     if (!wifiResetRequested.exchange(false)) return;
     nvs_handle_t storage;
-    ESP_ERROR_CHECK(nvs_open("printswarm", NVS_READWRITE, &storage));
+    ESP_ERROR_CHECK(nvs_open("receipty", NVS_READWRITE, &storage));
     esp_err_t result = nvs_erase_key(storage, "home");
     if (result != ESP_ERR_NVS_NOT_FOUND) ESP_ERROR_CHECK(result);
+    // Clearing installer Wi-Fi prepares the next household setup. Persist across offline boots.
+    if (!deviceId.isEmpty()) ESP_ERROR_CHECK(nvs_set_u8(storage, "claim_due", 1));
     ESP_ERROR_CHECK(nvs_commit(storage));
     nvs_close(storage);
     Serial.println("Home Wi-Fi cleared. Restarting setup.");
     ESP.restart();
 }
-#endif
 
 esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_err_t()> &printWelcome) {
     newlyConnected = false;
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_STA)) return ESP_FAIL;
     nvs_handle_t storage;
-    ESP_ERROR_CHECK(nvs_open("printswarm", NVS_READWRITE, &storage));
+    ESP_ERROR_CHECK(nvs_open("receipty", NVS_READWRITE, &storage));
     HomeNetwork home = {};
     size_t length = sizeof(home);
     esp_err_t result = nvs_get_blob(storage, "home", &home, &length);
@@ -86,9 +90,7 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
         beginConnection(home);
         uint32_t start = millis();
         while (!connected() && millis() - start < 30000) {
-#ifdef PROVISIONED_DEVICE
             applyRequestedWifiReset();
-#endif
             delay(100);
         }
         if (connected()) {
@@ -102,10 +104,8 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
         return result;
     }
     WiFi.disconnect();
-#ifdef PROVISIONED_DEVICE
     const char *setupNetwork = hotspotName.c_str();
     const char *setupPassword = hotspotKey.c_str();
-#endif
     if (!WiFi.mode(WIFI_AP_STA) || !WiFi.softAP(setupNetwork, setupPassword)) {
         nvs_close(storage);
         return ESP_FAIL;
@@ -165,9 +165,7 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     if (result == ESP_OK) {
         Serial.printf("Setup hotspot ready: %s at %s\n", setupNetwork, portalAddress.toString().c_str());
         for (;;) {
-#ifdef PROVISIONED_DEVICE
             applyRequestedWifiReset();
-#endif
             dns.processNextRequest();
             portal.handleClient();
             if (joining && connected()) {

@@ -2,7 +2,7 @@
 # requires-python = ">=3.10,<3.14"
 # dependencies = ["platformio==6.1.18", "pip==25.3"]
 # ///
-"""Compile the firmware and package it for the standard Printswarm installer."""
+"""Compile the firmware and package it for the standard Receipty installer."""
 import argparse
 import hashlib
 import json
@@ -31,7 +31,7 @@ def package(images, output):
             path = directory / name
             shutil.copyfile(images[offset], path)
             checksums[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-        manifest = {"profile": "printswarm-s3-8mb", "deviceAuth": "p256-v1", "benchRelay": True, "benchBypass": True, "sha256": checksums}
+        manifest = {"profile": "receipty-s3-8mb", "deviceAuth": "p256-v1", "benchRelay": True, "benchBypass": True, "sha256": checksums}
         (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         read_bundle(directory)
         directory.rename(output)
@@ -43,7 +43,7 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Output already exists. Choose a new directory for the build.")
-    command = [sys.executable, "-m", "platformio", "run", "-d", str(ROOT / "firmware"), "-e", "printswarm-s3"]
+    command = [sys.executable, "-m", "platformio", "run", "-d", str(ROOT / "firmware"), "-e", "receipty-s3"]
     subprocess.run(command, check=True)
     output = subprocess.check_output([*command, "-t", "idedata"], text=True)
     metadata = next(json.loads(line) for line in output.splitlines() if line.startswith("{"))

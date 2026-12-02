@@ -1,1 +1,1 @@
-export { session as POST } from "../../../../lib/device-auth";
+export { session as POST } from "@/lib/device-auth";

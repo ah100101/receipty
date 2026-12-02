@@ -1,8 +1,8 @@
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2", "python-dotenv==1.2.1"]
+# dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2"]
 # ///
-"""Install Printswarm on an 8 MB ESP32-S3 USB-host board over its UART port."""
+"""Install Receipty on an 8 MB ESP32-S3 USB-host board over its UART port."""
 import argparse
 import csv
 import json
@@ -17,20 +17,19 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import esptool
-from dotenv import dotenv_values
 from firmware_bundle import SHIPPED, read_bundle
 from serial.tools import list_ports
 
+from welcome_receipt import welcome_receipt
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "stub"))
-from configure_setup import welcome_receipt
 
 
 def provision(directory, mac, service, size):
-    ssid = "Printswarm-" + mac.replace(":", "")[-6:]
+    ssid = "Receipty-" + mac.replace(":", "")[-6:]
     password = secrets.token_hex(8)
     receipt = directory / "welcome.bin"
-    receipt.write_bytes(welcome_receipt(ssid, password, local_confirmation=True))
+    receipt.write_bytes(welcome_receipt(ssid, password))
     inputs = directory / "device.csv"
     with inputs.open("w", newline="") as file:
         writer = csv.writer(file)
@@ -53,64 +52,64 @@ def main():
     parser.add_argument("--verify-only", action="store_true", help="check the bundle without accessing a serial port")
     parser.add_argument("--port", help="UART serial port (auto-selects a single attached USB serial port)")
     parser.add_argument("--service-url", help="HTTPS origin of your print service; omit for local-only setup")
-    parser.add_argument("--ca-pem", type=Path, help="trusted service CA; set PRINTSWARM_DEVICE_SECRET for this board")
-    parser.add_argument("--enrollment-file", type=Path, help="private JSON from device-admin grant")
+    parser.add_argument("--ca-pem", type=Path, help="trusted service CA")
+    parser.add_argument("--enrollment-file", type=Path, help="private JSON with the board's deviceId and one-time grant")
     parser.add_argument("--bench-relay-url", help="LAN HTTPS transport for a signed-auth bench; --service-url remains the signed origin")
     parser.add_argument("--test-flash", metavar="HTTPS_ORIGIN",
                         help="provision a dedicated Vercel bypass for this protected test deployment")
     args = parser.parse_args()
+    # `pnpm flash-printer` hands over the board's one-time grant in the environment, so it never touches disk.
+    enrollment_json = os.environ.get("RECEIPTY_PRINTER_ENROLLMENT")
+    if enrollment_json and args.enrollment_file:
+        parser.error("Use either --enrollment-file or RECEIPTY_PRINTER_ENROLLMENT, not both")
+    if args.enrollment_file:
+        enrollment_json = args.enrollment_file.read_text()
     if args.test_flash is not None:
         target = urlsplit(args.test_flash)
         if (target.scheme != "https" or not target.hostname or target.username is not None
                 or target.password is not None or target.query or target.fragment or target.path not in ("", "/")):
             parser.error("--test-flash requires a protected HTTPS deployment origin")
-        if args.bench_relay_url or not args.enrollment_file:
+        if args.bench_relay_url or not enrollment_json:
             parser.error("--test-flash requires direct signed enrollment. Use --enrollment-file and omit --bench-relay-url")
         if not args.service_url:
             args.service_url = args.test_flash
-    if args.bench_relay_url and not args.enrollment_file:
+    if args.bench_relay_url and not enrollment_json:
         parser.error("--bench-relay-url requires signed device enrollment")
     service = None
-    if args.service_url or args.ca_pem or args.enrollment_file:
+    if args.service_url or args.ca_pem or enrollment_json:
         url = urlsplit(args.service_url or "")
         if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment or not args.ca_pem:
             parser.error("Provide --service-url https://HOST and --ca-pem FILE together")
-        if args.enrollment_file:
-            manifest = json.loads((args.bundle / "manifest.json").read_text())
-            if manifest.get("deviceAuth") != "p256-v1":
-                parser.error("Choose a firmware bundle with p256-v1 device authentication")
-            if url.path not in ("", "/"):
-                parser.error("Use the HTTPS origin without a path for device enrollment")
-            enrollment = json.loads(args.enrollment_file.read_text())
-            device_id = enrollment.get("deviceId", "")
-            grant = enrollment.get("grant", "")
-            if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", device_id) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant):
-                parser.error("Invalid device ID or grant in enrollment file")
-            fields = {"device_id": device_id, "grant": grant}
-            if args.test_flash:
-                if not manifest.get("benchBypass"):
-                    parser.error("Choose a firmware bundle with persisted test-bypass support")
-                variable = "PRINTSWARM_BENCH_BYPASS_SECRET"
-                bypass = os.environ.get(variable)
-                if bypass is None:
-                    bypass = dotenv_values(ROOT / ".env.local", interpolate=False).get(variable)
-                if not bypass or not re.fullmatch(r"[A-Za-z0-9]{32}", bypass):
-                    parser.error(f"Set {variable} to the dedicated 32-character Vercel automation bypass")
-                fields["bench_url"] = args.test_flash.rstrip("/")
-                fields["bench_bypass"] = bypass
-            if args.bench_relay_url:
-                relay = urlsplit(args.bench_relay_url)
-                if (relay.scheme != "https" or not relay.hostname or relay.username or relay.password
-                        or relay.query or relay.fragment or relay.path not in ("", "/")):
-                    parser.error("Use an HTTPS origin without a path for --bench-relay-url")
-                if not manifest.get("benchRelay"):
-                    parser.error("Choose a newly built firmware bundle with bench relay support")
-                fields["relay_url"] = args.bench_relay_url.rstrip("/")
-        else:
-            token = os.environ.get("PRINTSWARM_DEVICE_SECRET", "")
-            if not token or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
-                parser.error("Set PRINTSWARM_DEVICE_SECRET for legacy bearer authentication")
-            fields = {"token": token}
+        if not enrollment_json:
+            parser.error("Provide the board's enrollment with --service-url. Run pnpm flash-printer, which creates it")
+        manifest = json.loads((args.bundle / "manifest.json").read_text())
+        if manifest.get("deviceAuth") != "p256-v1":
+            parser.error("Choose a firmware bundle with p256-v1 device authentication")
+        if url.path not in ("", "/"):
+            parser.error("Use the HTTPS origin without a path for device enrollment")
+        enrollment = json.loads(enrollment_json)
+        device_id = enrollment.get("deviceId", "")
+        grant = enrollment.get("grant", "")
+        if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", device_id) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", grant):
+            parser.error("Invalid device ID or grant in enrollment file")
+        fields = {"device_id": device_id, "grant": grant}
+        if args.test_flash:
+            if not manifest.get("benchBypass"):
+                parser.error("Choose a firmware bundle with persisted test-bypass support")
+            variable = "RECEIPTY_BENCH_BYPASS_SECRET"
+            bypass = os.environ.get(variable)
+            if not bypass or not re.fullmatch(r"[A-Za-z0-9]{32}", bypass):
+                parser.error(f"Set {variable} in this shell to the dedicated 32-character Vercel automation bypass")
+            fields["bench_url"] = args.test_flash.rstrip("/")
+            fields["bench_bypass"] = bypass
+        if args.bench_relay_url:
+            relay = urlsplit(args.bench_relay_url)
+            if (relay.scheme != "https" or not relay.hostname or relay.username or relay.password
+                    or relay.query or relay.fragment or relay.path not in ("", "/")):
+                parser.error("Use an HTTPS origin without a path for --bench-relay-url")
+            if not manifest.get("benchRelay"):
+                parser.error("Choose a newly built firmware bundle with bench relay support")
+            fields["relay_url"] = args.bench_relay_url.rstrip("/")
         ca = args.ca_pem.resolve()
         ssl.create_default_context(cafile=str(ca))
         service = (args.service_url.rstrip("/"), ca, fields)
@@ -135,8 +134,8 @@ def main():
         if flash_size != "8MB":
             raise ValueError(f"This hardware profile requires 8 MB flash, found {flash_size}")
         mac = ":".join(f"{byte:02X}" for byte in chip.read_mac())
-        print(f"Installing Printswarm on {mac} via {port}", flush=True)
-        with tempfile.TemporaryDirectory(prefix="printswarm-flash-") as scratch:
+        print(f"Installing Receipty on {mac} via {port}", flush=True)
+        with tempfile.TemporaryDirectory(prefix="receipty-flash-") as scratch:
             images[offset] = provision(Path(scratch), mac, service, size)
             chip.change_baud(460800)
             esptool.write_flash(chip, [(address, str(path)) for address, path in sorted(images.items())],

@@ -1,12 +1,12 @@
-# Printswarm design language: Paper Route
+# Receipty design language: Paper Route
 
-This is the source of truth for how the Printswarm web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [slip section](#slips-on-screen-and-on-paper).
+This is the source of truth for how the Receipty web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [slip section](#slip).
 
 The approved reference is the **07 Paper Route** row on the [design canvas](https://claude.ai/artifact/Srw7hEBXUXA8ZhmuDHvEVq). The app screens built from this document live on the canvas's **App** page.
 
 ## The idea in one paragraph
 
-Printswarm is a paper route: slips delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal slip. Every printer is a small character with its own colour and pixel icon, and that colour is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
+Receipty is a paper route: slips delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal slip. Every printer is a small character with its own colour and pixel icon, and that colour is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
 
 ## Principles
 
@@ -109,7 +109,7 @@ Rules:
 
 **Layout**
 
-The public welcome introduces Printswarm as an open-source receipt printer project. Give sign-in the primary ink button and the GitHub README a secondary text link. Keep the distinction between hosting a network and joining this one by invitation near those actions. On phones, the setup instruction and example printed note follow the actions.
+The public welcome introduces Receipty as an open-source receipt printer project. Give sign-in the primary ink button and the GitHub README a secondary text link. Keep the distinction between hosting a network and joining this one by invitation near those actions. On phones, the setup instruction and example printed note follow the actions.
 
 Below 1024 px, use the single reading column and navigation drawer. Printer chats, groups and DMs share an identity and title row. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 
@@ -259,7 +259,7 @@ Nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion
 - Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card` and `--popover` are `--slip`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, and `--radius` is 20 px. Remove shadcn's default shadows.
 - Add the type roles as Tailwind utilities (`text-title`, `text-section`, `text-body`, `text-meta`, `font-printer`, `font-slip`). Do not use raw `text-sm` or `text-lg` in product code.
 - Controls come from shadcn/ui. The Eve thread uses shadcn AI Elements, which reads the same variables. [UI SDK](https://ui-sdk.dev) can replace individual controls later where its Agent Bridge is needed. Each control comes from exactly one library.
-- Build the Printswarm components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`, `ApprovalCard`) on those primitives. Keep them in `components/printswarm/`.
+- Build the Receipty components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`, `ApprovalCard`) on those primitives. Keep them in `components/household/`.
 - `Slip` should render from the same document JSON the print API accepts, so the on-screen preview and the paper match.
 - Light theme only for the gift release. Do not add a theme switcher.
 

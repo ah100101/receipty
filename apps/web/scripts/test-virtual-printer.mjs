@@ -9,7 +9,7 @@ import { generateKeyPairSync } from "node:crypto";
 function readParts(...parts) {
   return new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(Buffer.alloc(p))); c.close(); } });
 }
-const headers = { "content-type": "application/octet-stream", "x-printswarm-lease": "handle", "x-printswarm-bytes":"2048" };
+const headers = { "content-type": "application/octet-stream", "receipty-lease": "handle", "receipty-bytes":"2048" };
 test("A torn final block never counts as USB accepted", async () => {
   const result = await acceptTransfer(readParts(317, 800, 383), 2048);
   assert.equal(result.bytes.length, 1024);
@@ -19,7 +19,7 @@ test("A torn final block never counts as USB accepted", async () => {
 test("Board framing supports declared close-delimited bodies and rejects unusable headers", () => {
   assert.equal(downloadLength(new Headers(headers)), 2048);
   for (const override of [{"content-length":"2047"}, {"content-encoding":"gzip"}, {"transfer-encoding":"chunked"},
-    {"x-printswarm-lease":""}, {"x-printswarm-bytes":"0"},{"content-type":"text/html"}])
+    {"receipty-lease":""}, {"receipty-bytes":"0"},{"content-type":"text/html"}])
     assert.throws(() => downloadLength(new Headers({...headers, ...override})));
 });
 test("An enrollment whose response was lost recovers by challenging with the saved key", async () => {
@@ -43,7 +43,7 @@ for (const [fault, expectedAck, accepted] of [["disconnect",false,14336],["drop-
     let saved = false, ack = false;
     await pollOnce("token", async route => {
       if (route === "poll") return Response.json({jobId:"raster"});
-      if (route === "download") return new Response(readParts(58, 3000, 70732), {headers:{...headers,"x-printswarm-bytes":"73790"}});
+      if (route === "download") return new Response(readParts(58, 3000, 70732), {headers:{...headers,"receipty-bytes":"73790"}});
       assert.equal(route,"acknowledge");
       assert.equal(saved,true);
       ack = true;
@@ -64,4 +64,24 @@ test("Asymmetric two-row golden fixes pixel direction and cut position", async (
   for (let i=0;i<info.width*info.height;i++) if (data[i*3]===0) black.push(i);
   assert.deepEqual(black,[0,577,583]); assert.deepEqual(result.cuts,[32]); assert.equal(result.feeds,1);
   await assert.rejects(renderPaper(Buffer.from([0x1c])),/byte 0/);
+});
+
+test("Printable text has distinct glyphs across a 48-column line wrap", async () => {
+  const printable = Array.from({ length: 95 }, (_, index) => 32 + index);
+  const result = await renderPaper(Buffer.from([...printable, 0x1d, 0x56, 0]));
+  assert.deepEqual(result.cuts, [60]);
+  const { data, info } = await sharp(result.png).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const glyphs = printable.map((_, index) => {
+    const left = (index % 48) * 12;
+    const top = Math.floor(index / 48) * 30;
+    return Array.from({ length: 30 }, (_, row) => {
+      const start = (top + row) * info.width + left;
+      return [...data.subarray(start, start + 12)].map(pixel => pixel === 0 ? "#" : ".").join("");
+    }).join("\n");
+  });
+  assert.doesNotMatch(glyphs[0], /#/); // space
+  assert.equal(new Set(glyphs).size, printable.length);
+  assert.deepEqual(glyphs["A".charCodeAt(0) - 32].split("\n").slice(4, 8), [
+    "....##......", "....##......", "..##..##....", "..##..##....",
+  ]);
 });

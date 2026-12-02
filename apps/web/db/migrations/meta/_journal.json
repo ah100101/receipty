@@ -8,6 +8,125 @@
       "when": 1795479566540,
       "tag": "0000_device-registration",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795820591210,
+      "tag": "0001_household-passkeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795904904708,
+      "tag": "0002_member-invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795923570924,
+      "tag": "0003_print-job-mailbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795923571292,
+      "tag": "0004_claim-slip-print-job",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795924129745,
+      "tag": "0005_printer-grants-and-api-jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795990865537,
+      "tag": "0006_mcp-connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796002184632,
+      "tag": "0007_eve-threads-and-usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796004136908,
+      "tag": "0008_printer-settings-and-quiet-hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796004656152,
+      "tag": "0009_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796020469896,
+      "tag": "0010_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796069195173,
+      "tag": "0011_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796069990662,
+      "tag": "0012_todos",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796071312753,
+      "tag": "0013_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796071708559,
+      "tag": "0014_media-clips",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796072742944,
+      "tag": "0015_keepsakes",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796091913253,
+      "tag": "0016_drop-virtual-printer-tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796092748635,
+      "tag": "0017_reset-agent-threads",
+      "breakpoints": true
     }
   ]
 }

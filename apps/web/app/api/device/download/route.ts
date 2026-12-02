@@ -1,1 +1,1 @@
-export { download as POST } from "../../../../lib/print-queue";
+export { download as POST } from "@/lib/print/mailbox";

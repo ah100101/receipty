@@ -46,7 +46,7 @@ static String base64Url(const uint8_t *bytes, size_t size) {
 }
 
 static String signProof(mbedtls_pk_context &key, const char *operation, const String &nonce) {
-    String message = "printswarm-v1\n" + deviceServiceUrl + "\n" + operation + "\n" + deviceId + "\n" + nonce;
+    String message = "receipty-v1\n" + deviceServiceUrl + "\n" + operation + "\n" + deviceId + "\n" + nonce;
     uint8_t digest[32], signature[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
     size_t size = 0;
     if (mbedtls_sha256_ret(reinterpret_cast<const uint8_t *>(message.c_str()), message.length(), digest, 0) ||
@@ -133,7 +133,7 @@ static int receiptLength(HTTPClient &request) {
     if (request.header("Transfer-Encoding").length() ||
         (request.hasHeader("Content-Encoding") && !request.header("Content-Encoding").equalsIgnoreCase("identity"))) return -1;
     const int httpLength = request.getSize();
-    const String declared = request.header("X-Printswarm-Bytes");
+    const String declared = request.header("Receipty-Bytes");
     if (declared.isEmpty()) return httpLength;
     if (declared.length() > 10 || strspn(declared.c_str(), "0123456789") != declared.length()) return -1;
     const long long length = strtoll(declared.c_str(), nullptr, 10);
@@ -152,7 +152,7 @@ static int deliverJob(const String &pollReply, const String &token, const PrintH
         WiFiClientSecure tls;
         HTTPClient request;
         if (!beginServiceRequest(request, tls, "/api/device/download", token)) return -1;
-        const char *headers[] = {"Content-Type", "X-Printswarm-Lease", "X-Printswarm-Bytes", "Transfer-Encoding", "Content-Encoding"};
+        const char *headers[] = {"Content-Type", "Receipty-Lease", "Receipty-Bytes", "Transfer-Encoding", "Content-Encoding"};
         request.collectHeaders(headers, sizeof(headers) / sizeof(headers[0]));
         String payload = jsonField("jobId", id);
         if (payload.isEmpty()) return -1;
@@ -160,7 +160,7 @@ static int deliverJob(const String &pollReply, const String &token, const PrintH
         int length = receiptLength(request);
         Serial.printf("/api/device/download HTTP %d, %d bytes.\n", status, length);
         if (status != 200) return status;
-        lease = request.header("X-Printswarm-Lease");
+        lease = request.header("Receipty-Lease");
         if (lease.isEmpty() || length <= 0 || request.header("Content-Type") != "application/octet-stream" ||
             !printBody(*request.getStreamPtr(), length)) return -1;
     }
@@ -185,13 +185,39 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
         mbedtls_pk_free(&key);
         return ESP_FAIL;
     }
+    Preferences household;
+    if (!household.begin("receipty", false)) return ESP_FAIL;
+    bool claimDue = household.getUChar("claim_due", 0) != 0;
+    // Kept until the service confirms it, so a reset asked for offline still happens.
+    bool ownerResetDue = household.getUChar("owner_reset", 0) != 0;
     String token;
     bool reachable = false;
     uint32_t retryDelay = 1000;
     for (;;) {
         applyRequestedWifiReset();
+        if (takeOwnershipResetRequest()) {
+            if (!household.putUChar("owner_reset", 1)) return ESP_FAIL;
+            ownerResetDue = true;
+            Serial.println("Ownership reset requested.");
+        }
         if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
         if (reachable && printerReady() && (token.length() || openSession(key, storage, publicKey, token))) {
+            if (ownerResetDue) {
+                int resetStatus = serviceRequest("/api/device/ownership-reset", "{}", nullptr, token);
+                if (resetStatus == 204) {
+                    // The old household's period is closed. Ask for the next household's claim slip.
+                    if (!household.putUChar("claim_due", 1) || !household.remove("owner_reset")) return ESP_FAIL;
+                    ownerResetDue = false;
+                    claimDue = true;
+                } else if (resetStatus == 401) token = "";
+            }
+            if (claimDue) {
+                int claimStatus = serviceRequest("/api/device/claim", "{}", nullptr, token);
+                if (claimStatus == 204 || claimStatus == 409) {
+                    if (!household.remove("claim_due")) return ESP_FAIL;
+                    claimDue = false;
+                } else if (claimStatus == 401) token = "";
+            }
             String reply;
             int status = serviceRequest("/api/device/poll", "{}", &reply, token);
             if (status == 200 && printerReady()) status = deliverJob(reply, token, printBody);

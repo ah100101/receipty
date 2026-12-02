@@ -1,0 +1,32 @@
+import { authorizeRequest, noStore, problem, readPrintDocument, renderProblem } from "@/lib/print/http";
+import { submitPrintJob, type SubmitPrintJobResult } from "@/lib/print/submit";
+
+const idempotencyKeyPattern = /^[\x21-\x7e]{1,255}$/;
+
+/** Prints a document on the token's printer. Retry with the same Idempotency-Key to get the same job back. */
+export async function POST(request: Request) {
+  const authority = await authorizeRequest(request);
+  if (authority instanceof Response) return authority;
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (!idempotencyKey || !idempotencyKeyPattern.test(idempotencyKey))
+    return problem(400, "Bad Request", {
+      detail:
+        "Send an Idempotency-Key header of 1 to 255 visible ASCII characters, and reuse it when you retry this request.",
+    });
+  const document = await readPrintDocument(request);
+  if (document instanceof Response) return document;
+  let result: SubmitPrintJobResult;
+  try {
+    result = await submitPrintJob(authority, { document, idempotencyKey });
+  } catch (error) {
+    return renderProblem(error);
+  }
+  if (result.outcome === "idempotency_key_reused")
+    return problem(409, "Conflict", {
+      detail: "This Idempotency-Key was already used with a different document.",
+    });
+  return Response.json(result.printJob, {
+    status: result.outcome === "created" ? 201 : 200,
+    headers: { ...noStore, Location: "/api/v1/print-jobs/" + result.printJob.id },
+  });
+}

@@ -1,10 +1,33 @@
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
+import { asciiFontRows } from "./ascii-font.ts";
 
 const paperWidth = 576;
 const nativeLineHeight = 30;
+const glyphWidth = 6;
+const glyphHeight = 13;
+const dotScale = 2;
+const charactersPerLine = paperWidth / (glyphWidth * dotScale);
+
+function nativeTextLayer(text: string, top: number): OverlayOptions {
+  const pixels = Buffer.alloc(paperWidth * nativeLineHeight, 255);
+  for (let character = 0; character < text.length; character++) {
+    const glyphStart = (text.charCodeAt(character) - 32) * glyphHeight;
+    const left = character * glyphWidth * dotScale;
+    for (let row = 0; row < glyphHeight; row++) {
+      const bits = asciiFontRows[glyphStart + row];
+      for (let column = 0; column < glyphWidth; column++) {
+        if ((bits & (0x80 >> column)) === 0) continue;
+        const dot = row * dotScale * paperWidth + left + column * dotScale;
+        pixels.fill(0, dot, dot + dotScale);
+        pixels.fill(0, dot + paperWidth, dot + paperWidth + dotScale);
+      }
+    }
+  }
+  return { left: 0, top, input: pixels, raw: { width: paperWidth, height: nativeLineHeight, channels: 1 } };
+}
 
 export async function renderPaper(bytes: Buffer) {
-  const layers: { left: number, top: number, input: Buffer }[] = [];
+  const layers: OverlayOptions[] = [];
   const cuts: number[] = [];
   let feeds = 0;
   let height = 0;
@@ -17,9 +40,7 @@ export async function renderPaper(bytes: Buffer) {
   }
   function finishLine() {
     if (text) {
-      const escaped = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-      layers.push({ left: 0, top: height, input: Buffer.from(
-        `<svg width="576" height="30"><text xml:space="preserve" y="22" font-family="monospace" font-size="20">${escaped}</text></svg>`) });
+      layers.push(nativeTextLayer(text, height));
       text = "";
     }
     advance(nativeLineHeight);
@@ -34,7 +55,7 @@ export async function renderPaper(bytes: Buffer) {
       feeds++;
       finishLine();
     } else if (command >= 32 && command <= 126) {
-      if (text.length === 48) finishLine();
+      if (text.length === charactersPerLine) finishLine();
       text += String.fromCharCode(command);
     } else if (command === 0x1d && bytes[offset] === 0x56 && bytes[offset + 1] === 0) {
       if (text) finishLine();

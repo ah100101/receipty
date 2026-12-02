@@ -1,0 +1,2 @@
+ALTER TABLE "printer_claim" ADD COLUMN "print_job_id" uuid;--> statement-breakpoint
+ALTER TABLE "printer_claim" ADD CONSTRAINT "printer_claim_print_job_id_print_job_id_fk" FOREIGN KEY ("print_job_id") REFERENCES "public"."print_job"("id") ON DELETE no action ON UPDATE no action;
