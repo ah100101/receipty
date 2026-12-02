@@ -63,7 +63,7 @@ async function OwnPhotos({ userId }: { userId: string }) {
 export async function GroupCameraContent({ place }: { place: ReturnType<typeof groupCapturePlace> }) {
   const { person, group, people, initialPersonId, back } = await place;
   return (
-    <div className="content stack">
+    <div className="content">
       <CameraCapture
         returnPath={back.href}
         destination={{
@@ -74,8 +74,8 @@ export async function GroupCameraContent({ place }: { place: ReturnType<typeof g
           people,
           initialPersonId,
         }}
+        ownPhotos={<OwnPhotos userId={person.userId} />}
       />
-      <OwnPhotos userId={person.userId} />
     </div>
   );
 }
@@ -83,9 +83,12 @@ export async function GroupCameraContent({ place }: { place: ReturnType<typeof g
 export async function PrinterCameraContent({ place }: { place: ReturnType<typeof printerCapturePlace> }) {
   const { person, printer, back } = await place;
   return (
-    <div className="content stack">
-      <CameraCapture returnPath={back.href} destination={{ kind: "printer", printerId: printer.id, printerName: printer.name }} />
-      <OwnPhotos userId={person.userId} />
+    <div className="content">
+      <CameraCapture
+        returnPath={back.href}
+        destination={{ kind: "printer", printerId: printer.id, printerName: printer.name }}
+        ownPhotos={<OwnPhotos userId={person.userId} />}
+      />
     </div>
   );
 }

@@ -98,6 +98,7 @@ The rule, added to `docs/design.md` as a Loading section:
   - On a full load, an inline script corrects it before paint.
   - On client navigations, the browser formats it.
   - Feed times follow the design's `feedTime`: the time within 12 hours, then the weekday, then the date after a week.
+  - Reply deadlines ("Replies until 2:00 PM") add the weekday, or the date after 6 days, when the deadline is 12 hours or more away.
   - "Napping, prints at 6:00 PM" needs an instant too. The feed read returns `quietEndsAt`: the next end of quiet hours after now in the printer's time zone, converted in SQL with `AT TIME ZONE`.
 
 ## Data changes

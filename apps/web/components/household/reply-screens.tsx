@@ -3,10 +3,11 @@ import { fullModeEnabled } from "@/lib/environment";
 import { readReplyDigest, readReplySlip } from "@/lib/household/replies";
 import { householdSession } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
+import { ClockTime } from "./clock-time";
+import { Disclosure } from "./disclosure";
 import { PasskeySignIn } from "./household-controls";
 import { PaperSlip } from "./paper-slip";
 import { DigestShareButton, ReplyForm } from "./reply-controls";
-import { timeAgo, timeUntil } from "./screens";
 
 // Pages that a printed code opens. The path names the message. The secret that proves the paper
 // stays in the address fragment and travels only with the reply or the share it allows.
@@ -26,7 +27,7 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
   if (!reader)
     return (
       <div className="content stack">
-        <p>Sign in to reply from this slip.</p>
+        <h2>Sign in to reply from this slip.</h2>
         <PasskeySignIn staysOnPage />
       </div>
     );
@@ -35,28 +36,33 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
   const { state } = slip;
   return (
     <div className="content stack">
-      {state.kind === "open" && (
+      {"document" in state && (
         <>
           <p className="text-meta">
-            From {slip.senderName} · Replies close in {timeUntil(slip.closesAt)}
+            From {slip.senderName} · Replies until <ClockTime instant={slip.closesAt} form="deadline" />
           </p>
-          <PaperSlip document={state.document} printer={null} />
-          <ReplyForm messageId={messageId} senderName={slip.senderName} groupName={slip.groupName} />
+          <Disclosure title="Original slip">
+            <PaperSlip document={state.document} printer={null} />
+          </Disclosure>
         </>
       )}
+      {state.kind === "open" && <ReplyForm messageId={messageId} senderName={slip.senderName} groupName={slip.groupName} />}
       {state.kind === "replied" && (
-        <>
-          <h2>You&apos;ve replied to this print.</h2>
+        <section className="stack">
+          <h2>You’ve already replied to this print.</h2>
           <p>{state.reply}</p>
-          <p className="text-meta">Your reply prints for {slip.senderName} when replies close.</p>
-        </>
+        </section>
       )}
-      {state.kind === "closed" && <h2>Replies to this slip closed {timeAgo(slip.closesAt)}.</h2>}
+      {state.kind === "closed" && (
+        <h2>
+          This slip’s replies closed at <ClockTime instant={slip.closesAt} form="deadline" />.
+        </h2>
+      )}
       {state.kind === "sent-by-reader" && (
-        <>
+        <section className="stack">
           <h2>You sent this slip.</h2>
           <p>Replies print together on your printer once they close.</p>
-        </>
+        </section>
       )}
       {state.kind === "for-someone-else" && (
         <h2>
@@ -74,7 +80,7 @@ export async function DigestContent({ address }: { address: MessageAddress }) {
   if (!reader)
     return (
       <div className="content stack">
-        <p>Sign in to open this digest.</p>
+        <h2>Sign in to open this digest.</h2>
         <PasskeySignIn staysOnPage />
       </div>
     );
@@ -83,17 +89,12 @@ export async function DigestContent({ address }: { address: MessageAddress }) {
   if (digest.kind === "elsewhere")
     return (
       <div className="content stack">
-        <p>Open this digest as a member of the sender&apos;s printer.</p>
+        <h2>Open this digest as a member of the sender’s printer.</h2>
       </div>
     );
   return (
     <div className="content stack">
-      <h2>{digest.original}</h2>
-      {digest.replies.map((reply, index) => (
-        <p key={index}>
-          <strong>{reply.authorName}</strong> · {reply.body}
-        </p>
-      ))}
+      <PaperSlip document={digest.document} printer={null} />
       {digest.shared ? (
         <p role="status">Shared with {digest.groupName}</p>
       ) : digest.readerIsSender ? (

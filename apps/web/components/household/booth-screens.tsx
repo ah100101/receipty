@@ -70,20 +70,21 @@ export async function KeepsakeContent({ address }: { address: Promise<{ keepsake
         <p>{view.reason === "expired" ? "This keepsake expired after 30 days." : "The photos in this keepsake were deleted."}</p>
       </div>
     );
-  if (view.kind === "closed")
+  if (view.kind === "closed") {
+    const refusal = session ? (
+      <p>These photos belong to another printer.</p>
+    ) : (
+      <>
+        <p>{view.forOnePerson ? "This strip was for one person. Sign in to open it." : "Sign in to open this keepsake."}</p>
+        <PasskeySignIn staysOnPage />
+      </>
+    );
     return (
       <div className="content stack">
-        {view.guestWindowOpen && !view.forOnePerson && <KeepsakeGuestGate keepsakeId={keepsakeId} />}
-        {session ? (
-          <p>These photos belong to another printer.</p>
-        ) : (
-          <>
-            <p>{view.forOnePerson ? "This strip was for one person. Sign in to open it." : "Sign in to open this keepsake."}</p>
-            <PasskeySignIn staysOnPage />
-          </>
-        )}
+        {view.guestWindowOpen && !view.forOnePerson ? <KeepsakeGuestGate keepsakeId={keepsakeId} otherwise={refusal} /> : refusal}
       </div>
     );
+  }
   return (
     <div className="content stack">
       <BoothKeepsake
@@ -99,8 +100,8 @@ export async function KeepsakeContent({ address }: { address: Promise<{ keepsake
             ? `The printed code opens these photos for ${timeUntil(view.guestUntil)} more. Each photo is kept for 30 days.`
             : "Each photo is kept for 30 days."
         }
+        deleteControl={view.readerOwnsIt && <DeleteKeepsakeButton keepsakeId={keepsakeId} />}
       />
-      {view.readerOwnsIt && <DeleteKeepsakeButton keepsakeId={keepsakeId} />}
     </div>
   );
 }

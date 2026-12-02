@@ -151,13 +151,17 @@ export function BoothCapture({
         )}
       </>
     );
+  // The finish class carries the booth's paper colours, which the contact sheet uses.
   return (
-    <div className="stack">
+    <div className={boothStyle.finish}>
       <div className={boothStyle.contact} role="group" aria-label="Your three photos">
         <div>
           {frames.map((frame) => (
             <img key={frame.description} alt={frame.description} src={frame.src} width={240} height={240} />
           ))}
+        </div>
+        <div className={boothStyle.flowers} aria-hidden="true">
+          ✿ ✿
         </div>
       </div>
       <SlipCountdown

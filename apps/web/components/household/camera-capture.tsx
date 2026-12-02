@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Camera as CameraIcon } from "lucide-react";
 import { Choice } from "./common";
@@ -58,7 +58,19 @@ type Shot = { photo: Blob; clip: Blob | null; previewUrl: string };
  * Takes one photo with a short silent clip, then lets the person print it, take it again, or keep
  * it without printing. A kept photo stays private to them for 30 days.
  */
-export function CameraCapture({ destination, returnPath }: { destination: CameraDestination; returnPath: string }) {
+/**
+ * The page's content. While capturing, the viewfinder and its controls sit side by side on wide
+ * screens. `ownPhotos` goes with the controls.
+ */
+export function CameraCapture({
+  destination,
+  returnPath,
+  ownPhotos,
+}: {
+  destination: CameraDestination;
+  returnPath: string;
+  ownPhotos: ReactNode;
+}) {
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -177,30 +189,36 @@ export function CameraCapture({ destination, returnPath }: { destination: Camera
     `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"} · ` +
     (destination.kind === "printer" ? destination.printerName : (person?.name ?? destination.groupName));
 
-  return (
-    <div className="stack">
-      {destination.kind === "group" && destination.people.length > 0 && stage !== "countdown" && (
-        <Choice label="Send to" value={personId} onChange={setPersonId}>
-          <option value="">Everyone in {destination.groupName}</option>
-          {destination.people.map((candidate) => (
-            <option key={candidate.userId} value={candidate.userId}>
-              {candidate.name}
-            </option>
-          ))}
-        </Choice>
-      )}
-      {stage === "capture" ? (
-        <>
-          <div className="viewfinder">
-            {camera === "live" ? (
-              <video ref={video} autoPlay muted playsInline aria-label="Live camera preview" />
-            ) : (
-              <div>
-                <CameraIcon size={36} aria-hidden="true" />
-                <span>{camera === "starting" ? "Opening camera…" : ""}</span>
-              </div>
-            )}
-          </div>
+  const recipientChoice =
+    destination.kind === "group" && destination.people.length > 0 && stage !== "countdown" ? (
+      <Choice label="Send to" value={personId} onChange={setPersonId}>
+        <option value="">Everyone in {destination.groupName}</option>
+        {destination.people.map((candidate) => (
+          <option key={candidate.userId} value={candidate.userId}>
+            {candidate.name}
+          </option>
+        ))}
+      </Choice>
+    ) : null;
+  const noticeLine = notice && (
+    <p className="text-meta" role="status">
+      {notice}
+    </p>
+  );
+  if (stage === "capture")
+    return (
+      <>
+        <div className="viewfinder">
+          {camera === "live" ? (
+            <video ref={video} autoPlay muted playsInline aria-label="Live camera preview" />
+          ) : (
+            <div>
+              <CameraIcon size={36} aria-hidden="true" />
+              <span>{camera === "starting" ? "Opening camera…" : ""}</span>
+            </div>
+          )}
+        </div>
+        <div className="camera-controls">
           <div className="actions">
             {camera === "live" ? (
               <Button
@@ -236,57 +254,55 @@ export function CameraCapture({ destination, returnPath }: { destination: Camera
               setStage("review");
             }}
           />
-        </>
+          {recipientChoice}
+          {noticeLine}
+          {ownPhotos}
+        </div>
+      </>
+    );
+  return (
+    <div className="stack">
+      {recipientChoice}
+      {shot && <img className="camera-review" src={shot.previewUrl} alt="The photo you took" />}
+      {stage === "countdown" ? (
+        <SlipCountdown
+          summary={summary}
+          onPrint={print}
+          onStop={() => {
+            // A stopped print still keeps the photo, privately.
+            setStage("saving");
+            save()
+              .then(() => {
+                setStage("review");
+                setNotice("Not printed. The photo is kept for 30 days.");
+                router.refresh();
+              })
+              .catch((error: unknown) => {
+                setStage("review");
+                setNotice(error instanceof Error ? error.message : "This photo could not be kept.");
+              });
+          }}
+        />
       ) : (
-        shot && (
-          <>
-            <img className="camera-review" src={shot.previewUrl} alt="The photo you took" />
-            {stage === "countdown" ? (
-              <SlipCountdown
-                summary={summary}
-                onPrint={print}
-                onStop={() => {
-                  // A stopped print still keeps the photo, privately.
-                  setStage("saving");
-                  save()
-                    .then(() => {
-                      setStage("review");
-                      setNotice("Not printed. The photo is kept for 30 days.");
-                      router.refresh();
-                    })
-                    .catch((error: unknown) => {
-                      setStage("review");
-                      setNotice(error instanceof Error ? error.message : "This photo could not be kept.");
-                    });
-                }}
-              />
-            ) : (
-              <div className="actions">
-                <Button
-                  disabled={stage === "saving" || !slipCount}
-                  onClick={() => {
-                    setNotice("");
-                    setStage("countdown");
-                  }}
-                >
-                  {summary.split(" · ")[0]}
-                </Button>
-                <Button variant="outline" disabled={stage === "saving"} onClick={retake}>
-                  Retake
-                </Button>
-                <Button variant="ghost" disabled={stage === "saving"} onClick={keepWithoutPrinting}>
-                  Keep without printing
-                </Button>
-              </div>
-            )}
-          </>
-        )
+        <div className="actions">
+          <Button
+            disabled={stage === "saving" || !slipCount}
+            onClick={() => {
+              setNotice("");
+              setStage("countdown");
+            }}
+          >
+            {summary.split(" · ")[0]}
+          </Button>
+          <Button variant="outline" disabled={stage === "saving"} onClick={retake}>
+            Retake
+          </Button>
+          <Button variant="ghost" disabled={stage === "saving"} onClick={keepWithoutPrinting}>
+            Keep without printing
+          </Button>
+        </div>
       )}
-      {notice && (
-        <p className="text-meta" role="status">
-          {notice}
-        </p>
-      )}
+      {noticeLine}
     </div>
   );
 }

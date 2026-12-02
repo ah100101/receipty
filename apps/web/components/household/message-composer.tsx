@@ -1,11 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Aperture, Camera, ImagePlus, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
+import { Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "./common";
+import { ComposerMenu } from "./composer-menu";
 import { PrinterTile } from "./identity";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
@@ -150,33 +150,12 @@ export function MessageComposer({
                 else if (body.trim() || photoMediaId) setPendingMessageId(crypto.randomUUID());
               }}
             >
-              <Link
-                className={buttonVariants({ variant: "ghost", size: "icon" })}
-                href={`/groups/${groupId}/camera` + (fixedRecipient ? `?to=${fixedRecipient.userId}` : "")}
-                aria-label="Open the camera"
-                title="Open the camera"
-              >
-                <Camera aria-hidden="true" />
-              </Link>
-              <Link
-                className={buttonVariants({ variant: "ghost", size: "icon" })}
-                href={`/groups/${groupId}/booth` + (fixedRecipient ? `?to=${fixedRecipient.userId}` : "")}
-                aria-label="Open the photo booth"
-                title="Open the photo booth"
-              >
-                <Aperture aria-hidden="true" />
-              </Link>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Attach a photo"
-                title="Attach a photo"
-                disabled={uploading}
-                onClick={() => photoInput.current?.click()}
-              >
-                <ImagePlus aria-hidden="true" />
-              </Button>
+              <ComposerMenu
+                captureBase={`/groups/${groupId}`}
+                captureQuery={fixedRecipient ? `?to=${fixedRecipient.userId}` : ""}
+                onAttachPhoto={() => photoInput.current?.click()}
+                photoUploading={uploading}
+              />
               <Textarea
                 rows={1}
                 name="message"

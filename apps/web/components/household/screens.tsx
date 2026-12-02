@@ -45,14 +45,6 @@ export function timeUntil(moment: Date) {
   return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
 }
 
-export function timeAgo(moment: Date) {
-  const minutes = Math.floor((Date.now() - moment.getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`;
-  return `${Math.floor(minutes / (60 * 24))} d ago`;
-}
-
 function ClaimState({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="content stack">

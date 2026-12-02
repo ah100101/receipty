@@ -61,8 +61,8 @@ export type ReplySlip = {
   closesAt: Date;
   state:
     | { kind: "open"; document: PrintDocument }
-    | { kind: "replied"; reply: string }
-    | { kind: "closed" }
+    | { kind: "replied"; reply: string; document: PrintDocument }
+    | { kind: "closed"; document: PrintDocument }
     | { kind: "sent-by-reader" }
     | { kind: "for-someone-else"; addressedToName: string }
     | { kind: "not-at-a-destination" };
@@ -110,8 +110,8 @@ export async function readReplySlip(actor: { userId: string }, messageId: string
     .select({ body: messageReply.body })
     .from(messageReply)
     .where(and(eq(messageReply.messageId, messageId), eq(messageReply.authorUserId, actor.userId)));
-  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body } };
-  if (!found.open) return { ...slip, state: { kind: "closed" } };
+  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body, document: copy.document } };
+  if (!found.open) return { ...slip, state: { kind: "closed", document: copy.document } };
   return { ...slip, state: { kind: "open", document: copy.document } };
 }
 
@@ -157,6 +157,8 @@ export async function replyToMessage(
 }
 
 type Reply = { authorName: string; body: string };
+
+const replyCount = (count: number) => `${count} ${count === 1 ? "reply" : "replies"}`;
 
 function readReplies(executor: DatabaseTransaction | ReturnType<typeof database>, messageId: string): Promise<Reply[]> {
   return executor
@@ -246,7 +248,7 @@ async function closeReplyWindow(messageId: string) {
       .where(and(eq(groupPrinter.groupId, closed.groupId), eq(groupPrinter.ownershipPeriodId, closed.digestOwnershipPeriodId)));
     if (!destination) return;
     const digestSecret = randomSecret();
-    const count = `${replies.length} ${replies.length === 1 ? "reply" : "replies"} to your slip`;
+    const count = `${replyCount(replies.length)} to your slip`;
     const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
     const slip = await renderLongestSlip(replies.length, (printedCount) =>
       digestDocument(destination.groupName, count, closed.body, replies, printedCount, [code]),
@@ -264,8 +266,8 @@ export type ReplyDigest =
       kind: "readable";
       groupName: string;
       senderName: string;
-      original: string;
-      replies: Reply[];
+      /** The digest with every reply, as the page draws it. */
+      document: PrintDocument;
       readerIsSender: boolean;
       shared: boolean;
     };
@@ -299,13 +301,15 @@ export async function readReplyDigest(actor: { userId: string }, messageId: stri
     .where(and(eq(message.id, messageId), isNotNull(message.digestSecretHash)));
   if (!found) return null;
   if (!found.atDigestPrinter) return { kind: "elsewhere" };
+  const replies = await readReplies(database(), messageId);
+  const readerIsSender = found.senderUserId === actor.userId;
+  const caption = `${replyCount(replies.length)} to ${readerIsSender ? "your" : `${found.senderName}’s`} slip`;
   return {
     kind: "readable",
     groupName: found.groupName,
     senderName: found.senderName,
-    original: found.original,
-    replies: await readReplies(database(), messageId),
-    readerIsSender: found.senderUserId === actor.userId,
+    document: digestDocument(found.groupName, caption, found.original, replies, replies.length, []),
+    readerIsSender,
     shared: found.shared,
   };
 }

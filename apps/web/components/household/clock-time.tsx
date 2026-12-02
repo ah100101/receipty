@@ -5,8 +5,12 @@ import { useId, useState } from "react";
 // an inline script corrects them before the first paint, and client navigations format them in the
 // browser. Next's guide: Preventing flash before hydration, "Dates and formatting".
 
-/** `time` reads "4:00 PM". `feed` is the design's feed time: the time within 12 hours, then the weekday, then the date. */
-type ClockTimeForm = "time" | "feed";
+/**
+ * `time` reads "4:00 PM". `feed` is the design's feed time: the time within 12 hours, then the
+ * weekday, then the date. `deadline` adds the weekday or the date to the time when the moment is 12
+ * hours or more away, before or after.
+ */
+type ClockTimeForm = "time" | "feed" | "deadline";
 
 // The inline script carries this function's source, so it must not use anything outside itself.
 function formatInstant(instant: string, form: ClockTimeForm, now: number) {
@@ -14,6 +18,13 @@ function formatInstant(instant: string, form: ClockTimeForm, now: number) {
   const hoursAgo = (now - moment.getTime()) / 3600000;
   if (form === "feed" && hoursAgo >= 12)
     return moment.toLocaleDateString(undefined, hoursAgo < 7 * 24 ? { weekday: "long" } : { month: "short", day: "numeric" });
+  if (form === "deadline" && Math.abs(hoursAgo) >= 12)
+    return moment.toLocaleString(
+      undefined,
+      Math.abs(hoursAgo) < 6 * 24
+        ? { weekday: "long", hour: "numeric", minute: "2-digit" }
+        : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
+    );
   return moment.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 

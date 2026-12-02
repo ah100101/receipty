@@ -136,6 +136,18 @@ function slip(heading: string, body: string): PrintDocument {
   return { version: 1, theme: "message", elements: [{ type: "heading", text: heading }, { type: "text", text: body }] };
 }
 
+export const groupInviteExpiry = (lifetimeDays: number) => new Date(Date.now() + lifetimeDays * 24 * 60 * 60 * 1000);
+
+/** A group invite slip. Group settings previews it with a sample code. */
+export function groupInviteDocument(groupName: string, expiresAt: Date, href: string): PrintDocument {
+  const invitation = slip(
+    "Group invitation",
+    `Add your printer to ${groupName}. Valid until ${expiresAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}.`,
+  );
+  invitation.elements.push({ type: "qr", href, label: "Join the group" });
+  return invitation;
+}
+
 /**
  * Prints a reusable invitation on one of the person's own printers in the group.
  * False when they are not in the group through that printer.
@@ -161,17 +173,10 @@ export async function printGroupInvite(
   if (!group || !printer) return false;
   const secret = randomSecret();
   const inviteId = randomUUID();
-  const expiresAt = new Date(Date.now() + lifetimeDays * 24 * 60 * 60 * 1000);
-  const invitation = slip(
-    "Group invitation",
-    `Add your printer to ${group.name}. Valid until ${expiresAt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}.`,
+  const expiresAt = groupInviteExpiry(lifetimeDays);
+  const invitationSlip = await renderSlip(
+    groupInviteDocument(group.name, expiresAt, `${serviceOrigin()}/group-invites/${inviteId}#${secret}`),
   );
-  invitation.elements.push({
-    type: "qr",
-    href: `${serviceOrigin()}/group-invites/${inviteId}#${secret}`,
-    label: "Join the group",
-  });
-  const invitationSlip = await renderSlip(invitation);
   await database().transaction(async (transaction) => {
     await transaction.insert(groupInvite).values({ id: inviteId, groupId, secretHash: secretHash(secret), expiresAt });
     await queueSlips(transaction, [

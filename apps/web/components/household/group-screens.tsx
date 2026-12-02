@@ -5,8 +5,16 @@ import { Settings } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "./disclosure";
 import { Avatar, GroupMosaic, PrinterTile } from "./identity";
-import { fullModeEnabled } from "@/lib/environment";
-import { readGroup, readGroupInvite, readJoinCandidates, type GroupPrinter } from "@/lib/household/groups";
+import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
+import {
+  groupInviteDocument,
+  groupInviteExpiry,
+  groupInviteLifetimeDays,
+  readGroup,
+  readGroupInvite,
+  readJoinCandidates,
+  type GroupPrinter,
+} from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
@@ -45,9 +53,16 @@ export async function backToGroup(address: GroupAddress): Promise<BackLinkTarget
 export async function GroupEntryContent() {
   const person = await requireFullModePerson();
   const printers = await memberPrinters(person.userId);
+  if (!printers.length)
+    return (
+      <div className="content">
+        <p>Claim a printer to create or join a group.</p>
+      </div>
+    );
+  // .group-entry sits directly in the page column, which gives it the design's narrower page.
   return (
-    <div className="content stack">
-      {printers.length ? <GroupEntry printers={printers} /> : <p>Claim a printer to create or join a group.</p>}
+    <div className="content group-entry">
+      <GroupEntry printers={printers} />
     </div>
   );
 }
@@ -264,17 +279,36 @@ export async function GroupSettingsContent({ address }: { address: GroupAddress 
   const { person, group } = await memberGroup(address);
   const id = group.id;
   const ownPrinterIds = new Set((await memberPrinters(person.userId)).map((printer) => printer.id));
+  const ownPrinters = group.printers.filter((printer) => ownPrinterIds.has(printer.id));
+  // The code on a real invite is made when it prints, so the previews carry a sample that opens the start page.
+  const invitePreviews = Object.fromEntries(
+    ownPrinters.map((printer) => [
+      printer.id,
+      Object.fromEntries(
+        groupInviteLifetimeDays.map((days) => [
+          days,
+          <PaperSlip
+            key={days}
+            printer={printer}
+            document={groupInviteDocument(group.name, groupInviteExpiry(days), serviceOrigin())}
+          />,
+        ]),
+      ),
+    ]),
+  );
   return (
-    <div className="content stack">
+    <div className="content detail-content group-settings-content">
       <GroupNameForm groupId={id} name={group.name} />
-      <section className="stack">
-        <h2>Member printers</h2>
-        <GroupPrinterList groupId={id} groupName={group.name} printers={group.printers} />
-      </section>
-      <section className="stack">
-        <h2>Group invitation</h2>
-        <GroupInviteControls groupId={id} ownPrinters={group.printers.filter((printer) => ownPrinterIds.has(printer.id))} />
-      </section>
+      <div className="workspace-aside settings-sections">
+        <section>
+          <h2>Member printers</h2>
+          <GroupPrinterList groupId={id} groupName={group.name} printers={group.printers} />
+        </section>
+        <section className="stack">
+          <h2>Group invitation</h2>
+          <GroupInviteControls groupId={id} ownPrinters={ownPrinters} previews={invitePreviews} />
+        </section>
+      </div>
     </div>
   );
 }

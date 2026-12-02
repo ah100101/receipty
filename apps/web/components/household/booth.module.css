@@ -337,6 +337,11 @@
   display: grid;
   gap: 16px;
 }
+/* The keepsake while a printed code opens it: the tools row, the captioned strip and its notes, with
+   the photos in a column, or in a row on wide screens. */
+.keepsakePlaceholder {
+  aspect-ratio: 360 / 1410;
+}
 .tools {
   display: flex;
   justify-content: space-between;
@@ -500,5 +505,8 @@
   }
   .keepsakeStrip .flowers {
     grid-column: 1 / -1;
+  }
+  .keepsakePlaceholder {
+    aspect-ratio: 990 / 570;
   }
 }

@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ScanQrCode } from "lucide-react";
 import { Choice, Confirm } from "./common";
+import { Disclosure } from "./disclosure";
 import { PrinterTile } from "./identity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,68 +30,66 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
   const [name, setName] = useState("");
   const printer = printers.find((candidate) => candidate.id === printerId)!;
   return (
-    <div className="group-entry">
-      <Tabs defaultValue="create">
-        <TabsList aria-label="Group action">
-          <TabsTrigger value="create">Create</TabsTrigger>
-          <TabsTrigger value="join">Join</TabsTrigger>
-        </TabsList>
-        <TabsContent value="create" keepMounted>
-          <form
-            className="group-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              run(async () => {
-                await createGroupAction(printerId, name);
-                // A new group opens, so reaching this line means it could not be made.
-                throw new Error("Could not create this group.");
-              });
-            }}
-          >
-            <label className="field">
-              Group name
-              <Input
-                name="name"
-                autoComplete="off"
-                required
-                maxLength={60}
-                placeholder="Sunday supper…"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            {printers.length > 1 ? (
-              <Choice label="Starting printer" value={printerId} onChange={setPrinterId}>
-                {printers.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                  </option>
-                ))}
-              </Choice>
-            ) : (
-              <p className="starting-printer">
-                Starting printer{" "}
-                <span>
-                  <PrinterTile printer={printer} size={20} />
-                  <span className="font-printer">{printer.name}</span>
-                </span>
-              </p>
-            )}
-            <Button type="submit" disabled={pending || !name.trim()}>
-              Create group
-            </Button>
-            {feedback}
-          </form>
-        </TabsContent>
-        <TabsContent value="join">
-          <div className="join-invite">
-            <ScanQrCode aria-hidden="true" />
-            <h2>Scan your invitation</h2>
-            <p>Point your phone’s camera at the QR code on a printed group invite.</p>
-          </div>
-        </TabsContent>
-      </Tabs>
-    </div>
+    <Tabs defaultValue="create">
+      <TabsList aria-label="Group action">
+        <TabsTrigger value="create">Create</TabsTrigger>
+        <TabsTrigger value="join">Join</TabsTrigger>
+      </TabsList>
+      <TabsContent value="create" keepMounted>
+        <form
+          className="group-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run(async () => {
+              await createGroupAction(printerId, name);
+              // A new group opens, so reaching this line means it could not be made.
+              throw new Error("Could not create this group.");
+            });
+          }}
+        >
+          <label className="field">
+            Group name
+            <Input
+              name="name"
+              autoComplete="off"
+              required
+              maxLength={60}
+              placeholder="Sunday supper…"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          {printers.length > 1 ? (
+            <Choice label="Starting printer" value={printerId} onChange={setPrinterId}>
+              {printers.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </Choice>
+          ) : (
+            <p className="starting-printer">
+              Starting printer{" "}
+              <span>
+                <PrinterTile printer={printer} size={20} />
+                <span className="font-printer">{printer.name}</span>
+              </span>
+            </p>
+          )}
+          <Button type="submit" disabled={pending || !name.trim()}>
+            Create group
+          </Button>
+          {feedback}
+        </form>
+      </TabsContent>
+      <TabsContent value="join">
+        <div className="join-invite">
+          <ScanQrCode aria-hidden="true" />
+          <h2>Scan your invitation</h2>
+          <p>Point your phone’s camera at the QR code on a printed group invite.</p>
+        </div>
+      </TabsContent>
+    </Tabs>
   );
 }
 
@@ -100,7 +99,7 @@ export function GroupNameForm({ groupId, name }: { groupId: string; name: string
   const [saved, setSaved] = useState(false);
   return (
     <form
-      className="stack"
+      className="profile-form"
       onSubmit={(event) => {
         event.preventDefault();
         run(async () => {
@@ -166,7 +165,16 @@ export function GroupPrinterList({
 }
 
 /** Prints a reusable invitation on one of the person's own printers in the group. */
-export function GroupInviteControls({ groupId, ownPrinters }: { groupId: string; ownPrinters: PrinterSummary[] }) {
+export function GroupInviteControls({
+  groupId,
+  ownPrinters,
+  previews,
+}: {
+  groupId: string;
+  ownPrinters: PrinterSummary[];
+  /** The invite slip as it would print, drawn on the server, by printer id and then lifetime in days. */
+  previews: Record<string, Record<string, ReactNode>>;
+}) {
   const { pending, run, feedback } = useOperation();
   const [days, setDays] = useState("60");
   const [printerId, setPrinterId] = useState(ownPrinters[0].id);
@@ -217,6 +225,7 @@ export function GroupInviteControls({ groupId, ownPrinters }: { groupId: string;
         </p>
       )}
       {feedback}
+      <Disclosure title="Preview group invite">{previews[printerId][days]}</Disclosure>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import styles from "./booth.module.css";
@@ -74,7 +74,18 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
 }
 
 /** A booth keepsake: the colour photos, their clips when motion is on, the captions and a download. */
-export function BoothKeepsake({ moments, notice, access }: { moments: Moment[]; notice: string; access: string }) {
+/** `deleteControl` sits under the strip, in its column, for the person who may delete it. */
+export function BoothKeepsake({
+  moments,
+  notice,
+  access,
+  deleteControl,
+}: {
+  moments: Moment[];
+  notice: string;
+  access: string;
+  deleteControl: ReactNode;
+}) {
   const surface = useRef<HTMLDivElement>(null);
   const [animate, setAnimate] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -146,6 +157,7 @@ export function BoothKeepsake({ moments, notice, access }: { moments: Moment[]; 
         <p className="text-meta">{notice || "Some moments are available as photos only."}</p>
       )}
       <p className="text-meta">{access}</p>
+      {deleteControl && <div className="actions">{deleteControl}</div>}
     </div>
   );
 }
