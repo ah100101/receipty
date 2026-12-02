@@ -56,17 +56,16 @@ When a branch adds a migration, apply it to the development database with `pnpm 
 
 There is no `.env.local`. Every environment's values live in the Vercel project. Hosted commands take theirs from the shell: see [Hosted operator values](#hosted-operator-values).
 
-Open http://localhost:3000 for the full-mode welcome, http://localhost:3000/setup for the hardware setup page and http://localhost:3000/dev/printers for virtual printers. Run `curl -fsS http://localhost:3000/api/health` to check the web service.
+Open http://localhost:3000 for the welcome page and http://localhost:3000/dev/printers for virtual printers. Run `curl -fsS http://localhost:3000/api/health` to check the web service.
 
 ## Claim a printer and sign back in
 
 1. Run `pnpm dev` from the repository root.
 2. Open http://localhost:3000/dev/printers, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
 3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
-4. Run `pnpm verify:household` for a disposable Postgres/browser check. The test enrolls software printers, reads the QR from ESC/POS, exercises independent credentials racing for a slip, and checks session revocation, interrupted claims and adding a spare passkey. Set `RECEIPTY_BROWSER_CHANNEL=chrome` for installed Google Chrome, or install Playwright Chromium.
-5. For a live deployment, follow [Deploy your own](../README.md#deploy-your-own). Passkeys bind to the production domain, and on a preview to its branch URL. Adding or changing the production domain changes that address, so earlier passkeys and enrolled boards stop matching.
+4. For a live deployment, follow [Deploy your own](../README.md#deploy-your-own). Passkeys bind to the production domain, and on a preview to its branch URL. Adding or changing the production domain changes that address, so earlier passkeys and enrolled boards stop matching.
 
-For a two-person test on one Mac, run `pnpm verify:household`. Two isolated browser profiles use separate passkeys. The test reads the QR from the printer bytes, joins, leaves, checks that the owner keeps access, and rejoins with a fresh slip.
+For a two-person test on one Mac, use a second browser profile, which keeps its own passkeys. Print a member invitation from the printer's Settings, then open the link under that slip in the second profile.
 
 To hand a printer to a new household, hold its button for 30 seconds while the board is online. The current household loses the printer and everything that came with it, and a new claim slip prints. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**. The 30-second hold is in the checked-in v0.2 firmware.
 

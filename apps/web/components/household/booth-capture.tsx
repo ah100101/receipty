@@ -104,7 +104,7 @@ export function BoothCapture({
         <DialogTitle>Print settings</DialogTitle>
         <div className="print-settings-fields">
           {place.kind === "group" && place.people.length > 0 && (
-            <Choice label="Send to" value={personId} onChange={setPersonId}>
+            <Choice label="Recipients" value={personId} onChange={setPersonId}>
               <option value="">Everyone in {place.groupName}</option>
               {place.people.map((candidate) => (
                 <option key={candidate.userId} value={candidate.userId}>

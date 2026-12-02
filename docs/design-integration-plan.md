@@ -213,6 +213,12 @@ These stay inside the design's rules: no confetti, emoji, illustrations or bounc
 - **Already fixed in the live app, so kept:**
   - Person threads show both directions.
   - Digests are built from real replies.
+  - The reply page says "You can reply once" and names the sender, printer and group. The design's "Your final reply" suggests a reply can be changed. It can't.
+  - Consent says the agent can read "the status of its own prints", which is all its token allows.
+- **Buttons that wait for words.** Create group, Create list, Create token, Send reply and the claim and join buttons stay disabled until their field has words. The design shows them ready. The server renders them disabled, so a press before the page is ready can't submit the form to the address and lose the slip's code.
+- **Saves that wait for a change.** Group settings' "Save changes" waits for a change, like the design's "Save profile" and the printer's "Save changes".
+- **Review links dropped.** The design's "Review consent" on the connections page and the back arrow on consent opened its fixtures. Consent opens from an agent's sign-in, and Deny is the way out.
+- **Camera.** A printer's camera has no "Print options": it prints only to that printer. "Choose a photo" appears when the device has no camera or the permission was declined, as the build plan says.
 
 ## Live behaviour that must survive
 
@@ -226,6 +232,7 @@ These stay inside the design's rules: no confetti, emoji, illustrations or bounc
   - the camera's "Your photos"
   - the booth's AI captions
   - choosing a photo when there's no camera
+  - "Print with a token", the script help under the token form
 - **Capture stays reachable.** Printer camera and booth now open from the chat's `+` menu.
 
 ## Phases
@@ -251,14 +258,19 @@ Your steps at the end:
 
 ## How we check it matches
 
-1. **Side by side.** A contact sheet shows every kept route on the preview at 390×844 and 1280×800, next to the `prototype-v1` screenshot of the same screen. Every difference is either real data or listed in this plan.
+1. **Side by side.** A contact sheet shows every kept route at 390×844 and 1280×800, next to the `prototype-v1` screenshot of the same screen. Every difference is either real data or listed in this plan.
+   - The full sheet runs locally on the same code, on a throwaway database. The digest needs a reply window closed early in SQL, which the shared preview database shouldn't get.
+   - The preview gets the main pages, to catch differences in the production build.
 2. **First paint.** On a full load and on a client navigation, every page shows the frame, header and placeholders.
-   - Checked with Next's Navigation Inspector.
-   - Also checked with a one-off `instant()` script from `@next/playwright`. It is installed in the scratchpad only and not committed.
+   - Checked with a one-off `instant()` script from `@next/playwright`. It is installed in the scratchpad only and not committed.
+   - Next's docs say an `instant()` scope is the same as the Navigation Inspector's "Pause on navigations", so the script covers every page instead of a few by hand.
 3. **First run.** On the preview, a virtual printer goes from claim to welcome, and:
    - the welcome slip prints once
    - the sidebar shows the printer without a reload
-4. **No leftovers.** No page-wide fallback and no loading text remain. "Opening camera…" in the viewfinder is designed copy and stays.
+4. **No leftovers.** No page-wide fallback and no loading text remain.
+   - "Opening camera…" in the viewfinder and the booth's "Fitting your props…" are designed copy and stay.
+   - The chat's print card keeps "Sending…" and "Sending to the print queue…", which describe the person's own action in progress.
+   - Its slip preview shows a placeholder while it draws. Its send button reads "Print" until it knows where the slip goes.
 5. **Builds.** Typecheck, lint and build pass.
 
 ## Deleted or changed at the end
@@ -268,6 +280,7 @@ Your steps at the end:
   - Styles for cut pages: Today, gallery, approvals, shared requests.
   - shadcn primitives that nothing imports after the port.
 - **The verify script:** `apps/web/scripts/verify-household.mjs` and its two `verify:household` package scripts. It checks the old screens, and the build plan says to delete a broken script unless repairing it takes minutes.
+- **Dependencies only they used:** `playwright`, used only by the verify script, and `sonner`, used only by its unused primitive.
 - **`/setup`** and its links in both not-found pages, `docs/workflows.md` and the README.
 - **`docs/design.md`:**
   - Gains the Loading section and the new delivery table.
@@ -286,3 +299,4 @@ Your steps at the end:
 - **USB or paper state on the console.** Firmware work.
 - **Pixel icons on paper.** `docs/design.md` says slips print the sender's icon, but the slip renderer has no icon element yet.
 - **Unread markers.** The design has none.
+- **Photos on replies.** The design's reply page has an optional photo. The build plan's step 6 added photos to slips, the camera and the booth, but not to replies, so replies stay text.

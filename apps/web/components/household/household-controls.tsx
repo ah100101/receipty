@@ -151,7 +151,8 @@ export function ClaimForm({
         </label>
       )}
       <Button disabled={pending || (!authenticated && !existing && !name.trim())} type="submit">
-        <KeyRound aria-hidden />
+        {/* The key marks a passkey step. Someone already signed in claims or joins without one. */}
+        {!authenticated && <KeyRound aria-hidden />}
         {buttonLabel}
       </Button>
       {!authenticated && (
@@ -416,7 +417,7 @@ export function ScriptTokenControls({ printerId, howToPrint }: { printerId: stri
         <Input
           value={label}
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="Kitchen laptop"
+          placeholder="Morning weather…"
           maxLength={60}
           required
         />

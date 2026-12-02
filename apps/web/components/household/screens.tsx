@@ -72,12 +72,13 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
   const printer = row.period;
   const member = !!session && (await memberPrinters(session.user.id, printer.id)).length > 0;
   const openPrinter = (
-    <div>
-      <Link className="button primary" href={printerHomePath(printer.id)}>
-        Open printer
-      </Link>
-    </div>
+    <Link className="button" href={printerHomePath(printer.id)}>
+      Open printer
+    </Link>
   );
+  const whatMembersShare = fullModeEnabled()
+    ? "Members share the printer’s groups, history and shared lists. Private chats and personal lists belong to each account."
+    : "Members share the printer and its print history. Agents and tokens belong to each account.";
   const askForInvite = invitation
     ? "Ask someone at the printer for a fresh member invite."
     : "Use a member invite from someone at this printer.";
@@ -93,18 +94,20 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
         <p>{invitation ? askForInvite : "Use the newest claim slip from this printer."}</p>
       </ClaimState>
     );
-  if (invitation && member) return <ClaimState title="You’re already a member">{openPrinter}</ClaimState>;
+  if (invitation && member)
+    return (
+      <ClaimState title="You’re already a member">
+        <p>{whatMembersShare}</p>
+        {openPrinter}
+      </ClaimState>
+    );
   return (
     // The primary button takes the printer's colour.
     <div className="content stack claim-content printer-accent" data-color={printer.color}>
       {invitation ? (
         <>
           <h2>Join {printer.name}?</h2>
-          <p>
-            {fullModeEnabled()
-              ? "Members share the printer’s groups, history and shared lists. Private chats and personal lists belong to each account."
-              : "Members share the printer and its print history. Agents and tokens belong to each account."}
-          </p>
+          <p>{whatMembersShare}</p>
         </>
       ) : (
         <>

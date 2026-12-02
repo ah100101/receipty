@@ -1,10 +1,15 @@
 import type { Delivery, PrinterStatus } from "@/lib/print/delivery";
+import { ChangingWords } from "./changing-words";
 import { ClockTime } from "./clock-time";
 
 // The words come from docs/design.md, "Delivery line". "Printed" means USB accepted every byte.
 
 /** Where one slip has got to on one printer, for a feed's delivery lines and a console's jobs. */
 export function DeliveryWords({ delivery }: { delivery: Delivery }) {
+  return <ChangingWords state={delivery.state}>{deliveryWords(delivery)}</ChangingWords>;
+}
+
+function deliveryWords(delivery: Delivery) {
   switch (delivery.state) {
     case "printed":
       return (

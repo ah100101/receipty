@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ClockTime } from "./clock-time";
 import { Avatar } from "./identity";
@@ -34,6 +34,8 @@ export function MessageFeed({
   paging: ReactNode;
 }) {
   const reader = useRef<HTMLDivElement>(null);
+  // Slips sent after the newest one on the page when it opened arrive like paper leaving a printer.
+  const [newestTimeAtOpen] = useState(() => Math.max(...entries.map((entry) => (entry.kind === "slip" ? entry.sentAt.getTime() : -Infinity))));
   const [selection, setSelection] = useState<{ id: string; newestId: string }>();
   const newestId = entries.find((entry) => entry.kind === "slip")?.id;
   const selectedId =
@@ -93,9 +95,9 @@ export function MessageFeed({
                 {entry.text}
               </p>
             ) : (
-              <article className="feed-item" key={entry.id} data-selected={selectedId === entry.id}>
+              <FeedItem key={entry.id} selected={selectedId === entry.id} arrived={entry.sentAt.getTime() > newestTimeAtOpen}>
                 {entry.slip}
-              </article>
+              </FeedItem>
             ),
           )
         ) : (
@@ -105,6 +107,30 @@ export function MessageFeed({
       </div>
       <FeedRefresher active={unsettled} />
     </div>
+  );
+}
+
+/**
+ * One slip in the feed. One that `arrived` while the page was open slides down 8 px and fades in over
+ * 200 ms, as docs/design.md asks. With reduced motion it only fades.
+ */
+function FeedItem({ selected, arrived, children }: { selected: boolean; arrived: boolean; children: ReactNode }) {
+  const item = useRef<HTMLElement>(null);
+  // A page kept in the background reruns its effects when it shows again. The slip arrives once.
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    if (!arrived || shown.current) return;
+    shown.current = true;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    item.current!.animate(
+      still ? { opacity: [0, 1] } : { opacity: [0, 1], translate: ["0 -8px", "0 0"] },
+      { duration: 200, easing: "ease-out" },
+    );
+  }, [arrived]);
+  return (
+    <article ref={item} className="feed-item" data-selected={selected}>
+      {children}
+    </article>
   );
 }
 

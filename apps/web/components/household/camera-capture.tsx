@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Camera as CameraIcon } from "lucide-react";
 import { Choice } from "./common";
+import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@/lib/household/message-limits";
@@ -189,16 +190,25 @@ export function CameraCapture({
     `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"} · ` +
     (destination.kind === "printer" ? destination.printerName : (person?.name ?? destination.groupName));
 
-  const recipientChoice =
+  // A group's recipients sit in "Print options", as the design has them. A printer's camera prints only there.
+  const printOptions =
     destination.kind === "group" && destination.people.length > 0 && stage !== "countdown" ? (
-      <Choice label="Send to" value={personId} onChange={setPersonId}>
-        <option value="">Everyone in {destination.groupName}</option>
-        {destination.people.map((candidate) => (
-          <option key={candidate.userId} value={candidate.userId}>
-            {candidate.name}
-          </option>
-        ))}
-      </Choice>
+      <Disclosure
+        title={
+          <>
+            Print options <small>{person?.name ?? destination.groupName}</small>
+          </>
+        }
+      >
+        <Choice label="Recipients" value={personId} onChange={setPersonId}>
+          <option value="">Everyone in {destination.groupName}</option>
+          {destination.people.map((candidate) => (
+            <option key={candidate.userId} value={candidate.userId}>
+              {candidate.name}
+            </option>
+          ))}
+        </Choice>
+      </Disclosure>
     ) : null;
   const noticeLine = notice && (
     <p className="text-meta" role="status">
@@ -230,14 +240,13 @@ export function CameraCapture({
               >
                 Take photo
               </Button>
-            ) : camera !== "unavailable" ? (
+            ) : camera === "unavailable" ? (
+              <Button onClick={() => fileInput.current?.click()}>Choose a photo</Button>
+            ) : (
               <Button onClick={startCamera} disabled={camera === "starting"}>
-                Turn on the camera
+                Enable camera
               </Button>
-            ) : null}
-            <Button variant="outline" onClick={() => fileInput.current?.click()}>
-              Choose a photo
-            </Button>
+            )}
           </div>
           <input
             ref={fileInput}
@@ -254,7 +263,7 @@ export function CameraCapture({
               setStage("review");
             }}
           />
-          {recipientChoice}
+          {printOptions}
           {noticeLine}
           {ownPhotos}
         </div>
@@ -262,7 +271,7 @@ export function CameraCapture({
     );
   return (
     <div className="stack">
-      {recipientChoice}
+      {printOptions}
       {shot && <img className="camera-review" src={shot.previewUrl} alt="The photo you took" />}
       {stage === "countdown" ? (
         <SlipCountdown

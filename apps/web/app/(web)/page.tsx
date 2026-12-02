@@ -4,13 +4,13 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { ArrowUpRight } from "lucide-react";
 import { PaperSlip } from "@/components/household/paper-slip";
-import { fullModeEnabled } from "@/lib/environment";
+import { fullModeEnabled, virtualPrintersEnabled } from "@/lib/environment";
 import type { PrintDocument } from "@/lib/print/document";
 import styles from "./home.module.css";
 
 // This page decides where a visitor belongs before showing anything: signed-in people go to their
-// printers, and service mode goes to /setup. A redirect is only a real HTTP redirect when it happens
-// before streaming starts, so the page is allowed to block.
+// printers. A redirect is only a real HTTP redirect when it happens before streaming starts, so the
+// page is allowed to block.
 // See: https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant
 export const instant = false;
 
@@ -33,19 +33,24 @@ const exampleNote: PrintDocument = {
 
 export default async function Home() {
   await connection();
-  if (!fullModeEnabled()) redirect("/setup");
   const destination = await signInDestination();
   if (destination !== "/") redirect(destination);
+  // Service mode has no built-in agent and no slips between people.
+  const fullMode = fullModeEnabled();
 
   return (
     <main className={styles.home}>
       <div className={styles.welcome}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
           <h1 id="welcome-title">Welcome to Receipty</h1>
-          <p>
-            Print anything with our built-in agent or one you connect via MCP. Link receipt
-            printers with friends and family to send each other slips.
-          </p>
+          {fullMode ? (
+            <p>
+              Print anything with our built-in agent or one you connect via MCP. Link receipt
+              printers with friends and family to send each other slips.
+            </p>
+          ) : (
+            <p>Print anything from an agent you connect via MCP, or from your own scripts.</p>
+          )}
           <p className={styles.project}>
             Receipty is open source. Host your own network or join this one by invitation.
           </p>
@@ -59,6 +64,15 @@ export default async function Home() {
             <strong>New printer?</strong> Follow the printed Wi-Fi instructions, then scan the QR
             code on your claim slip.
           </p>
+          {virtualPrintersEnabled() && (
+            <p className={styles.setup}>
+              <strong>No board?</strong>{" "}
+              <a className="text-link" href="/dev/printers">
+                Open virtual printers
+              </a>{" "}
+              to claim one in this browser.
+            </p>
+          )}
         </section>
         <figure className={styles.example} aria-label="Example of a printed note">
           <PaperSlip document={exampleNote} printer={{ icon: "pip", color: "blue" }} />

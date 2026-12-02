@@ -21,6 +21,7 @@ import { householdSession, requireFullModePerson } from "@/lib/household/session
 import { uuidPattern } from "@/lib/household/store";
 import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameAndPhotoForm, GroupPrinterList } from "./group-controls";
 import { ClockTime } from "./clock-time";
+import { ChangingWords } from "./changing-words";
 import { DeliveryWords } from "./delivery-words";
 import { PasskeySignIn } from "./household-controls";
 import { MessageComposer } from "./message-composer";
@@ -113,7 +114,11 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
               : `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`}
           </p>
         )}
-        <Disclosure className="delivery-details" title={summary} label={"Delivery details: " + summary}>
+        <Disclosure
+          className="delivery-details"
+          title={<ChangingWords state={summary}>{summary}</ChangingWords>}
+          label={"Delivery details: " + summary}
+        >
           <div className="delivery-list">
             {entry.deliveries.map(({ printer, delivery }) => (
               <div className="delivery" key={printer.id}>

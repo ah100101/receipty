@@ -241,21 +241,19 @@ export function GroupInviteControls({
           ))}
         </Choice>
       )}
-      <div>
-        <Button
-          disabled={pending}
-          onClick={() =>
-            run(async () => {
-              setQueued(false);
-              if (!(await printGroupInviteAction(groupId, printerId, Number(days))))
-                throw new Error("Could not print this invite.");
-              setQueued(true);
-            })
-          }
-        >
-          Print invite
-        </Button>
-      </div>
+      <Button
+        disabled={pending}
+        onClick={() =>
+          run(async () => {
+            setQueued(false);
+            if (!(await printGroupInviteAction(groupId, printerId, Number(days))))
+              throw new Error("Could not print this invite.");
+            setQueued(true);
+          })
+        }
+      >
+        Print invite
+      </Button>
       {queued && (
         <p className="text-meta" role="status">
           Group invite queued. Anyone who scans it within {days} {days === "1" ? "day" : "days"} can add their printer.
@@ -301,22 +299,20 @@ export function GroupJoinForm({
           Open group
         </Link>
       ) : (
-        <div>
-          <Button
-            disabled={pending}
-            onClick={() =>
-              run(async () => {
-                const secret = window.location.hash.slice(1);
-                if (!/^[\w-]{43}$/.test(secret)) throw new Error("Scan the complete QR code on the invite.");
-                await joinGroupAction(inviteId, secret, printerId);
-                // Joining opens the group, so reaching this line means the invite was refused.
-                throw new Error("This invite can no longer be used.");
-              })
-            }
-          >
-            Join {groupName}
-          </Button>
-        </div>
+        <Button
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              const secret = window.location.hash.slice(1);
+              if (!/^[\w-]{43}$/.test(secret)) throw new Error("Scan the complete QR code on the invite.");
+              await joinGroupAction(inviteId, secret, printerId);
+              // Joining opens the group, so reaching this line means the invite was refused.
+              throw new Error("This invite can no longer be used.");
+            })
+          }
+        >
+          Join {groupName}
+        </Button>
       )}
       {feedback}
     </div>

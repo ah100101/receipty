@@ -470,7 +470,7 @@ function GroupMessageCall({
         ) : (
           <div className="actions">
             <Button disabled={disabled || !destination} onClick={() => onDecide("approve")}>
-              {destination ? `Print to ${printers}` : "Checking where it goes…"}
+              {destination ? `Print to ${printers}` : "Print"}
             </Button>
             <Button variant="ghost" disabled={disabled} onClick={() => onDecide("deny")}>
               Don&apos;t send
@@ -566,7 +566,7 @@ function SlipPreview({ printerId, document }: { printerId: string; document: unk
     };
   }, [printerId, serialized]);
   if (slip.problem) return <p className="text-meta">{slip.problem}</p>;
-  if (!slip.pngDataUrl) return <p className="text-meta">Drawing the slip…</p>;
+  if (!slip.pngDataUrl) return <span className="placeholder slip-raster-placeholder" />;
   return (
     <div className="slip slip-raster">
       <img src={slip.pngDataUrl} alt="Slip preview" />

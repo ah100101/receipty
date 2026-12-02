@@ -53,12 +53,12 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | --- | --- |
 | Where photos live | Private Vercel Blob stores connected with OIDC, as Vercel's Blob docs prefer: `receipty-media` for production, and `receipty-media-preview` shared by previews and development, each environment in its own folder. Vercel writes `BLOB_STORE_ID`; there is no long-lived read-write token. Eve's memory keeps its own store from `eve integration setup file-memory`. |
 | What is kept | The browser shrinks a photo to a JPEG at most 1,280 pixels on its long side. The server re-encodes it without metadata, so no location is kept. |
-| How long | 30 days. Every read checks the expiry, and Blob deletes the file a day later. |
-| Who sees a photo | The person who took it, and whoever may read the message it is on. Anyone else, signed out or not, gets 404 from `/media/{mediaId}`. |
+| How long | 30 days. Every read checks the expiry, and Blob deletes the file a day later. A profile or group photo is kept until it is replaced: saving it clears the expiry in the same transaction that deletes the photo it replaces, so an upload that is never saved deletes itself. |
+| Who sees a photo | The person who took it, and whoever may read the message it is on. A profile photo also opens for anyone who shares an open printer or a group with its owner, or may read a message they sent. A group's photo opens for the group's members. Anyone else, signed out or not, gets 404 from `/media/{mediaId}`. |
 | On paper | Floyd–Steinberg dithering across the slip's width, at most 90 mm tall. Photos are dithered apart from the text, so their dots line up with the head. |
 | Clips | Where the browser can, the Camera records 0.8 seconds of silent video after the still. On screen the clip plays over its photo, and paper shows the still. Whoever may see the photo may see its clip. |
 | Kept photos | **Keep without printing**, or **Stop** during the countdown, keeps a photo for its owner alone for 30 days. The Camera page lists them. |
-| Where the Camera sends | From a group, to everyone in it or one person. From a printer's console, to that printer. A device with no camera, or a declined permission, offers **Choose a photo**. |
+| Where the Camera sends | It opens from the chat's `+` menu. From a group, it sends to everyone in it or one person. From a printer's chat, to that printer. A device with no camera, or a declined permission, offers **Choose a photo**. |
 | Photo Booth strips | Three poses, cropped square, each with a clip where the browser can. A strip prints at each destination printer: the three photos, a caption under each and a code to the keepsake. At a party printer, each person in the photos gets a strip titled with an invented name, such as "For The Table Captain". With nobody to name, the party printer gets one strip. |
 | Captions | One call to the chat's model with the three photos, in Roast or Compliment mode, charged to the printer the booth ran from. Roasts tease the poses and the scene, never bodies or anything people cannot change. When the allowance is used up or the call fails, the strip prints without captions and the keepsake says why. |
 | Keepsakes | The colour photos and their clips. The strip's code opens a keepsake for 48 hours to whoever holds the paper: the page trades the paper's secret once for a cookie that opens that keepsake alone. A strip for one person carries no secret, so that person signs in. After 48 hours the owner and whoever may see the strip can open it, and after 30 days no one can. |
@@ -95,23 +95,23 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Question | Decision |
 | --- | --- |
 | Who is in a group | Printers are. A printer joins through its ownership period, and everyone at that printer takes part through it. A transferred printer drops out with its closed period. |
-| Group permissions | Every member can rename the group, print an invite and remove any printer, their own included. There is no manager. A group whose last printer is removed stays in the database, and a still-valid invite revives it. |
+| Group permissions | Every member can rename the group, change its photo, print an invite and remove any printer, their own included. There is no manager. A group whose last printer is removed stays in the database, and a still-valid invite revives it. |
 | Group invites | A printed link that works any number of times for 60, 14 or 1 days. The path names the invite and the fragment carries its secret, which is stored as a hash. Expiry is the only control. |
 | What a join prints | The first time a printer joins, each printer already in the group gets a notice and the new printer gets a welcome. They are queued in the same transaction that saves the membership, so a repeat scan prints nothing. |
 | Slips a person asks for at the printer | A claim slip, a member invitation and a group invite are not kept in history and print during quiet hours. Every other slip carries its document and waits. |
-| Group photos | They arrive with media in step 6. Until then a group shows its printers' tiles. |
+| Group photos | Built. A member picks one on Create group or Group settings. A group without one shows its first four printers' colours. |
 | Who reads a message on screen | A message to the whole group: everyone in the group, including people who join later. A message to chosen printers: the sender and the people at those printers now. A message to one person: the sender and that person. Anyone standing at a destination printer can read the paper. |
 | Sending a message | Five seconds to stop, as in the chat. The sender's browser picks the message's ID, so a retried send saves nothing new. The message and one job per destination printer commit in one transaction. A slip for one person reads **For Morgan · From Alex**. |
 | Reply window | Off, 1, 4, 12 or 24 hours. The slip ends with "Replies until Mon 4:00 PM Chicago time", in the printer's time zone or the sender's when the printer has none, and a code. The code's path names the message, and its fragment carries a secret stored as a hash. |
-| Who can reply | Each person now at a printer the message went to, once, before the deadline. Only the named person can reply to a message for one person. The sender cannot reply. Replies are text until media arrives in step 6. |
+| Who can reply | Each person now at a printer the message went to, once, before the deadline. Only the named person can reply to a message for one person. The sender cannot reply. Replies are text. |
 | Closing the window | The sender's printer closes it on its first poll after the deadline, in one transaction that also queues the digest. The digest has no effect until that printer can print it, and the state stays in Postgres, so a missed poll is caught by the next. This replaces the planned Vercel Workflow and runs nothing beside eve's own Workflow runtime. A reply holds the message row while it checks the deadline against the database clock, so it either lands before the window closes or is refused. |
 | The digest | The original and each reply with its author's name, on the sender's printer in the group (the first by name when they have several). As many replies as fit on one slip print, then "And 3 more." and a code to the digest page. A window with no replies prints nothing. If the sender or that printer has left the group, nothing prints. |
 | Sharing a digest | Only the sender, from the digest's code. It prints one copy at every printer in the group as a new message, once. The reply page tells each person the sender may share. |
 | To-do lists | A personal list belongs to one person and stays theirs after they leave a printer. A shared list belongs to a printer, and whoever is at it now can read and change it. A tag is one free word, such as a person's name, and grants nothing. |
 | Changing a list | Changes show at once and save in the background. Completing and deleting a task can be undone, and a restored task returns to its place. The last write wins. |
 | Printing a list | The open tasks, or every task, optionally only one tag, on one of the person's printers, with a code that opens the live list for whoever may. A list too long for one slip prints as many tasks as fit and "And 4 more." |
-| Today | Not built. The reviewed design has a Today view that picks tasks for the day, but the product scope does not ask for it. Its review page stays. |
-| The feed | Thirty slips a page, newest first, with an **Earlier slips** link. While a slip waits to print, the page checks again every five seconds for up to two minutes. A slip held by quiet hours reads "Napping, prints at 7:00 AM Chicago time". Photos join messages with media in step 6. |
+| Today | Not built. The reviewed design has a Today view that picks tasks for the day, but the product scope does not ask for it. |
+| The feed | Thirty slips a page, newest first, with an **Earlier slips** link. While a slip waits to print, the page checks again every five seconds for up to two minutes. A slip held by quiet hours reads "Napping, prints at 7:00 AM", in the viewer's time zone. |
 
 ## Data model
 
@@ -182,7 +182,9 @@ Memory needs no table. A job Eve prints has no grant, so its idempotency key bel
 
 | Table or column | Columns | Purpose |
 | --- | --- | --- |
-| `media` | `id`, `owner_user_id`, `kind` (`photo` or `clip`), `content_type`, `byte_size`, `created_at`, `expires_at` | One stored file. Its Blob pathname is the environment, `media/` and the ID. |
+| `media` | `id`, `owner_user_id`, `kind` (`photo`, `clip`, `profile` or `group`), `content_type`, `byte_size`, `created_at`, `expires_at` | One stored file. Its Blob pathname is the environment, `media/` and the ID. `expires_at` is null for a profile or group photo in use. |
+| `household_user.image` | text, nullable | The ID of the person's `profile` photo. Only the save-profile action writes it. |
+| `printer_group.image_media_id` | uuid, references `media`, nullable | The group's photo. |
 | `message.photo_media_id` | uuid, references `media`, nullable | A message's photo. A message has words, a photo or both. |
 | `media.clip_of_media_id` | uuid, references `media`, nullable | Set exactly on a clip, naming the photo it moves from. |
 | `keepsake` | `id`, `owner_user_id`, `ownership_period_id`, `message_id`, `secret_hash`, `tone`, `notice`, `created_at`, `guest_access_until`, `expires_at`, `deleted_at` | One booth capture. `message_id` is set when the strips went to a group, and `secret_hash` is null for a strip to one person. |
