@@ -74,6 +74,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Service address | Vercel supplies it: `VERCEL_PROJECT_PRODUCTION_URL` in production, `VERCEL_BRANCH_URL` on previews and `VERCEL_URL` under `vercel dev`. `RECEIPTY_SERVICE_ORIGIN` exists only for `next start` outside Vercel in the check scripts. |
 | Name | Receipty, formerly Printswarm, at `receipty.sh`. The device protocol uses `receipty-v1` signatures and `Receipty-Lease` and `Receipty-Bytes` headers, without the deprecated `X-` prefix. Bench records and test fixtures from before the rename keep the old name. |
 | Firmware | One device build, `receipty-s3`, signs in with the board's own key. Two USB-only builds remain for bench bring-up. The installer ships `firmware/releases/v0.2`. The earlier shared-secret firmware, its over-the-air update check and the single-job Python service are removed. |
+| Printer admission | A board registers with a one-time grant that `pnpm flash-printer` obtains with a printer enrollment key. Each run creates a fresh key, saves it to the linked Vercel project and redeploys, then keeps it only in memory. Running it again replaces the key; enrolled boards keep working, because they sign in with their own key. Rejected: a secret in the firmware (the firmware is public), one shared secret on every board (readable from any board, and revoking it breaks all of them), first-visit owner setup (a stranger can get there first), a setup link in build logs, operator sign-in with Vercel, and pasting the production database URL. |
 | Mode | Full mode is the default. `RECEIPTY_MODE=service` turns the agent and social app off. |
 | Environment variables | Each environment holds only what its code reads, and a value shared by several environments is one variable. Blob and Eve's memory variables are written by the commands that connect their stores. Neon is wired by hand, by choice, rather than through the Marketplace. |
 | Deployment Protection | Production stays behind Vercel's login for now. The app reaches Eve over a Vercel Services binding, which skips it. Eve reaches the app's public address with its own OIDC token (Vercel Trusted Sources: a project may always call its own deployments in the same environment), because `withEve` cannot give its generated service a binding. The virtual printer station does the same, because it calls the public device routes the way a board does. No app code holds a bypass secret, and turning protection off needs no code change. The project's automation bypass remains only for the hosted operator tools and the desk board's test flash, until launch. |
@@ -314,11 +315,29 @@ One slice at a time, in this order:
 
 ### Step 7. Before a real recipient
 
-1. Choose the final domain. Passkeys and each board's signed identity bind to the hostname.
+1. Choose the final domain. Passkeys and each board's signed identity bind to the hostname. (done: `receipty.sh`)
 2. Give the preview database an empty parent, so previews stop starting from a copy of production's data.
 3. Build ownership transfer: the 30-second reset closes the ownership period. (done in the app and the firmware source. The board's new firmware is compiled but not yet flashed or tried on paper.)
 4. Add a LICENSE, ESLint, and one CI job that runs typecheck, lint and build. (done)
 5. Add Vercel Firewall rate limits on `/api/v1/*`, `/mcp` and `/api/device/*`. (done, in log mode)
+
+### Step 8. Add a printer in one command
+
+Someone who has deployed Receipty adds a board with one command, and understands what happens at every stage. Nothing secret is pasted or stored on the laptop.
+
+1. **`pnpm flash-printer`**, for whoever runs the deployment:
+   - Checks first: the Vercel CLI is signed in and linked, `uv` is installed, one board is on USB.
+   - Creates a fresh printer enrollment key, saves it to the linked project's Production as `RECEIPTY_PRINTER_ENROLLMENT_KEY` (sensitive), redeploys the current production build and waits until it is live. On a host other than Vercel it prints the key and the variable to set.
+   - Asks Receipty for this board's one-time grant, then runs the installer with it, the service address and bundled root certificates.
+   - Walks through the phone steps, waits until the board joins Wi-Fi and enrolls, and says so.
+   - Offers another board, reusing the key, which it holds only in memory.
+   - Explains itself: numbered stages, what each one does and why, how long it takes, and errors stated as cause and fix.
+2. **Service:** a route that turns the enrollment key into a device registration and grant, rate limited, and a status route the command polls until the board enrolls. A grant stays single-use but lasts long enough for Wi-Fi setup at the workbench. While production is behind Vercel's login, the command reaches it with `vercel curl`, and the board still needs the desk bench bypass.
+3. **Installer:** `scripts/flash.py` takes the grant directly and ships the root certificates for the service's TLS, so `--ca-pem` becomes optional. Flashing for local Wi-Fi only still needs nothing but `uv`.
+4. **Skill:** `.claude/skills/flash-printer/SKILL.md` runs the flow, reads the board's serial log when something fails, and answers: what the board stores, what ties it to one deployment, why adding a board needs a key, what running the command again does, why the rejected options were rejected (see Decisions), gifts, the Wi-Fi reset, the 30-second hold, and the protection that lasts until launch.
+5. **Docs:** "Add a printer" in the README, "Deploy your own" ending with it, and `device-admin grant` removed. `device-admin revoke` stays.
+
+Done when, from a fresh clone of a linked deployment, `pnpm flash-printer` takes a blank board to **Make this printer yours** with no secret pasted or saved, every stage of its output says what is happening, running it again leaves the first board printing, and the skill answers each question in item 4.
 
 ## Operator actions
 
