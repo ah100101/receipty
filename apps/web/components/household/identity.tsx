@@ -29,6 +29,16 @@ export function PrinterTile({
     </span>
   );
 }
+/** A group's four tiles in the colours of its printers, repeating them when it has fewer than four. */
+export function GroupMosaic({ printerColors }: { printerColors: string[] }) {
+  return (
+    <span className="mosaic" aria-hidden="true">
+      {Array.from({ length: 4 }, (_, tile) => (
+        <i key={tile} data-color={printerColors[tile % printerColors.length]} />
+      ))}
+    </span>
+  );
+}
 export function Avatar({ name, color, image }: { name: string; color?: string; image?: string }) {
   return image ? (
     <img className="avatar" alt="" width="28" height="28" src={image} />

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { ClaimScreen, ScreenLoading } from "@/components/household/screens";
+import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
+import { ClaimScreen } from "@/components/household/screens";
 
 export const metadata = { title: "Printer invitation" };
 
@@ -7,9 +8,11 @@ type Route = PageProps<"/printers/[printerId]/member-invites/[memberInviteCode]"
 
 export default function Page({ params }: Route) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Invitation params={params} />
-    </Suspense>
+    <Workspace>
+      <Suspense fallback={<PagePlaceholder />}>
+        <Invitation params={params} />
+      </Suspense>
+    </Workspace>
   );
 }
 

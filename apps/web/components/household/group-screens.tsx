@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { Settings } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "./disclosure";
-import { Avatar, PrinterTile } from "./identity";
+import { Avatar, GroupMosaic, PrinterTile } from "./identity";
 import { fullModeEnabled } from "@/lib/environment";
 import { readGroup, readGroupInvite, readJoinCandidates, type GroupPrinter } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
@@ -15,22 +16,38 @@ import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameForm, GroupPri
 import { PasskeySignIn } from "./household-controls";
 import { MessageComposer } from "./message-composer";
 import { MessageFeed } from "./message-feed";
+import { PageHeader, TitledContent, type BackLinkTarget } from "./page-frame";
 import { PaperSlip } from "./paper-slip";
-import { Screen, timeAgo, timeUntil } from "./screens";
+import { timeAgo, timeUntil } from "./screens";
 
 // Groups belong to full mode. A person sees a group only while one of their printers is in it.
 
+type GroupAddress = Promise<{ groupId: string }>;
 
-export async function GroupEntryScreen() {
+/**
+ * The group in the address, for someone with a printer in it. Not found for anyone else. A page's
+ * header and content pass the same address, so they share one read.
+ */
+const memberGroup = cache(async (address: GroupAddress) => {
+  const { groupId } = await address;
+  const person = await requireFullModePerson();
+  const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
+  if (!group) notFound();
+  return { person, group };
+});
+
+export async function backToGroup(address: GroupAddress): Promise<BackLinkTarget> {
+  const { group } = await memberGroup(address);
+  return { href: `/groups/${group.id}`, parent: group.name };
+}
+
+export async function GroupEntryContent() {
   const person = await requireFullModePerson();
   const printers = await memberPrinters(person.userId);
   return (
-    <Screen title="Groups">
+    <div className="content stack">
       {printers.length ? <GroupEntry printers={printers} /> : <p>Claim a printer to create or join a group.</p>}
-      <Link className="text-link" href="/account">
-        Account
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
@@ -148,120 +165,85 @@ const composerPrinters = (printers: GroupPrinter[]) =>
   printers.map(({ id, name, icon, color, members }) => ({ id, name, icon, color, memberUserIds: members.map((member) => member.userId) }));
 
 /** A group's feed and composer. Everyone at a printer in the group can read and write here. */
-export async function GroupScreen({ id, before }: { id: string; before: SearchParameter }) {
-  const person = await requireFullModePerson();
-  const group = uuidPattern.test(id) ? await readGroup(person, id) : null;
+export async function GroupScreen({ address, before }: { address: GroupAddress; before: SearchParameter }) {
+  const { person, group } = await memberGroup(address);
+  const id = group.id;
   const beforeMessageId = messageIdFrom(before);
-  const page = group && (await listFeed(person, id, { beforeMessageId }));
-  if (!group || !page) notFound();
+  const page = await listFeed(person, id, { beforeMessageId });
+  if (!page) notFound();
   const path = `/groups/${id}`;
   const otherPeople = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
     .filter((member) => member.userId !== person.userId)
     .sort((first, second) => first.name.localeCompare(second.name));
   return (
-    <div className="live-workspace workspace">
-      <div className="main-column">
-        <header className="page-header">
-          <span className="mosaic" aria-hidden="true">
-            {Array.from({ length: 4 }, (_, tile) => (
-              <i key={tile} data-color={group.printers[tile % group.printers.length].color} />
-            ))}
-          </span>
-          <div className="header-title">
-            <h1>{group.name}</h1>
-            {otherPeople.length > 0 && (
-              <p className="text-meta">
-                Slips with one person:{" "}
-                {otherPeople.map((member, index) => (
-                  <span key={member.userId}>
-                    {index > 0 && ", "}
-                    <Link className="text-link" href={`/groups/${id}/people/${member.userId}`}>
-                      {member.name}
-                    </Link>
-                  </span>
-                ))}
-              </p>
-            )}
-          </div>
-          <div className="header-actions">
-            <Link
-              className={buttonVariants({ variant: "ghost", className: "group-settings-link" })}
-              href={`/groups/${id}/settings`}
-              aria-label="Group settings"
-              title="Group settings"
-            >
-              <Settings aria-hidden="true" />
-            </Link>
-            <Link className="text-link" href="/account">
-              Account
-            </Link>
-          </div>
-        </header>
-        <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} />
-        <MessageComposer
-          groupId={id}
-          groupName={group.name}
-          latestSlipsPath={beforeMessageId && path}
-          printers={composerPrinters(group.printers)}
-          people={otherPeople}
-        />
-      </div>
-    </div>
+    <>
+      <PageHeader
+        icon={<GroupMosaic printerColors={group.printers.map((printer) => printer.color)} />}
+        title={group.name}
+        action={
+          <Link
+            className={buttonVariants({ variant: "ghost", className: "group-settings-link" })}
+            href={`/groups/${id}/settings`}
+            aria-label="Group settings"
+            title="Group settings"
+          >
+            <Settings aria-hidden="true" />
+            <span>Group settings</span>
+          </Link>
+        }
+      />
+      <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} />
+      <MessageComposer
+        groupId={id}
+        groupName={group.name}
+        latestSlipsPath={beforeMessageId && path}
+        printers={composerPrinters(group.printers)}
+        people={otherPeople}
+      />
+    </>
   );
 }
 
 /** Slips between the reader and one other person in a group. Only the two of them see these on screen. */
 export async function GroupPersonScreen({
-  groupId,
-  personId,
+  address,
   before,
 }: {
-  groupId: string;
-  personId: string;
+  address: Promise<{ groupId: string; personId: string }>;
   before: SearchParameter;
 }) {
-  const person = await requireFullModePerson();
-  const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
-  const otherPrinter = group?.printers.find((printer) => printer.members.some((member) => member.userId === personId));
+  const { personId } = await address;
+  const { person, group } = await memberGroup(address);
+  const groupId = group.id;
+  const otherPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === personId));
   const other = otherPrinter?.members.find((member) => member.userId === personId);
-  if (!group || !otherPrinter || !other || other.userId === person.userId) notFound();
+  if (!otherPrinter || !other || other.userId === person.userId) notFound();
   const beforeMessageId = messageIdFrom(before);
   const page = await listFeed(person, groupId, { withUserId: other.userId, beforeMessageId });
   if (!page) notFound();
   const path = `/groups/${groupId}/people/${other.userId}`;
   return (
-    <div className="live-workspace workspace">
-      <div className="main-column">
-        <header className="page-header">
-          <Avatar name={other.name} color={otherPrinter.color} />
-          <h1>{other.name}</h1>
-          <div className="header-actions">
-            <Link className="text-link" href={`/groups/${groupId}`}>
-              {group.name}
-            </Link>
-          </div>
-        </header>
-        <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} />
-        <MessageComposer
-          groupId={groupId}
-          groupName={group.name}
-          latestSlipsPath={beforeMessageId && path}
-          printers={composerPrinters(group.printers)}
-          people={[]}
-          fixedRecipient={other}
-        />
-      </div>
-    </div>
+    <>
+      <PageHeader icon={<Avatar name={other.name} color={otherPrinter.color} />} title={other.name} />
+      <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} />
+      <MessageComposer
+        groupId={groupId}
+        groupName={group.name}
+        latestSlipsPath={beforeMessageId && path}
+        printers={composerPrinters(group.printers)}
+        people={[]}
+        fixedRecipient={other}
+      />
+    </>
   );
 }
 
-export async function GroupSettingsScreen({ id }: { id: string }) {
-  const person = await requireFullModePerson();
-  const group = uuidPattern.test(id) ? await readGroup(person, id) : null;
-  if (!group) notFound();
+export async function GroupSettingsContent({ address }: { address: GroupAddress }) {
+  const { person, group } = await memberGroup(address);
+  const id = group.id;
   const ownPrinterIds = new Set((await memberPrinters(person.userId)).map((printer) => printer.id));
   return (
-    <Screen title="Group settings">
+    <div className="content stack">
       <GroupNameForm groupId={id} name={group.name} />
       <section className="stack">
         <h2>Member printers</h2>
@@ -271,36 +253,34 @@ export async function GroupSettingsScreen({ id }: { id: string }) {
         <h2>Group invitation</h2>
         <GroupInviteControls groupId={id} ownPrinters={group.printers.filter((printer) => ownPrinterIds.has(printer.id))} />
       </section>
-      <Link className="text-link" href={`/groups/${id}`}>
-        {group.name}
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
 /** Where a printed group invite's QR code lands. The slip's secret stays in the address fragment until the person joins. */
-export async function GroupInviteScreen({ inviteId }: { inviteId: string }) {
+export async function GroupInviteScreen({ address }: { address: Promise<{ groupInviteCode: string }> }) {
+  const { groupInviteCode: inviteId } = await address;
   if (!fullModeEnabled()) notFound();
   const invite = uuidPattern.test(inviteId) ? await readGroupInvite(inviteId) : null;
   if (!invite) notFound();
   if (invite.expired)
     return (
-      <Screen title={invite.groupName}>
+      <TitledContent title={invite.groupName}>
         <h2>This invitation expired</h2>
         <p>Ask a group member to print another invite.</p>
-      </Screen>
+      </TitledContent>
     );
   const session = await householdSession();
   if (!session)
     return (
-      <Screen title={invite.groupName}>
+      <TitledContent title={invite.groupName}>
         <p>Sign in to add your printer to this group.</p>
         <PasskeySignIn staysOnPage />
-      </Screen>
+      </TitledContent>
     );
   const printers = await readJoinCandidates({ userId: session.user.id }, invite.groupId);
   return (
-    <Screen title={invite.groupName}>
+    <TitledContent title={invite.groupName}>
       {printers.length ? (
         <GroupJoinForm inviteId={inviteId} groupId={invite.groupId} groupName={invite.groupName} printers={printers} />
       ) : (
@@ -309,6 +289,6 @@ export async function GroupInviteScreen({ inviteId }: { inviteId: string }) {
           <p>Come back to this slip after joining your printer.</p>
         </>
       )}
-    </Screen>
+    </TitledContent>
   );
 }

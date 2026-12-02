@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
-import type { ReactNode } from "react";
 import { PrinterTile } from "./identity";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
@@ -29,26 +29,11 @@ import {
   PasskeySignIn,
   ScriptTokenControls,
 } from "./household-controls";
+import { TitledContent, type BackLinkTarget } from "./page-frame";
 import { PrinterIdentityForm } from "./printer-identity-form";
 import { QuietHoursForm } from "./quiet-hours-form";
 
-export function Screen({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <main className="household-screen stack">
-      <h1>{title}</h1>
-      {children}
-    </main>
-  );
-}
-
-/** Shown while a screen reads the session and its data. */
-export function ScreenLoading() {
-  return (
-    <main className="household-screen stack" aria-busy="true">
-      <p className="text-meta">Loading…</p>
-    </main>
-  );
-}
+type PrinterAddress = Promise<{ printerId: string }>;
 
 /** "55 min" or "3 h 20 min" from now. */
 export function timeUntil(moment: Date) {
@@ -77,7 +62,7 @@ export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invite
   if (invitation ? row.claim.redeemedBy : row.period.firstMember) {
     const owned = session && (await memberPrinters(session.user.id, row.period.id)).length > 0;
     return (
-      <Screen title={invitation ? "Invitation used" : "Already claimed"}>
+      <TitledContent title={invitation ? "Invitation used" : "Already claimed"}>
         {owned ? (
           <Link className="button primary" href={"/printers/" + row.period.id + "/console"}>
             Open printer
@@ -89,59 +74,80 @@ export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invite
               : "This printer already belongs to a household."}
           </p>
         )}
-      </Screen>
+      </TitledContent>
     );
   }
   if (row.claim.replacedAt || row.claim.expiresAt <= new Date())
     return (
-      <Screen title="This slip has expired">
+      <TitledContent title="This slip has expired">
         <p>
           {invitation
             ? "Ask a member to print a fresh invitation."
             : "Use the newest claim slip from this printer."}
         </p>
-      </Screen>
+      </TitledContent>
     );
   if (invitation && session && (await memberPrinters(session.user.id, row.period.id)).length) {
     return (
-      <Screen title="You’re already a member">
+      <TitledContent title="You’re already a member">
         <Link className="button primary" href={`/printers/${row.period.id}/console`}>
           Open printer
         </Link>
-      </Screen>
+      </TitledContent>
     );
   }
   return (
-    <Screen title={invitation ? "Join this printer" : "Meet your printer"}>
+    <TitledContent title={invitation ? "Join this printer" : "Meet your printer"}>
       <div className="row">
         <PrinterTile printer={row.period} size={40} />
         <strong>{row.period.name}</strong>
       </div>
       <ClaimForm id={id} currentName={session?.user.name} invitation={invitation} />
-    </Screen>
+    </TitledContent>
   );
 }
 
-export async function PrinterScreen({ id, welcome = false }: { id: string; welcome?: boolean }) {
+/**
+ * The signed-in member's settings for the printer in the address. Home when signed out, not found for
+ * anyone else. A page's header and content pass the same address, so they share one read.
+ */
+const memberPrinterSettings = cache(async (address: PrinterAddress) => {
+  const { printerId: id } = await address;
   const session = await householdSession();
   if (!session) redirect("/");
   if (!uuidPattern.test(id)) notFound();
   const printer = await readPrinterSettings({ userId: session.user.id }, id);
   if (!printer) notFound();
-  if (welcome)
-    return (
-      <Screen title="Make this printer yours">
-        <PrinterIdentityForm
-          printerId={id}
-          identity={printer}
-          otherPrinterNames={await otherPrinterNames(session.user.id, id)}
-          nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
-          editVoice={fullModeEnabled()}
-          submitLabel="Continue"
-          continueTo={`/printers/${id}/console`}
-        />
-      </Screen>
-    );
+  return { id, session, printer };
+});
+
+/** Where a printer's own pages lead back to: its chat in full mode, and its console otherwise. */
+export async function backToPrinter(address: PrinterAddress): Promise<BackLinkTarget> {
+  const { printerId } = await address;
+  if (!fullModeEnabled()) return { href: `/printers/${printerId}/console`, parent: "Printer console" };
+  const { printer } = await memberPrinterSettings(address);
+  return { href: `/printers/${printerId}`, parent: printer.name };
+}
+
+export async function PrinterWelcomeContent({ address }: { address: PrinterAddress }) {
+  const { id, session, printer } = await memberPrinterSettings(address);
+  return (
+    <div className="content stack">
+      <PrinterIdentityForm
+        printerId={id}
+        identity={printer}
+        otherPrinterNames={await otherPrinterNames(session.user.id, id)}
+        nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
+        editVoice={fullModeEnabled()}
+        submitLabel="Continue"
+        continueTo={`/printers/${id}/console`}
+      />
+    </div>
+  );
+}
+
+export async function PrinterConsoleContent({ address }: { address: PrinterAddress }) {
+  const { id, session, printer } = await memberPrinterSettings(address);
   const quietNow = printer.quietHours !== null && quietAt(printer.quietHours, new Date());
   const [members, recentJobs] = await Promise.all([
     database()
@@ -153,7 +159,7 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
     listRecentPrintJobs({ userId: session.user.id }, id),
   ]);
   return (
-    <Screen title="Printer console">
+    <div className="content stack">
       <div className="row">
         <PrinterTile printer={printer} size={40} />
         <strong>{printer.name}</strong>
@@ -220,15 +226,13 @@ export async function PrinterScreen({ id, welcome = false }: { id: string; welco
           </Link>
         )}
       </section>
-      <Link className="text-link" href="/account">
-        Account
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
 /** The person's private chat with a printer's built-in agent. Full mode only. */
-export async function AgentChatScreen({ id }: { id: string }) {
+export async function AgentChatScreen({ address }: { address: PrinterAddress }) {
+  const { printerId: id } = await address;
   const session = await householdSession();
   if (!session) redirect("/");
   if (!uuidPattern.test(id) || !fullModeEnabled()) notFound();
@@ -238,21 +242,17 @@ export async function AgentChatScreen({ id }: { id: string }) {
   ]);
   if (!thread) notFound();
   return (
-    <div className="live-workspace workspace">
-      <div className="main-column">
-        <AgentChat
-          printerId={id}
-          printer={thread.printer}
-          eveSessionId={thread.eveSessionId}
-          allowance={{
-            allowanceUsd: allowance.allowanceUsd,
-            spentUsd: allowance.spentUsd,
-            renewsAt: allowance.renewsAt.toISOString(),
-            exhausted: allowance.exhausted,
-          }}
-        />
-      </div>
-    </div>
+    <AgentChat
+      printerId={id}
+      printer={thread.printer}
+      eveSessionId={thread.eveSessionId}
+      allowance={{
+        allowanceUsd: allowance.allowanceUsd,
+        spentUsd: allowance.spentUsd,
+        renewsAt: allowance.renewsAt.toISOString(),
+        exhausted: allowance.exhausted,
+      }}
+    />
   );
 }
 
@@ -261,14 +261,10 @@ async function otherPrinterNames(userId: string, exceptPrinterId: string) {
   return (await memberPrinters(userId)).filter((printer) => printer.id !== exceptPrinterId).map((printer) => printer.name);
 }
 
-export async function PrinterSettingsScreen({ id }: { id: string }) {
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id)) notFound();
-  const printer = await readPrinterSettings({ userId: session.user.id }, id);
-  if (!printer) notFound();
+export async function PrinterSettingsContent({ address }: { address: PrinterAddress }) {
+  const { id, session, printer } = await memberPrinterSettings(address);
   return (
-    <Screen title="Printer settings">
+    <div className="content stack">
       <PrinterIdentityForm
         printerId={id}
         identity={printer}
@@ -278,14 +274,12 @@ export async function PrinterSettingsScreen({ id }: { id: string }) {
         submitLabel="Save changes"
       />
       <QuietHoursForm printerId={id} quietHours={printer.quietHours} />
-      <Link className="text-link" href={`/printers/${id}/console`}>
-        Printer console
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
-export async function ConnectScreen({ id }: { id: string }) {
+export async function ConnectContent({ address }: { address: PrinterAddress }) {
+  const { printerId: id } = await address;
   const session = await householdSession();
   if (!session) redirect("/");
   if (!uuidPattern.test(id)) notFound();
@@ -306,7 +300,7 @@ export async function ConnectScreen({ id }: { id: string }) {
     `  -d '{"version":1,"theme":"message","elements":[{"type":"text","text":"Hello from a script"}]}'`,
   ].join("\n");
   return (
-    <Screen title="Connect">
+    <div className="content stack">
       <p>
         Your own agent or a script can print on <strong>{printer.name}</strong> as you. Each one stops working when
         you disconnect it or leave this printer.
@@ -334,20 +328,17 @@ export async function ConnectScreen({ id }: { id: string }) {
           Document format (JSON Schema)
         </a>
       </section>
-      <Link className="text-link" href={`/printers/${id}/console`}>
-        Printer console
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
 /** Where an agent's sign-in request lands when the browser has no session. Signing in carries the request on. */
-export function ConnectSignInScreen() {
+export function ConnectSignInContent() {
   return (
-    <Screen title="Sign in to connect">
+    <div className="content stack">
       <p>An agent wants to print for you. Sign in, then choose which printer it may use.</p>
       <PasskeySignIn />
-    </Screen>
+    </div>
   );
 }
 
@@ -357,19 +348,19 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
   const request = await readMcpConnectionRequest(signedOAuthQuery, await headers());
   if (!request)
     return (
-      <Screen title="This request has expired">
+      <TitledContent title="This request has expired">
         <p>Start the connection again from your agent.</p>
-      </Screen>
+      </TitledContent>
     );
   const printers = await memberPrinters(session.user.id);
   if (!printers.length)
     return (
-      <Screen title="No printer to connect">
+      <TitledContent title="No printer to connect">
         <p>Scan a claim slip or a member invitation to join a printer, then connect your agent again.</p>
-      </Screen>
+      </TitledContent>
     );
   return (
-    <Screen title={"Connect " + request.clientName}>
+    <TitledContent title={"Connect " + request.clientName}>
       <p className="text-meta">
         The app chose that name itself.
         {request.clientIdHost && ` It is identified by ${request.clientIdHost}.`} After you decide, your browser
@@ -380,11 +371,11 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
         clientName={request.clientName}
         printers={printers}
       />
-    </Screen>
+    </TitledContent>
   );
 }
 
-export async function AccountScreen() {
+export async function AccountContent() {
   const session = await householdSession();
   if (!session) redirect("/");
   const [printers, groups, keys] = await Promise.all([
@@ -396,7 +387,7 @@ export async function AccountScreen() {
       .where(eq(householdPasskey.userId, session.user.id)),
   ]);
   return (
-    <Screen title={session.user.name}>
+    <div className="content stack">
       <section className="stack">
         <h2>Your printers</h2>
         {printers.length ? (
@@ -439,6 +430,6 @@ export async function AccountScreen() {
         </p>
         <AccountControls name={session.user.name} />
       </section>
-    </Screen>
+    </div>
   );
 }

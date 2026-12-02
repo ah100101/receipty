@@ -1,12 +1,16 @@
 import { Suspense } from "react";
-import { AccountScreen, ScreenLoading } from "@/components/household/screens";
+import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { AccountContent } from "@/components/household/screens";
 
 export const metadata = { title: "Account" };
 
 export default function Page() {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <AccountScreen />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Account" />
+      <Suspense fallback={<ContentPlaceholder />}>
+        <AccountContent />
+      </Suspense>
+    </Workspace>
   );
 }

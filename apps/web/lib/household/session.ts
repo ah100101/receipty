@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -11,11 +12,12 @@ export async function serveOAuthMetadata(request: Request): Promise<Response> {
   return householdAuth().handler(request);
 }
 
-export async function householdSession() {
+/** The signed-in session, or null. The navigation and the page both ask, so one request reads it once. */
+export const householdSession = cache(async () => {
   const jar = await cookies();
   if (!jar.has("receipty.session_token") && !jar.has("__Secure-receipty.session_token")) return null;
   return householdAuth().api.getSession({ headers: await headers() });
-}
+});
 
 /** The signed-in person, for the actions of the full app. Null when signed out or not in full mode. */
 export async function fullModeMember() {

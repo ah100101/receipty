@@ -1,6 +1,5 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUp, Check, ChevronRight, ListFilter, LockKeyhole, Printer as PrintIcon, Trash2, Users } from "lucide-react";
 import { Choice } from "./common";
@@ -27,6 +26,7 @@ import {
 } from "@/lib/household/todo-limits";
 import type { TodoListDetail, TodoTask } from "@/lib/household/todos";
 import { useOperation } from "./household-controls";
+import { PageHeader } from "./page-frame";
 import { SlipCountdown } from "./slip-countdown";
 
 export function NewTodoListForm({ printers }: { printers: { id: string; name: string }[] }) {
@@ -195,184 +195,175 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
   }
 
   return (
-    <div className="live-workspace workspace">
-      <div className="main-column">
-        <header className="page-header">
-          <h1>{list.name}</h1>
-          <div className="header-actions">
-            <Link className="text-link" href="/todo">
-              To-do
-            </Link>
-          </div>
-        </header>
-        {printing && printer ? (
-          <div className="content todo-content">
-            <SlipCountdown
-              summary={`${onPaper.length} ${onPaper.length === 1 ? "task" : "tasks"} · ${printer.name}`}
-              onPrint={printList}
-              onStop={() => setPrinting(undefined)}
-            />
-          </div>
-        ) : (
-          <>
-            <div className="content todo-content task-scroll">
-              <div className="list-tools">
-                <span className="list-scope">
-                  {list.printer ? (
-                    <>
-                      <Users aria-hidden="true" /> Shared · <span className="font-printer">{list.printer.name}</span>
-                    </>
-                  ) : (
-                    <>
-                      <LockKeyhole aria-hidden="true" /> Personal
-                    </>
-                  )}
-                </span>
-                {list.printers.length > 1 && (
-                  <Choice label="Print on" value={printerId} onChange={setPrinterId}>
-                    {list.printers.map((candidate) => (
-                      <option key={candidate.id} value={candidate.id}>
-                        {candidate.name}
-                      </option>
-                    ))}
-                  </Choice>
-                )}
-                <Button
-                  variant="outline"
-                  disabled={!onPaper.length || !printer}
-                  onClick={() => setPrinting({ idempotencyKey: crypto.randomUUID() })}
-                >
-                  <PrintIcon aria-hidden="true" />
-                  Print list
-                </Button>
-              </div>
-              <section aria-label="Tasks">
-                <div className="task-summary">
-                  <h2>{open.length} open</h2>
-                  {tags.length > 0 && (
-                    <label className="tag-filter">
-                      <ListFilter aria-hidden="true" />
-                      <NativeSelect aria-label="Filter by tag" value={filter} onChange={(event) => setSelectedTag(event.target.value)}>
-                        <option value="">All tags</option>
-                        {tags.map((tag) => (
-                          <option key={tag}>{tag}</option>
-                        ))}
-                      </NativeSelect>
-                    </label>
-                  )}
-                </div>
-                {open.length ? (
-                  <ul className="task-list">{open.map(row)}</ul>
+    <>
+      <PageHeader title={list.name} back={{ display: "label", to: { href: "/todo", parent: "To-do" } }} />
+      {printing && printer ? (
+        <div className="content todo-content">
+          <SlipCountdown
+            summary={`${onPaper.length} ${onPaper.length === 1 ? "task" : "tasks"} · ${printer.name}`}
+            onPrint={printList}
+            onStop={() => setPrinting(undefined)}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="content todo-content task-scroll">
+            <div className="list-tools">
+              <span className="list-scope">
+                {list.printer ? (
+                  <>
+                    <Users aria-hidden="true" /> Shared · <span className="font-printer">{list.printer.name}</span>
+                  </>
                 ) : (
-                  <p className="task-empty">{completed.length ? "All checked off." : "Add your first task below."}</p>
+                  <>
+                    <LockKeyhole aria-hidden="true" /> Personal
+                  </>
                 )}
-              </section>
-              {completed.length > 0 && (
-                <div className="completed-tasks">
-                  <button type="button" aria-expanded={showCompleted} onClick={() => setShowCompleted(!showCompleted)}>
-                    <ChevronRight aria-hidden="true" /> Completed <span>{completed.length}</span>
-                  </button>
-                  {showCompleted && <ul className="task-list">{completed.map(row)}</ul>}
-                </div>
+              </span>
+              {list.printers.length > 1 && (
+                <Choice label="Print on" value={printerId} onChange={setPrinterId}>
+                  {list.printers.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name}
+                    </option>
+                  ))}
+                </Choice>
               )}
-              {!list.printers.length && <p className="text-meta">Join a printer to print this list.</p>}
-              {notice && (
-                <p className="text-meta" role="status">
-                  {notice}
-                </p>
-              )}
-            </div>
-            <div className="composer-dock task-dock">
-              {undo && (
-                <div className="undo-row">
-                  <span role="status">{undo.message}</span>
-                  <button type="button" onClick={() => save(undo.change, undo.save)}>
-                    Undo
-                  </button>
-                </div>
-              )}
-              <form
-                className="composer task-composer"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  addTasks();
-                }}
+              <Button
+                variant="outline"
+                disabled={!onPaper.length || !printer}
+                onClick={() => setPrinting({ idempotencyKey: crypto.randomUUID() })}
               >
-                <Textarea
-                  ref={capture}
-                  aria-label="Task name"
-                  aria-describedby="task-capture-hint"
-                  name="task"
-                  rows={1}
-                  autoComplete="off"
-                  enterKeyHint="done"
-                  placeholder="Add a task…"
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                      event.preventDefault();
-                      addTasks();
-                    }
-                  }}
-                />
-                <Button
-                  size="icon"
-                  type="submit"
-                  aria-label={lines.length > 1 ? "Add " + lines.length + " tasks" : "Add task"}
-                  disabled={!lines.length}
-                >
-                  <ArrowUp aria-hidden="true" />
-                </Button>
-              </form>
-              <p className="capture-hint" id="task-capture-hint">
-                {lines.length > 1 ? lines.length + " tasks to add" : "One task per line · #tag optional"}
+                <PrintIcon aria-hidden="true" />
+                Print list
+              </Button>
+            </div>
+            <section aria-label="Tasks">
+              <div className="task-summary">
+                <h2>{open.length} open</h2>
+                {tags.length > 0 && (
+                  <label className="tag-filter">
+                    <ListFilter aria-hidden="true" />
+                    <NativeSelect aria-label="Filter by tag" value={filter} onChange={(event) => setSelectedTag(event.target.value)}>
+                      <option value="">All tags</option>
+                      {tags.map((tag) => (
+                        <option key={tag}>{tag}</option>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                )}
+              </div>
+              {open.length ? (
+                <ul className="task-list">{open.map(row)}</ul>
+              ) : (
+                <p className="task-empty">{completed.length ? "All checked off." : "Add your first task below."}</p>
+              )}
+            </section>
+            {completed.length > 0 && (
+              <div className="completed-tasks">
+                <button type="button" aria-expanded={showCompleted} onClick={() => setShowCompleted(!showCompleted)}>
+                  <ChevronRight aria-hidden="true" /> Completed <span>{completed.length}</span>
+                </button>
+                {showCompleted && <ul className="task-list">{completed.map(row)}</ul>}
+              </div>
+            )}
+            {!list.printers.length && <p className="text-meta">Join a printer to print this list.</p>}
+            {notice && (
+              <p className="text-meta" role="status">
+                {notice}
               </p>
-            </div>
-          </>
-        )}
-        <Dialog
-          open={!!editing}
-          onOpenChange={(isOpen) => {
-            if (!isOpen) setEditing(undefined);
-          }}
-        >
-          {editing && (
-            <DialogContent className="form-dialog" showCloseButton>
-              <DialogTitle>Edit task</DialogTitle>
-              <form
-                className="stack"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const values = new FormData(event.currentTarget);
-                  const text = String(values.get("text")).trim();
-                  const tag = String(values.get("tag")).trim().replace(/^#/, "");
-                  if (!text) return;
-                  save({ kind: "update", taskId: editing.id, text, tag }, () => updateTodoTaskAction(editing.id, { text, tag }));
-                  if (filter && tag !== filter) setSelectedTag("");
-                  setEditing(undefined);
+            )}
+          </div>
+          <div className="composer-dock task-dock">
+            {undo && (
+              <div className="undo-row">
+                <span role="status">{undo.message}</span>
+                <button type="button" onClick={() => save(undo.change, undo.save)}>
+                  Undo
+                </button>
+              </div>
+            )}
+            <form
+              className="composer task-composer"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addTasks();
+              }}
+            >
+              <Textarea
+                ref={capture}
+                aria-label="Task name"
+                aria-describedby="task-capture-hint"
+                name="task"
+                rows={1}
+                autoComplete="off"
+                enterKeyHint="done"
+                placeholder="Add a task…"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    addTasks();
+                  }
                 }}
+              />
+              <Button
+                size="icon"
+                type="submit"
+                aria-label={lines.length > 1 ? "Add " + lines.length + " tasks" : "Add task"}
+                disabled={!lines.length}
               >
-                <label className="field">
-                  Task
-                  <Input name="text" required maxLength={maximumTaskCharacters} pattern={".*\\S.*"} defaultValue={editing.text} />
-                </label>
-                <label className="field">
-                  Tag
-                  <Input name="tag" maxLength={maximumTagCharacters} placeholder="Optional" defaultValue={editing.tag} />
-                </label>
-                <div className="edit-task-actions">
-                  <Button type="button" variant="ghost" aria-label="Delete task" onClick={() => remove(editing)}>
-                    <Trash2 aria-hidden="true" />
-                    Delete
-                  </Button>
-                  <Button type="submit">Save task</Button>
-                </div>
-              </form>
-            </DialogContent>
-          )}
-        </Dialog>
-      </div>
-    </div>
+                <ArrowUp aria-hidden="true" />
+              </Button>
+            </form>
+            <p className="capture-hint" id="task-capture-hint">
+              {lines.length > 1 ? lines.length + " tasks to add" : "One task per line · #tag optional"}
+            </p>
+          </div>
+        </>
+      )}
+      <Dialog
+        open={!!editing}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setEditing(undefined);
+        }}
+      >
+        {editing && (
+          <DialogContent className="form-dialog" showCloseButton>
+            <DialogTitle>Edit task</DialogTitle>
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const values = new FormData(event.currentTarget);
+                const text = String(values.get("text")).trim();
+                const tag = String(values.get("tag")).trim().replace(/^#/, "");
+                if (!text) return;
+                save({ kind: "update", taskId: editing.id, text, tag }, () => updateTodoTaskAction(editing.id, { text, tag }));
+                if (filter && tag !== filter) setSelectedTag("");
+                setEditing(undefined);
+              }}
+            >
+              <label className="field">
+                Task
+                <Input name="text" required maxLength={maximumTaskCharacters} pattern={".*\\S.*"} defaultValue={editing.text} />
+              </label>
+              <label className="field">
+                Tag
+                <Input name="tag" maxLength={maximumTagCharacters} placeholder="Optional" defaultValue={editing.tag} />
+              </label>
+              <div className="edit-task-actions">
+                <Button type="button" variant="ghost" aria-label="Delete task" onClick={() => remove(editing)}>
+                  <Trash2 aria-hidden="true" />
+                  Delete
+                </Button>
+                <Button type="submit">Save task</Button>
+              </div>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
   );
 }

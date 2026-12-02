@@ -1,19 +1,17 @@
 import { Suspense } from "react";
-import { PrinterCameraScreen } from "@/components/household/camera-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { PrinterCameraContent, printerCapturePlace } from "@/components/household/camera-screens";
+import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
 
 export const metadata = { title: "Camera" };
 
-type Route = PageProps<"/printers/[printerId]/camera">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]/camera">) {
+  const place = printerCapturePlace(params);
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Camera" back={{ display: "label", to: place.then((found) => found.back) }} />
+      <Suspense fallback={<ContentPlaceholder />}>
+        <PrinterCameraContent place={place} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <PrinterCameraScreen printerId={(await params).printerId} />;
 }

@@ -3,7 +3,7 @@ import { useRef, useState, useTransition } from "react";
 import { createAuthClient } from "better-auth/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { passkeyClient } from "@better-auth/passkey/client";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { KeyRound, LogOut, Plus, Printer } from "lucide-react";
 import { Choice, Confirm } from "./common";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input";
 import {
   confirmClaim,
   leavePrinter,
+  openStartPage,
   prepareSignup,
   printMemberInvite,
-  signInDestination,
 } from "@/lib/household/actions";
 import {
   approveMcpConnectionAction,
@@ -22,6 +22,7 @@ import {
   revokePrinterGrantAction,
   type McpConnectionDecision,
 } from "@/lib/print/actions";
+import { rememberViewerAccent } from "@/lib/household/shell-preferences";
 
 // oauthProviderClient carries an agent's signed sign-in request through the passkey sign-in on /connect/sign-in.
 const auth = createAuthClient({ plugins: [passkeyClient(), oauthProviderClient()] });
@@ -36,6 +37,8 @@ export function useOperation() {
       try {
         await action();
       } catch (cause) {
+        // An action that redirects throws Next's redirect, which Next handles. It is not a failure to show.
+        unstable_rethrow(cause);
         setError(cause instanceof Error ? cause.message : "Please try again.");
       }
     });
@@ -72,7 +75,7 @@ export function PasskeySignIn({ staysOnPage = false }: { staysOnPage?: boolean }
             // When an agent's sign-in request is in the address, Better Auth is already sending the browser on to it.
             if (new URLSearchParams(window.location.search).has("sig")) return;
             if (staysOnPage) router.refresh();
-            else router.replace(await signInDestination());
+            else await openStartPage();
           })
         }
       >
@@ -93,7 +96,6 @@ export function ClaimForm({
   currentName?: string;
   invitation: boolean;
 }) {
-  const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [name, setName] = useState("");
   const [existing, setExisting] = useState(false);
@@ -123,9 +125,9 @@ export function ClaimForm({
             }
             setAuthenticated(true);
           }
-          const printer = await confirmClaim(id, code);
-          if (!printer) throw new Error("This slip can no longer be used.");
-          router.replace("/printers/" + printer + (invitation ? "/console" : "/welcome"));
+          await confirmClaim(id, code);
+          // A claim that works opens the printer, so reaching this line means the slip was refused.
+          throw new Error("This slip can no longer be used.");
         });
       }}
     >
@@ -244,6 +246,7 @@ export function AccountControls({ name }: { name: string }) {
         onClick={() =>
           run(async () => {
             check(await auth.signOut());
+            rememberViewerAccent(null);
             window.location.replace("/");
           })
         }

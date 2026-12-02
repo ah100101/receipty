@@ -1,18 +1,15 @@
 import { Suspense } from "react";
-import { AgentChatScreen, ScreenLoading } from "@/components/household/screens";
+import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
+import { AgentChatScreen } from "@/components/household/screens";
 
 export const metadata = { title: "Private printer chat" };
 
-type Route = PageProps<"/printers/[printerId]">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Chat params={params} />
-    </Suspense>
+    <Workspace>
+      <Suspense fallback={<PagePlaceholder />}>
+        <AgentChatScreen address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Chat({ params }: Pick<Route, "params">) {
-  return <AgentChatScreen id={(await params).printerId} />;
 }

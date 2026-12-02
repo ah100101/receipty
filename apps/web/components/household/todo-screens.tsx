@@ -5,7 +5,7 @@ import { memberPrinters } from "@/lib/household/membership";
 import { requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
 import { listTodoLists, readTodoList, type TodoListSummary } from "@/lib/household/todos";
-import { Screen } from "./screens";
+import { TitledContent } from "./page-frame";
 import { NewTodoListForm, TodoListEditor } from "./todo-controls";
 
 // To-dos belong to full mode. Personal lists stay with the person. Shared lists stay with a printer.
@@ -34,7 +34,7 @@ function ListLink({ list }: { list: TodoListSummary }) {
   );
 }
 
-export async function TodoIndexScreen() {
+export async function TodoIndexContent() {
   const person = await requireFullModePerson();
   const [lists, printers] = await Promise.all([listTodoLists(person), memberPrinters(person.userId)]);
   const sections = [
@@ -42,7 +42,7 @@ export async function TodoIndexScreen() {
     { title: "Shared", lists: lists.filter((list) => list.printer) },
   ];
   return (
-    <Screen title="To-do">
+    <div className="content stack">
       {sections.map(
         (section) =>
           section.lists.length > 0 && (
@@ -56,24 +56,22 @@ export async function TodoIndexScreen() {
       )}
       {!lists.length && <p className="text-meta">Create a list for yourself or for your printer.</p>}
       <NewTodoListForm printers={printers.map(({ id, name }) => ({ id, name }))} />
-      <Link className="text-link" href="/account">
-        Account
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
-export async function TodoListScreen({ listId }: { listId: string }) {
+export async function TodoListScreen({ address }: { address: Promise<{ listId: string }> }) {
+  const { listId } = await address;
   const person = await requireFullModePerson();
   const list = uuidPattern.test(listId) ? await readTodoList(person, listId) : null;
   if (!list)
     return (
-      <Screen title="To-do">
+      <TitledContent title="To-do">
         <p>This list is private or you no longer belong to its printer.</p>
         <Link className="text-link" href="/todo">
           Your lists
         </Link>
-      </Screen>
+      </TitledContent>
     );
   return <TodoListEditor key={list.id} list={list} />;
 }

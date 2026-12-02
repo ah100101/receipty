@@ -1,5 +1,7 @@
 "use server";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { householdSession } from "./session";
 import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
@@ -31,15 +33,25 @@ export async function prepareSignup(id: string, secret: string, name: string) {
   return true;
 }
 
-export async function confirmClaim(id: string, secret: string) {
-  if (
-    typeof id !== "string" ||
-    typeof secret !== "string" ||
-    !/^[\w-]{43}$/.test(secret)
-  )
-    return null;
+/**
+ * Redeems a claim slip or a member invitation for the signed-in person, then opens the printer with the
+ * navigation refreshed to list it. Returns only when the slip cannot be used.
+ */
+export async function confirmClaim(id: string, secret: string): Promise<void> {
+  if (typeof id !== "string" || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret)) return;
   const session = await householdSession();
-  return session && redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
+  if (!session) return;
+  const redeemed = await redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
+  if (!redeemed) return;
+  refresh();
+  // A new owner names the printer first. A member who joins by invitation goes straight to its console.
+  redirect("/printers/" + redeemed.printerId + (redeemed.joinedByInvitation ? "/console" : "/welcome"));
+}
+
+/** After a passkey sign-in, opens the person's start page with the navigation refreshed for them. */
+export async function openStartPage(): Promise<never> {
+  refresh();
+  redirect(await signInDestination());
 }
 
 export async function signInDestination() {
@@ -69,7 +81,7 @@ export async function leavePrinter(periodId: string) {
   return !!session && leaveMembership(periodId, session.user.id);
 }
 
-/** Saves a printer's name, icon, colour and voice for one of its members. */
+/** Saves a printer's name, icon, colour and voice for one of its members. The navigation shows them, so the page refreshes. */
 export async function savePrinterIdentityAction(printerId: string, identity: PrinterIdentity): Promise<boolean> {
   if (
     typeof printerId !== "string" ||
@@ -79,7 +91,9 @@ export async function savePrinterIdentityAction(printerId: string, identity: Pri
   )
     return false;
   const session = await householdSession();
-  return !!session && savePrinterIdentity({ userId: session.user.id }, printerId, identity);
+  if (!session || !(await savePrinterIdentity({ userId: session.user.id }, printerId, identity))) return false;
+  refresh();
+  return true;
 }
 
 /** Sets a printer's quiet hours, or clears them with null. */

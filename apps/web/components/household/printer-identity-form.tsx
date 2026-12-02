@@ -109,10 +109,7 @@ export function PrinterIdentityForm({
           setName(normalizedName);
           setSaved(next);
           if (continueTo) router.replace(continueTo);
-          else {
-            setAnnouncement("Printer updated");
-            router.refresh();
-          }
+          else setAnnouncement("Printer updated");
         });
       }}
     >

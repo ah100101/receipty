@@ -1,13 +1,16 @@
 import { Suspense } from "react";
-import { GroupEntryScreen } from "@/components/household/group-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { GroupEntryContent } from "@/components/household/group-screens";
+import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
 
 export const metadata = { title: "Groups" };
 
 export default function Page() {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <GroupEntryScreen />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Groups" />
+      <Suspense fallback={<ContentPlaceholder />}>
+        <GroupEntryContent />
+      </Suspense>
+    </Workspace>
   );
 }

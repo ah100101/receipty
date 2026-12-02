@@ -1,18 +1,16 @@
 import { Suspense } from "react";
-import { PrinterScreen, ScreenLoading } from "@/components/household/screens";
+import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { PrinterWelcomeContent } from "@/components/household/screens";
 
-export const metadata = { title: "Meet your printer" };
+export const metadata = { title: "Make this printer yours" };
 
-type Route = PageProps<"/printers/[printerId]/welcome">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]/welcome">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Welcome params={params} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Make this printer yours" />
+      <Suspense fallback={<ContentPlaceholder />}>
+        <PrinterWelcomeContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Welcome({ params }: Pick<Route, "params">) {
-  return <PrinterScreen id={(await params).printerId} welcome />;
 }

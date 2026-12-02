@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useEveAgent } from "eve/react";
 import { ClientError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, Send, SquarePen, X } from "lucide-react";
 import { PrinterTile } from "./identity";
 import { MonthlyAllowance } from "./monthly-allowance";
+import { PageHeader } from "./page-frame";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
@@ -170,26 +170,25 @@ function Thread({
 
   return (
     <>
-    <header className="page-header">
-      <PrinterTile printer={printer} size={40} />
-      <h1>{printerName}</h1>
-      <div className="header-actions">
-        <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="New chat"
-          title="New chat"
-          disabled={resuming || empty}
-          onClick={() => startNewChat().catch(reportFailure)}
-        >
-          <SquarePen aria-hidden="true" />
-        </Button>
-        <Link className="text-link" href={`/printers/${printerId}/console`}>
-          Console
-        </Link>
-      </div>
-    </header>
+    <PageHeader
+      icon={<PrinterTile printer={printer} size={40} />}
+      title={<span className="font-printer">{printerName}</span>}
+      action={
+        <>
+          <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="New chat"
+            title="New chat"
+            disabled={resuming || empty}
+            onClick={() => startNewChat().catch(reportFailure)}
+          >
+            <SquarePen aria-hidden="true" />
+          </Button>
+        </>
+      }
+    />
     <div className="agent-workspace" data-preview={Boolean(wide && preview)}>
       <MessageScroller.Provider autoScroll defaultScrollPosition="end">
         <MessageScroller.Root className="agent-transcript">

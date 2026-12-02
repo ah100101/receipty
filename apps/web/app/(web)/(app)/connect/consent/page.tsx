@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { McpConnectionConsentScreen, ScreenLoading } from "@/components/household/screens";
+import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
+import { McpConnectionConsentScreen } from "@/components/household/screens";
 import { signedOAuthQueryFrom } from "@/lib/print/mcp-connection";
 
 export const metadata = { title: "Connect an agent" };
@@ -8,9 +9,11 @@ type Route = PageProps<"/connect/consent">;
 
 export default function Page({ searchParams }: Route) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Consent searchParams={searchParams} />
-    </Suspense>
+    <Workspace>
+      <Suspense fallback={<PagePlaceholder />}>
+        <Consent searchParams={searchParams} />
+      </Suspense>
+    </Workspace>
   );
 }
 

@@ -6,10 +6,12 @@ import { uuidPattern } from "@/lib/household/store";
 import { PasskeySignIn } from "./household-controls";
 import { PaperSlip } from "./paper-slip";
 import { DigestShareButton, ReplyForm } from "./reply-controls";
-import { Screen, timeAgo, timeUntil } from "./screens";
+import { timeAgo, timeUntil } from "./screens";
 
 // Pages that a printed code opens. The path names the message. The secret that proves the paper
 // stays in the address fragment and travels only with the reply or the share it allows.
+
+type MessageAddress = Promise<{ messageId: string }>;
 
 /** The signed-in person, or null after showing who should sign in. */
 async function signedInReader(messageId: string) {
@@ -18,20 +20,21 @@ async function signedInReader(messageId: string) {
   return session && { userId: session.user.id };
 }
 
-export async function ReplyScreen({ messageId }: { messageId: string }) {
+export async function ReplyContent({ address }: { address: MessageAddress }) {
+  const { messageId } = await address;
   const reader = await signedInReader(messageId);
   if (!reader)
     return (
-      <Screen title="Reply">
+      <div className="content stack">
         <p>Sign in to reply from this slip.</p>
         <PasskeySignIn staysOnPage />
-      </Screen>
+      </div>
     );
   const slip = await readReplySlip(reader, messageId);
   if (!slip) notFound();
   const { state } = slip;
   return (
-    <Screen title="Reply">
+    <div className="content stack">
       {state.kind === "open" && (
         <>
           <p className="text-meta">
@@ -61,29 +64,30 @@ export async function ReplyScreen({ messageId }: { messageId: string }) {
         </h2>
       )}
       {state.kind === "not-at-a-destination" && <h2>This slip went to printers you are not part of.</h2>}
-    </Screen>
+    </div>
   );
 }
 
-export async function DigestScreen({ messageId }: { messageId: string }) {
+export async function DigestContent({ address }: { address: MessageAddress }) {
+  const { messageId } = await address;
   const reader = await signedInReader(messageId);
   if (!reader)
     return (
-      <Screen title="Reply digest">
+      <div className="content stack">
         <p>Sign in to open this digest.</p>
         <PasskeySignIn staysOnPage />
-      </Screen>
+      </div>
     );
   const digest = await readReplyDigest(reader, messageId);
   if (!digest) notFound();
   if (digest.kind === "elsewhere")
     return (
-      <Screen title="Reply digest">
+      <div className="content stack">
         <p>Open this digest as a member of the sender&apos;s printer.</p>
-      </Screen>
+      </div>
     );
   return (
-    <Screen title="Reply digest">
+    <div className="content stack">
       <h2>{digest.original}</h2>
       {digest.replies.map((reply, index) => (
         <p key={index}>
@@ -97,6 +101,6 @@ export async function DigestScreen({ messageId }: { messageId: string }) {
       ) : (
         <p className="text-meta">Only {digest.senderName} can share these replies.</p>
       )}
-    </Screen>
+    </div>
   );
 }

@@ -115,24 +115,36 @@
 [data-color="slate"] {
   --identity: var(--printer-slate);
 }
+/* The accent is the viewer's first printer colour. <html> carries the one remembered from the last visit
+   until the navigation arrives and says whose it is. A signed-out navigation says "blue". */
+body:has([data-viewer-color="blue"]) {
+  --accent: var(--printer-blue);
+}
+html[data-accent="amber"],
 body:has([data-viewer-color="amber"]) {
   --accent: var(--printer-amber);
 }
+html[data-accent="green"],
 body:has([data-viewer-color="green"]) {
   --accent: var(--printer-green);
 }
+html[data-accent="violet"],
 body:has([data-viewer-color="violet"]) {
   --accent: var(--printer-violet);
 }
+html[data-accent="rose"],
 body:has([data-viewer-color="rose"]) {
   --accent: var(--printer-rose);
 }
+html[data-accent="teal"],
 body:has([data-viewer-color="teal"]) {
   --accent: var(--printer-teal);
 }
+html[data-accent="olive"],
 body:has([data-viewer-color="olive"]) {
   --accent: var(--printer-olive);
 }
+html[data-accent="slate"],
 body:has([data-viewer-color="slate"]) {
   --accent: var(--printer-slate);
 }
@@ -266,6 +278,46 @@ nav[aria-label="Workspace"] {
 .nav-label a {
   padding: 8px;
 }
+.nav-body p {
+  margin-inline: 10px;
+}
+/* Placeholders stand in for what streams in. They stay still and are never slip-shaped: docs/design.md, "Loading". */
+.placeholder {
+  display: block;
+  background: var(--paper-deep);
+  border-radius: 10px;
+}
+.title-placeholder,
+.text-placeholder {
+  display: inline-block;
+  vertical-align: middle;
+  height: 0.875em;
+}
+.title-placeholder {
+  width: 8em;
+}
+.text-placeholder {
+  width: 5em;
+}
+.placeholder-content {
+  display: grid;
+  gap: 12px;
+}
+.placeholder-content .placeholder {
+  height: 72px;
+}
+.placeholder-content .placeholder:first-child {
+  width: 60%;
+  height: 22px;
+}
+.navigation-placeholder {
+  display: grid;
+  gap: 8px;
+  padding: 24px 16px;
+}
+.navigation-placeholder .placeholder {
+  height: 40px;
+}
 .printer-tile,
 .avatar,
 .mosaic {
@@ -369,15 +421,16 @@ nav[aria-label="Workspace"] {
   line-height: 1.5;
   text-wrap: nowrap;
 }
-.header-title {
-  min-width: 0;
-}
 .header-actions {
   display: flex;
   align-items: center;
   gap: 2px;
   margin-inline-start: auto;
   flex: none;
+}
+/* Someone signed out has no navigation to open. */
+body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
+  display: none;
 }
 .header-back {
   display: inline-flex;
@@ -2097,28 +2150,31 @@ button[data-variant="default"]:disabled {
 }
 
 @media (min-width: 1024px) {
-  /* The live chat page is a workspace without the prototype's sidebar. */
-  .app-shell,
-  .live-workspace {
-    --workspace-gutter: clamp(24px, 3vw, 64px);
-    --workspace-paper: color-mix(in srgb, var(--paper-deep) 62%, var(--paper));
-    --toolbar-height: 72px;
-  }
   .app-shell {
     --sidebar-width: clamp(214px, 16.5vw, 268px);
     --sidebar-width-icon: 68px;
+    --workspace-gutter: clamp(24px, 3vw, 64px);
+    --workspace-paper: color-mix(in srgb, var(--paper-deep) 62%, var(--paper));
     --inspector-width: clamp(255px, 29%, 480px);
+    --toolbar-height: 72px;
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
-  .app-shell:has(.desktop-sidebar[data-collapsible="icon"]) {
+  html[data-sidebar="collapsed"] .app-shell {
     --sidebar-width: var(--sidebar-width-icon);
   }
   .desktop-sidebar {
     display: block;
     min-height: 0;
     background: var(--workspace-paper);
+  }
+  .desktop-sidebar .navigation-placeholder {
+    padding: 54px clamp(12px, 1.2vw, 22px) 16px;
+  }
+  html[data-sidebar="collapsed"] .desktop-sidebar .navigation-placeholder .placeholder {
+    width: 44px;
+    margin-inline: auto;
   }
   .desktop-sidebar nav {
     gap: 0;
@@ -2154,7 +2210,7 @@ button[data-variant="default"]:disabled {
     background: var(--slip);
     color: var(--ink);
   }
-  .desktop-sidebar[data-collapsible="icon"] {
+  html[data-sidebar="collapsed"] .desktop-sidebar {
     .nav-text,
     .nav-body h2 {
       display: none;
@@ -2554,18 +2610,8 @@ button[data-variant="default"]:disabled {
   }
 }
 
-.household-screen {
-  width: min(100%, 32rem);
-  margin-inline: auto;
-  padding: clamp(3rem, 12vh, 8rem) 1.25rem 2rem;
-  align-items: stretch;
-}
-.household-screen > h1 { margin-bottom: 1rem; }
-.household-screen section + section { margin-top: 1rem; }
-.household-screen button { align-self: flex-start; }
 .household-members { display: grid; gap: .25rem; list-style: none; padding: 0; }
 .script-token { padding: .75rem; background: var(--paper-deep); font: 400 .8125rem/1.25rem var(--paper-family), monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
-.live-workspace { height: 100dvh; }
 .slip-raster { padding: 0 0 10px; width: min(100%, 288px); }
 .slip-raster img { display: block; width: 100%; height: auto; }
 .camera-review { width: 100%; max-width: 640px; border-radius: var(--radius-card); }

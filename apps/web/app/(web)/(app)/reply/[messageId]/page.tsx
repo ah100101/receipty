@@ -1,19 +1,16 @@
 import { Suspense } from "react";
-import { ReplyScreen } from "@/components/household/reply-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { ReplyContent } from "@/components/household/reply-screens";
 
-export const metadata = { title: "Paper reply" };
+export const metadata = { title: "Reply" };
 
-type Route = PageProps<"/reply/[messageId]">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/reply/[messageId]">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Reply" />
+      <Suspense fallback={<ContentPlaceholder />}>
+        <ReplyContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <ReplyScreen messageId={(await params).messageId} />;
 }

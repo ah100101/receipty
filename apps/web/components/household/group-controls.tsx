@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ScanQrCode } from "lucide-react";
 import { Choice, Confirm } from "./common";
@@ -25,7 +24,6 @@ function namesJoined(names: string[]) {
 
 /** Start a group with one of your printers, or learn how to join one from its printed invite. */
 export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
-  const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [printerId, setPrinterId] = useState(printers[0].id);
   const [name, setName] = useState("");
@@ -43,9 +41,9 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
             onSubmit={(event) => {
               event.preventDefault();
               run(async () => {
-                const groupId = await createGroupAction(printerId, name);
-                if (!groupId) throw new Error("Could not create this group.");
-                router.push("/groups/" + groupId);
+                await createGroupAction(printerId, name);
+                // A new group opens, so reaching this line means it could not be made.
+                throw new Error("Could not create this group.");
               });
             }}
           >
@@ -97,7 +95,6 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
 }
 
 export function GroupNameForm({ groupId, name }: { groupId: string; name: string }) {
-  const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [value, setValue] = useState(name);
   const [saved, setSaved] = useState(false);
@@ -110,7 +107,6 @@ export function GroupNameForm({ groupId, name }: { groupId: string; name: string
           setSaved(false);
           if (!(await renameGroupAction(groupId, value))) throw new Error("Could not save this group.");
           setSaved(true);
-          router.refresh();
         });
       }}
     >
@@ -141,7 +137,6 @@ export function GroupPrinterList({
   groupName: string;
   printers: (PrinterSummary & { memberNames: string[] })[];
 }) {
-  const router = useRouter();
   const { run, feedback } = useOperation();
   return (
     <div>
@@ -160,7 +155,6 @@ export function GroupPrinterList({
               run(async () => {
                 if (!(await removeGroupPrinterAction(groupId, printer.id)))
                   throw new Error("This printer is no longer in the group.");
-                router.refresh();
               })
             }
           />
@@ -239,7 +233,6 @@ export function GroupJoinForm({
   groupName: string;
   printers: (PrinterSummary & { memberNames: string[]; inGroup: boolean })[];
 }) {
-  const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [printerId, setPrinterId] = useState(printers[0].id);
   const printer = printers.find((candidate) => candidate.id === printerId)!;
@@ -269,9 +262,9 @@ export function GroupJoinForm({
               run(async () => {
                 const secret = window.location.hash.slice(1);
                 if (!/^[\w-]{43}$/.test(secret)) throw new Error("Scan the complete QR code on the invite.");
-                const result = await joinGroupAction(inviteId, secret, printerId);
-                if (result.outcome === "refused") throw new Error("This invite can no longer be used.");
-                router.push("/groups/" + result.groupId);
+                await joinGroupAction(inviteId, secret, printerId);
+                // Joining opens the group, so reaching this line means the invite was refused.
+                throw new Error("This invite can no longer be used.");
               })
             }
           >

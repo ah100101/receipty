@@ -6,15 +6,11 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "./button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
-// The desktop grid owns the width of this shadcn/ui icon sidebar. The phone drawer uses Sheet.
-export function Sidebar({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
+// The desktop grid owns the width of this shadcn/ui icon sidebar, and an attribute on <html> collapses it.
+// The phone drawer uses Sheet.
+export function Sidebar({ children }: { children: ReactNode }) {
   return (
-    <aside
-      className="desktop-sidebar"
-      data-slot="sidebar"
-      data-state={collapsed ? "collapsed" : "expanded"}
-      data-collapsible={collapsed ? "icon" : undefined}
-    >
+    <aside className="desktop-sidebar" data-slot="sidebar">
       <TooltipProvider delay={250}>{children}</TooltipProvider>
     </aside>
   );

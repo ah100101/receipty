@@ -1,14 +1,45 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { readGroup } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
 import { requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
 import { listOwnPhotos } from "@/lib/media/media";
 import { CameraCapture } from "./camera-capture";
-import { Screen } from "./screens";
+import type { BackLinkTarget } from "./page-frame";
 
 // The Camera takes one photo at a time for a group, someone in it, or the person's own printer.
+
+/**
+ * The group a Camera or Photo Booth page sends to, and the person in it when `to` names one. The way
+ * back leads to that person's slips, or else to the group. A page's header and content share this read.
+ */
+export const groupCapturePlace = cache(
+  async (address: Promise<{ groupId: string }>, search: Promise<{ to?: string | string[] }>) => {
+    const [{ groupId }, { to }] = await Promise.all([address, search]);
+    const person = await requireFullModePerson();
+    const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
+    if (!group) notFound();
+    const people = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
+      .filter((member) => member.userId !== person.userId)
+      .sort((first, second) => first.name.localeCompare(second.name));
+    const initialPerson = people.find((member) => member.userId === to) ?? null;
+    const back: BackLinkTarget = initialPerson
+      ? { href: `/groups/${groupId}/people/${initialPerson.userId}`, parent: initialPerson.name }
+      : { href: `/groups/${groupId}`, parent: group.name };
+    return { person, group, people, initialPersonId: initialPerson?.userId ?? null, back };
+  },
+);
+
+/** The person's own printer that a Camera or Photo Booth page prints on. The way back leads to its chat. */
+export const printerCapturePlace = cache(async (address: Promise<{ printerId: string }>) => {
+  const { printerId } = await address;
+  const person = await requireFullModePerson();
+  const [printer] = uuidPattern.test(printerId) ? await memberPrinters(person.userId, printerId) : [];
+  if (!printer) notFound();
+  const back: BackLinkTarget = { href: `/printers/${printerId}`, parent: printer.name };
+  return { person, printer, back };
+});
 
 /** The person's photos from the last 30 days, which only they see here. */
 async function OwnPhotos({ userId }: { userId: string }) {
@@ -29,22 +60,15 @@ async function OwnPhotos({ userId }: { userId: string }) {
   );
 }
 
-export async function GroupCameraScreen({ groupId, to }: { groupId: string; to: string | string[] | undefined }) {
-  const person = await requireFullModePerson();
-  const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
-  if (!group) notFound();
-  const people = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
-    .filter((member) => member.userId !== person.userId)
-    .sort((first, second) => first.name.localeCompare(second.name));
-  const initialPersonId = people.find((member) => member.userId === to)?.userId ?? null;
-  const returnPath = initialPersonId ? `/groups/${groupId}/people/${initialPersonId}` : `/groups/${groupId}`;
+export async function GroupCameraContent({ place }: { place: ReturnType<typeof groupCapturePlace> }) {
+  const { person, group, people, initialPersonId, back } = await place;
   return (
-    <Screen title="Camera">
+    <div className="content stack">
       <CameraCapture
-        returnPath={returnPath}
+        returnPath={back.href}
         destination={{
           kind: "group",
-          groupId,
+          groupId: group.id,
           groupName: group.name,
           printers: group.printers.map((printer) => ({ id: printer.id, memberUserIds: printer.members.map((member) => member.userId) })),
           people,
@@ -52,25 +76,16 @@ export async function GroupCameraScreen({ groupId, to }: { groupId: string; to: 
         }}
       />
       <OwnPhotos userId={person.userId} />
-      <Link className="text-link" href={returnPath}>
-        Back to {initialPersonId ? people.find((member) => member.userId === initialPersonId)?.name : group.name}
-      </Link>
-    </Screen>
+    </div>
   );
 }
 
-export async function PrinterCameraScreen({ printerId }: { printerId: string }) {
-  const person = await requireFullModePerson();
-  const [printer] = uuidPattern.test(printerId) ? await memberPrinters(person.userId, printerId) : [];
-  if (!printer) notFound();
-  const returnPath = `/printers/${printerId}/console`;
+export async function PrinterCameraContent({ place }: { place: ReturnType<typeof printerCapturePlace> }) {
+  const { person, printer, back } = await place;
   return (
-    <Screen title="Camera">
-      <CameraCapture returnPath={returnPath} destination={{ kind: "printer", printerId, printerName: printer.name }} />
+    <div className="content stack">
+      <CameraCapture returnPath={back.href} destination={{ kind: "printer", printerId: printer.id, printerName: printer.name }} />
       <OwnPhotos userId={person.userId} />
-      <Link className="text-link" href={returnPath}>
-        Back to {printer.name}
-      </Link>
-    </Screen>
+    </div>
   );
 }
