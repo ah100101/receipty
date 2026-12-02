@@ -2,14 +2,15 @@
 import { fullModeMember } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { printPhotoOnOwnPrinter, type PrintPhotoResult } from "./camera";
-import { isPhotoChoice, savePhoto, saveClip, type PhotoChoice } from "./media";
+import { isPhotoChoice, isPhotoKind, savePhoto, saveClip, type PhotoChoice } from "./media";
 
-/** Stores a photo the person took or picked. Returns its media ID. */
+/** Stores a photo the person took or picked, for the use its `kind` names. Returns its media ID. */
 export async function uploadPhotoAction(form: FormData): Promise<string | null> {
   const photo = form.get("photo");
-  if (!(photo instanceof Blob)) return null;
+  const kind = form.get("kind");
+  if (!(photo instanceof Blob) || !isPhotoKind(kind)) return null;
   const member = await fullModeMember();
-  return member && savePhoto(member, photo);
+  return member && savePhoto(member, photo, kind);
 }
 
 /** Stores the short clip taken around one of the person's photos. Returns its media ID. */

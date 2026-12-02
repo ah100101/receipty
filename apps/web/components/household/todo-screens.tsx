@@ -6,19 +6,44 @@ import { requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
 import { listTodoLists, readTodoList, type TodoListSummary } from "@/lib/household/todos";
 import { TitledContent } from "./page-frame";
-import { NewTodoListForm, TodoListEditor } from "./todo-controls";
+import { NewTodoListDialog, TodoListEditor } from "./todo-controls";
 
 // To-dos belong to full mode. Personal lists stay with the person. Shared lists stay with a printer.
 
 
-function ListLink({ list }: { list: TodoListSummary }) {
+/** A list with a ring for how much of it is done, its first open tasks, and its printer when there is a choice. */
+function ListLink({ list, showsPrinter }: { list: TodoListSummary; showsPrinter: boolean }) {
   const preview = list.openTasks.slice(0, 2).join(" · ");
+  const doneCount = list.taskCount - list.openTasks.length;
   return (
     <Link className="todo-list-link" href={`/todo/${list.id}`}>
+      <svg
+        width="28"
+        height="28"
+        viewBox="0 0 28 28"
+        fill="none"
+        aria-hidden="true"
+        className="list-progress"
+        data-color={list.printer?.color}
+      >
+        <circle cx="14" cy="14" r="10" stroke="var(--rule)" strokeWidth="3" />
+        {list.taskCount > 0 && (
+          <circle
+            cx="14"
+            cy="14"
+            r="10"
+            stroke="currentColor"
+            strokeWidth="3"
+            pathLength="100"
+            strokeDasharray={`${(100 * doneCount) / list.taskCount} 100`}
+            transform="rotate(-90 14 14)"
+          />
+        )}
+      </svg>
       <span className="list-preview">
         <strong>{list.name}</strong>
         <small>{preview || (list.taskCount ? "All checked off" : "Empty list")}</small>
-        {list.printer && (
+        {showsPrinter && list.printer && (
           <small className="list-printer">
             <PrinterTile printer={list.printer} size={20} />
             <span className="font-printer">{list.printer.name}</span>
@@ -42,20 +67,20 @@ export async function TodoIndexContent() {
     { title: "Shared", lists: lists.filter((list) => list.printer) },
   ];
   return (
-    <div className="content stack">
+    <div className="content todo-content list-index">
       {sections.map(
         (section) =>
           section.lists.length > 0 && (
-            <section key={section.title} className="stack todo-content list-index">
+            <section key={section.title}>
               <h2>{section.title}</h2>
               {section.lists.map((list) => (
-                <ListLink key={list.id} list={list} />
+                <ListLink key={list.id} list={list} showsPrinter={printers.length > 1} />
               ))}
             </section>
           ),
       )}
       {!lists.length && <p className="text-meta">Create a list for yourself or for your printer.</p>}
-      <NewTodoListForm printers={printers.map(({ id, name }) => ({ id, name }))} />
+      <NewTodoListDialog printers={printers.map(({ id, name }) => ({ id, name }))} />
     </div>
   );
 }

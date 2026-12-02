@@ -19,7 +19,7 @@ import { memberPrinters } from "@/lib/household/membership";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { uuidPattern } from "@/lib/household/store";
-import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameForm, GroupPrinterList } from "./group-controls";
+import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameAndPhotoForm, GroupPrinterList } from "./group-controls";
 import { ClockTime } from "./clock-time";
 import { DeliveryWords } from "./delivery-words";
 import { PasskeySignIn } from "./household-controls";
@@ -153,6 +153,7 @@ function Feed({
       kind: "slip",
       id: entry.id,
       senderName: entry.senderName,
+      senderPhotoMediaId: entry.senderPhotoMediaId,
       senderColor: entry.senderPrinter?.color,
       excerpt: entry.body || "Photo",
       sentAt: entry.createdAt,
@@ -215,7 +216,7 @@ export async function GroupScreen({ address, before }: { address: GroupAddress; 
   return (
     <>
       <PageHeader
-        icon={<GroupMosaic printerColors={group.printers.map((printer) => printer.color)} />}
+        icon={<GroupMosaic printerColors={group.printers.map((printer) => printer.color)} photoMediaId={group.imageMediaId} />}
         title={group.name}
         action={
           <Link
@@ -261,7 +262,7 @@ export async function GroupPersonScreen({
   const path = `/groups/${groupId}/people/${other.userId}`;
   return (
     <>
-      <PageHeader icon={<Avatar name={other.name} color={otherPrinter.color} />} title={other.name} />
+      <PageHeader icon={<Avatar name={other.name} color={otherPrinter.color} photoMediaId={other.photoMediaId} />} title={other.name} />
       <Feed page={page} path={path} showsEarlier={Boolean(beforeMessageId)} groupName={group.name} />
       <MessageComposer
         groupId={groupId}
@@ -298,7 +299,12 @@ export async function GroupSettingsContent({ address }: { address: GroupAddress 
   );
   return (
     <div className="content detail-content group-settings-content">
-      <GroupNameForm groupId={id} name={group.name} />
+      <GroupNameAndPhotoForm
+        groupId={id}
+        name={group.name}
+        photoMediaId={group.imageMediaId}
+        printerColors={group.printers.map((printer) => printer.color)}
+      />
       <div className="workspace-aside settings-sections">
         <section>
           <h2>Member printers</h2>

@@ -142,7 +142,7 @@ export function CameraCapture({
   function save(): Promise<PhotoChoice> {
     if (!shot) throw new Error("There is no photo to keep.");
     return (saved.current ??= (async () => {
-      const mediaId = await uploadPhoto(shot.photo);
+      const mediaId = await uploadPhoto(shot.photo, "photo");
       // A clip that cannot be kept leaves the photo, which still prints.
       const clipMediaId = shot.clip && (await uploadClip(shot.clip, mediaId));
       return { mediaId, clipMediaId };

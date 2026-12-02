@@ -1,10 +1,12 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ScanQrCode } from "lucide-react";
+import { ImagePlus, ScanQrCode } from "lucide-react";
 import { Choice, Confirm } from "./common";
 import { Disclosure } from "./disclosure";
-import { PrinterTile } from "./identity";
+import { GroupMosaic, PrinterTile } from "./identity";
+import { uploadPhoto } from "./photo-file";
+import { PhotoPicker } from "./photo-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,7 +15,7 @@ import {
   joinGroupAction,
   printGroupInviteAction,
   removeGroupPrinterAction,
-  renameGroupAction,
+  saveGroupNameAndPhotoAction,
 } from "@/lib/household/group-actions";
 import { useOperation } from "./household-controls";
 
@@ -28,6 +30,7 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
   const { pending, run, feedback } = useOperation();
   const [printerId, setPrinterId] = useState(printers[0].id);
   const [name, setName] = useState("");
+  const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
   const printer = printers.find((candidate) => candidate.id === printerId)!;
   return (
     <Tabs defaultValue="create">
@@ -41,12 +44,19 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
           onSubmit={(event) => {
             event.preventDefault();
             run(async () => {
-              await createGroupAction(printerId, name);
+              await createGroupAction(printerId, name, photoMediaId);
               // A new group opens, so reaching this line means it could not be made.
               throw new Error("Could not create this group.");
             });
           }}
         >
+          <PhotoPicker
+            label={photoMediaId ? "Change group photo" : "Add group photo"}
+            disabled={pending}
+            onFile={(photo) => run(async () => setPhotoMediaId(await uploadPhoto(photo, "group")))}
+          >
+            {photoMediaId ? <img src={`/media/${photoMediaId}`} width="52" height="52" alt="" /> : <ImagePlus aria-hidden="true" />}
+          </PhotoPicker>
           <label className="field">
             Group name
             <Input
@@ -93,10 +103,23 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
   );
 }
 
-export function GroupNameForm({ groupId, name }: { groupId: string; name: string }) {
+/** The group's name and photo. A chosen photo is stored at once and becomes the group's when saved. */
+export function GroupNameAndPhotoForm({
+  groupId,
+  name,
+  photoMediaId,
+  printerColors,
+}: {
+  groupId: string;
+  name: string;
+  photoMediaId: string | null;
+  printerColors: string[];
+}) {
   const { pending, run, feedback } = useOperation();
-  const [value, setValue] = useState(name);
+  const [draftName, setDraftName] = useState(name);
+  const [chosenPhotoMediaId, setChosenPhotoMediaId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const changed = draftName.trim() !== name || chosenPhotoMediaId !== null;
   return (
     <form
       className="profile-form"
@@ -104,16 +127,30 @@ export function GroupNameForm({ groupId, name }: { groupId: string; name: string
         event.preventDefault();
         run(async () => {
           setSaved(false);
-          if (!(await renameGroupAction(groupId, value))) throw new Error("Could not save this group.");
+          if (!(await saveGroupNameAndPhotoAction(groupId, draftName, chosenPhotoMediaId)))
+            throw new Error("Could not save this group.");
+          setChosenPhotoMediaId(null);
           setSaved(true);
         });
       }}
     >
+      <PhotoPicker
+        label="Change group photo"
+        disabled={pending}
+        onFile={(photo) =>
+          run(async () => {
+            setSaved(false);
+            setChosenPhotoMediaId(await uploadPhoto(photo, "group"));
+          })
+        }
+      >
+        <GroupMosaic printerColors={printerColors} photoMediaId={chosenPhotoMediaId ?? photoMediaId} />
+      </PhotoPicker>
       <label className="field">
         Group name
-        <Input name="name" required maxLength={60} value={value} onChange={(event) => setValue(event.target.value)} />
+        <Input name="name" required maxLength={60} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
       </label>
-      <Button variant="outline" type="submit" disabled={pending || !value.trim() || value.trim() === name}>
+      <Button variant="outline" type="submit" disabled={pending || !draftName.trim() || !changed}>
         Save changes
       </Button>
       {saved && (

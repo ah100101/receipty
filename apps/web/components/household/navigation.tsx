@@ -165,11 +165,13 @@ function useCollapsed(placement: Placement) {
 export function Navigation({
   placement,
   personName,
+  personPhotoMediaId,
   serviceMode,
   navigation: { printers, groups, people },
 }: {
   placement: Placement;
   personName: string;
+  personPhotoMediaId: string | null;
   serviceMode: boolean;
   navigation: WorkspaceNavigationData;
 }) {
@@ -257,7 +259,7 @@ export function Navigation({
               item(
                 "/groups/" + group.id,
                 group.name,
-                <GroupMosaic printerColors={group.printerColors} />,
+                <GroupMosaic printerColors={group.printerColors} photoMediaId={group.photoMediaId} />,
                 destination === "/groups/" + group.id,
               ),
             )}
@@ -273,13 +275,13 @@ export function Navigation({
                   ? personPage[1]
                   : person.groupIds[0];
               const href = `/groups/${groupId}/people/${person.userId}`;
-              return item(href, person.name, <Avatar name={person.name} color={person.color} />, destination === href);
+              return item(href, person.name, <Avatar name={person.name} color={person.color} photoMediaId={person.photoMediaId} />, destination === href);
             })}
           </section>
         )}
       </div>
       <div className="nav-footer">
-        {item("/account", personName, <Avatar name={personName} color={printers[0]?.color} />)}
+        {item("/account", personName, <Avatar name={personName} color={printers[0]?.color} photoMediaId={personPhotoMediaId} />)}
       </div>
     </NavigationFrame>
   );

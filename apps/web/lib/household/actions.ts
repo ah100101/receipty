@@ -3,26 +3,21 @@ import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { householdSession } from "./session";
-import { printerHomePath, serviceOrigin } from "@/lib/environment";
+import { fullModeEnabled, printerHomePath, serviceOrigin } from "@/lib/environment";
 import { issueMemberInvitation } from "./claim-paper";
+import { cleanDisplayName } from "./display-name";
 import { memberPrinters } from "./membership";
 import type { PrinterIdentity, QuietHours } from "./printer-identity";
 import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
+import { saveProfile } from "./profile";
 import { finishWelcome } from "./welcome";
 import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern } from "./store";
 
 export async function prepareSignup(id: string, secret: string, name: string) {
-  if (
-    typeof name !== "string" ||
-    !name.trim() ||
-    name.trim().length > 80 ||
-    typeof secret !== "string" ||
-    !/^[\w-]{43}$/.test(secret) ||
-    typeof id !== "string"
-  )
-    return false;
+  const displayName = cleanDisplayName(name);
+  if (!displayName || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret) || typeof id !== "string") return false;
   if (await householdSession()) return false;
-  const token = await startSignup(id, secret, name.trim());
+  const token = await startSignup(id, secret, displayName);
   if (!token) return false;
   (await cookies()).set(attemptCookie, token, {
     httpOnly: true,
@@ -132,4 +127,16 @@ export async function saveQuietHoursAction(printerId: string, quietHours: QuietH
     return false;
   const session = await householdSession();
   return !!session && saveQuietHours({ userId: session.user.id }, printerId, quietHours);
+}
+
+/** Saves the person's display name and, when they chose one, their new profile photo. Photos are part of full mode. */
+export async function saveProfileAction(name: string, photoMediaId: string | null): Promise<boolean> {
+  const displayName = cleanDisplayName(name);
+  const photoChosen = photoMediaId !== null;
+  if (!displayName || (photoChosen && (!fullModeEnabled() || typeof photoMediaId !== "string" || !uuidPattern.test(photoMediaId))))
+    return false;
+  const session = await householdSession();
+  if (!session || !(await saveProfile({ userId: session.user.id }, displayName, photoMediaId))) return false;
+  refresh();
+  return true;
 }

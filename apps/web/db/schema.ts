@@ -44,6 +44,7 @@ export const householdUser = pgTable("household_user", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  // The person's profile photo: the ID of their `profile` media. Only the save-profile action writes it.
   image: text("image"),
   admittedAt: instant("admitted_at"),
   ...timestamps(),
@@ -463,6 +464,8 @@ export const aiUsageEvent = pgTable(
 export const printerGroup = pgTable("printer_group", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull(),
+  // The group's photo, a `group` media kept until it is replaced. Without one, the group shows its printers' colours.
+  imageMediaId: uuid("image_media_id").references((): AnyPgColumn => media.id, { onDelete: "set null" }),
 });
 
 /** A printer's membership of a group, for one household's ownership of it. A transferred printer drops out. */
@@ -502,17 +505,19 @@ export const media = pgTable(
     ownerUserId: text("owner_user_id")
       .notNull()
       .references(() => householdUser.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["photo", "clip"] }).notNull(),
+    // A `profile` or `group` photo is a person's or a group's picture rather than something taken to send.
+    kind: text("kind", { enum: ["photo", "clip", "profile", "group"] }).notNull(),
     // A clip is the moment around a photo. Whoever may see the photo may see its clip.
     clipOfMediaId: uuid("clip_of_media_id").references((): AnyPgColumn => media.id),
     contentType: text("content_type").notNull(),
     byteSize: integer("byte_size").notNull(),
     createdAt: instant("created_at").defaultNow().notNull(),
-    expiresAt: instant("expires_at").notNull(),
+    // Null for a profile or group photo in use, which is kept until it is replaced.
+    expiresAt: instant("expires_at"),
   },
   (table) => [
     index("media_owner").on(table.ownerUserId, table.createdAt),
-    check("media_kind", sql`${table.kind} IN ('photo', 'clip')`),
+    check("media_kind", sql`${table.kind} IN ('photo', 'clip', 'profile', 'group')`),
     check("media_clip_of_a_photo", sql`(${table.kind} = 'clip') = (${table.clipOfMediaId} IS NOT NULL)`),
   ],
 );

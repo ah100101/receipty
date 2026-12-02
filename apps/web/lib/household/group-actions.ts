@@ -8,7 +8,7 @@ import {
   maximumGroupNameCharacters,
   printGroupInvite,
   removeGroupPrinter,
-  renameGroup,
+  saveGroupNameAndPhoto,
 } from "./groups";
 import { fullModeMember } from "./session";
 import { isUuid } from "./store";
@@ -18,20 +18,29 @@ import { isUuid } from "./store";
 
 const isGroupName = (value: unknown): value is string =>
   typeof value === "string" && !!value.trim() && value.trim().length <= maximumGroupNameCharacters;
+/** No photo, or the media ID of one the person uploaded for the group. */
+const isPhotoChoice = (value: unknown): value is string | null => value === null || isUuid(value);
 
 /** Starts a group with one of the person's printers, then opens it. Returns only when the group could not be made. */
-export async function createGroupAction(printerId: string, name: string): Promise<void> {
+export async function createGroupAction(printerId: string, name: string, photoMediaId: string | null): Promise<void> {
   const person = await fullModeMember();
-  if (!person || !isUuid(printerId) || !isGroupName(name)) return;
-  const groupId = await createGroup(person, printerId, name);
+  if (!person || !isUuid(printerId) || !isGroupName(name) || !isPhotoChoice(photoMediaId)) return;
+  const groupId = await createGroup(person, printerId, name, photoMediaId);
   if (!groupId) return;
   refresh();
   redirect("/groups/" + groupId);
 }
 
-export async function renameGroupAction(groupId: string, name: string): Promise<boolean> {
+export async function saveGroupNameAndPhotoAction(groupId: string, name: string, photoMediaId: string | null): Promise<boolean> {
   const person = await fullModeMember();
-  if (!person || !isUuid(groupId) || !isGroupName(name) || !(await renameGroup(person, groupId, name))) return false;
+  if (
+    !person ||
+    !isUuid(groupId) ||
+    !isGroupName(name) ||
+    !isPhotoChoice(photoMediaId) ||
+    !(await saveGroupNameAndPhoto(person, groupId, name, photoMediaId))
+  )
+    return false;
   refresh();
   return true;
 }

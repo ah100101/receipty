@@ -1,10 +1,10 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Check, ChevronRight, ListFilter, LockKeyhole, Printer as PrintIcon, Trash2, Users } from "lucide-react";
+import { ArrowUp, Check, ChevronRight, ListFilter, LockKeyhole, Plus, Printer as PrintIcon, Trash2, Users } from "lucide-react";
 import { Choice } from "./common";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,42 +29,58 @@ import { useOperation } from "./household-controls";
 import { PageHeader } from "./page-frame";
 import { SlipCountdown } from "./slip-countdown";
 
-export function NewTodoListForm({ printers }: { printers: { id: string; name: string }[] }) {
+/** A personal list is the person's own. A shared list belongs to one of their printers. */
+export function NewTodoListDialog({ printers }: { printers: { id: string; name: string }[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   // "personal", or the ID of the printer whose people share the list.
   const [owner, setOwner] = useState("personal");
   const { pending, run, feedback } = useOperation();
   return (
-    <form
-      className="stack"
-      onSubmit={(event) => {
-        event.preventDefault();
-        run(async () => {
-          const listId = await createTodoListAction(name, owner === "personal" ? null : owner);
-          if (!listId) throw new Error("This list could not be created.");
-          router.push(`/todo/${listId}`);
-        });
-      }}
-    >
-      <h2>New list</h2>
-      <label className="field">
-        List name
-        <Input name="name" required maxLength={maximumListNameCharacters} value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <Choice label="Who can see it" value={owner} onChange={setOwner}>
-        <option value="personal">Only me</option>
-        {printers.map((printer) => (
-          <option key={printer.id} value={printer.id}>
-            Everyone at {printer.name}
-          </option>
-        ))}
-      </Choice>
-      <Button type="submit" disabled={pending || !name.trim()}>
-        Create list
-      </Button>
-      {feedback}
-    </form>
+    <Dialog>
+      <DialogTrigger render={<Button className="new-list-button" />}>
+        <Plus aria-hidden="true" />
+        New list
+      </DialogTrigger>
+      <DialogContent className="form-dialog" showCloseButton>
+        <DialogTitle>New list</DialogTitle>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run(async () => {
+              const listId = await createTodoListAction(name, owner === "personal" ? null : owner);
+              if (!listId) throw new Error("This list could not be created.");
+              router.push(`/todo/${listId}`);
+            });
+          }}
+        >
+          <label className="field">
+            List name
+            <Input
+              name="name"
+              required
+              maxLength={maximumListNameCharacters}
+              placeholder="Saturday errands…"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <Choice label="Who can edit" value={owner} onChange={setOwner}>
+            <option value="personal">Just me</option>
+            {printers.map((printer) => (
+              <option key={printer.id} value={printer.id}>
+                Everyone at {printer.name}
+              </option>
+            ))}
+          </Choice>
+          <Button type="submit" disabled={pending || !name.trim()}>
+            Create list
+          </Button>
+          {feedback}
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -140,7 +156,8 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
       return;
     }
     const now = new Date().toISOString();
-    const shown = added.map((task, index) => ({ ...task, id: `adding-${index}`, completed: false, createdAt: now }));
+    // Tasks from two quick adds are on screen together before either is saved, so each needs its own key.
+    const shown = added.map((task) => ({ ...task, id: `adding-${crypto.randomUUID()}`, completed: false, createdAt: now }));
     save({ kind: "add", tasks: shown }, () => addTodoTasksAction(list.id, added));
     if (filter && added.some((task) => task.tag !== filter)) setSelectedTag("");
     setDraft("");

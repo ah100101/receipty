@@ -134,6 +134,13 @@
       "when": 1796235698620,
       "tag": "0018_design-status",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796239668811,
+      "tag": "0019_design-photos",
+      "breakpoints": true
     }
   ]
 }

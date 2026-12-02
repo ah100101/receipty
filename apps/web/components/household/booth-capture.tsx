@@ -74,7 +74,7 @@ export function BoothCapture({
     try {
       const shots = await Promise.all(
         captured.map(async (frame) => {
-          const mediaId = await uploadPhoto(await (await fetch(frame.src)).blob());
+          const mediaId = await uploadPhoto(await (await fetch(frame.src)).blob(), "photo");
           // A clip that cannot be kept leaves its photo, which still prints.
           const clipMediaId = frame.motion ? await uploadClip(frame.motion, mediaId) : null;
           return { mediaId, clipMediaId };

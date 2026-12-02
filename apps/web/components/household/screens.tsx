@@ -4,14 +4,14 @@ import { cache, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, exists } from "drizzle-orm";
 import { Cable, ChevronRight, KeyRound } from "lucide-react";
-import { Avatar, PrinterHero } from "./identity";
+import { ClockTime } from "./clock-time";
+import { Avatar, PrinterHero, PrinterTile } from "./identity";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";
 import { householdPasskey, householdUser, printerMember } from "@/db/schema";
 import { database } from "@/lib/database";
 import { fullModeEnabled, mcpEndpoint, printerHomePath, serviceOrigin } from "@/lib/environment";
-import { memberGroups } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
 import { lookupClaim, uuidPattern } from "@/lib/household/store";
@@ -22,14 +22,16 @@ import { AgentChat } from "./agent-chat";
 import { DeliveryWords, PrinterStatusWords } from "./delivery-words";
 import { Disclosure } from "./disclosure";
 import {
-  AccountControls,
+  AddPasskeyButton,
   ClaimForm,
   CopyButton,
   McpConnectionConsentForm,
   MemberControls,
   PasskeySignIn,
   PrinterConnectionList,
+  ProfileForm,
   ScriptTokenControls,
+  SignOutButton,
 } from "./household-controls";
 import { TitledContent, type BackLinkTarget } from "./page-frame";
 import { PaperSlip } from "./paper-slip";
@@ -262,7 +264,7 @@ export async function PrinterSettingsContent({ address }: { address: PrinterAddr
   const [names, members] = await Promise.all([
     otherPrinterNames(session.user.id, id),
     database()
-      .select({ name: householdUser.name, id: householdUser.id })
+      .select({ name: householdUser.name, id: householdUser.id, photoMediaId: householdUser.image })
       .from(printerMember)
       .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
       .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
@@ -288,7 +290,7 @@ export async function PrinterSettingsContent({ address }: { address: PrinterAddr
         >
           {members.map((member) => (
             <div className="row" key={member.id}>
-              <Avatar color={printer.color} name={member.name} />
+              <Avatar color={printer.color} name={member.name} photoMediaId={member.photoMediaId} />
               {member.name}
               {member.id === session.user.id ? " (you)" : ""}
             </div>
@@ -416,58 +418,50 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
 export async function AccountContent() {
   const session = await householdSession();
   if (!session) redirect("/");
-  const [printers, groups, keys] = await Promise.all([
+  const [printers, passkeys] = await Promise.all([
     memberPrinters(session.user.id),
-    fullModeEnabled() ? memberGroups(session.user.id) : [],
     database()
-      .select({ id: householdPasskey.id })
+      .select({ id: householdPasskey.id, createdAt: householdPasskey.createdAt })
       .from(householdPasskey)
-      .where(eq(householdPasskey.userId, session.user.id)),
+      .where(eq(householdPasskey.userId, session.user.id))
+      .orderBy(householdPasskey.createdAt),
   ]);
   return (
-    <div className="content stack">
-      <section className="stack">
-        <h2>Your printers</h2>
-        {printers.length ? (
-          printers.map((p) => (
-            <Link key={p.id} className="text-link" href={"/printers/" + p.id + "/console"}>
-              {p.name}
-            </Link>
-          ))
-        ) : (
-          <p>Scan a claim slip or a member invitation to join a printer.</p>
-        )}
-      </section>
-      {fullModeEnabled() && (
-        <section className="stack">
-          <h2>Your groups</h2>
-          {groups.map((group) => (
-            <Link key={group.id} className="text-link" href={"/groups/" + group.id}>
-              {group.name}
+    <div className="content account-content">
+      <ProfileForm
+        name={session.user.name}
+        photoMediaId={session.user.image ?? null}
+        color={printers[0]?.color}
+        photosAllowed={fullModeEnabled()}
+      />
+      <div className="workspace-aside settings-sections">
+        <section className="account-section">
+          <h2>Passkeys</h2>
+          {passkeys.map((passkey) => (
+            <div key={passkey.id} className="row">
+              <KeyRound size={18} aria-hidden="true" />
+              <span>
+                Passkey added <ClockTime instant={passkey.createdAt} form="feed" />
+              </span>
+            </div>
+          ))}
+          <AddPasskeyButton name={session.user.name} />
+        </section>
+        <section className="account-section">
+          <h2>Your printers</h2>
+          {printers.map((printer) => (
+            <Link key={printer.id} className="settings-link" href={`/printers/${printer.id}/settings`}>
+              <PrinterTile printer={printer} />
+              <span className="font-printer">{printer.name}</span>
+              <ChevronRight aria-hidden="true" />
             </Link>
           ))}
-          {printers.length > 0 && (
-            <Link className="text-link" href="/groups/new">
-              Create or join a group
-            </Link>
-          )}
+          {!printers.length && <p>Scan a claim slip or a member invitation to join a printer.</p>}
         </section>
-      )}
-      {fullModeEnabled() && (
-        <section className="stack">
-          <h2>To-do</h2>
-          <Link className="text-link" href="/todo">
-            Your lists
-          </Link>
-        </section>
-      )}
-      <section className="stack">
-        <h2>Passkeys</h2>
-        <p>
-          {keys.length} {keys.length === 1 ? "passkey" : "passkeys"} saved
-        </p>
-        <AccountControls name={session.user.name} />
-      </section>
+      </div>
+      <div className="account-exit">
+        <SignOutButton />
+      </div>
     </div>
   );
 }

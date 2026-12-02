@@ -7,6 +7,9 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { Copy, KeyRound, LogOut, Plus, Printer } from "lucide-react";
 import { Choice, Confirm } from "./common";
 import { Disclosure } from "./disclosure";
+import { Avatar } from "./identity";
+import { uploadPhoto } from "./photo-file";
+import { PhotoPicker } from "./photo-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,7 +18,9 @@ import {
   openStartPage,
   prepareSignup,
   printMemberInvite,
+  saveProfileAction,
 } from "@/lib/household/actions";
+import { maximumDisplayNameCharacters } from "@/lib/household/display-name";
 import {
   approveMcpConnectionAction,
   createScriptTokenAction,
@@ -140,7 +145,7 @@ export function ClaimForm({
             autoComplete="nickname"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            maxLength={80}
+            maxLength={maximumDisplayNameCharacters}
             required
           />
         </label>
@@ -227,30 +232,113 @@ export function MemberControls({
   );
 }
 
-export function AccountControls({ name }: { name: string }) {
+/**
+ * The person's display name and, in full mode, their photo. A chosen photo is stored at once and
+ * becomes theirs when saved.
+ */
+export function ProfileForm({
+  name,
+  photoMediaId,
+  color,
+  photosAllowed,
+}: {
+  name: string;
+  photoMediaId: string | null;
+  color: string | undefined;
+  photosAllowed: boolean;
+}) {
+  const { pending, run, feedback } = useOperation();
+  const [draftName, setDraftName] = useState(name);
+  const [chosenPhotoMediaId, setChosenPhotoMediaId] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const changed = draftName.trim() !== name || chosenPhotoMediaId !== null;
+  return (
+    <form
+      className="profile-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        run(async () => {
+          setSaved(false);
+          if (!(await saveProfileAction(draftName, chosenPhotoMediaId))) throw new Error("Could not save your profile.");
+          setChosenPhotoMediaId(null);
+          setSaved(true);
+        });
+      }}
+    >
+      {photosAllowed && (
+        <PhotoPicker
+          label="Change profile photo"
+          disabled={pending}
+          onFile={(photo) =>
+            run(async () => {
+              setSaved(false);
+              setChosenPhotoMediaId(await uploadPhoto(photo, "profile"));
+            })
+          }
+        >
+          <Avatar name={draftName.trim() || name} color={color} photoMediaId={chosenPhotoMediaId ?? photoMediaId} />
+        </PhotoPicker>
+      )}
+      <label className="field">
+        Display name
+        <Input
+          name="displayName"
+          autoComplete="nickname"
+          required
+          maxLength={maximumDisplayNameCharacters}
+          value={draftName}
+          onChange={(event) => setDraftName(event.target.value)}
+        />
+      </label>
+      <Button type="submit" disabled={pending || !draftName.trim() || !changed}>
+        Save profile
+      </Button>
+      {saved && (
+        <p className="text-meta" role="status">
+          Profile saved
+        </p>
+      )}
+      {feedback}
+    </form>
+  );
+}
+
+export function AddPasskeyButton({ name }: { name: string }) {
   const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [added, setAdded] = useState(false);
+  // The block keeps the button its own width in the section's grid.
   return (
-    <div className="stack">
+    <>
+      <div>
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              setAdded(false);
+              check(await auth.passkey.addPasskey({ name }));
+              setAdded(true);
+              router.refresh();
+            })
+          }
+        >
+          <Plus aria-hidden />
+          Add passkey
+        </Button>
+      </div>
+      {added && <p role="status">Passkey added.</p>}
+      {feedback}
+    </>
+  );
+}
+
+export function SignOutButton() {
+  const { pending, run, feedback } = useOperation();
+  return (
+    <>
       <Button
         variant="outline"
-        disabled={pending}
-        onClick={() =>
-          run(async () => {
-            setAdded(false);
-            check(await auth.passkey.addPasskey({ name }));
-            setAdded(true);
-            router.refresh();
-          })
-        }
-      >
-        <Plus aria-hidden />
-        Add a passkey
-      </Button>
-      {added && <p role="status">Passkey added.</p>}
-      <Button
-        variant="ghost"
         disabled={pending}
         onClick={() =>
           run(async () => {
@@ -264,7 +352,7 @@ export function AccountControls({ name }: { name: string }) {
         Sign out
       </Button>
       {feedback}
-    </div>
+    </>
   );
 }
 

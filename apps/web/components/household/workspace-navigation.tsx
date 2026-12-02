@@ -11,6 +11,7 @@ export async function WorkspaceNavigation({ placement }: { placement: "sidebar" 
     <Navigation
       placement={placement}
       personName={session.user.name}
+      personPhotoMediaId={session.user.image ?? null}
       serviceMode={!fullModeEnabled()}
       navigation={await readWorkspaceNavigation(session.user.id)}
     />

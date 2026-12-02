@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { del, get, put } from "@vercel/blob";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { del, get, put, setTtl } from "@vercel/blob";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import sharp from "sharp";
 import { media } from "@/db/schema";
-import { database } from "@/lib/database";
+import { database, type DatabaseTransaction } from "@/lib/database";
 import type { PrintElement } from "@/lib/print/document";
 
-// Photos and short clips people take. Each file lives in the private Vercel Blob store connected
-// to this environment, under the environment's folder, named by its media ID. Production has its own
-// store; previews and development share one. Blob deletes a file a day after its 30 days are up,
-// and every read here checks the expiry itself, so nothing is served after 30 days.
+// Photos and short clips people take, and the photos people choose for themselves and their groups.
+// Each file lives in the private Vercel Blob store connected to this environment, under the
+// environment's folder, named by its media ID. Production has its own store; previews and
+// development share one. Blob deletes a file a day after its 30 days are up, and every read here
+// checks the expiry itself, so nothing is served after 30 days. A person's or a group's photo in use
+// has no expiry, in the database or in Blob, until it is replaced.
 
 export const mediaLifetimeDays = 30;
 /** Photos arrive already shrunk by the browser, well under the 1 MB limit of a server action. */
@@ -21,8 +23,19 @@ function mediaPathname(mediaId: string) {
   return `${process.env.VERCEL_ENV ?? "development"}/media/${mediaId}`;
 }
 
+/** Media still kept: unexpired, or a photo in use as a person's or a group's picture. */
+export const mediaKept = or(isNull(media.expiresAt), gt(media.expiresAt, sql`now()`));
+
+/** What a photo is for: `photo` to send or print, `profile` for the person, `group` for one of their groups. */
+export type PhotoKind = "photo" | "profile" | "group";
+export type PictureKind = Exclude<PhotoKind, "photo">;
+
+export function isPhotoKind(value: unknown): value is PhotoKind {
+  return value === "photo" || value === "profile" || value === "group";
+}
+
 /** Stores a photo as a JPEG without its metadata, such as where it was taken. Returns its ID. */
-export async function savePhoto(actor: { userId: string }, upload: Blob): Promise<string | null> {
+export async function savePhoto(actor: { userId: string }, upload: Blob, kind: PhotoKind): Promise<string | null> {
   if (!upload.size || upload.size > maximumUploadBytes || !upload.type.startsWith("image/")) return null;
   const jpeg = await sharp(Buffer.from(await upload.arrayBuffer()))
     .rotate()
@@ -41,7 +54,7 @@ export async function savePhoto(actor: { userId: string }, upload: Blob): Promis
     .values({
       id: mediaId,
       ownerUserId: actor.userId,
-      kind: "photo",
+      kind,
       contentType: "image/jpeg",
       byteSize: jpeg.length,
       expiresAt: sql`now() + make_interval(days => ${mediaLifetimeDays})`,
@@ -107,7 +120,7 @@ export async function ownUnexpiredPhoto(actor: { userId: string }, photo: PhotoC
       and(
         inArray(media.id, photo.clipMediaId ? [photo.mediaId, photo.clipMediaId] : [photo.mediaId]),
         eq(media.ownerUserId, actor.userId),
-        gt(media.expiresAt, sql`now()`),
+        mediaKept,
       ),
     );
   const still = found.find((item) => item.id === photo.mediaId && item.kind === "photo");
@@ -124,7 +137,7 @@ export async function listOwnPhotos(actor: { userId: string }): Promise<OwnPhoto
     .select({ mediaId: media.id, clipMediaId: clip.id, createdAt: media.createdAt })
     .from(media)
     .leftJoin(clip, eq(clip.clipOfMediaId, media.id))
-    .where(and(eq(media.ownerUserId, actor.userId), eq(media.kind, "photo"), gt(media.expiresAt, sql`now()`)))
+    .where(and(eq(media.ownerUserId, actor.userId), eq(media.kind, "photo"), mediaKept))
     .orderBy(desc(media.createdAt))
     .limit(24);
 }
@@ -153,4 +166,32 @@ export async function mediaFileResponse(mediaId: string): Promise<Response> {
 /** Deletes the files for media rows that are already gone, such as an early delete by their owner. */
 export async function deleteMediaFiles(mediaIds: string[]) {
   if (mediaIds.length) await del(mediaIds.map(mediaPathname));
+}
+
+/**
+ * In the caller's transaction, before it saves a reference to the photo: locks the person's own
+ * unexpired upload of that kind. False when the photo is not one.
+ */
+export async function lockUploadedPicture(
+  transaction: DatabaseTransaction,
+  actor: { userId: string },
+  mediaId: string,
+  kind: PictureKind,
+): Promise<boolean> {
+  const [upload] = await transaction
+    .select({ id: media.id })
+    .from(media)
+    .where(and(eq(media.id, mediaId), eq(media.ownerUserId, actor.userId), eq(media.kind, kind), gt(media.expiresAt, sql`now()`)))
+    .for("update");
+  return Boolean(upload);
+}
+
+/**
+ * Last in the caller's transaction, after it saved the reference and deleted the row of the photo it
+ * replaced: keeps the photo until it is replaced in turn. Clearing Blob's expiry comes last, so a
+ * failure there undoes the swap. Delete the replaced file with deleteMediaFiles after the commit.
+ */
+export async function keepPicture(transaction: DatabaseTransaction, mediaId: string) {
+  await transaction.update(media).set({ expiresAt: null }).where(eq(media.id, mediaId));
+  await setTtl(mediaPathname(mediaId), { ttlDays: null });
 }

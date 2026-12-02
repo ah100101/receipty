@@ -177,6 +177,7 @@ export type FeedDelivery = { printer: { id: string; name: string; icon: string; 
 export type FeedMessage = {
   id: string;
   senderName: string;
+  senderPhotoMediaId: string | null;
   /** The sender's printer in this group. Null once that printer has left. */
   senderPrinter: { icon: string; color: string } | null;
   addressedToName: string | null;
@@ -268,6 +269,7 @@ export async function listFeed(
       id: message.id,
       senderUserId: message.senderUserId,
       senderName: householdUser.name,
+      senderPhotoMediaId: householdUser.image,
       addressedToUserId: message.addressedToUserId,
       body: message.body,
       createdAt: message.createdAt,
@@ -345,6 +347,7 @@ export async function listFeed(
     return {
       id: entry.id,
       senderName: entry.senderName,
+      senderPhotoMediaId: entry.senderPhotoMediaId,
       senderPrinter: senderPrinter ? { icon: senderPrinter.icon, color: senderPrinter.color } : null,
       addressedToName: entry.addressedToUserId ? (people.get(entry.addressedToUserId) ?? "someone who left") : null,
       body: entry.body,

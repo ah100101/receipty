@@ -125,7 +125,7 @@ export function MessageComposer({
                 setNotice("");
                 setUploading(true);
                 try {
-                  setPhotoMediaId(await uploadPhoto(picked));
+                  setPhotoMediaId(await uploadPhoto(picked, "photo"));
                 } catch (error) {
                   setNotice(error instanceof Error ? error.message : "This photo could not be attached.");
                 } finally {

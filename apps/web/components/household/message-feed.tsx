@@ -9,6 +9,7 @@ export type FeedEntry =
       kind: "slip";
       id: string;
       senderName: string;
+      senderPhotoMediaId: string | null;
       senderColor?: string;
       excerpt: string;
       sentAt: Date;
@@ -62,7 +63,7 @@ export function MessageFeed({
                       reader.current?.scrollTo({ top: 0 });
                     }}
                   />
-                  <Avatar name={entry.senderName} color={entry.senderColor} />
+                  <Avatar name={entry.senderName} color={entry.senderColor} photoMediaId={entry.senderPhotoMediaId} />
                   <span className="history-excerpt">
                     <strong>{entry.senderName}</strong>
                     <span>{entry.excerpt}</span>

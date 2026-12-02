@@ -4,12 +4,14 @@ import {
   groupInvite,
   groupPrinter,
   householdUser,
+  media,
   printerGroup,
   printerMember,
   printerOwnership,
 } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
+import { deleteMediaFiles, keepPicture, lockUploadedPicture } from "@/lib/media/media";
 import type { PrintDocument } from "@/lib/print/document";
 import { queueSlips, renderSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
@@ -24,7 +26,7 @@ export const groupInviteLifetimeDays = [60, 14, 1] as const;
 /** The groups a person takes part in through any of their printers. Pass a group to ask about that one only. */
 export function memberGroups(userId: string, groupId?: string) {
   return database()
-    .selectDistinct({ id: printerGroup.id, name: printerGroup.name })
+    .selectDistinct({ id: printerGroup.id, name: printerGroup.name, imageMediaId: printerGroup.imageMediaId })
     .from(printerGroup)
     .innerJoin(groupPrinter, eq(groupPrinter.groupId, printerGroup.id))
     .innerJoin(
@@ -43,7 +45,7 @@ export type GroupPrinter = {
   color: string;
   /** Set with quiet hours. Null when the household has not set them. */
   timeZone: string | null;
-  members: { userId: string; name: string }[];
+  members: { userId: string; name: string; photoMediaId: string | null }[];
   memberNames: string[];
 };
 
@@ -51,7 +53,7 @@ export type GroupPrinter = {
 export async function readGroup(
   actor: { userId: string },
   groupId: string,
-): Promise<{ id: string; name: string; printers: GroupPrinter[] } | null> {
+): Promise<{ id: string; name: string; imageMediaId: string | null; printers: GroupPrinter[] } | null> {
   const [group] = await memberGroups(actor.userId, groupId);
   if (!group) return null;
   const rows = await database()
@@ -63,6 +65,7 @@ export async function readGroup(
       timeZone: printerOwnership.timeZone,
       memberName: householdUser.name,
       memberUserId: householdUser.id,
+      memberPhotoMediaId: householdUser.image,
     })
     .from(groupPrinter)
     .innerJoin(
@@ -74,20 +77,24 @@ export async function readGroup(
     .where(eq(groupPrinter.groupId, groupId))
     .orderBy(printerOwnership.name, printerOwnership.id, householdUser.name);
   const printers = new Map<string, GroupPrinter>();
-  for (const { memberName, memberUserId, ...printer } of rows) {
+  for (const { memberName, memberUserId, memberPhotoMediaId, ...printer } of rows) {
     const entry = printers.get(printer.id) ?? { ...printer, members: [], memberNames: [] };
-    entry.members.push({ userId: memberUserId, name: memberName });
+    entry.members.push({ userId: memberUserId, name: memberName, photoMediaId: memberPhotoMediaId });
     entry.memberNames.push(memberName);
     printers.set(printer.id, entry);
   }
   return { ...group, printers: [...printers.values()] };
 }
 
-/** Starts a group with one of the person's printers. Null when they are not a member of that printer. */
+/**
+ * Starts a group with one of the person's printers, with the group photo they chose, if any. Null
+ * when they are not a member of that printer, or the photo is not their own unexpired group upload.
+ */
 export async function createGroup(
   actor: { userId: string },
   ownershipPeriodId: string,
   name: string,
+  photoMediaId: string | null,
 ): Promise<string | null> {
   const groupName = name.trim();
   if (!groupName || groupName.length > maximumGroupNameCharacters)
@@ -95,22 +102,50 @@ export async function createGroup(
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   if (!printer) return null;
   return database().transaction(async (transaction) => {
-    const [group] = await transaction.insert(printerGroup).values({ name: groupName }).returning({ id: printerGroup.id });
+    if (photoMediaId && !(await lockUploadedPicture(transaction, actor, photoMediaId, "group"))) return null;
+    const [group] = await transaction
+      .insert(printerGroup)
+      .values({ name: groupName, imageMediaId: photoMediaId })
+      .returning({ id: printerGroup.id });
     await transaction.insert(groupPrinter).values({ groupId: group.id, ownershipPeriodId, joinedAt: sql`now()` });
+    if (photoMediaId) await keepPicture(transaction, photoMediaId);
     return group.id;
   });
 }
 
-/** True when the person is in the group and it was renamed. */
-export async function renameGroup(actor: { userId: string }, groupId: string, name: string): Promise<boolean> {
+/**
+ * Renames the group and, when `photoMediaId` names a new upload of the person's, makes it the group's
+ * photo in place of the last one. False, saving nothing, when they are not in the group or the photo
+ * is not their own unexpired group upload.
+ */
+export async function saveGroupNameAndPhoto(
+  actor: { userId: string },
+  groupId: string,
+  name: string,
+  photoMediaId: string | null,
+): Promise<boolean> {
   const groupName = name.trim();
   if (!groupName || groupName.length > maximumGroupNameCharacters) return false;
-  const renamed = await database()
-    .update(printerGroup)
-    .set({ name: groupName })
-    .where(and(eq(printerGroup.id, groupId), exists(memberGroups(actor.userId, groupId))))
-    .returning({ id: printerGroup.id });
-  return renamed.length === 1;
+  const saved = await database().transaction(async (transaction) => {
+    const [group] = await transaction
+      .select({ imageMediaId: printerGroup.imageMediaId })
+      .from(printerGroup)
+      .where(and(eq(printerGroup.id, groupId), exists(memberGroups(actor.userId, groupId))))
+      .for("update");
+    if (!group) return null;
+    if (!photoMediaId || photoMediaId === group.imageMediaId) {
+      await transaction.update(printerGroup).set({ name: groupName }).where(eq(printerGroup.id, groupId));
+      return { replacedMediaId: null };
+    }
+    if (!(await lockUploadedPicture(transaction, actor, photoMediaId, "group"))) return null;
+    await transaction.update(printerGroup).set({ name: groupName, imageMediaId: photoMediaId }).where(eq(printerGroup.id, groupId));
+    if (group.imageMediaId) await transaction.delete(media).where(eq(media.id, group.imageMediaId));
+    await keepPicture(transaction, photoMediaId);
+    return { replacedMediaId: group.imageMediaId };
+  });
+  if (!saved) return false;
+  if (saved.replacedMediaId) await deleteMediaFiles([saved.replacedMediaId]);
+  return true;
 }
 
 /** Any member of a group can remove any of its printers, their own included. True when one was removed. */
