@@ -201,6 +201,8 @@ These stay inside the design's rules: no confetti, emoji, illustrations or bounc
 
 ## Design gaps fixed instead of copied
 
+On 2026-12-02 the owner confirmed the live screens, these differences and each page's skeleton, from the review sheet linked in PR #2.
+
 - **Motion.** `docs/design.md` asks for two movements the prototype never built:
   - New slips slide down 8 px and fade in over 200 ms.
   - Delivery states cross-fade over 150 ms.
@@ -215,8 +217,6 @@ These stay inside the design's rules: no confetti, emoji, illustrations or bounc
   - Digests are built from real replies.
   - The reply page says "You can reply once" and names the sender, printer and group. The design's "Your final reply" suggests a reply can be changed. It can't.
   - Consent says the agent can read "the status of its own prints", which is all its token allows.
-- **Buttons that wait for words.** Create group, Create list, Create token, Send reply and the claim and join buttons stay disabled until their field has words. The design shows them ready. The server renders them disabled, so a press before the page is ready can't submit the form to the address and lose the slip's code.
-- **Saves that wait for a change.** Group settings' "Save changes" waits for a change, like the design's "Save profile" and the printer's "Save changes".
 - **Review links dropped.** The design's "Review consent" on the connections page and the back arrow on consent opened its fixtures. Consent opens from an agent's sign-in, and Deny is the way out.
 - **Camera.** A printer's camera has no "Print options": it prints only to that printer. "Choose a photo" appears when the device has no camera or the permission was declined, as the build plan says.
 
@@ -300,4 +300,4 @@ Your steps at the end:
 - **USB or paper state on the console.** Firmware work.
 - **Pixel icons on paper.** `docs/design.md` says slips print the sender's icon, but the slip renderer has no icon element yet.
 - **Unread markers.** The design has none.
-- **Photos on replies.** The design's reply page has an optional photo. The build plan's step 6 added photos to slips, the camera and the booth, but not to replies, so replies stay text.
+- **Photos on replies.** The design's reply page has an optional photo. The build plan's step 6 added photos to slips, the camera and the booth, but not to replies, so replies stay text. The owner confirmed this on 2026-12-02.
