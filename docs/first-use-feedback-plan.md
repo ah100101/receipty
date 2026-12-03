@@ -42,3 +42,14 @@ Facts checked in code or on the board are marked **Found**.
 15. **A real camera screen.** "The active camera is a landscape aspect ratio which doesn't match the aspect ratio of when the shot is taken and displayed." It should look like a camera: full height, a normal shutter button. "We need to build a better web camera UI here basically."
 16. **Full-size download.** The camera's slip should carry a QR code for the full photo, which needs storage.
 17. **Booth design.** "Style the photo booth experience to be more in line with our design.md." It came from another app that had different design guidance.
+
+## Research so far (2026-12-02)
+
+Items 12–17 (chat, slips, camera, booth) are not yet researched.
+
+- **Item 6:** **Found:** the board's form saves the Wi-Fi name exactly as typed (`firmware/src/phone_setup.cpp:141-149`). Trimming it needs a firmware rebuild (`scripts/build_firmware.py` into a new `firmware/releases/v0.3`).
+- **Item 7:** **Found:** the claim form's field is labelled "Display name" (`apps/web/components/household/household-controls.tsx:126`).
+- **Item 8:** **Found:** the welcome page's "First slip" section is at `apps/web/components/household/printer-identity-form.tsx:207`.
+- **Item 9:** **Found:** `agent/agent.ts:10` sets `defaultTools: false`, and `agent/instructions.md:11` says "You cannot browse the web". Eve 1.6.0 adds `web_fetch` with `eve add tool/web_fetch` (no key) and `web_search` with `eve add tool/web_search` (Parallel through AI Gateway) (`node_modules/eve/docs/concepts/built-in-tools.md:195-343`). Not yet confirmed: that search works with the agent's dynamic model choice, and whether search spend counts against the printer's monthly allowance.
+- **Item 10:** **Found:** the agent has tools to list to-do lists, add tasks and check them off (`agent/tools/list_todo_lists.ts`, `add_todo_tasks.ts`, `set_todo_task_completed.ts`). It has none to create a list, edit, delete or restore a task, or print a list, though `apps/web/lib/household/todos.ts` has all of those. Nothing in the app renames a list, deletes a list or changes its sharing.
+- **Item 11:** **Found:** slips already support a `qr` element (`apps/web/lib/print/document.ts:27-34`, drawn at `lib/print/render.ts:69-110`), and the instructions use it only for to-do lists (`agent/instructions.md:32`). The booth keepsake page (`/keepsake/{id}#{secret}`, `lib/booth/keepsakes.ts:127-128`) opens by an unguessable link without sign-in. It's the closest existing model for a hidden-answer page and for photo downloads.
