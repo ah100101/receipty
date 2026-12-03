@@ -198,4 +198,22 @@ The fix:
 
 ### After phase 8: chat history (item 18)
 
-Planned once phases 1–8 are built. Today New chat ends the conversation, which lets Eve delete its transcript, so earlier chats cannot come back. Keeping and listing them is its own design: where transcripts live, for how long, and how the list looks beside the chat. Its plan comes to the owner before any building.
+Planned on 2026-12-03, after phases 1–8. Not built until the owner decides the two questions below.
+
+**Why earlier chats are gone:**
+- New chat calls Eve's `end()`. Outside development, Eve requests deletion of a private session's stored data when it ends (`agent-config.md`, "Run data retention").
+- A session left open completes after 30 idle days and is deleted the same way.
+- The app keeps only the current session ID per person and printer (`agent_thread`).
+
+**Eve's documented approach:** the app saves the transcript itself: "Save events separately when your application renders chat history" (`guides/client/continuations.mdx`). To pick an old chat back up, Eve starts a new session from stored history (`channels/eve.mdx`, "Start from prior history").
+
+**The plan (about 5 hours):**
+1. **Keep each chat.** New tables `agent_chat` (person, printer, Eve session, title, started, last active) and `agent_chat_entry` (the person's words, Eve's reply in Markdown, and the slips it printed, by print job ID). A `turn.settled` hook posts each finished turn to a new `/api/agent/chat-turns` route. Tool steps and search results are not kept. A chat is private to the person, like the chat itself.
+2. **A Chats button beside New chat.** It opens a sheet that lists earlier chats with this printer, newest first. Each row shows the chat's first words and its date.
+3. **Open an old chat.** It shows the chat as it was, with its slips folded. Continue starts a new Eve session from that transcript.
+4. **Delete a chat** from the list.
+5. Local check, then one commit.
+
+**Questions for the owner:**
+- How long are chats kept: until deleted, 90 days, or 30 days like photos?
+- Can an old chat be continued, or only read?
