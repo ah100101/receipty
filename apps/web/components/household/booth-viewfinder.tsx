@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Aperture, Camera, Flame, Heart, LoaderCircle, SwitchCamera, Zap } from "lucide-react";
+import { Aperture, Flame, Heart, LoaderCircle, SwitchCamera, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { drawSquarePhoto, startMotion, type BoothFrame } from "@/lib/booth/film";
 import type { startLiveProps } from "@/lib/booth/live-props";
 import styles from "./booth.module.css";
@@ -306,20 +307,12 @@ export function BoothViewfinder({
             aria-busy={loadingProps || undefined}
           >
             {loadingProps && <LoaderCircle className="pending-spinner" aria-hidden="true" />}
-            Silly <span aria-hidden="true">✳</span>
+            Silly
           </button>
         </fieldset>
       </div>
       <div className={styles.stage}>
-        <span className={styles.spark} aria-hidden="true">
-          ✳
-        </span>
-        <span className={styles.star} aria-hidden="true">
-          ✦
-        </span>
-        <div className={styles.card}>
-          <span className={styles.tape} aria-hidden="true" />
-          <div className={styles.window}>
+        <div className={styles.window}>
             <video
               autoPlay
               playsInline
@@ -355,7 +348,8 @@ export function BoothViewfinder({
                 </span>
                 <div className={styles.recovery}>
                   {camera === "failed" && (
-                    <button
+                    <Button
+                      variant="outline"
                       onClick={() => {
                         setCamera("starting");
                         setError("");
@@ -363,9 +357,10 @@ export function BoothViewfinder({
                       }}
                     >
                       Try camera again
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
+                    variant="ghost"
                     onClick={() => {
                       release();
                       setCamera("sample");
@@ -373,7 +368,7 @@ export function BoothViewfinder({
                     }}
                   >
                     Use sample frames
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -398,31 +393,19 @@ export function BoothViewfinder({
             </div>
             {tick !== null && (
               <strong className={styles.number} aria-hidden="true">
-                {tick}
+                <span>{tick}</span>
               </strong>
             )}
             {flash && <div className={styles.flash} aria-hidden="true" />}
-          </div>
-          <div className={styles.flowers} aria-hidden="true">
-            ✿ ✿
-          </div>
         </div>
       </div>
+      {/* The camera's bar: the switch to the other camera, the shutter, then the print options. */}
       <div className={styles.controls}>
-        <div inert={shooting}>{settings}</div>
-        <button
-          type="button"
-          className={styles.shutter}
-          onClick={shoot}
-          aria-label="Take 3 shots"
-          disabled={!hasPicture || loadingProps || !hasPrinters || shooting}
-        >
-          <Camera size={26} aria-hidden="true" />
-        </button>
         <div>
           {camera === "live" && otherCamera && (
-            <button
-              className={styles.flip}
+            <Button
+              variant="outline"
+              size="icon-lg"
               disabled={shooting}
               onClick={() => {
                 setCamera("starting");
@@ -431,10 +414,19 @@ export function BoothViewfinder({
               }}
               aria-label="Switch camera"
             >
-              <SwitchCamera />
-            </button>
+              <SwitchCamera aria-hidden="true" />
+            </Button>
           )}
         </div>
+        <button
+          type="button"
+          className="shutter"
+          onClick={shoot}
+          aria-label="Take 3 shots"
+          aria-busy={shooting}
+          disabled={!hasPicture || loadingProps || !hasPrinters || shooting}
+        />
+        <div inert={shooting}>{settings}</div>
       </div>
       <p className={styles.hint} role="status">
         {hasPicture && error

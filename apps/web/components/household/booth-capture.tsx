@@ -95,11 +95,11 @@ export function BoothCapture({
 
   const settings = (
     <Dialog>
-      <DialogTrigger render={<Button variant="ghost" size="icon" title="Print settings" aria-label="Print settings" />}>
+      <DialogTrigger render={<Button variant="outline" size="icon-lg" aria-label={`Print options: ${summary}`} />}>
         <SlidersHorizontal aria-hidden="true" />
       </DialogTrigger>
       <DialogContent className="print-options-dialog" showCloseButton={false}>
-        <DialogTitle>Print settings</DialogTitle>
+        <DialogTitle>Print options</DialogTitle>
         <div className="print-settings-fields">
           {place.kind === "group" && place.people.length > 0 && (
             <Choice label="Recipients" value={personId} onChange={setPersonId}>
@@ -147,17 +147,11 @@ export function BoothCapture({
     );
   const contactSheet = (
     <div className={boothStyle.contact} role="group" aria-label="Your three photos">
-      <div>
-        {frames.map((frame) => (
-          <img key={frame.description} alt={frame.description} src={frame.src} width={240} height={240} />
-        ))}
-      </div>
-      <div className={boothStyle.flowers} aria-hidden="true">
-        ✿ ✿
-      </div>
+      {frames.map((frame) => (
+        <img key={frame.description} alt={frame.description} src={frame.src} width={240} height={240} />
+      ))}
     </div>
   );
-  // The finish class carries the booth's paper colours, which the contact sheet uses.
   return (
     <div className={boothStyle.finish}>
       {stopped ? (

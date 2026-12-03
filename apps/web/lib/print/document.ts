@@ -259,4 +259,11 @@ export type PhotoElement = {
   fullSizeLink?: true;
 };
 export type PrintElement = CatalogElement | PhotoElement;
-export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements"> & { elements: PrintElement[] };
+/**
+ * A document as the app keeps it. Only the app composes the `strip` theme, for a booth strip, whose
+ * square photos the feed shows square. Paper prints both themes alike.
+ */
+export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements" | "theme"> & {
+  theme: "message" | "strip";
+  elements: PrintElement[];
+};

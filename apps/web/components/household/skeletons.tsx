@@ -666,46 +666,32 @@ export function BoothSkeleton() {
             <legend className="sr-only">Photo style</legend>
             <button type="button" {...blankControl}>Nice</button>
             <button type="button" {...blankControl}>
-              Silly <span>✳</span>
+              Silly
             </button>
           </fieldset>
         </div>
         <div className={boothStyles.stage}>
-          <span className={boothStyles.spark} aria-hidden="true">
-            ✳
-          </span>
-          <span className={boothStyles.star} aria-hidden="true">
-            ✦
-          </span>
-          <div className={boothStyles.card}>
-            <span className={boothStyles.tape} aria-hidden="true" />
-            <div className={boothStyles.window}>
-              <div className={boothStyles.placeholder}>
-                <Aperture size={46} strokeWidth={1.2} aria-hidden="true" />
-                <p>Come as you are.</p>
-                <span>Allow your camera to join.</span>
-                <div className={boothStyles.recovery}>
-                  <button type="button" {...blankControl}>
-                    Use sample frames
-                  </button>
-                </div>
+          <div className={boothStyles.window}>
+            <div className={boothStyles.placeholder}>
+              <Aperture size={46} strokeWidth={1.2} aria-hidden="true" />
+              <p>Come as you are.</p>
+              <span>Allow your camera to join.</span>
+              <div className={boothStyles.recovery}>
+                <Button variant="ghost" {...blankControl}>
+                  Use sample frames
+                </Button>
               </div>
-            </div>
-            <div className={boothStyles.flowers} aria-hidden="true">
-              ✿ ✿
             </div>
           </div>
         </div>
         <div className={boothStyles.controls}>
+          <div />
+          <button type="button" className="shutter" {...blankControl} />
           <div>
-            <Button variant="ghost" size="icon" {...blankControl}>
+            <Button variant="outline" size="icon-lg" {...blankControl}>
               <SlidersHorizontal />
             </Button>
           </div>
-          <button type="button" className={boothStyles.shutter} {...blankControl}>
-            <Camera size={26} aria-hidden="true" />
-          </button>
-          <div />
         </div>
         <p className={boothStyles.hint}>
           <TextPlaceholder width="10em" />

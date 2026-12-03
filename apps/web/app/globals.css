@@ -1134,6 +1134,9 @@ progress {
 }
 .shutter:disabled {
   background: var(--paper-deep);
+  cursor: not-allowed;
+}
+.shutter[aria-busy="true"] {
   cursor: progress;
 }
 .camera-actions {
@@ -2095,7 +2098,9 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
 .history-index {
   display: none;
 }
-.feed-workspace,
+.feed-workspace {
+  display: contents;
+}
 
 @media (min-width: 1024px) {
   .app-shell {

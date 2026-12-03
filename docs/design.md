@@ -228,7 +228,12 @@ This is the default ending for any flow that produces something to print: Photo 
 
 ### Photo Booth
 
-Keep the shared back link and menu around the booth. Inside, follow the local Out of Character camera station. Place Roast / Compliment and Nice / Silly above a square, taped butter-paper frame on a dotted sage stage. Put the terracotta shutter at thumb height with print settings beside it. Mirror only the front-facing preview. One press counts down three poses, with a shorter countdown after the first. Respect reduced motion when flashing the shutter.
+Keep the shared back link and menu around the booth. Inside, use the app's own tokens, type roles and controls, with no decoration of its own:
+
+- Roast / Compliment and Nice / Silly are pill-shaped pairs above the viewfinder. The chosen option fills with the printer colour.
+- The viewfinder is a square with the card radius on the page background.
+- Under it sits the camera's bar: the switch to the other camera, the camera's round shutter at thumb height, and the same Print options button and dialog as the camera.
+- Mirror only the front-facing preview. One press counts down three poses, with a shorter countdown after the first. The count is white on an ink disc. Respect reduced motion when flashing the shutter.
 
 Show the three photographs together during the print countdown. Reveal captions on the delivered strip and its color keepsake. Use the same square crop for the preview, silent clips, paper and download. The print settings and party copies follow the destination the photographer opened.
 

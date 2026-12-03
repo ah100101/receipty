@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Camera as CameraIcon, SlidersHorizontal, SwitchCamera } from "lucide-react";
 import { Choice, StatusLine } from "./common";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@/lib/household/message-audience";
 import { printPhotoAction } from "@/lib/media/media-actions";
@@ -215,19 +215,19 @@ export function CameraCapture({
       <DialogTrigger render={<Button variant="outline" size="icon-lg" aria-label={`Print options: ${destinationName}`} />}>
         <SlidersHorizontal aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent className="form-dialog">
+      <DialogContent className="print-options-dialog" showCloseButton={false}>
         <DialogTitle>Print options</DialogTitle>
-        <Choice label="Recipients" value={personId} onChange={setPersonId}>
-          <option value="">Everyone in {destination.groupName}</option>
-          {destination.people.map((candidate) => (
-            <option key={candidate.userId} value={candidate.userId}>
-              {candidate.name}
-            </option>
-          ))}
-        </Choice>
-        <DialogFooter>
-          <DialogClose render={<Button />}>Done</DialogClose>
-        </DialogFooter>
+        <div className="print-settings-fields">
+          <Choice label="Recipients" value={personId} onChange={setPersonId}>
+            <option value="">Everyone in {destination.groupName}</option>
+            {destination.people.map((candidate) => (
+              <option key={candidate.userId} value={candidate.userId}>
+                {candidate.name}
+              </option>
+            ))}
+          </Choice>
+        </div>
+        <DialogClose render={<Button />}>Done</DialogClose>
       </DialogContent>
     </Dialog>
   );

@@ -35,7 +35,7 @@ const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
 function stripDocument(title: string, mood: string, shots: PhotoChoice[], captions: string[] | null, link: string): PrintDocument {
   return {
     version: 1,
-    theme: "message",
+    theme: "strip",
     elements: [
       { type: "heading", text: title },
       { type: "caption", text: mood },

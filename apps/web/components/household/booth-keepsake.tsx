@@ -14,7 +14,7 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("This browser could not prepare a photo download.");
   const theme = getComputedStyle(surface);
-  const captionFont = "italic 26px " + theme.getPropertyValue("--booth-seriffont");
+  const captionFont = "26px " + theme.getPropertyValue("--screen-family");
   context.font = captionFont;
   const captions = moments.map(({ caption }) => {
     const lines: string[] = [];
@@ -28,8 +28,8 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   });
   const margin = 24,
     photoSize = 528;
-  canvas.height = margin + moments.length * (photoSize + margin) + captions.flat().length * 34 + 40;
-  context.fillStyle = theme.getPropertyValue("--booth-butter");
+  canvas.height = margin + moments.length * (photoSize + margin) + captions.flat().length * 34;
+  context.fillStyle = theme.getPropertyValue("--slip");
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.textAlign = "center";
   context.font = captionFont;
@@ -51,15 +51,13 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
       photoSize,
     );
     y += photoSize;
-    context.fillStyle = theme.getPropertyValue("--booth-ink");
+    context.fillStyle = theme.getPropertyValue("--ink");
     for (const line of captions[index]) {
       y += 34;
       context.fillText(line, 288, y);
     }
     y += margin;
   }
-  context.fillStyle = theme.getPropertyValue("--booth-rust");
-  context.fillText("✿ ✿", 288, y + 14);
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       (result) => (result ? resolve(result) : reject(new Error("Could not export the photos."))),
@@ -151,9 +149,6 @@ export function BoothKeepsake({
             {moment.caption && <figcaption>{moment.caption}</figcaption>}
           </figure>
         ))}
-        <div className={styles.flowers} aria-hidden="true">
-          ✿ ✿
-        </div>
       </div>
       {error && (
         <p className="error" role="alert">
@@ -190,9 +185,6 @@ export function KeepsakeSkeleton() {
             </figcaption>
           </figure>
         ))}
-        <div className={styles.flowers} aria-hidden="true">
-          ✿ ✿
-        </div>
       </div>
       <p className="text-meta">
         <TextPlaceholder width="14em" />

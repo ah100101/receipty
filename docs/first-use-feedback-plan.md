@@ -192,6 +192,10 @@ The fix:
   - the same Print options disclosure as the camera.
 - **`docs/design.md:224`** ("follow the local Out of Character camera station") is rewritten.
 
+**As built (2026-12-03):**
+- The booth and the camera share one shutter and one Print options dialog.
+- Booth strips use the square-photo `strip` theme, so the feed shows their photos square now that camera photos are 3:4. Strips printed before this change keep the `message` theme and show cropped to 3:4.
+
 ### After phase 8: chat history (item 18)
 
 Planned once phases 1–8 are built. Today New chat ends the conversation, which lets Eve delete its transcript, so earlier chats cannot come back. Keeping and listing them is its own design: where transcripts live, for how long, and how the list looks beside the chat. Its plan comes to the owner before any building.
