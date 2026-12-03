@@ -54,10 +54,7 @@ Facts checked in code or on the board are marked **Found**.
 - **Web search (2026-12-03):** both web tools are on. Each search counts against the printer's monthly AI allowance.
 - **Order (2026-12-03):** phases 1–8 as below.
 - **Accounts (2026-12-03):** there are no self-serve sign-ups. An account comes only from a claim slip or an invite.
-
-## Still open
-
-- **Who can open a slip's QR page.** The owner leans towards an existing account by default, with public pages only sometimes. This is being discussed; phases 4 and 7 wait for the answer.
+- **Slip QR pages (2026-12-03):** a slip's QR page opens only for people who can already see that slip in the app: members of the printer it printed on, or of the group it was sent to. Anyone signed out signs in first. The link holds only the slip's ID, with no secret. The booth strip's 48-hour guest view stays the one exception.
 
 ## Plan
 
@@ -102,9 +99,8 @@ After this phase, a reflash and a 30-second hold end the same way: the Wi-Fi sli
 ### Phase 4: slip links (item 11, about 3 hours)
 
 - **A new slip element, "hidden".** The agent writes `{ type: "hidden", label: "Scan for the answer", message: "…" }`.
-  - When the slip prints, the print service stores the message and prints a QR code for `receipty.sh/s/{id}#{secret}`.
-  - The secret stays in the link's fragment, and only its hash is stored, as with keepsakes (`lib/booth/keepsakes.ts:127`).
-  - Only someone signed in to a Receipty account can open the page. Anyone else signs in first, then lands on it. After 30 days it says the link has expired.
+  - When the slip prints, the print service stores the message with the slip and prints a QR code for `receipty.sh/s/{slipId}`.
+  - The page opens only for people who can see that slip in the app. Anyone signed out signs in first, then lands on it. Anyone else is told the slip isn't theirs to open.
 - **The agent never repeats the hidden message in the chat,** and the chat preview shows the QR code, not the answer.
 - **Instructions:** a new section teaches the agent when to hide something: puzzle answers, riddles, surprises, a link to a long text.
 - **Photos reuse this page in phase 7.**
@@ -169,7 +165,7 @@ It's also 0.x and changes often. So the catalog idea is built into Receipty's ow
 The fix:
 - **Full-height camera screen.** A portrait 3:4 viewfinder, a round shutter centred at the bottom, a switch for the front or back camera, and the print options beside the shutter. What you see is what's saved, printed and shown: one 3:4 crop, mirrored only on screen for the front camera.
 - **Full size kept.** The original goes to private Blob at up to 4096 px on the long side, for 30 days, beside today's 1280 px working copy.
-- **The camera slip carries a QR code** to the phase 4 page. It shows the photo with a Download button to anyone signed in to a Receipty account, for 30 days.
+- **The camera slip carries a QR code** to the phase 4 page. For 30 days it shows the photo with a Download button to the people who can see that slip.
 
 ### Phase 8: the booth in Receipty's design (item 17, about 3 hours)
 
