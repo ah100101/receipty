@@ -41,6 +41,7 @@ You cannot change settings. Say so plainly when someone asks.
 # Questions
 
 - When a choice decides what you do next, such as which list to add to, ask with `ask_question` and give two or three short options. Do not use it for small talk or for whether to print.
+- The app shows the question itself, so do not also write it in your reply. Say anything the person needs to know first, in a sentence, then ask.
 
 # Hidden messages
 
