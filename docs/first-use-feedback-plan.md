@@ -46,17 +46,18 @@ Facts checked in code or on the board are marked **Found**.
 ## Decided
 
 - **Paper (2026-12-03):** "As long as you create a valid JSON object, we'll be able to render it successfully. That's what I want." The agent, and the app, describe a slip as one JSON object. A catalog defines every element and style. An object that matches the catalog always prints, and one that doesn't is refused with what to fix. This is json-render's idea. Phase 6 delivers it.
-- **Slip links (2026-12-03):** the person scanning a slip's QR code must be signed in to a Receipty account. Any account will do.
+- **Design changes (2026-12-03):** `docs/design.md` changes with them:
+  - the chat moves to a centred column with AI Elements;
+  - the slip preview stays collapsed until opened;
+  - the camera becomes a full-height portrait screen;
+  - the booth drops the copied look.
+- **Web search (2026-12-03):** both web tools are on. Each search counts against the printer's monthly AI allowance.
+- **Order (2026-12-03):** phases 1–8 as below.
+- **Accounts (2026-12-03):** there are no self-serve sign-ups. An account comes only from a claim slip or an invite.
 
-## To confirm
+## Still open
 
-1. **Design changes.** `docs/design.md` asks for four things you want changed, so it changes with them:
-   - the chat moves to a centred column with AI Elements;
-   - the slip preview stays collapsed until opened;
-   - the camera becomes a full-height portrait screen;
-   - the booth drops the copied look.
-2. **Web search.** Both web tools are on. Each search counts against the printer's monthly AI allowance.
-3. **Order.** Phases 1–8 as below. Phase 1 ends with about 15 minutes of you at the board.
+- **Who can open a slip's QR page.** The owner leans towards an existing account by default, with public pages only sometimes. This is being discussed; phases 4 and 7 wait for the answer.
 
 ## Plan
 
