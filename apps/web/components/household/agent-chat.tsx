@@ -444,6 +444,12 @@ function printJobId(call: ToolPart): string {
 function activityLabel(call: ToolPart): string {
   if (call.name === "file__save_memory") return "Saved to memory";
   if (call.name === "file__remove_memory") return "Removed from memory";
+  if (call.name === "web_search") return call.state === "completed" ? "Searched the web" : "Searching the web";
+  if (call.name === "web_fetch") {
+    const page = isRecord(call.input) && typeof call.input.url === "string" ? URL.parse(call.input.url) : null;
+    const site = page ? page.hostname.replace(/^www\./, "") : "a page";
+    return (call.state === "completed" ? "Read " : "Reading ") + site;
+  }
   if (call.name === "preview_document") {
     if (call.state !== "completed") return "Checking a slip";
     if (!isRecord(call.output) || typeof call.output.lengthMillimeters !== "number")

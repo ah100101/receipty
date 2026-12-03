@@ -6,8 +6,10 @@ import { isUuid } from "./store";
 import {
   addTodoTasks,
   createTodoList,
+  deleteTodoList,
   deleteTodoTask,
   printTodoList,
+  renameTodoList,
   restoreTodoTask,
   setTodoTaskCompleted,
   updateTodoTask,
@@ -49,6 +51,20 @@ export async function createTodoListAction(name: string, sharedWithPrinterId: st
   if ("reason" in created) return created;
   refresh();
   redirect("/todo/" + created.listId);
+}
+
+export async function renameTodoListAction(listId: string, name: string) {
+  if (!isUuid(listId) || !isText(name, 1000)) return notAllowed;
+  return change((member) => renameTodoList(member, listId, name));
+}
+
+/** Deletes the list, then opens the to-do index. Returns only when the list could not be deleted. */
+export async function deleteTodoListAction(listId: string): Promise<{ reason: string }> {
+  const member = await fullModeMember();
+  if (!member) return { reason: "Sign in again to delete this list." };
+  if (!isUuid(listId) || !(await deleteTodoList(member, listId))) return { reason: notAllowed.reason };
+  refresh();
+  redirect("/todo");
 }
 
 export async function addTodoTasksAction(listId: string, tasks: { text: string; tag: string }[]) {

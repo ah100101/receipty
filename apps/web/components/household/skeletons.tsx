@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Ellipsis,
   Flame,
   Heart,
   ImagePlus,
@@ -252,6 +253,11 @@ export function TodoListSkeleton() {
       <PageHeader
         title={<TextPlaceholder width="7em" />}
         back={{ display: "label", to: { href: "/todo", parent: "To-do" } }}
+        action={
+          <Button variant="ghost" size="icon" {...blankControl}>
+            <Ellipsis />
+          </Button>
+        }
       />
       <div className="content todo-content task-scroll" inert>
         <div className="list-tools">

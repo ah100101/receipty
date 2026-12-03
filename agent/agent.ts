@@ -6,7 +6,8 @@ import { actingMember, callPrintService, printServiceError } from "./lib/receipt
 const defaultModel = "anthropic/claude-sonnet-5.5";
 
 export default defineAgent({
-  // Eve talks, remembers and prints. It gets no shell, file or web tools.
+  // Eve talks, remembers, prints and looks things up. It gets no shell or file tools; web search and page
+  // fetching come from agent/tools.
   defaultTools: false,
   tool: false,
   // Runs before each model call. The print service says, once per turn, whether this printer

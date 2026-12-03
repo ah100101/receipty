@@ -116,6 +116,30 @@ export async function createTodoList(
   return { listId: created.id };
 }
 
+/** Renames a list the person may open. True when renamed, false when it is not theirs, or why the name will not do. */
+export async function renameTodoList(actor: { userId: string }, listId: string, name: string): Promise<boolean | { reason: string }> {
+  const listName = name.trim();
+  if (!listName) return { reason: "Name the list." };
+  if (listName.length > maximumListNameCharacters) return { reason: `Keep the name to ${maximumListNameCharacters} characters.` };
+  const refusal = await unprintableTextRefusal(listName, "this name");
+  if (refusal) return refusal;
+  const renamed = await database()
+    .update(todoList)
+    .set({ name: listName })
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)))
+    .returning({ id: todoList.id });
+  return renamed.length === 1;
+}
+
+/** Deletes a list and its tasks for everyone who could open it. False when it is not the person's to delete. */
+export async function deleteTodoList(actor: { userId: string }, listId: string): Promise<boolean> {
+  const deleted = await database()
+    .delete(todoList)
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)))
+    .returning({ id: todoList.id });
+  return deleted.length === 1;
+}
+
 /** `createdAt` keeps the database's microseconds, so a task restored by Undo returns to its exact place. */
 export type TodoTask = { id: string; text: string; tag: string; completed: boolean; createdAt: string };
 export const preciseInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
