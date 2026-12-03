@@ -1,11 +1,11 @@
-import { printerIconPaths } from "@/lib/household/printer-identity";
+import { appMarkPath, printerIconPaths } from "@/lib/household/printer-identity";
 
 /** Receipty's mark: a slip drawn in the printer tiles' pixels. */
 export function AppMark() {
   return (
     <span aria-hidden="true" className="app-mark">
       <svg viewBox="0 0 7 7" shapeRendering="crispEdges">
-        <path d="M0 0h7v6H0zM1 1h5v1H1zM1 3h3v1H1zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6z" fill="currentColor" fillRule="evenodd" />
+        <path d={appMarkPath} fill="currentColor" fillRule="evenodd" />
       </svg>
     </span>
   );

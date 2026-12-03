@@ -12,6 +12,8 @@ import printOnMyPrinter from "../tools/print_on_my_printer";
 export default defineHook({
   events: {
     async "turn.settled"(event, ctx) {
+      // A scheduled slip's run is not a chat. Its slip shows wherever the printer's slips do.
+      if (ctx.session.schedule) return;
       const turnId = event.data.turnId;
       const personText = deliveries(ctx.view, { turnId })
         .flatMap((delivery) => delivery.parts ?? [])

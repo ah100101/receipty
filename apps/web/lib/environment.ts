@@ -67,6 +67,18 @@ export function printerHomePath(printerId: string) {
 }
 
 /** Software printers for development and previews. They can enroll devices without an operator, so they never run in production. */
+/**
+ * The Web Push key pair for notifications on people's phones and computers. An installation
+ * without one offers no notifications. Generate a pair with `pnpm exec web-push generate-vapid-keys`.
+ */
+export function pushNotificationKeys(): { publicKey: string; privateKey: string } | null {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  if (!publicKey && !privateKey) return null;
+  if (!publicKey || !privateKey) throw new Error("Set both NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, or neither.");
+  return { publicKey, privateKey };
+}
+
 export function virtualPrintersEnabled(): boolean {
   const enabled = process.env.RECEIPTY_VIRTUAL_PRINTERS === "1";
   if (enabled && process.env.VERCEL_ENV === "production")

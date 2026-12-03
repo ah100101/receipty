@@ -6,7 +6,8 @@ import { Cable, ChevronRight, KeyRound } from "lucide-react";
 import { ClockTime } from "./clock-time";
 import { Avatar, PrinterHero, PrinterTile } from "./identity";
 import { householdSession, signInPath } from "@/lib/household/session";
-import { fullModeEnabled, mcpEndpoint, printerHomePath, serviceOrigin } from "@/lib/environment";
+import { fullModeEnabled, mcpEndpoint, printerHomePath, pushNotificationKeys, serviceOrigin } from "@/lib/environment";
+import { NotificationsSetting } from "./notifications-setting";
 import { listPrinterMembers, memberPrinters } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
 import { listOwnPasskeys } from "@/lib/household/profile";
@@ -379,6 +380,7 @@ export async function AccountContent() {
   const session = await householdSession();
   if (!session) redirect(signInPath);
   const [printers, passkeys] = await Promise.all([memberPrinters(session.user.id), listOwnPasskeys({ userId: session.user.id })]);
+  const pushKeys = pushNotificationKeys();
   return (
     <div className="content account-content">
       <ProfileForm
@@ -400,6 +402,12 @@ export async function AccountContent() {
           ))}
           <AddPasskeyButton name={session.user.name} />
         </section>
+        {pushKeys && (
+          <section className="account-section">
+            <h2>Notifications</h2>
+            <NotificationsSetting publicKey={pushKeys.publicKey} />
+          </section>
+        )}
         <section className="account-section">
           <h2>Your printers</h2>
           {printers.map((printer) => (

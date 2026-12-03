@@ -39,7 +39,14 @@ const continuedChatSchema = z.strictObject({
     .max(80),
 });
 
-export default defineChannel({
+export default defineChannel<undefined, void, { occurrenceId: string }>({
+  // A scheduled slip's run (agent/schedules/slips.ts) starts its own session, one per occurrence,
+  // so a retried occurrence reaches the session its first attempt started.
+  async receive({ message, target, ...send }, { from }) {
+    if (typeof target.occurrenceId !== "string" || !target.occurrenceId)
+      throw new Error("A scheduled slip arrived without its occurrence.");
+    return await from("scheduled-slip:" + target.occurrenceId).send(message, send);
+  },
   routes: [
     POST("/eve/v1/receipty/continued-chats", async (request, { from }) => {
       const claims = await verifiedAccessToken(request);

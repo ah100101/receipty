@@ -1,5 +1,4 @@
 import { defineTool } from "eve/tools";
-import { always } from "eve/tools/approval";
 import { z } from "zod";
 import { messageAudienceSchema } from "../../apps/web/lib/household/message-audience";
 import { maximumMessageCharacters } from "../../apps/web/lib/household/message-limits";
@@ -14,8 +13,12 @@ export default defineTool({
     audience: messageAudienceSchema.describe("everyone: every printer in the group. printers: the printers named. person: every printer that person is at."),
   }),
   label: { start: () => "Draft a slip for a group" },
-  // A slip for other people always waits for this person's own decision.
-  approval: always(),
+  // A slip for other people always waits for this person's own decision, so a scheduled run,
+  // which nobody watches, may not send one.
+  approval: ({ session }) =>
+    session.schedule
+      ? { type: "denied", reason: "A scheduled slip cannot send to other people, because nobody is there to approve it." }
+      : "user-approval",
   async execute(input, ctx) {
     // The call ID makes the message's ID, so a step that runs twice still sends one message.
     const response = await callPrintService(

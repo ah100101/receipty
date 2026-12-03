@@ -3,6 +3,8 @@
 
 export const printerColors = ["blue", "amber", "green", "violet", "teal", "rose", "olive", "slate"] as const;
 export const printerIcons = ["pip", "biscuit", "lantern", "fig", "folio", "leaf"] as const;
+/** Receipty's mark, a slip, as an SVG path on a 7 by 7 grid. */
+export const appMarkPath = "M0 0h7v6H0zM1 1h5v1H1zM1 3h3v1H1zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6z";
 /** Each icon as an SVG path on an 8 by 8 grid. Screens draw it in the printer's colour, and paper in black. */
 export const printerIconPaths: Record<(typeof printerIcons)[number], string> = {
   pip: "M1 2h6v4H1zM2 1h1v1H2zm3 0h1v1H5zM2 6h1v1H2zm3 0h1v1H5zM2 3v1h1V3zm3 0v1h1V3z",

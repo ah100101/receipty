@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { messageAudienceSchema } from "@/lib/household/message-audience";
 import { describeMessageAudience } from "@/lib/household/messages";
+import { validTimeZone } from "@/lib/household/printer-identity";
 import { householdSession } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { printDocumentSchema, type PrintDocument } from "@/lib/print/document";
@@ -16,10 +17,15 @@ async function signedInMember(printerId: unknown) {
   return session ? { userId: session.user.id, name: session.user.name, printerId } : null;
 }
 
-/** A fresh token for the signed-in person's chat with this printer. The browser sends it to the agent service. */
-export async function agentAccessTokenAction(printerId: string): Promise<string | null> {
+/**
+ * A fresh token for the signed-in person's chat with this printer. The browser sends it to the agent
+ * service. It carries the browser's time zone, so the agent knows the person's day and when to run
+ * the slips they schedule.
+ */
+export async function agentAccessTokenAction(printerId: string, timeZone: string): Promise<string | null> {
+  if (!validTimeZone(timeZone)) throw new Error(`The browser's time zone "${timeZone}" is not one this app knows.`);
   const member = await signedInMember(printerId);
-  return member && signThreadAccessToken(member, member.printerId);
+  return member && signThreadAccessToken(member, member.printerId, timeZone);
 }
 
 /** Starts a new empty chat after eve ended the old one. Returns the new session ID. */

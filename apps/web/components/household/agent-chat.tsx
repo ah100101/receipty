@@ -4,7 +4,7 @@ import { useEveAgent } from "eve/react";
 import { SessionNotActiveError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { Streamdown } from "streamdown";
-import { ArrowDown, ArrowUp, Globe, NotebookPen, Printer as PrinterIcon, Send, SquarePen } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Globe, NotebookPen, Printer as PrinterIcon, Send, SquarePen } from "lucide-react";
 import { PrinterTile } from "./identity";
 import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
@@ -101,7 +101,7 @@ function Thread({
   const [auth] = useState(() => ({
     bearer: async () => {
       if (!accessToken.current || Date.now() > accessToken.current.refreshAfter) {
-        const token = await agentAccessTokenAction(printerId);
+        const token = await agentAccessTokenAction(printerId, Intl.DateTimeFormat().resolvedOptions().timeZone);
         if (!token) throw new Error("Sign in again to keep chatting.");
         accessToken.current = { token, refreshAfter: Date.now() + 8 * 60_000 };
       }
@@ -172,9 +172,9 @@ function Thread({
     });
   }
 
-  /** Answers a tool call that waits for the person: a print's countdown, or a draft for other people. */
-  async function decide(call: ToolPart, optionId: "approve" | "deny") {
-    if (!call.interaction) throw new Error("This slip is no longer waiting for an answer.");
+  /** Answers a tool call that waits for the person: a print's countdown, a draft for other people, or a question. */
+  async function decide(call: ToolPart, optionId: string) {
+    if (!call.interaction) throw new Error("This is no longer waiting for an answer.");
     await agent.respond([{ interactionId: call.interaction.interactionId, optionId }]);
   }
 
@@ -268,6 +268,15 @@ function Thread({
                             </Streamdown>
                           );
                         if (part.type !== "tool" || part.hidden) return null;
+                        if (part.name === "ask_question")
+                          return (
+                            <QuestionCall
+                              key={part.callId}
+                              call={part}
+                              disabled={resuming}
+                              onAnswer={(optionId) => decide(part, optionId)}
+                            />
+                          );
                         if (part.name === "send_group_message")
                           return (
                             <GroupMessageCall
@@ -283,7 +292,13 @@ function Thread({
                             <Trace key={part.callId}>
                               <TraceLine>
                                 <TraceIcon>
-                                  {part.name === "web_search" || part.name === "web_fetch" ? <Globe /> : <NotebookPen />}
+                                  {part.name === "web_search" || part.name === "web_fetch" ? (
+                                    <Globe />
+                                  ) : part.name.startsWith("schedule__slips__") ? (
+                                    <CalendarClock />
+                                  ) : (
+                                    <NotebookPen />
+                                  )}
                                 </TraceIcon>
                                 <TraceTitle>{activityLabel(part)}</TraceTitle>
                               </TraceLine>
@@ -434,6 +449,11 @@ function printJobId(call: ToolPart): string {
 function activityLabel(call: ToolPart): string {
   if (call.name === "file__save_memory") return "Saved to memory";
   if (call.name === "file__remove_memory") return "Removed from memory";
+  if (call.name === "household__save_memory") return "Saved to the household’s memory";
+  if (call.name === "household__remove_memory") return "Removed from the household’s memory";
+  const scheduleOperation = /^schedule__slips__(\w+)$/.exec(call.name)?.[1];
+  if (scheduleOperation && scheduleOperation in scheduleActivity)
+    return scheduleActivity[scheduleOperation as keyof typeof scheduleActivity];
   if (call.name === "web_search") return call.state === "completed" ? "Searched the web" : "Searching the web";
   if (call.name === "web_fetch") {
     const page = isRecord(call.input) && typeof call.input.url === "string" ? URL.parse(call.input.url) : null;
@@ -447,6 +467,70 @@ function activityLabel(call: ToolPart): string {
     return `Checked a slip · ${call.output.lengthMillimeters} mm long`;
   }
   return call.label;
+}
+
+/** What each of eve's tools for scheduled slips (agent/schedules/slips.ts) did, as the chat says it. */
+const scheduleActivity = {
+  create: "Scheduled a slip",
+  get: "Checked a scheduled slip",
+  list: "Checked scheduled slips",
+  update: "Changed a scheduled slip",
+  enable: "Resumed a scheduled slip",
+  disable: "Paused a scheduled slip",
+  invoke: "Ran a scheduled slip now",
+  delete: "Deleted a scheduled slip",
+};
+
+/**
+ * A question Eve asked with two or three choices, shown as buttons. Writing a message instead
+ * answers it too: eve withdraws the question and Eve reads the message.
+ */
+function QuestionCall({
+  call,
+  disabled,
+  onAnswer,
+}: {
+  call: ToolPart;
+  disabled: boolean;
+  onAnswer: (optionId: string) => Promise<void>;
+}) {
+  const answering = useOperation();
+  const [pressedOptionId, setPressedOptionId] = useState("");
+  // The question appears once eve asks it, after the call's input has arrived.
+  if (!call.interaction) return null;
+  const { prompt, options = [] } = call.interaction.request;
+  const answer = call.interaction.answer;
+  const answerLabel = answer?.optionId ? options.find((option) => option.id === answer.optionId)?.label : answer?.text;
+  return (
+    <div className="stack compact">
+      <p>{prompt}</p>
+      {call.interaction.status === "open" && !answer ? (
+        <>
+          <div className="actions">
+            {options.map((option) => (
+              <Button
+                key={option.id}
+                variant="outline"
+                size="sm"
+                title={option.description}
+                disabled={disabled || (answering.pending && pressedOptionId !== option.id)}
+                pending={answering.pending && pressedOptionId === option.id}
+                onClick={() => {
+                  setPressedOptionId(option.id);
+                  answering.run(() => onAnswer(option.id));
+                }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+          {answering.feedback}
+        </>
+      ) : (
+        answerLabel && <span className="text-meta">You chose {answerLabel}</span>
+      )}
+    </div>
+  );
 }
 
 type GroupMessageDraft = { groupId: string; text: string; audience: MessageAudience };
