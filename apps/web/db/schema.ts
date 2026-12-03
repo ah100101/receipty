@@ -531,6 +531,8 @@ export const media = pgTable(
     clipOfMediaId: uuid("clip_of_media_id").references((): AnyPgColumn => media.id),
     contentType: text("content_type").notNull(),
     byteSize: integer("byte_size").notNull(),
+    // A camera photo's full-size original, kept in Blob beside it for the same 30 days. Null when there is none.
+    originalByteSize: integer("original_byte_size"),
     createdAt: instant("created_at").defaultNow().notNull(),
     // Null for a profile or group photo in use, which is kept until it is replaced.
     expiresAt: instant("expires_at"),

@@ -155,6 +155,13 @@
       "when": 1796280531521,
       "tag": "0021_board-chip",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796283075481,
+      "tag": "0022_camera-originals",
+      "breakpoints": true
     }
   ]
 }

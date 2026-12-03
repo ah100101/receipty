@@ -199,6 +199,16 @@ export function printedTextsOf(element: CatalogElement | PhotoElement): string[]
   }
 }
 
+/** Whether a slip prints a code to its own page, for a hidden message or a full-size photo. */
+export function linksToItsPage(elements: readonly PrintElement[]): boolean {
+  return elements.some(
+    (element) =>
+      element.type === "hidden" ||
+      (element.type === "photo" && Boolean(element.fullSizeLink)) ||
+      ((element.type === "row" || element.type === "stack") && linksToItsPage(element.children)),
+  );
+}
+
 const weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -245,6 +255,8 @@ export type PhotoElement = {
   description: string;
   /** A short silent clip of the moment, played on screen. Paper shows the photo. */
   clipMediaId?: string;
+  /** Prints a code under the photo to the slip's page, where its full-size original downloads for 30 days. */
+  fullSizeLink?: true;
 };
 export type PrintElement = CatalogElement | PhotoElement;
 export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements"> & { elements: PrintElement[] };

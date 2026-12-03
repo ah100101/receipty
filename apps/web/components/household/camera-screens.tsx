@@ -57,7 +57,7 @@ function OwnPhotos({ photos }: { photos: OwnPhoto[] }) {
         {photos.map((photo) => (
           <a key={photo.mediaId} href={`/media/${photo.mediaId}`}>
             {/* The link is named in the viewer's own time, which ClockTime writes. */}
-            <img src={`/media/${photo.mediaId}`} alt="" width={96} height={72} loading="lazy" />
+            <img src={`/media/${photo.mediaId}`} alt="" width={72} height={96} loading="lazy" />
             <span className="sr-only">
               Photo from <ClockTime instant={photo.createdAt} form="feed" />
             </span>

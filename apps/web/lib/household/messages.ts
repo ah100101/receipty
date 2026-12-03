@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -36,7 +37,7 @@ function messageDocument(
   senderName: string,
   audience: string,
   body: string,
-  photo: PhotoChoice | null,
+  photo: PrintElement | null,
   forOnePerson: boolean,
   closing: PrintElement[],
 ): PrintDocument {
@@ -47,7 +48,7 @@ function messageDocument(
       { type: "heading", text: forOnePerson ? `For ${audience} · From ${senderName}` : `From ${senderName}` },
       { type: "caption", text: `To ${audience}` },
       { type: "divider" },
-      ...(photo ? [photoElement(photo, `Photo from ${senderName}`)] : []),
+      ...(photo ? [photo] : []),
       ...(body ? [{ type: "text", text: body } as const] : []),
       ...closing,
     ],
@@ -105,8 +106,9 @@ export async function sendMessage(
   const words = body.trim();
   if ((!words && !photo) || words.length > maximumMessageCharacters)
     return { outcome: "refused", reason: `Add a photo or write up to ${maximumMessageCharacters} characters.` };
-  if (photo && !(await ownUnexpiredPhoto(actor, photo)))
-    return { outcome: "refused", reason: "This photo has expired. Take it again." };
+  const keptPhoto = photo && (await ownUnexpiredPhoto(actor, photo));
+  if (photo && !keptPhoto) return { outcome: "refused", reason: "This photo has expired. Take it again." };
+  const photoOnSlip = photo && keptPhoto ? photoElement(photo, `Photo from ${actor.name}`, keptPhoto.fullSizeKept) : null;
   const group = await readGroup(actor, groupId);
   if (!group) return { outcome: "refused", reason: "You are no longer in this group." };
   const { addressedTo, destinations, audienceLabel } = resolveAudience(group, audience);
@@ -121,15 +123,18 @@ export async function sendMessage(
     senderTimeZone: replyWindow.senderTimeZone,
   };
   // A deadline prints in each printer's own time zone, so printers in different zones get different slips.
+  // A full-size photo's code opens the page of the slip it is on, so each printer's copy is its own.
+  const ownPagePerCopy = Boolean(photoOnSlip?.fullSizeLink);
   const renderedByTimeZone = new Map<string, RenderedSlip>();
   const deliveries: { ownershipPeriodId: string; slip: RenderedSlip }[] = [];
   try {
     for (const printer of destinations) {
       const timeZone = replies ? (printer.timeZone ?? replies.senderTimeZone) : "";
-      let slip = renderedByTimeZone.get(timeZone);
+      let slip = ownPagePerCopy ? undefined : renderedByTimeZone.get(timeZone);
       if (!slip) {
         const closing = replies ? replyElements(messageId, replies.secret, replies.deadline, timeZone) : [];
-        slip = await renderSlip(messageDocument(actor.name, audienceLabel, words, photo, Boolean(addressedTo), closing));
+        const document = messageDocument(actor.name, audienceLabel, words, photoOnSlip, Boolean(addressedTo), closing);
+        slip = await renderSlip(document, ownPagePerCopy ? randomUUID() : undefined);
         renderedByTimeZone.set(timeZone, slip);
       }
       deliveries.push({ ownershipPeriodId: printer.id, slip });

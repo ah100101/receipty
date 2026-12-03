@@ -172,6 +172,11 @@ The fix:
 - **Full size kept.** The original goes to private Blob at up to 4096 px on the long side, for 30 days, beside today's 1280 px working copy.
 - **The camera slip carries a QR code** to the phase 4 page. For 30 days it shows the photo with a Download button to the people who can see that slip.
 
+**As built (2026-12-03):**
+- The original goes up in one `PUT /media/{mediaId}/original` request, under Vercel's 4.5 MB body limit; the browser steps the JPEG quality down until it fits. A server action could not carry it, because their bodies stop at 1 MB.
+- A group photo is rendered once per printer, so each copy's code opens its own page. Text-only messages still share one render per time zone.
+- A chosen photo, when the camera is unavailable, gets the same 3:4 crop.
+
 ### Phase 8: the booth in Receipty's design (item 17, about 3 hours)
 
 - **Remove the copied look:**

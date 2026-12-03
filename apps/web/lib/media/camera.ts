@@ -11,7 +11,8 @@ export async function printPhotoOnOwnPrinter(
   photo: PhotoChoice,
   idempotencyKey: string,
 ): Promise<PrintPhotoResult> {
-  if (!(await ownUnexpiredPhoto(actor, photo))) return { outcome: "refused", reason: "This photo has expired. Take it again." };
+  const keptPhoto = await ownUnexpiredPhoto(actor, photo);
+  if (!keptPhoto) return { outcome: "refused", reason: "This photo has expired. Take it again." };
   const document: PrintDocument = {
     version: 1,
     theme: "message",
@@ -19,7 +20,7 @@ export async function printPhotoOnOwnPrinter(
       { type: "heading", text: "Camera" },
       { type: "caption", text: `From ${actor.name}` },
       { type: "divider" },
-      photoElement(photo, `Photo from ${actor.name}`),
+      photoElement(photo, `Photo from ${actor.name}`, keptPhoto.fullSizeKept),
     ],
   };
   const result = await submitPrintJobAsMember(actor, ownershipPeriodId, { document, idempotencyKey });

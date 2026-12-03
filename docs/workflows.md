@@ -116,7 +116,7 @@ The document format is published as JSON Schema at `/api/v1/print-document-schem
 - **Marks:** `date` (a rubber-stamp date), `icon` (one of the pixel icons printers wear), `qr`, and `hidden`.
 - Most elements take `align: "center"`.
 
-A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in.
+A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in. A photo from the app's camera prints a code to the same page, where its full-size original downloads for 30 days. For a group message, the people who may read it in the group can open the page too.
 
 A document that matches the schema prints, unless it is too long for the paper or holds characters the slip font lacks. The font covers Latin and Cyrillic text, not emoji. Both are refused with what to change, such as `The printer can’t print “🌻” in elements[1] (text). Remove it, then try again.` Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field.
 

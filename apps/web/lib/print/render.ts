@@ -220,7 +220,7 @@ function elementBox(element: Exclude<PrintElement, PhotoElement>, slipId: string
       return dividerBox(element.style);
     case "qr":
     case "hidden": {
-      const code = qrCode(element.type === "qr" ? element.href : `${serviceOrigin()}/s/${slipId}`);
+      const code = qrCode(element.type === "qr" ? element.href : slipPageUrl(slipId));
       const centered = element.align === "center";
       const label = box({ ...wrappedText, fontSize: smallFontSizeDots, flexShrink: 1, textAlign: centered ? "center" : "left" }, element.label);
       // A centred code, or one too wide to leave room beside it, has its label underneath.
@@ -357,8 +357,11 @@ function slipTooLong(heightDots: number) {
   );
 }
 
+/** The page a slip's own codes open: its hidden messages and full-size photos. */
+const slipPageUrl = (slipId: string) => `${serviceOrigin()}/s/${slipId}`;
+
 /**
- * `slipId` is the print job's ID, for the codes of hidden messages. A preview has no job yet, so its codes
+ * `slipId` is the print job's ID, for the codes that open its page. A preview has no job yet, so its codes
  * hold an ID of the same length and the preview is as long as the slip that prints.
  */
 export async function renderPrintDocument(
@@ -370,8 +373,11 @@ export async function renderPrintDocument(
   const runs: (Exclude<PrintElement, PhotoElement>[] | PhotoElement)[] = [];
   for (const element of document.elements) {
     const lastRun = runs.at(-1);
-    if (element.type === "photo") runs.push(element);
-    else if (Array.isArray(lastRun)) lastRun.push(element);
+    if (element.type === "photo") {
+      runs.push(element);
+      if (element.fullSizeLink)
+        runs.push([{ type: "qr", href: slipPageUrl(slipId), label: "Scan for the full-size photo", align: "center" }]);
+    } else if (Array.isArray(lastRun)) lastRun.push(element);
     else runs.push([element]);
   }
   let parts: SlipRaster[];

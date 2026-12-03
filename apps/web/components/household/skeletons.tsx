@@ -620,31 +620,26 @@ export function GroupEntrySkeleton() {
   );
 }
 
-/** The camera before it starts: its viewfinder, Enable camera and, for a group, its print options. */
+/** The camera before it starts: its 3:4 viewfinder, Enable camera and, for a group, its print options. */
 export function CameraSkeleton({ of }: { of: "group" | "printer" }) {
   return (
     <div className="content" inert>
-      <div className="viewfinder">
-        <div>
-          <Camera size={36} aria-hidden="true" />
+      <div className="camera">
+        <div className="camera-frame">
+          <div>
+            <Camera size={36} aria-hidden="true" />
+          </div>
         </div>
-      </div>
-      <div className="camera-controls">
-        <div className="actions">
-          <Button {...blankControl}>Enable camera</Button>
+        <div className="camera-bar">
+          <div />
+          <Button size="lg" {...blankControl}>
+            Enable camera
+          </Button>
+          <div>{of === "group" && <Button variant="outline" size="icon-lg" {...blankControl} />}</div>
         </div>
-        {of === "group" && (
-          <DisclosureBlock
-            title={
-              <>
-                Print options{" "}
-                <small>
-                  <TextPlaceholder width="6em" />
-                </small>
-              </>
-            }
-          />
-        )}
+        <p className="text-meta camera-destination">
+          <TextPlaceholder width="9em" />
+        </p>
       </div>
     </div>
   );

@@ -219,6 +219,13 @@ This is the default ending for any flow that produces something to print: Photo 
 - When the countdown ends, the flow returns to the feed and the new slip appears there with its delivery lines.
 - With `prefers-reduced-motion`, the bar does not animate. The number still counts down.
 
+### Camera
+
+- The camera fills the screen's height: a 3:4 portrait viewfinder with the card radius, then the shutter bar under it.
+- The bar holds a round 72 px shutter in the middle, the switch to the other camera on its left (only when there are two), and for a group, the sliders button for recipients on its right. A meta line under it names where the photo goes.
+- The viewfinder shows exactly the crop that is saved, printed and shown in the feed. Only the front camera's live picture is mirrored.
+- Each slip from the camera prints a code under the photo. It opens the slip's page, where the full-size photo shows with **Download full size** for 30 days.
+
 ### Photo Booth
 
 Keep the shared back link and menu around the booth. Inside, follow the local Out of Character camera station. Place Roast / Compliment and Nice / Silly above a square, taped butter-paper frame on a dotted sage stage. Put the terracotta shutter at thumb height with print settings beside it. Mirror only the front-facing preview. One press counts down three poses, with a shorter countdown after the first. Respect reduced motion when flashing the shutter.
