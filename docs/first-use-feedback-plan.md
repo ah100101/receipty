@@ -198,7 +198,7 @@ The fix:
 
 ### After phase 8: chat history (item 18)
 
-Planned on 2026-12-03, after phases 1–8. Not built until the owner decides the two questions below.
+Planned on 2026-12-03, after phases 1–8. Decided the same day: chats are kept 90 days after they were last used, and an earlier chat can be continued.
 
 **Why earlier chats are gone:**
 - New chat calls Eve's `end()`. Outside development, Eve requests deletion of a private session's stored data when it ends (`agent-config.md`, "Run data retention").
@@ -214,6 +214,9 @@ Planned on 2026-12-03, after phases 1–8. Not built until the owner decides the
 4. **Delete a chat** from the list.
 5. Local check, then one commit.
 
-**Questions for the owner:**
-- How long are chats kept: until deleted, 90 days, or 30 days like photos?
-- Can an old chat be continued, or only read?
+**As built:**
+- The turns table is `agent_chat_turn`. The chat row keeps only the title, the session that adds to it now and when it was last used.
+- The 90 days are counted from the chat's last turn. Expired chats are deleted when any chat saves a turn, as expired sign-up attempts are, and never listed or opened.
+- Continue ends the open chat, as New chat does, and starts the new session through a route on the agent (`agent/channels/receipty.ts`). The history carries the last 40 turns, with each printed slip as the print call Eve made, so Eve knows its slips went out.
+- The chat page hides eve's imported copy of those turns and shows the saved turns instead, with their slips.
+- Next keeps the chat page alive while an earlier chat is open, so the chat follows the session the server names and the Chats sheet closes when a chat opens.

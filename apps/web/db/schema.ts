@@ -443,7 +443,7 @@ export const claimSignupAttempt = pgTable("claim_signup_attempt", {
   expiresAt: instant("expires_at").notNull(),
 });
 
-/** A person's private chat with a printer's agent. eve keeps the transcript, and this row finds it. */
+/** The chat a person has open with a printer's agent: the eve session the chat page resumes. */
 export const agentThread = pgTable(
   "agent_thread",
   {
@@ -454,6 +454,53 @@ export const agentThread = pgTable(
     eveSessionId: text("eve_session_id").notNull().unique(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.ownershipPeriodId] })],
+);
+
+/**
+ * A person's chat with a printer's agent, kept so they can read it again or continue it. eve deletes
+ * its own copy when the chat's session ends, so this is the only one. Kept until 90 days after it
+ * was last used.
+ */
+export const agentChat = pgTable(
+  "agent_chat",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: householdUserReference(),
+    ownershipPeriodId: uuid("ownership_period_id")
+      .notNull()
+      .references(() => printerOwnership.id),
+    // The eve session that adds to the chat now. Continuing the chat moves it to a new session.
+    eveSessionId: text("eve_session_id").notNull().unique(),
+    // The first words the person wrote.
+    title: text("title").notNull(),
+    lastActiveAt: instant("last_active_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("agent_chat_list").on(table.userId, table.ownershipPeriodId, table.lastActiveAt),
+    index("agent_chat_last_active").on(table.lastActiveAt),
+  ],
+);
+
+/** One finished turn of a chat: what the person wrote, Eve's reply, and the slips Eve printed. */
+export const agentChatTurn = pgTable(
+  "agent_chat_turn",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => agentChat.id, { onDelete: "cascade" }),
+    // eve's turn IDs repeat across sessions, so a turn is known by both.
+    eveSessionId: text("eve_session_id").notNull(),
+    eveTurnId: text("eve_turn_id").notNull(),
+    personText: text("person_text").notNull(),
+    replyMarkdown: text("reply_markdown").notNull(),
+    printJobIds: uuid("print_job_ids").array().notNull(),
+    settledAt: instant("settled_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("agent_chat_turn_eve_turn").on(table.eveSessionId, table.eveTurnId),
+    index("agent_chat_turn_order").on(table.chatId, table.settledAt),
+  ],
 );
 
 /** What one model answer cost. A printer's spend for a month is the sum of its rows. */

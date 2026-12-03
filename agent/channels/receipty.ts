@@ -1,0 +1,60 @@
+import { randomUUID } from "node:crypto";
+import { defineChannel, POST } from "eve/channels";
+import { z } from "zod";
+import { memberAuth, verifiedAccessToken } from "../lib/receipty";
+
+// Continuing an earlier chat. The app sends the chat's saved turns, and eve starts a session that
+// already holds them ("Start from prior history" in eve's channel docs). The person's browser then
+// opens the session like any other, with a token for it alone. eve's docs say never to take history
+// from a client: only the app's server signs tokens that may start a session, so no browser can call this.
+
+const entryId = z.string().min(1).max(100);
+const continuedChatSchema = z.strictObject({
+  history: z
+    .array(
+      z.union([
+        z.strictObject({ id: entryId, role: z.literal("user"), text: z.string().min(1) }),
+        z.strictObject({
+          id: entryId,
+          role: z.literal("assistant"),
+          parts: z
+            .array(
+              z.union([
+                z.strictObject({ type: z.literal("text"), text: z.string().min(1) }),
+                // A slip Eve printed, as the print call it made.
+                z.strictObject({
+                  type: z.literal("tool"),
+                  name: z.literal("print_on_my_printer"),
+                  input: z.strictObject({ document: z.record(z.string(), z.json()) }),
+                  output: z.strictObject({ id: z.uuid() }),
+                }),
+              ]),
+            )
+            .min(1),
+        }),
+      ]),
+    )
+    .min(1)
+    // The app sends at most the last 40 turns, two entries each.
+    .max(80),
+});
+
+export default defineChannel({
+  routes: [
+    POST("/eve/v1/receipty/continued-chats", async (request, { from }) => {
+      const claims = await verifiedAccessToken(request);
+      if (!claims) return Response.json({ detail: "Sign in again." }, { status: 401 });
+      if (claims.may_start_session !== true)
+        return Response.json({ detail: "This sign-in cannot start a chat." }, { status: 403 });
+      const body = continuedChatSchema.safeParse(await request.json());
+      if (!body.success) return Response.json({ detail: z.prettifyError(body.error) }, { status: 422 });
+      // Each continuation is a new conversation, so it gets an address no session has used.
+      const { created, session } = await from("continued-chat:" + randomUUID()).create({
+        auth: memberAuth(claims),
+        history: body.data.history,
+      });
+      if (!created) throw new Error("A new continued-chat address already had a session.");
+      return Response.json({ eveSessionId: session.id }, { status: 201 });
+    }),
+  ],
+});

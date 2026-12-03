@@ -9,6 +9,7 @@ import {
   Ellipsis,
   Flame,
   Heart,
+  History,
   ImagePlus,
   KeyRound,
   LogOut,
@@ -121,6 +122,9 @@ export function PrinterChatSkeleton() {
                 <svg width="16" height="16" aria-hidden="true" />
                 <TextPlaceholder width="2.5em" />
               </span>
+            </Button>
+            <Button variant="ghost" size="icon" {...blankControl}>
+              <History />
             </Button>
             <Button variant="ghost" size="icon" {...blankControl}>
               <SquarePen />
@@ -616,6 +620,20 @@ export function GroupEntrySkeleton() {
           </div>
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+/** An earlier chat while its turns load: the empty transcript and Continue. */
+export function EarlierChatSkeleton() {
+  return (
+    <div className="agent-workspace" inert>
+      <div className="agent-transcript" />
+      <div className="agent-composer">
+        <div className="earlier-chat-actions">
+          <Button {...blankControl}>Continue this chat</Button>
+        </div>
+      </div>
     </div>
   );
 }

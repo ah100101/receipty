@@ -26,45 +26,54 @@ import {
 import {
   agentAccessTokenAction,
   describeGroupMessageAction,
-  previewSlipAction,
   printOwnWordsAction,
   restartAgentThreadAction,
 } from "@/lib/agent/actions";
 import type { MessageAudience } from "@/lib/household/message-audience";
 import { SlipCountdown } from "./slip-countdown";
 import { useOperation } from "./use-operation";
-import type { Delivery } from "@/lib/print/delivery";
-import { DeliveryWords } from "./delivery-words";
+import type { SavedChatTurn } from "@/lib/agent/chats";
+import { ChatsSheet, SavedTurnMessages } from "./chat-history";
+import { PrintJobStatus, SlipPreview } from "./chat-slips";
 import { TextPlaceholder } from "./placeholders";
 
 type ToolPart = Extract<EveMessagePart, { type: "tool" }>;
 
 export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
 
-/** The person's private chat with one printer. A new key starts a fresh hook when the chat is replaced. */
+/**
+ * The person's private chat with one printer. A new key starts a fresh hook when the chat is replaced.
+ * A chat continued from an earlier one shows that chat's saved turns above its own.
+ */
 export function AgentChat({
   printerId,
   printer,
   eveSessionId,
+  earlierTurns,
   allowance,
 }: {
   printerId: string;
   printer: { name: string; icon: string; color: string };
   eveSessionId: string;
+  earlierTurns: SavedChatTurn[];
   allowance: AgentChatAllowance;
 }) {
-  const [sessionId, setSessionId] = useState(eveSessionId);
+  // New chat replaces the session the page opened with. Next keeps this page alive while the person
+  // is elsewhere, so a different session from the server, such as a continued chat, takes over.
+  const [newChat, setNewChat] = useState<{ replacing: string; eveSessionId: string } | null>(null);
+  const sessionId = newChat?.replacing === eveSessionId ? newChat.eveSessionId : eveSessionId;
   return (
     <Thread
       key={sessionId}
       printerId={printerId}
       printer={printer}
       sessionId={sessionId}
+      earlierTurns={sessionId === eveSessionId ? earlierTurns : []}
       allowance={allowance}
       onStartOver={async () => {
         const replacement = await restartAgentThreadAction(printerId);
         if (!replacement) throw new Error("Sign in again to start a new chat.");
-        setSessionId(replacement);
+        setNewChat({ replacing: eveSessionId, eveSessionId: replacement });
       }}
     />
   );
@@ -74,12 +83,14 @@ function Thread({
   printerId,
   printer,
   sessionId,
+  earlierTurns,
   allowance,
   onStartOver,
 }: {
   printerId: string;
   printer: { name: string; icon: string; color: string };
   sessionId: string;
+  earlierTurns: SavedChatTurn[];
   allowance: AgentChatAllowance;
   onStartOver: () => Promise<void>;
 }) {
@@ -99,6 +110,9 @@ function Thread({
   }));
   const agent = useEveAgent({ initialSession: { sessionId, streamIndex: 0 }, resume: true, auth });
   const resuming = agent.status === "resuming";
+  // A continued chat's session holds the earlier turns as imported text. earlierTurns shows them
+  // as they were, with their slips.
+  const messages = agent.messages.filter((message) => !message.metadata?.imported);
 
   const [prompt, setPrompt] = useState("");
   const promptField = useRef<HTMLTextAreaElement>(null);
@@ -177,7 +191,7 @@ function Thread({
   }
   const reportFailure = (error: unknown) => setFailure(error instanceof Error ? error.message : "Something went wrong. Try again.");
 
-  const empty = !resuming && !agent.messages.length && !ownWordsPrints.length;
+  const empty = !resuming && !earlierTurns.length && !messages.length && !ownWordsPrints.length;
 
   return (
     <>
@@ -187,6 +201,7 @@ function Thread({
       action={
         <>
           <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
+          <ChatsSheet printerId={printerId} disabled={resuming} />
           <Button
             variant="ghost"
             size="icon"
@@ -227,7 +242,12 @@ function Thread({
                   )}
                 </Empty>
               )}
-              {agent.messages.map((message) => (
+              {earlierTurns.map((turn) => (
+                <MessageScroller.Item key={turn.id} messageId={turn.id} className="saved-turn">
+                  <SavedTurnMessages printerId={printerId} printerName={printerName} turn={turn} />
+                </MessageScroller.Item>
+              ))}
+              {messages.map((message) => (
                 <MessageScroller.Item key={message.id} messageId={message.id}>
                   <Message align={message.role === "user" ? "end" : "start"}>
                     <MessageContent>
@@ -242,7 +262,7 @@ function Thread({
                             <Streamdown
                               key={part.id ?? index}
                               className="agent-answer"
-                              isAnimating={agent.status === "busy" && message === agent.messages.at(-1)}
+                              isAnimating={agent.status === "busy" && message === messages.at(-1)}
                             >
                               {part.text}
                             </Streamdown>
@@ -593,110 +613,5 @@ function PrintCallStatus({
       onPrint={() => onDecide("approve")}
       onStop={() => onDecide("deny")}
     />
-  );
-}
-
-const checksPerJob = 60;
-
-/** A job's delivery, or why it cannot be followed: the person signed out, or none of their printers has it. */
-type DeliveryCheck = { delivery: Delivery } | { problem: string };
-
-/** Asks GET /api/printers/[printerId]/print-jobs/[printJobId]/delivery where a job has got to. */
-async function checkDelivery(printerId: string, printJobId: string, signal: AbortSignal): Promise<DeliveryCheck> {
-  const response = await fetch(`/api/printers/${printerId}/print-jobs/${printJobId}/delivery`, { signal });
-  if (response.status === 401 || response.status === 404) {
-    const problem: unknown = await response.json();
-    if (isRecord(problem) && typeof problem.detail === "string") return { problem: problem.detail };
-  }
-  if (!response.ok) throw new Error("This slip could not be checked. Reload the page to try again.");
-  const answer: unknown = await response.json();
-  if (!isRecord(answer)) throw new Error("The delivery route answered with something other than an object.");
-  switch (answer.state) {
-    case "printed":
-      if (typeof answer.printedAt !== "string") break;
-      return { delivery: { state: "printed", printedAt: new Date(answer.printedAt) } };
-    case "napping":
-      if (typeof answer.quietEndsAt !== "string") break;
-      return { delivery: { state: "napping", quietEndsAt: new Date(answer.quietEndsAt) } };
-    case "canceled":
-    case "expired":
-    case "offline":
-    case "waiting":
-      return { delivery: { state: answer.state } };
-  }
-  throw new Error(`The delivery route answered an unknown state: ${JSON.stringify(answer)}.`);
-}
-
-/**
- * Follows a job, in the delivery words the feed uses, until the printer has taken it or two minutes
- * pass. The first check runs at once, since a resumed chat shows jobs that may have printed long ago,
- * and its answer shows without a fade.
- */
-function PrintJobStatus({ printerId, printJobId }: { printerId: string; printJobId: string }) {
-  const [latest, setLatest] = useState<DeliveryCheck>();
-  const [failure, setFailure] = useState("");
-  const [checksLeft, setChecksLeft] = useState(checksPerJob);
-  const unsettled =
-    latest === undefined ||
-    ("delivery" in latest && (latest.delivery.state === "waiting" || latest.delivery.state === "offline"));
-  useEffect(() => {
-    if (!unsettled || !checksLeft || failure) return;
-    const request = new AbortController();
-    const timer = window.setTimeout(
-      () => {
-        checkDelivery(printerId, printJobId, request.signal)
-          .then((answer) => {
-            setLatest(answer);
-            setChecksLeft(checksLeft - 1);
-          })
-          .catch((error: unknown) => {
-            if (request.signal.aborted) return;
-            setFailure(error instanceof Error ? error.message : "This slip could not be checked.");
-          });
-      },
-      checksLeft === checksPerJob ? 0 : 2000,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      request.abort();
-    };
-  }, [printerId, printJobId, unsettled, checksLeft, failure]);
-  if (failure) return <span className="error">{failure}</span>;
-  return (
-    <span className="text-meta">
-      {latest === undefined ? (
-        <TextPlaceholder width="8em" />
-      ) : "problem" in latest ? (
-        latest.problem
-      ) : (
-        <DeliveryWords delivery={latest.delivery} />
-      )}
-    </span>
-  );
-}
-
-/** The slip exactly as the printer will print it. */
-function SlipPreview({ printerId, document }: { printerId: string; document: unknown }) {
-  const [slip, setSlip] = useState<{ pngDataUrl?: string; problem?: string }>({});
-  const serialized = JSON.stringify(document);
-  useEffect(() => {
-    let current = true;
-    previewSlipAction(printerId, JSON.parse(serialized))
-      .then((result) => {
-        if (current) setSlip(result.outcome === "rendered" ? { pngDataUrl: result.pngDataUrl } : { problem: result.reason });
-      })
-      .catch((error: unknown) => {
-        if (current) setSlip({ problem: error instanceof Error ? error.message : "This slip could not be drawn. Try again." });
-      });
-    return () => {
-      current = false;
-    };
-  }, [printerId, serialized]);
-  if (slip.problem) return <p className="error">{slip.problem}</p>;
-  if (!slip.pngDataUrl) return <span className="placeholder slip-raster-placeholder" />;
-  return (
-    <div className="slip slip-raster">
-      <img src={slip.pngDataUrl} alt="Slip preview" />
-    </div>
   );
 }
