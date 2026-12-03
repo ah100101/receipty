@@ -395,13 +395,8 @@ export function PrinterSettingsSkeleton() {
 
 export function PrinterWelcomeSkeleton() {
   return (
-    <div className="content settings-content" inert>
+    <div className="content welcome-content" inert>
       <IdentityFormBlock welcome />
-      <section className="welcome-slip workspace-aside">
-        <h2>First slip</h2>
-        <SlipBlock />
-        <p className="text-meta">Prints when you save or skip.</p>
-      </section>
     </div>
   );
 }
@@ -495,7 +490,7 @@ export function AccountSkeleton() {
           <PhotoPickerBlock label="Change profile photo" photo={<IdentityPlaceholder kind="avatar" />} />
         )}
         <label className="field">
-          Display name
+          Your name
           <Input {...blankControl} />
         </label>
         <Button {...blankControl}>Save profile</Button>
@@ -791,8 +786,9 @@ export function ClaimSkeleton({ invitation }: { invitation: boolean }) {
       )}
       <div className="stack">
         <label className="field">
-          Display name
+          Your name
           <Input {...blankControl} />
+          <span>How you appear to people you share printers with</span>
         </label>
         <Button {...blankControl}>
           <KeyRound />

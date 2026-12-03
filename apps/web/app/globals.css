@@ -1187,6 +1187,7 @@ progress {
 .main-column:has(
   > .group-entry,
   > .settings-content,
+  > .welcome-content,
   > .account-content,
   > .detail-content,
   > .todo-content
@@ -1271,7 +1272,8 @@ progress {
   align-items: center;
   min-height: 44px;
 }
-.settings-content {
+.settings-content,
+.welcome-content {
   gap: 0;
 }
 .printer-preferences > .disclosure + .disclosure {
@@ -1303,9 +1305,6 @@ progress {
 }
 .claim-content {
   gap: 20px;
-}
-.welcome-slip {
-  gap: 14px;
 }
 .identity-editor {
   display: flex;

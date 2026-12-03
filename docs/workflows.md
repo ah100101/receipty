@@ -62,7 +62,7 @@ Open http://localhost:3000 for the welcome page and http://localhost:3000/dev/pr
 
 1. Run `pnpm dev` from the repository root.
 2. Open http://localhost:3000/dev/printers, start a virtual printer and choose **Print claim slip**. Under the slip, choose **Open the link on this slip**. Scanning a localhost URL on a separate phone would address the phone itself. For a phone, use the hosted deployment.
-3. Enter a display name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
+3. Enter your name and choose **Create passkey and claim**. Name the printer, open Account, sign out, and return from the homepage. One enrolled printer can have only one successful first claim per ownership period. An already signed-in person can use the same flow to claim another printer.
 4. For a live deployment, follow [Deploy your own](../README.md#deploy-your-own). Passkeys bind to the production domain, and on a preview to its branch URL. Adding or changing the production domain changes that address, so earlier passkeys and enrolled boards stop matching.
 
 For a two-person test on one Mac, use a second browser profile, which keeps its own passkeys. Print a member invitation from the printer's Settings, then open the link under that slip in the second profile.
