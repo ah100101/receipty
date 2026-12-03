@@ -1,18 +1,28 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useEveAgent } from "eve/react";
 import { SessionNotActiveError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
-import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, Send, SquarePen, X } from "lucide-react";
+import { Streamdown } from "streamdown";
+import { ArrowDown, ArrowUp, Globe, NotebookPen, Printer as PrinterIcon, Send, SquarePen } from "lucide-react";
 import { PrinterTile } from "./identity";
 import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
 import { Message, MessageContent } from "@/components/ui/message";
-import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
 import {
   agentAccessTokenAction,
   describeGroupMessageAction,
@@ -28,13 +38,6 @@ import { DeliveryWords } from "./delivery-words";
 import { TextPlaceholder } from "./placeholders";
 
 type ToolPart = Extract<EveMessagePart, { type: "tool" }>;
-
-const wideWorkspace = "(min-width: 1024px)";
-function subscribeToWidth(notify: () => void) {
-  const query = window.matchMedia(wideWorkspace);
-  query.addEventListener("change", notify);
-  return () => query.removeEventListener("change", notify);
-}
 
 export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
 
@@ -103,34 +106,23 @@ function Thread({
   const [startingNewChat, startNewChatTransition] = useTransition();
   const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
-  const [selectedCallId, setSelectedCallId] = useState<string>();
-  const selectedTrigger = useRef<HTMLButtonElement>(null);
-  const wide = useSyncExternalStore(
-    subscribeToWidth,
-    () => window.matchMedia(wideWorkspace).matches,
-    () => false,
-  );
 
-  const printCalls = agent.messages.flatMap((message) =>
-    message.parts.filter((part): part is ToolPart => part.type === "tool" && part.name === "print_on_my_printer"),
-  );
-  // What the conversation already held when this page opened. A print that was waiting then is not
-  // counted down, because the person may be coming back to it days later. They decide it by hand.
-  const [atOpen, setAtOpen] = useState<{ printCallIds: ReadonlySet<string>; waitingCallIds: ReadonlySet<string> } | null>(null);
-  if (!resuming && atOpen === null)
-    setAtOpen({
-      printCallIds: new Set(printCalls.map((call) => call.callId)),
-      waitingCallIds: new Set(printCalls.filter((call) => call.interaction?.status === "open").map((call) => call.callId)),
-    });
-  // Open the preview for each new slip as it arrives.
-  const newestPrintCallId = printCalls.at(-1)?.callId;
-  const [previewOpenedFor, setPreviewOpenedFor] = useState<string>();
-  if (atOpen && newestPrintCallId && newestPrintCallId !== previewOpenedFor && !atOpen.printCallIds.has(newestPrintCallId)) {
-    setPreviewOpenedFor(newestPrintCallId);
-    setSelectedCallId(newestPrintCallId);
-  }
-  const selectedCall = printCalls.find((call) => call.callId === selectedCallId);
-  const selectedDocument = selectedCall && slipDocument(selectedCall);
+  // Prints that were waiting when this page opened. They are not counted down, because the person may
+  // be coming back to them days later. They decide them by hand.
+  const [waitingAtOpen, setWaitingAtOpen] = useState<ReadonlySet<string> | null>(null);
+  if (!resuming && waitingAtOpen === null)
+    setWaitingAtOpen(
+      new Set(
+        agent.messages.flatMap((message) =>
+          message.parts
+            .filter(
+              (part): part is ToolPart =>
+                part.type === "tool" && part.name === "print_on_my_printer" && part.interaction?.status === "open",
+            )
+            .map((part) => part.callId),
+        ),
+      ),
+    );
 
   function submit() {
     const text = prompt.trim();
@@ -186,9 +178,6 @@ function Thread({
   const reportFailure = (error: unknown) => setFailure(error instanceof Error ? error.message : "Something went wrong. Try again.");
 
   const empty = !resuming && !agent.messages.length && !ownWordsPrints.length;
-  const preview = selectedDocument !== undefined && (
-    <SlipPreview key={selectedCallId} printerId={printerId} document={selectedDocument} />
-  );
 
   return (
     <>
@@ -212,29 +201,31 @@ function Thread({
         </>
       }
     />
-    <div className="agent-workspace" data-preview={Boolean(wide && preview)}>
+    <div className="agent-workspace">
       <MessageScroller.Provider autoScroll defaultScrollPosition="end">
         <MessageScroller.Root className="agent-transcript">
           <MessageScroller.Viewport className="agent-viewport" aria-label="Private conversation" tabIndex={0}>
             <MessageScroller.Content className="agent-messages" aria-busy={resuming}>
               {empty && (
-                <div className="agent-empty">
-                  <p>
-                    {allowanceExhausted
-                      ? "Your allowance is used up. You can still print your words."
-                      : "What’s on your mind?"}
-                  </p>
+                <Empty className="agent-empty">
+                  <EmptyHeader>
+                    <EmptyTitle className="agent-greeting">
+                      {allowanceExhausted
+                        ? "Your allowance is used up. You can still print your words."
+                        : "What’s on your mind?"}
+                    </EmptyTitle>
+                  </EmptyHeader>
                   {!allowanceExhausted && (
-                    <div className="agent-starters">
-                      <Button variant="ghost" onClick={() => send("Help me draft a note")}>
+                    <EmptyContent className="agent-starters">
+                      <Button variant="outline" size="sm" onClick={() => send("Help me draft a note")}>
                         Draft a note
                       </Button>
-                      <Button variant="ghost" onClick={() => send("Suggest a quick lunch")}>
+                      <Button variant="outline" size="sm" onClick={() => send("Suggest a quick lunch")}>
                         Suggest a quick lunch
                       </Button>
-                    </div>
+                    </EmptyContent>
                   )}
-                </div>
+                </Empty>
               )}
               {agent.messages.map((message) => (
                 <MessageScroller.Item key={message.id} messageId={message.id}>
@@ -248,9 +239,13 @@ function Thread({
                               <BubbleContent>{part.text}</BubbleContent>
                             </Bubble>
                           ) : (
-                            <p key={part.id ?? index} className="agent-answer">
+                            <Streamdown
+                              key={part.id ?? index}
+                              className="agent-answer"
+                              isAnimating={agent.status === "busy" && message === agent.messages.at(-1)}
+                            >
                               {part.text}
-                            </p>
+                            </Streamdown>
                           );
                         if (part.type !== "tool" || part.hidden) return null;
                         if (part.name === "send_group_message")
@@ -268,42 +263,36 @@ function Thread({
                             <Trace key={part.callId}>
                               <TraceLine>
                                 <TraceIcon>
-                                  <NotebookPen />
+                                  {part.name === "web_search" || part.name === "web_fetch" ? <Globe /> : <NotebookPen />}
                                 </TraceIcon>
                                 <TraceTitle>{activityLabel(part)}</TraceTitle>
                               </TraceLine>
                             </Trace>
                           );
-                        const selected = selectedCallId === part.callId;
+                        // The slip stays folded until the person opens it, so it is a surprise on paper.
+                        const document = slipDocument(part);
                         return (
                           <Trace key={part.callId} className="print-tool">
-                            <button
-                              type="button"
-                              aria-expanded={selected}
-                              aria-controls={selected ? "agent-slip-preview" : undefined}
-                              ref={selected ? selectedTrigger : undefined}
-                              onClick={() => setSelectedCallId(selected ? undefined : part.callId)}
-                            >
-                              <TraceLine>
-                                <TraceIcon>
-                                  <PrinterIcon />
-                                </TraceIcon>
-                                <TraceTitle>Print a slip</TraceTitle>
-                                <ChevronRight className="tool-chevron" aria-hidden="true" />
-                              </TraceLine>
-                            </button>
+                            <TraceCollapsible>
+                              <TraceCollapsibleTrigger disabled={document === undefined}>
+                                <TraceLine>
+                                  <TraceIcon>
+                                    <PrinterIcon />
+                                  </TraceIcon>
+                                  <TraceTitle>Print a slip</TraceTitle>
+                                </TraceLine>
+                              </TraceCollapsibleTrigger>
+                              <TraceCollapsibleContent>
+                                {document !== undefined && <SlipPreview printerId={printerId} document={document} />}
+                              </TraceCollapsibleContent>
+                            </TraceCollapsible>
                             <PrintCallStatus
                               call={part}
                               printerId={printerId}
-                              countsDown={!atOpen?.waitingCallIds.has(part.callId)}
+                              countsDown={!waitingAtOpen?.has(part.callId)}
                               disabled={resuming}
                               onDecide={(optionId) => decide(part, optionId)}
                             />
-                            {!wide && selected && (
-                              <div id="agent-slip-preview" className="agent-inline-preview">
-                                {preview}
-                              </div>
-                            )}
                           </Trace>
                         );
                       })}
@@ -397,25 +386,6 @@ function Thread({
           </div>
         </InputGroup>
       </form>
-      {wide && preview && (
-        <aside id="agent-slip-preview" className="agent-preview" aria-label="Slip preview">
-          <header>
-            <h2>Slip preview</h2>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Close slip preview"
-              onClick={() => {
-                selectedTrigger.current?.focus();
-                setSelectedCallId(undefined);
-              }}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </header>
-          {preview}
-        </aside>
-      )}
     </div>
     </>
   );

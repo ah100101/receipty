@@ -32,6 +32,7 @@ Facts checked in code or on the board are marked **Found**.
 
 12. **Hide the print preview.** "I like the print preview in the chat, but perhaps that shows up in an accordion that is collapsed by default so the user doesn't see it / spoil it early."
 13. **Wide layout.** "The main agent chat on wide viewport has everything left aligned so the gap is very prominent on the right side." Are we following shadcn/ui and AI Elements best practices on that page?
+18. **Chat history** (added 2026-12-03, mid-build). "I need a way to view the history of chats that I've had with the agent right now I can just create a new chat I can't [see] previous and that's something I need."
 
 ## Receipts
 
@@ -107,19 +108,17 @@ After this phase, a reflash and a 30-second hold end the same way: the Wi-Fi sli
 
 ### Phase 5: the chat (items 12–13, about 4 hours)
 
-**Are we following best practice?** Not yet:
-- AI Elements isn't installed: `components.json` lists no registries, even though `docs/design.md:271` says the thread uses it.
-- The chat spans the full width, replies stop at 72 characters, and desktop forces your own messages to the left (`app/globals.css:1011-1017, 1064, 2147-2152`).
+**Are we following best practice?** Partly. Correction found while building (2026-12-03): the AI Elements library at elements.ai-sdk.dev was deprecated at the end of November 2026 and sends new projects to shadcn's own AI Elements, which are patterns built from shadcn components. The chat already used those (Message, Bubble, Trace, Message Scroller, Input Group). Where it strayed:
+- Replies were plain text, where shadcn's Message pattern renders them as Markdown with Streamdown.
+- Print calls used a hand-made toggle and a desktop side panel, where shadcn's Tool pattern folds output into a Trace row that starts closed.
+- The chat spanned the full width, and desktop forced your own messages to the left.
 
 The fix:
-- **Install AI Elements** as its docs describe, and build the thread from:
-  - `Conversation`, `Message` and `MessageResponse`, so replies render markdown;
-  - `PromptInput` for the composer;
-  - `Tool` for print calls;
-  - `ConversationEmptyState` and `Suggestions` for the starters.
-- **One centred column,** as in the AI Elements examples. Your messages sit on the right, Eve's on the left, and the composer matches the column's width.
-- **The slip preview stays collapsed** inside the print call's `Tool` until you open it. The auto-open at `components/household/agent-chat.tsx:128-131` goes, and so does the desktop side panel.
-- **`docs/design.md:116, 215, 271, 280` are updated to match.**
+- **shadcn's current Trace and Empty,** added with `shadcn add`. The starters are outline buttons, as in shadcn's Suggestion pattern.
+- **Streamdown renders replies.** Eve may use light Markdown in the chat, and never on slips.
+- **One centred column.** Your messages sit on the right, Eve's on the left, and the composer matches the column's width.
+- **The slip preview stays folded** inside the print call until you open it. The auto-open and the desktop side panel are gone.
+- **`docs/design.md` is updated to match.**
 
 ### Phase 6: any valid slip prints (item 14, about a day)
 
@@ -181,3 +180,7 @@ The fix:
   - a 20 px square viewfinder;
   - the same Print options disclosure as the camera.
 - **`docs/design.md:224`** ("follow the local Out of Character camera station") is rewritten.
+
+### After phase 8: chat history (item 18)
+
+Planned once phases 1–8 are built. Today New chat ends the conversation, which lets Eve delete its transcript, so earlier chats cannot come back. Keeping and listing them is its own design: where transcripts live, for how long, and how the list looks beside the chat. Its plan comes to the owner before any building.
