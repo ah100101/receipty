@@ -46,6 +46,8 @@ export type AccessTokenClaims = {
   printer_name: string;
   printer_voice: string;
   person_name: string;
+  /** The IANA time zone of the person's browser. Only tokens sent to a browser carry it. */
+  time_zone?: string;
   eve_session?: string;
   may_start_session?: boolean;
 };
@@ -75,6 +77,7 @@ export function memberAuth(claims: AccessTokenClaims) {
       printerName: claims.printer_name,
       printerVoice: claims.printer_voice,
       personName: claims.person_name,
+      ...(claims.time_zone ? { timeZone: claims.time_zone } : {}),
     },
   };
 }

@@ -137,9 +137,10 @@ export async function restartAgentThread(
 export async function signThreadAccessToken(
   actor: { userId: string; name: string },
   ownershipPeriodId: string,
+  timeZone: string,
 ): Promise<string | null> {
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   const [thread] = printer ? await findThread(actor.userId, ownershipPeriodId) : [];
   if (!printer || !thread) return null;
-  return signAgentAccessToken({ ...memberClaims(actor, printer), eveSessionId: thread.eveSessionId });
+  return signAgentAccessToken({ ...memberClaims(actor, printer), eveSessionId: thread.eveSessionId, timeZone });
 }
