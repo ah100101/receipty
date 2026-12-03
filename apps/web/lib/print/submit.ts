@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
@@ -11,7 +12,10 @@ import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument } from "./
 // from the reads that pages use.
 
 export type PrintJobSubmission = { document: PrintDocument; idempotencyKey: string };
-/** A member's submission may carry its slip already laid out, so it is not rendered twice. */
+/**
+ * A member's submission may carry its slip already laid out, so it is not rendered twice. Such a slip
+ * cannot hide a message, because it was laid out before its job had an ID.
+ */
 type MemberSubmission = PrintJobSubmission & { escposBytes?: Buffer };
 export type SubmitPrintJobResult =
   | { outcome: "created" | "replayed"; printJob: PrintJobView }
@@ -49,10 +53,13 @@ async function findEarlierSubmission(
 async function acceptPrintJob(submitter: Submitter, submission: MemberSubmission): Promise<SubmitPrintJobResult> {
   const earlier = await findEarlierSubmission(submitter, submission);
   if (earlier) return earlier;
-  const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document));
+  // The ID is chosen before rendering, so a hidden message's code can open this job's page.
+  const printJobId = randomUUID();
+  const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document, printJobId));
   const [created] = await database()
     .insert(printJob)
     .values({
+      id: printJobId,
       ownershipPeriodId: submitter.ownershipPeriodId,
       submittedByUserId: submitter.userId,
       printerGrantId: submitter.printerGrantId,

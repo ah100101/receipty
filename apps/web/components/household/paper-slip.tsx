@@ -45,6 +45,9 @@ function Elements({ elements }: { elements: readonly PrintElement[] }) {
             <span>{element.label}</span>
           </div>
         );
+      case "hidden":
+        // Feeds show slips the app writes, which hide nothing. A hidden message opens only on its slip's page.
+        throw new Error("A slip with a hidden message cannot be shown in a feed");
       default:
         return (
           <p key={index} className={"paper-" + element.type}>

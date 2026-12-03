@@ -9,6 +9,7 @@ export const printDocumentLimits = {
   maximumCharactersPerDocument: 4000,
   maximumCharactersPerQrLink: 512,
   maximumChildrenPerGroup: 8,
+  maximumCharactersPerHiddenMessage: 4000,
 } as const;
 
 const printedText = z
@@ -33,9 +34,21 @@ const qrElementSchema = z.strictObject({
   label: printedText.describe("Printed beside the code so people know what it opens."),
 });
 
+const hiddenElementSchema = z
+  .strictObject({
+    type: z.literal("hidden"),
+    label: printedText.describe("Printed beside the code, such as “Scan for the answer”."),
+    message: z
+      .string()
+      .min(1)
+      .max(printDocumentLimits.maximumCharactersPerHiddenMessage)
+      .describe("Never printed. The code opens a page that shows it to the printer's members once they sign in."),
+  })
+  .describe("A QR code that opens a hidden message, such as a puzzle's answer.");
+
 const dividerElementSchema = z.strictObject({ type: z.literal("divider") });
 
-const singleElementSchemas = [textElementSchema, qrElementSchema, dividerElementSchema] as const;
+const singleElementSchemas = [textElementSchema, qrElementSchema, hiddenElementSchema, dividerElementSchema] as const;
 
 const groupElementSchema = z.strictObject({
   type: z
@@ -53,7 +66,7 @@ function printedCharacterCount(elements: readonly z.infer<typeof printElementSch
   let characterCount = 0;
   for (const element of elements) {
     if ("children" in element) characterCount += printedCharacterCount(element.children);
-    else if (element.type === "qr") characterCount += element.label.length;
+    else if (element.type === "qr" || element.type === "hidden") characterCount += element.label.length;
     else if (element.type !== "divider") characterCount += element.text.length;
   }
   return characterCount;

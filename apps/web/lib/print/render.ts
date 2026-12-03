@@ -4,6 +4,7 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import QRCode from "qrcode";
 import satori from "satori";
 import sharp from "sharp";
+import { serviceOrigin } from "@/lib/environment";
 import { readMediaBytes } from "@/lib/media/media";
 import type { PhotoElement, PrintDocument, PrintElement } from "./document";
 
@@ -86,7 +87,8 @@ function qrCode(href: string): { image: ReactElement; widthDots: number } {
   return { image: { type: "img", key: null, props: { src: source, width: widthDots, height: widthDots } }, widthDots };
 }
 
-function elementBox(element: Exclude<PrintElement, PhotoElement>): ReactElement {
+/** `slipId` names the print job, whose page at /s/{slipId} a hidden message's code opens. */
+function elementBox(element: Exclude<PrintElement, PhotoElement>, slipId: string): ReactElement {
   switch (element.type) {
     case "heading":
       return box({ ...wrappedText, fontSize: 36, fontWeight: 600, lineHeight: 1.25 }, element.text);
@@ -101,8 +103,9 @@ function elementBox(element: Exclude<PrintElement, PhotoElement>): ReactElement 
       );
     case "divider":
       return box({ flexGrow: 1, borderTop: `${ruleThicknessDots}px dashed black` });
-    case "qr": {
-      const code = qrCode(element.href);
+    case "qr":
+    case "hidden": {
+      const code = qrCode(element.type === "qr" ? element.href : `${serviceOrigin()}/s/${slipId}`);
       const label = box({ ...wrappedText, fontSize: 21, flexShrink: 1 }, element.label);
       // A wide code leaves too little room beside it, so its label goes underneath.
       return code.widthDots > contentWidthDots / 2
@@ -112,10 +115,13 @@ function elementBox(element: Exclude<PrintElement, PhotoElement>): ReactElement 
     case "row":
       return box(
         { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 },
-        element.children.map((child) => box({ display: "flex", flexShrink: 1 }, elementBox(child))),
+        element.children.map((child) => box({ display: "flex", flexShrink: 1 }, elementBox(child, slipId))),
       );
     case "stack":
-      return box({ display: "flex", flexDirection: "column", gap: 4 }, element.children.map(elementBox));
+      return box(
+        { display: "flex", flexDirection: "column", gap: 4 },
+        element.children.map((child) => elementBox(child, slipId)),
+      );
   }
 }
 
@@ -157,7 +163,7 @@ export async function slipFontPrints(text: string): Promise<boolean> {
 }
 
 /** Lays out text, codes and rules with satori and turns them into black and white dots. */
-async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[]): Promise<SlipRaster> {
+async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[], slipId: string): Promise<SlipRaster> {
   const slip = box(
     {
       display: "flex",
@@ -176,7 +182,7 @@ async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[]): Pro
         width: contentWidthDots,
         marginLeft: sidePaddingDots,
       },
-      elements.map(elementBox),
+      elements.map((element) => elementBox(element, slipId)),
     ),
   );
   const { drawing, unprintableText } = await layOut(slip);
@@ -235,7 +241,14 @@ const slipTooLong = (heightDots: number) =>
     `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long. The maximum is ${maximumSlipHeightDots / dotsPerMillimeter} mm.`,
   );
 
-export async function renderPrintDocument(document: PrintDocument): Promise<SlipRaster> {
+/**
+ * `slipId` is the print job's ID, for the codes of hidden messages. A preview has no job yet, so its codes
+ * hold an ID of the same length and the preview is as long as the slip that prints.
+ */
+export async function renderPrintDocument(
+  document: PrintDocument,
+  slipId = "00000000-0000-0000-0000-000000000000",
+): Promise<SlipRaster> {
   // Photos are dithered on their own, so their dots line up with the print head. The elements
   // between them are drawn together.
   const runs: (Exclude<PrintElement, PhotoElement>[] | PhotoElement)[] = [];
@@ -245,7 +258,7 @@ export async function renderPrintDocument(document: PrintDocument): Promise<Slip
     else if (Array.isArray(lastRun)) lastRun.push(element);
     else runs.push([element]);
   }
-  const parts = await Promise.all(runs.map((run) => (Array.isArray(run) ? drawnRaster(run) : photoRaster(run))));
+  const parts = await Promise.all(runs.map((run) => (Array.isArray(run) ? drawnRaster(run, slipId) : photoRaster(run))));
   const topDots = 16;
   const bottomDots = 8;
   const heightDots =

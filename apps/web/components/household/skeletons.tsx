@@ -721,6 +721,24 @@ export function BoothSkeleton() {
 }
 
 /** A slip that takes replies: where it came from, the original, and the reply form. */
+export function SlipPageSkeleton() {
+  return (
+    <div className="content stack" inert>
+      <p className="text-meta">
+        Printed on <TextPlaceholder width="5em" /> · <TextPlaceholder width="4em" />
+      </p>
+      <section className="stack">
+        <h2>
+          <TextPlaceholder width="9em" />
+        </h2>
+        <p className="hidden-message">
+          <TextPlaceholder width="14em" />
+        </p>
+      </section>
+    </div>
+  );
+}
+
 export function ReplySkeleton() {
   return (
     <div className="content stack" inert>
