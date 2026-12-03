@@ -1,12 +1,12 @@
 import { after } from "next/server";
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { sendNotification, WebPushError } from "web-push";
 import { printerMember, printerOwnership, pushSubscription } from "@/db/schema";
 import { database } from "@/lib/database";
 import { pushNotificationKeys } from "@/lib/environment";
+import { PushServiceRefusal, sendWebPush } from "@/lib/web-push";
 
 // Notifications on people's phones and computers when someone sends them a slip, through each
-// browser's push service with Web Push, as Next's progressive web app guide shows:
+// browser's push service with Web Push (lib/web-push.ts), as Next's progressive web app guide shows:
 // https://nextjs.org/docs/app/guides/progressive-web-apps
 
 /** Push services may contact the sender here about its notifications. It is the project's public page. */
@@ -80,14 +80,10 @@ export function notifySlipRecipients(slip: SentSlip) {
           url: `/groups/${slip.groupId}`,
         };
         try {
-          await sendNotification(
-            { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
-            JSON.stringify(notification),
-            { TTL: 24 * 60 * 60, vapidDetails: { subject: pushContact, ...keys } },
-          );
+          await sendWebPush(subscription, JSON.stringify(notification), { keys, contact: pushContact }, 24 * 60 * 60);
         } catch (error) {
           // The push service says this browser no longer takes notifications, so stop sending to it.
-          if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410))
+          if (error instanceof PushServiceRefusal && (error.statusCode === 404 || error.statusCode === 410))
             await deletePushSubscription(subscription.userId, subscription.endpoint);
           else throw error;
         }
