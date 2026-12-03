@@ -1,13 +1,15 @@
 "use server";
-import { messageAudienceSchema, replyWindowHours, type MessageAudience } from "./message-limits";
+import { refresh } from "next/cache";
+import { messageAudienceSchema, type MessageAudience } from "./message-audience";
+import { replyWindowHours } from "./message-limits";
 import { sendMessage, type SendMessageResult } from "./messages";
 import { validTimeZone } from "./printer-identity";
 import { replyToMessage, shareReplyDigest, type ReplyResult, type ShareDigestResult } from "./replies";
 import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
+import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { fullModeMember } from "./session";
 import { isUuid } from "./store";
 
-const isPaperSecret = (value: unknown): value is string => typeof value === "string" && /^[\w-]{43}$/.test(value);
 const unavailable = { outcome: "refused", reason: "This could not be done." } as const;
 
 function validReplyWindow(replyWindow: { hours: number; timeZone: string } | null): boolean {
@@ -19,7 +21,7 @@ function validReplyWindow(replyWindow: { hours: number; timeZone: string } | nul
   );
 }
 
-/** Sends the signed-in person's message to a group, some of its printers or one person in it. */
+/** Sends the signed-in person's message to a group, some of its printers or one person in it. A sent message refreshes the page. */
 export async function sendMessageAction(
   groupId: string,
   messageId: string,
@@ -33,7 +35,7 @@ export async function sendMessageAction(
   if (!validReplyWindow(replyWindow)) return unavailable;
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to send." };
-  return sendMessage(
+  const result = await sendMessage(
     member,
     groupId,
     messageId,
@@ -42,24 +44,30 @@ export async function sendMessageAction(
     replyWindow && { hours: replyWindow.hours, senderTimeZone: replyWindow.timeZone },
     photo,
   );
+  if (result.outcome === "sent") refresh();
+  return result;
 }
 
-/** Saves the signed-in person's reply. `replySecret` is the secret from the slip's code. */
+/** Saves the signed-in person's reply, then refreshes the page. `replySecret` is the secret from the slip's code. */
 export async function replyToMessageAction(messageId: string, replySecret: string, body: string): Promise<ReplyResult> {
-  if (!isUuid(messageId) || !isPaperSecret(replySecret) || typeof body !== "string") return unavailable;
+  if (!isUuid(messageId) || !hasRandomSecretShape(replySecret) || typeof body !== "string") return unavailable;
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to reply." };
-  return replyToMessage(member, messageId, replySecret, body);
+  const result = await replyToMessage(member, messageId, replySecret, body);
+  if (result.outcome === "sent") refresh();
+  return result;
 }
 
-/** Shares a reply digest with the whole group. `digestSecret` is the secret from the digest's code. */
+/** Shares a reply digest with the whole group, then refreshes the page. `digestSecret` is the secret from the digest's code. */
 export async function shareReplyDigestAction(
   messageId: string,
   digestSecret: string,
   shareMessageId: string,
 ): Promise<ShareDigestResult> {
-  if (!isUuid(messageId) || !isPaperSecret(digestSecret) || !isUuid(shareMessageId)) return unavailable;
+  if (!isUuid(messageId) || !hasRandomSecretShape(digestSecret) || !isUuid(shareMessageId)) return unavailable;
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to share." };
-  return shareReplyDigest(member, messageId, digestSecret, shareMessageId);
+  const result = await shareReplyDigest(member, messageId, digestSecret, shareMessageId);
+  if (result.outcome === "shared") refresh();
+  return result;
 }

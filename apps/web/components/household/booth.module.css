@@ -337,11 +337,6 @@
   display: grid;
   gap: 16px;
 }
-/* The keepsake while a printed code opens it: the tools row, the captioned strip and its notes, with
-   the photos in a column, or in a row on wide screens. */
-.keepsakePlaceholder {
-  aspect-ratio: 360 / 1410;
-}
 .tools {
   display: flex;
   justify-content: space-between;
@@ -357,15 +352,13 @@
   aspect-ratio: 1;
 }
 .moment img,
-.moment video {
+.moment video,
+.moment :global(.placeholder) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.moment :global(.frame-placeholder) {
-  height: 100%;
 }
 .keepsakeStrip figcaption {
   font: italic 1.1rem/1.4 var(--booth-seriffont);
@@ -467,7 +460,7 @@
   .hint {
     margin-top: -7px;
   }
-  .finish:global(.content) {
+  :global(.content):has(> .finish) {
     width: min(100%, 940px);
   }
   .finish :global(.countdown) {
@@ -505,8 +498,5 @@
   }
   .keepsakeStrip .flowers {
     grid-column: 1 / -1;
-  }
-  .keepsakePlaceholder {
-    aspect-ratio: 990 / 570;
   }
 }

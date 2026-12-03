@@ -1,6 +1,5 @@
 import { PrinterTile } from "./identity";
-import { PaperCode } from "./paper-code";
-import { serviceOrigin } from "@/lib/environment";
+import { QRCodeSVG } from "qrcode.react";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
 import { MotionPhoto } from "./motion-photo";
 
@@ -28,12 +27,21 @@ function Elements({ elements }: { elements: readonly PrintElement[] }) {
             description={element.description}
           />
         ) : (
-          <img key={index} className="paper-photo" src={`/media/${element.mediaId}`} alt={element.description} />
+          <img
+            key={index}
+            className="paper-photo"
+            src={`/media/${element.mediaId}`}
+            width="320"
+            height="240"
+            loading="lazy"
+            alt={element.description}
+          />
         );
       case "qr":
         return (
           <div key={index} className="paper-qr">
-            <PaperCode href={element.href} origin={serviceOrigin()} />
+            {/* Every slip link is absolute, as the printer prints it. */}
+            <QRCodeSVG value={element.href} size={58} marginSize={2} aria-hidden="true" />
             <span>{element.label}</span>
           </div>
         );

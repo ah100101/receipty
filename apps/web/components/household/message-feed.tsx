@@ -105,7 +105,8 @@ export function MessageFeed({
         )}
         {paging}
       </div>
-      <FeedRefresher active={unsettled} />
+      {/* Each new slip gives the checks a fresh two minutes. */}
+      <FeedRefresher key={newestId} active={unsettled} />
     </div>
   );
 }

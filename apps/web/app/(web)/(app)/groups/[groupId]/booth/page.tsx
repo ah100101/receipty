@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { GroupBoothContent } from "@/components/household/booth-screens";
 import { groupCapturePlace } from "@/components/household/camera-screens";
-import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { BoothSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Photo Booth" };
 
@@ -10,7 +11,7 @@ export default function Page({ params, searchParams }: PageProps<"/groups/[group
   return (
     <Workspace>
       <PageHeader title="Photo Booth" back={{ display: "label", to: place.then((found) => found.back) }} />
-      <Suspense fallback={<ContentPlaceholder />}>
+      <Suspense fallback={<BoothSkeleton />}>
         <GroupBoothContent place={place} />
       </Suspense>
     </Workspace>

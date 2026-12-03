@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { actingMemberSchema, actingPerson, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
-import { maximumMessageCharacters, messageAudienceSchema } from "@/lib/household/message-limits";
+import { messageAudienceSchema } from "@/lib/household/message-audience";
+import { maximumMessageCharacters } from "@/lib/household/message-limits";
 import { sendMessage } from "@/lib/household/messages";
 import { noStore, problem, renderProblem } from "@/lib/print/http";
 

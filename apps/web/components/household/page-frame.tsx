@@ -2,12 +2,18 @@ import Link from "next/link";
 import { Suspense, use, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { NavigationDrawerTrigger } from "./navigation";
+import { TextPlaceholder } from "./placeholders";
 
 // Every page in the workspace is a Workspace column that starts with a PageHeader. What a page shows
-// at once and what it reads streams in behind placeholders: docs/design.md, "Loading".
+// at once and what it reads streams in behind its skeleton: docs/design.md, "Loading".
 
-export function Workspace({ children }: { children: ReactNode }) {
-  return <div className="main-column">{children}</div>;
+/** A page inside a printer says so, and the navigation's skeleton then shows that printer's own rows. */
+export function Workspace({ section, children }: { section?: "printer"; children: ReactNode }) {
+  return (
+    <div className="main-column" data-section={section}>
+      {children}
+    </div>
+  );
 }
 
 export type BackLinkTarget = { href: string; parent: string };
@@ -74,7 +80,7 @@ function BackLinkPlaceholder({ display }: { display: BackLinkDisplay }) {
   return (
     <span className="header-back" data-display={display === "label" ? undefined : display} aria-hidden="true">
       <ArrowLeft />
-      {display === "label" && <span className="placeholder text-placeholder" />}
+      {display === "label" && <TextPlaceholder width="5em" />}
     </span>
   );
 }
@@ -86,42 +92,5 @@ export function TitledContent({ title, children }: { title: ReactNode; children:
       <PageHeader title={title} />
       <div className="content stack">{children}</div>
     </>
-  );
-}
-
-/** Stands in for a whole page, header included, while it streams in. */
-export function PagePlaceholder({ back }: { back?: BackLinkTarget }) {
-  return (
-    <>
-      <PageHeader title={<TitlePlaceholder />} back={back && { display: "label", to: back }} />
-      <ContentPlaceholder />
-    </>
-  );
-}
-
-/** Stands in for a title that is a name, such as a group's, while it streams in. */
-export function TitlePlaceholder() {
-  return <span className="placeholder title-placeholder" aria-hidden="true" />;
-}
-
-/** Stands in for a page's content while it streams in. */
-export function ContentPlaceholder() {
-  return (
-    <div className="content placeholder-content" aria-busy="true">
-      <span className="placeholder" />
-      <span className="placeholder" />
-      <span className="placeholder" />
-    </div>
-  );
-}
-
-/** Stands in for the sidebar's or the drawer's navigation while the session is read. */
-export function NavigationPlaceholder() {
-  return (
-    <div className="navigation-placeholder" aria-busy="true">
-      <span className="placeholder" />
-      <span className="placeholder" />
-      <span className="placeholder" />
-    </div>
   );
 }

@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ImagePlus, ScanQrCode } from "lucide-react";
-import { Choice, Confirm } from "./common";
+import { Choice, Confirm, StatusLine } from "./common";
 import { Disclosure } from "./disclosure";
 import { GroupMosaic, PrinterTile } from "./identity";
 import { uploadPhoto } from "./photo-file";
@@ -17,7 +17,9 @@ import {
   removeGroupPrinterAction,
   saveGroupNameAndPhotoAction,
 } from "@/lib/household/group-actions";
-import { useOperation } from "./household-controls";
+import { groupInviteLifetimeDays, maximumGroupNameCharacters } from "@/lib/household/group-limits";
+import { useOperation } from "./use-operation";
+import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 
 type PrinterSummary = { id: string; name: string; icon: string; color: string };
 
@@ -27,7 +29,8 @@ function namesJoined(names: string[]) {
 
 /** Start a group with one of your printers, or learn how to join one from its printed invite. */
 export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
-  const { pending, run, feedback } = useOperation();
+  const photoUpload = useOperation();
+  const create = useOperation();
   const [printerId, setPrinterId] = useState(printers[0].id);
   const [name, setName] = useState("");
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
@@ -43,27 +46,29 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
           className="group-form"
           onSubmit={(event) => {
             event.preventDefault();
-            run(async () => {
-              await createGroupAction(printerId, name, photoMediaId);
-              // A new group opens, so reaching this line means it could not be made.
-              throw new Error("Could not create this group.");
+            create.run(async () => {
+              if (!name.trim()) throw new Error("Name the group.");
+              // A new group opens, so an answer here is the reason it could not be made.
+              const refusal = await createGroupAction(printerId, name, photoMediaId);
+              throw new Error(refusal.reason);
             });
           }}
         >
           <PhotoPicker
             label={photoMediaId ? "Change group photo" : "Add group photo"}
-            disabled={pending}
-            onFile={(photo) => run(async () => setPhotoMediaId(await uploadPhoto(photo, "group")))}
+            pending={photoUpload.pending}
+            disabled={create.pending}
+            onFile={(photo) => photoUpload.run(async () => setPhotoMediaId(await uploadPhoto(photo, "group")))}
           >
             {photoMediaId ? <img src={`/media/${photoMediaId}`} width="52" height="52" alt="" /> : <ImagePlus aria-hidden="true" />}
           </PhotoPicker>
           <label className="field">
             Group name
             <Input
-              name="name"
+              name="groupName"
               autoComplete="off"
               required
-              maxLength={60}
+              maxLength={maximumGroupNameCharacters}
               placeholder="Sunday supper…"
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -82,14 +87,15 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
               Starting printer{" "}
               <span>
                 <PrinterTile printer={printer} size={20} />
-                <span className="font-printer">{printer.name}</span>
+                <span className="font-printer" translate="no">{printer.name}</span>
               </span>
             </p>
           )}
-          <Button type="submit" disabled={pending || !name.trim()}>
+          <Button type="submit" pending={create.pending} disabled={photoUpload.pending}>
             Create group
           </Button>
-          {feedback}
+          {photoUpload.feedback}
+          {create.feedback}
         </form>
       </TabsContent>
       <TabsContent value="join">
@@ -115,20 +121,21 @@ export function GroupNameAndPhotoForm({
   photoMediaId: string | null;
   printerColors: string[];
 }) {
-  const { pending, run, feedback } = useOperation();
+  const photoUpload = useOperation();
+  const save = useOperation();
   const [draftName, setDraftName] = useState(name);
   const [chosenPhotoMediaId, setChosenPhotoMediaId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const changed = draftName.trim() !== name || chosenPhotoMediaId !== null;
   return (
     <form
       className="profile-form"
       onSubmit={(event) => {
         event.preventDefault();
-        run(async () => {
+        save.run(async () => {
           setSaved(false);
-          if (!(await saveGroupNameAndPhotoAction(groupId, draftName, chosenPhotoMediaId)))
-            throw new Error("Could not save this group.");
+          if (!draftName.trim()) throw new Error("Name the group.");
+          const refusal = await saveGroupNameAndPhotoAction(groupId, draftName, chosenPhotoMediaId);
+          if (refusal) throw new Error(refusal.reason);
           setChosenPhotoMediaId(null);
           setSaved(true);
         });
@@ -136,9 +143,10 @@ export function GroupNameAndPhotoForm({
     >
       <PhotoPicker
         label="Change group photo"
-        disabled={pending}
+        pending={photoUpload.pending}
+        disabled={save.pending}
         onFile={(photo) =>
-          run(async () => {
+          photoUpload.run(async () => {
             setSaved(false);
             setChosenPhotoMediaId(await uploadPhoto(photo, "group"));
           })
@@ -148,17 +156,22 @@ export function GroupNameAndPhotoForm({
       </PhotoPicker>
       <label className="field">
         Group name
-        <Input name="name" required maxLength={60} value={draftName} onChange={(event) => setDraftName(event.target.value)} />
+        <Input
+          name="groupName"
+          autoComplete="off"
+          required
+          maxLength={maximumGroupNameCharacters}
+          value={draftName}
+          onChange={(event) => setDraftName(event.target.value)}
+        />
       </label>
-      <Button variant="outline" type="submit" disabled={pending || !draftName.trim() || !changed}>
+      {/* A photo still uploading has no ID to save yet. */}
+      <Button variant="outline" type="submit" pending={save.pending} disabled={photoUpload.pending}>
         Save changes
       </Button>
-      {saved && (
-        <p className="text-meta" role="status">
-          Group updated
-        </p>
-      )}
-      {feedback}
+      <StatusLine message={saved ? "Group updated" : ""} />
+      {photoUpload.feedback}
+      {save.feedback}
     </form>
   );
 }
@@ -173,31 +186,48 @@ export function GroupPrinterList({
   groupName: string;
   printers: (PrinterSummary & { memberNames: string[] })[];
 }) {
-  const { run, feedback } = useOperation();
   return (
     <div>
       {printers.map((printer) => (
-        <div className="list-row" key={printer.id}>
-          <span className="row">
-            <PrinterTile printer={printer} />
-            <span className="font-printer">{printer.name}</span>
-          </span>
-          <Confirm
-            trigger={"Remove " + printer.name}
-            title={`Remove ${printer.name} from ${groupName}?`}
-            description={`${namesJoined(printer.memberNames)} will lose group access through ${printer.name}.`}
-            confirm={"Remove " + printer.name}
-            onConfirm={() =>
-              run(async () => {
-                if (!(await removeGroupPrinterAction(groupId, printer.id)))
-                  throw new Error("This printer is no longer in the group.");
-              })
-            }
-          />
-        </div>
+        <GroupPrinterRow key={printer.id} groupId={groupId} groupName={groupName} printer={printer} />
       ))}
-      {feedback}
     </div>
+  );
+}
+
+function GroupPrinterRow({
+  groupId,
+  groupName,
+  printer,
+}: {
+  groupId: string;
+  groupName: string;
+  printer: PrinterSummary & { memberNames: string[] };
+}) {
+  const { pending, run, feedback } = useOperation();
+  return (
+    <>
+      <div className="list-row">
+        <span className="row">
+          <PrinterTile printer={printer} />
+          <span className="font-printer" translate="no">{printer.name}</span>
+        </span>
+        <Confirm
+          trigger={"Remove " + printer.name}
+          title={`Remove ${printer.name} from ${groupName}?`}
+          description={`${namesJoined(printer.memberNames)} will lose group access through ${printer.name}.`}
+          confirm={"Remove " + printer.name}
+          pending={pending}
+          onConfirm={() =>
+            run(async () => {
+              if (!(await removeGroupPrinterAction(groupId, printer.id)))
+                throw new Error("This printer is no longer in the group. Reload the page to see the group’s printers.");
+            })
+          }
+        />
+      </div>
+      {feedback}
+    </>
   );
 }
 
@@ -213,7 +243,8 @@ export function GroupInviteControls({
   previews: Record<string, Record<string, ReactNode>>;
 }) {
   const { pending, run, feedback } = useOperation();
-  const [days, setDays] = useState("60");
+  // The previews are keyed by the lifetime as text, as the select gives it.
+  const [days, setDays] = useState(String(groupInviteLifetimeDays[0]));
   const [printerId, setPrinterId] = useState(ownPrinters[0].id);
   const [queued, setQueued] = useState(false);
   return (
@@ -226,9 +257,9 @@ export function GroupInviteControls({
           setQueued(false);
         }}
       >
-        {["60", "14", "1"].map((count) => (
+        {groupInviteLifetimeDays.map((count) => (
           <option key={count} value={count}>
-            {count} {count === "1" ? "day" : "days"}
+            {count} {count === 1 ? "day" : "days"}
           </option>
         ))}
       </Choice>
@@ -242,23 +273,25 @@ export function GroupInviteControls({
         </Choice>
       )}
       <Button
-        disabled={pending}
+        pending={pending}
         onClick={() =>
           run(async () => {
             setQueued(false);
             if (!(await printGroupInviteAction(groupId, printerId, Number(days))))
-              throw new Error("Could not print this invite.");
+              throw new Error("That printer is no longer in the group, or you are no longer at it. Reload the page to choose again.");
             setQueued(true);
           })
         }
       >
         Print invite
       </Button>
-      {queued && (
-        <p className="text-meta" role="status">
-          Group invite queued. Anyone who scans it within {days} {days === "1" ? "day" : "days"} can add their printer.
-        </p>
-      )}
+      <StatusLine
+        message={
+          queued
+            ? `Group invite queued. Anyone who scans it within ${days} ${days === "1" ? "day" : "days"} can add their printer.`
+            : ""
+        }
+      />
       {feedback}
       <Disclosure title="Preview group invite">{previews[printerId][days]}</Disclosure>
     </div>
@@ -300,14 +333,14 @@ export function GroupJoinForm({
         </Link>
       ) : (
         <Button
-          disabled={pending}
+          pending={pending}
           onClick={() =>
             run(async () => {
               const secret = window.location.hash.slice(1);
-              if (!/^[\w-]{43}$/.test(secret)) throw new Error("Scan the complete QR code on the invite.");
+              if (!hasRandomSecretShape(secret)) throw new Error("Scan the complete QR code on the invite.");
               await joinGroupAction(inviteId, secret, printerId);
               // Joining opens the group, so reaching this line means the invite was refused.
-              throw new Error("This invite can no longer be used.");
+              throw new Error("This invite has expired. Ask someone in the group to print a new one.");
             })
           }
         >

@@ -198,6 +198,8 @@ Show the printer tile beside its editable name. Keep colour, icon and voice visi
 | Destructive | Deadline-red fill, white text | Only inside a confirmation dialog |
 | Icon | 44 px target, visible focus, `aria-label` | Header and composer |
 
+A button whose work is under way keeps its label, is disabled, and shows a spinner to the left of the label, in place of any leading icon.
+
 ### Navigation item
 
 15 px Figtree, 12 px radius, 7 by 10 px padding, `--paper-deep` on hover, ink fill when current (`aria-current="page"`). Printer items use the tile and Silkscreen name. Group items use the mosaic or image. People use round avatars.
@@ -240,6 +242,8 @@ Never show a loading message. Show the frame, fixed page titles ("Printer settin
 
 While they stream, show placeholders: plain `--paper-deep` blocks sized like what replaces them. Never make them slip-shaped, so nothing looks like a draft, and never shimmer, pulse or fade them.
 
+Each page's skeleton mirrors that page box for box: the same sections, headings, fields and button rows, at the same sizes and positions, so nothing moves when the data arrives. A skeleton that cannot know a count, such as the number of slips, shows a typical one.
+
 ## Motion
 
 Default to stillness. Allowed motion:
@@ -247,8 +251,9 @@ Default to stillness. Allowed motion:
 - A new slip slides down 8 px and fades in over 200 ms when it joins the feed, the way paper leaves a printer.
 - A delivery state changes by cross-fading its text over 150 ms.
 - Photo Booth may use its own capture motion, because the product scope specifies it.
+- A pending button's spinner turns until its work finishes.
 
-Nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades.
+Apart from that spinner, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
 
 ## Accessibility
 

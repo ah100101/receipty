@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { GroupPersonScreen } from "@/components/household/group-screens";
-import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
+import { Workspace } from "@/components/household/page-frame";
+import { FeedSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Slips with one person" };
 
@@ -9,7 +10,7 @@ type Route = PageProps<"/groups/[groupId]/people/[personId]">;
 export default function Page(route: Route) {
   return (
     <Workspace>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<FeedSkeleton of="person" />}>
         <Content {...route} />
       </Suspense>
     </Workspace>

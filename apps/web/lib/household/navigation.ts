@@ -24,9 +24,10 @@ export type WorkspaceNavigationData = {
  * so the read is shared between them.
  */
 export const readWorkspaceNavigation = cache(async (userId: string): Promise<WorkspaceNavigationData> => {
-  const printers = (await memberPrinters(userId)).map(({ id, name, icon, color }) => ({ id, name, icon, color }));
-  if (!fullModeEnabled()) return { printers, groups: null, people: null };
-  const memberships = await memberGroups(userId);
+  // Service mode has no groups, so it does not read them.
+  const [ownPrinters, memberships] = await Promise.all([memberPrinters(userId), fullModeEnabled() ? memberGroups(userId) : null]);
+  const printers = ownPrinters.map(({ id, name, icon, color }) => ({ id, name, icon, color }));
+  if (!memberships) return { printers, groups: null, people: null };
   const groupIds = memberships.map((group) => group.id);
   if (!groupIds.length) return { printers, groups: [], people: [] };
 

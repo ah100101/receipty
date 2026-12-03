@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
+import { isUuid } from "@/lib/household/store";
+import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { paperStates, queueFixture, runPrinterCycle, startPrinter, type VirtualPrinter } from "@/lib/virtual-printer/station";
 
 export const maxDuration = 120;
-const uuidPattern = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const secretPattern = /^[A-Za-z0-9_-]{43}$/;
 const fixtures = ["bands", "qr", "short", "expiring"] as const;
 const faults = ["normal", "disconnect", "drop-request", "drop-response"] as const;
 const empty = (status: number) => new Response(null, { status });
@@ -13,10 +13,10 @@ const empty = (status: number) => new Response(null, { status });
 function postedPrinter(value: unknown): VirtualPrinter | null {
   if (!value || typeof value !== "object") return null;
   const printer = value as Record<string, unknown>;
-  if (typeof printer.deviceId !== "string" || !uuidPattern.test(printer.deviceId)) return null;
+  if (!isUuid(printer.deviceId)) return null;
   if (typeof printer.privateKey !== "string" || printer.privateKey.length > 1000 || !printer.privateKey.startsWith("-----BEGIN PRIVATE KEY-----")) return null;
-  if (printer.grant !== null && (typeof printer.grant !== "string" || !secretPattern.test(printer.grant))) return null;
-  if (printer.sessionToken !== null && (typeof printer.sessionToken !== "string" || !secretPattern.test(printer.sessionToken))) return null;
+  if (printer.grant !== null && !hasRandomSecretShape(printer.grant)) return null;
+  if (printer.sessionToken !== null && !hasRandomSecretShape(printer.sessionToken)) return null;
   if (!paperStates.includes(printer.paperState as VirtualPrinter["paperState"])) return null;
   return {
     deviceId: printer.deviceId,
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     const status = await queueFixture(printer, input.fixture);
     return status ? NextResponse.json({ status }) : empty(404);
   }
-  if (input.action === "claim" && typeof input.requestId === "string" && uuidPattern.test(input.requestId))
+  if (input.action === "claim" && isUuid(input.requestId))
     return NextResponse.json(await runPrinterCycle(printer, "normal", { claimRequest: input.requestId }));
   if (input.action === "reset-ownership") return NextResponse.json(await runPrinterCycle(printer, "normal", { resetOwnership: true }));
   if (input.action === "tick" && faults.includes(input.fault)) return NextResponse.json(await runPrinterCycle(printer, input.fault));

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { GroupCameraContent, groupCapturePlace } from "@/components/household/camera-screens";
-import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { CameraSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Camera" };
 
@@ -9,7 +10,7 @@ export default function Page({ params, searchParams }: PageProps<"/groups/[group
   return (
     <Workspace>
       <PageHeader title="Camera" back={{ display: "label", to: place.then((found) => found.back) }} />
-      <Suspense fallback={<ContentPlaceholder />}>
+      <Suspense fallback={<CameraSkeleton of="group" />}>
         <GroupCameraContent place={place} />
       </Suspense>
     </Workspace>

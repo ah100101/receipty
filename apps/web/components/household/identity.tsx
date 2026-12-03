@@ -34,12 +34,11 @@ export function PrinterHero({ printer }: { printer: { name: string; color: strin
   return (
     <div className="printer-hero">
       <PrinterTile printer={printer} size={96} />
-      <span className="font-printer">{printer.name}</span>
+      <span className="font-printer" translate="no">{printer.name}</span>
     </div>
   );
 }
-/** A group's four tiles in the colours of its printers, repeating them when it has fewer than four. */
-/** The group's photo, or a mosaic of its printers' colours. */
+/** The group's photo, or a mosaic of its printers' colours, repeating them when it has fewer than four. */
 export function GroupMosaic({ printerColors, photoMediaId }: { printerColors: string[]; photoMediaId: string | null }) {
   if (photoMediaId) return <img className="mosaic" alt="" width="28" height="28" src={`/media/${photoMediaId}`} />;
   return (
@@ -56,7 +55,7 @@ export function Avatar({ name, color, photoMediaId }: { name: string; color?: st
     <img className="avatar" alt="" width="28" height="28" src={`/media/${photoMediaId}`} />
   ) : (
     <span className="avatar" aria-hidden="true" data-color={color}>
-      {name.slice(0, 1)}
+      {Array.from(name)[0]}
     </span>
   );
 }

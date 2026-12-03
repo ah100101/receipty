@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import styles from "./booth.module.css";
+import { TextPlaceholder } from "./placeholders";
 
 /** One of a keepsake's photos, with the clip around it and its caption. */
 export type Moment = { photoSrc: string; clipSrc: string | null; description: string; caption: string | null };
@@ -73,8 +74,10 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** A booth keepsake: the colour photos, their clips when motion is on, the captions and a download. */
-/** `deleteControl` sits under the strip, in its column, for the person who may delete it. */
+/**
+ * A booth keepsake: the colour photos, their clips when motion is on, the captions and a download.
+ * `deleteControl` sits under the strip, in its column, for the person who may delete it.
+ */
 export function BoothKeepsake({
   moments,
   notice,
@@ -83,7 +86,7 @@ export function BoothKeepsake({
 }: {
   moments: Moment[];
   notice: string;
-  access: string;
+  access: ReactNode;
   deleteControl: ReactNode;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -104,7 +107,7 @@ export function BoothKeepsake({
       <div className={styles.tools}>
         <Button
           variant="outline"
-          disabled={exporting}
+          pending={exporting}
           onClick={async () => {
             if (!surface.current) return;
             try {
@@ -152,12 +155,48 @@ export function BoothKeepsake({
           ✿ ✿
         </div>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {(notice || unplayable.length > 0 || moments.some((moment) => !moment.clipSrc)) && (
         <p className="text-meta">{notice || "Some moments are available as photos only."}</p>
       )}
       <p className="text-meta">{access}</p>
       {deleteControl && <div className="actions">{deleteControl}</div>}
+    </div>
+  );
+}
+
+/** The keepsake while it opens: the download, the captioned strip with its photos as blocks, and its note. */
+export function KeepsakeSkeleton() {
+  return (
+    <div className={styles.keepsake} inert>
+      <div className={styles.tools}>
+        <Button variant="outline" disabled data-skeleton="">
+          <Download />
+          Download photos
+        </Button>
+      </div>
+      <div className={styles.keepsakeStrip}>
+        {["8em", "6em", "9em"].map((width) => (
+          <figure key={width}>
+            <div className={styles.moment}>
+              <span className="placeholder" />
+            </div>
+            <figcaption>
+              <TextPlaceholder width={width} />
+            </figcaption>
+          </figure>
+        ))}
+        <div className={styles.flowers} aria-hidden="true">
+          ✿ ✿
+        </div>
+      </div>
+      <p className="text-meta">
+        <TextPlaceholder width="14em" />
+      </p>
     </div>
   );
 }

@@ -3,7 +3,8 @@ import { printerMember, printerOwnership, todoList, todoTask } from "@/db/schema
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
-import { submitPrintJobAsMember, renderLongestSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
+import { PrintDocumentRenderError, PrintDocumentTooLongError, slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
+import { submitPrintJobAsMember, renderLongestSlip, type RenderedSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
 import { memberPrinters } from "./membership";
 import { maximumListNameCharacters, maximumTagCharacters, maximumTaskCharacters, tagPattern } from "./todo-limits";
 
@@ -39,11 +40,15 @@ export type TodoListSummary = {
   /** The printer a shared list belongs to. Null for a personal list. */
   printer: TodoPrinter | null;
   taskCount: number;
-  openTasks: string[];
+  openTaskCount: number;
+  /** The first two open tasks, in list order. */
+  firstOpenTasks: string[];
 };
 
-/** Every list the person may open, personal lists first. */
+/** Every list the person may open, personal lists first, with its counts and first open tasks. */
 export async function listTodoLists(actor: { userId: string }): Promise<TodoListSummary[]> {
+  const taskOnTheList = eq(todoTask.listId, todoList.id);
+  const openTaskOnTheList = and(taskOnTheList, isNull(todoTask.completedAt));
   const lists = await database()
     .select({
       id: todoList.id,
@@ -52,38 +57,54 @@ export async function listTodoLists(actor: { userId: string }): Promise<TodoList
       printerName: printerOwnership.name,
       icon: printerOwnership.icon,
       color: printerOwnership.color,
+      taskCount: sql<number>`(SELECT count(*) FROM ${todoTask} WHERE ${taskOnTheList})`.mapWith(Number),
+      openTaskCount: sql<number>`(SELECT count(*) FROM ${todoTask} WHERE ${openTaskOnTheList})`.mapWith(Number),
+      firstOpenTasks: sql<string[]>`array_to_json(ARRAY(SELECT ${todoTask.text} FROM ${todoTask} WHERE ${openTaskOnTheList} ORDER BY ${todoTask.createdAt}, ${todoTask.id} LIMIT 2))`,
     })
     .from(todoList)
     .leftJoin(printerOwnership, eq(printerOwnership.id, todoList.ownershipPeriodId))
     .where(openableBy(actor.userId))
     .orderBy(sql`${todoList.ownerUserId} IS NULL`, printerOwnership.name, todoList.name, todoList.id);
+  return lists.map(({ printerId, printerName, icon, color, ...list }) => ({
+    ...list,
+    printer: printerId && printerName && icon && color ? { id: printerId, name: printerName, icon, color } : null,
+  }));
+}
+
+/** Every list the person may open with all of its tasks, in two queries however many lists there are. */
+export async function readAllTodoLists(actor: { userId: string }) {
+  const lists = await listTodoLists(actor);
   if (!lists.length) return [];
   const tasks = await database()
-    .select({ listId: todoTask.listId, text: todoTask.text, completed: sql<boolean>`${todoTask.completedAt} IS NOT NULL` })
+    .select({
+      listId: todoTask.listId,
+      id: todoTask.id,
+      text: todoTask.text,
+      tag: todoTask.tag,
+      completed: sql<boolean>`${todoTask.completedAt} IS NOT NULL`,
+    })
     .from(todoTask)
     .where(inArray(todoTask.listId, lists.map((list) => list.id)))
     .orderBy(asc(todoTask.createdAt), asc(todoTask.id));
-  return lists.map(({ id, name, printerId, printerName, icon, color }) => {
-    const own = tasks.filter((task) => task.listId === id);
-    return {
-      id,
-      name,
-      printer: printerId && printerName && icon && color ? { id: printerId, name: printerName, icon, color } : null,
-      taskCount: own.length,
-      openTasks: own.filter((task) => !task.completed).map((task) => task.text),
-    };
-  });
+  return lists.map((list) => ({ ...list, tasks: tasks.filter((task) => task.listId === list.id) }));
 }
 
-/** Starts a list for the person, or for one of their printers. Null when they are not at that printer. */
+/**
+ * Starts a list for the person, or for one of their printers. Returns its ID, or why not: the name is
+ * not valid, the printer cannot print it, or the person is not at that printer.
+ */
 export async function createTodoList(
   actor: { userId: string },
   name: string,
   sharedWithOwnershipPeriodId: string | null,
-): Promise<string | null> {
+): Promise<{ listId: string } | { reason: string }> {
+  const notCreated = { reason: "This list could not be created." };
   const listName = name.trim();
-  if (!listName || listName.length > maximumListNameCharacters) return null;
-  if (sharedWithOwnershipPeriodId && !(await memberPrinters(actor.userId, sharedWithOwnershipPeriodId)).length) return null;
+  if (!listName || listName.length > maximumListNameCharacters) return notCreated;
+  const refusal = await unprintableTextRefusal(listName, "this name");
+  if (refusal) return refusal;
+  if (sharedWithOwnershipPeriodId && !(await memberPrinters(actor.userId, sharedWithOwnershipPeriodId)).length)
+    return { reason: "You are no longer at that printer. Share the list with another, or keep it personal." };
   const [created] = await database()
     .insert(todoList)
     .values({
@@ -92,7 +113,7 @@ export async function createTodoList(
       ownershipPeriodId: sharedWithOwnershipPeriodId,
     })
     .returning({ id: todoList.id });
-  return created.id;
+  return { listId: created.id };
 }
 
 /** `createdAt` keeps the database's microseconds, so a task restored by Undo returns to its exact place. */
@@ -145,13 +166,30 @@ const validTask = (task: { text: string; tag: string }) =>
   task.text.trim().length <= maximumTaskCharacters &&
   (task.tag === "" || (task.tag.length <= maximumTagCharacters && tagPattern.test(task.tag)));
 
-/** Adds tasks in order. False when the person may not change the list or a task is invalid. */
+/**
+ * Refuses tasks with words the printer cannot print, naming the first such task, since an agent may add
+ * many at once. A task prints with its tag, which may be in any alphabet.
+ */
+async function unprintableTaskRefusal(tasks: { text: string; tag: string }[]): Promise<{ reason: string } | null> {
+  for (const task of tasks) {
+    const refusal = await unprintableTextRefusal(`${task.text} ${task.tag}`, `the task “${task.text}”`);
+    if (refusal) return refusal;
+  }
+  return null;
+}
+
+/**
+ * Adds tasks in order. True when added. False when the person may not change the list or a task is
+ * invalid. A refusal when the printer cannot print a task.
+ */
 export async function addTodoTasks(
   actor: { userId: string },
   listId: string,
   tasks: { text: string; tag: string }[],
-): Promise<boolean> {
+): Promise<boolean | { reason: string }> {
   if (!tasks.length || tasks.length > 50 || !tasks.every(validTask)) return false;
+  const refusal = await unprintableTaskRefusal(tasks);
+  if (refusal) return refusal;
   const [list] = await database()
     .select({ id: todoList.id })
     .from(todoList)
@@ -171,8 +209,15 @@ export async function addTodoTasks(
   return true;
 }
 
-export async function updateTodoTask(actor: { userId: string }, taskId: string, task: { text: string; tag: string }) {
+/** Changes a task's words and tag. True when changed. False as for addTodoTasks, or a refusal when the printer cannot print it. */
+export async function updateTodoTask(
+  actor: { userId: string },
+  taskId: string,
+  task: { text: string; tag: string },
+): Promise<boolean | { reason: string }> {
   if (!validTask(task)) return false;
+  const refusal = await unprintableTaskRefusal([task]);
+  if (refusal) return refusal;
   const updated = await database()
     .update(todoTask)
     .set({ text: task.text.trim(), tag: task.tag })
@@ -198,8 +243,12 @@ export async function deleteTodoTask(actor: { userId: string }, taskId: string) 
   return deleted.length === 1;
 }
 
-/** Puts a deleted task back where it was, for Undo. */
-export async function restoreTodoTask(actor: { userId: string }, listId: string, task: TodoTask) {
+/**
+ * Puts a deleted task back where it was, for Undo. Its words come from the browser again, so their
+ * shape is checked as when added. Printing is not checked: the task was on the list, and a list that
+ * cannot print names the task in its refusal.
+ */
+export async function restoreTodoTask(actor: { userId: string }, listId: string, task: TodoTask): Promise<boolean> {
   if (!validTask(task) || !preciseInstantPattern.test(task.createdAt)) return false;
   const [list] = await database()
     .select({ id: todoList.id })
@@ -243,6 +292,21 @@ function listDocument(list: TodoListDetail, tasks: TodoTask[], printedCount: num
 export type PrintTodoListResult = { outcome: "printed"; taskCount: number } | { outcome: "refused"; reason: string };
 
 /**
+ * Why a list cannot print, when words saved before they were checked hold characters the slip font
+ * lacks. Null when none of its words is at fault.
+ */
+async function unprintableListReason(list: TodoListDetail, tasks: TodoTask[]): Promise<string | null> {
+  for (const task of tasks)
+    if (!(await slipFontPrints(`${task.text} ${task.tag}`)))
+      return `The printer can’t print some characters in “${task.text}”. Edit that task, then print again.`;
+  if (!(await slipFontPrints(list.name)))
+    return "The printer can’t print some characters in this list’s name. Rename the list, then print again.";
+  if (list.printer && !(await slipFontPrints(list.printer.name)))
+    return "The printer can’t print some characters in its own name. Rename it in Printer settings, then print again.";
+  return null;
+}
+
+/**
  * Prints the list's open tasks, or every task, optionally only those with one tag, on one of the
  * person's printers. The tasks come from the database at the moment of printing.
  */
@@ -259,11 +323,16 @@ export async function printTodoList(
     (task) => (selection.includeCompleted || !task.completed) && (!selection.tag || task.tag === selection.tag),
   );
   if (!tasks.length) return { outcome: "refused", reason: "There are no tasks to print." };
-  const slip = await renderLongestSlip(tasks.length, (count) => listDocument(list, tasks, count, selection.tag));
-  const result: SubmitPrintJobResult | null = await submitPrintJobAsMember(actor, ownershipPeriodId, {
-    document: slip.document,
-    idempotencyKey,
-  });
+  let slip: RenderedSlip;
+  try {
+    slip = await renderLongestSlip(tasks.length, (count) => listDocument(list, tasks, count, selection.tag));
+  } catch (error) {
+    if (!(error instanceof PrintDocumentRenderError) || error instanceof PrintDocumentTooLongError) throw error;
+    const reason = await unprintableListReason(list, tasks);
+    if (!reason) throw error;
+    return { outcome: "refused", reason };
+  }
+  const result: SubmitPrintJobResult | null = await submitPrintJobAsMember(actor, ownershipPeriodId, { ...slip, idempotencyKey });
   if (!result) return { outcome: "refused", reason: "You are no longer at that printer." };
   if (result.outcome === "idempotency_key_reused") return { outcome: "refused", reason: "This list changed. Print again." };
   return { outcome: "printed", taskCount: tasks.length };

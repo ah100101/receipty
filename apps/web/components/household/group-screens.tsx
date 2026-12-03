@@ -9,16 +9,16 @@ import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import {
   groupInviteDocument,
   groupInviteExpiry,
-  groupInviteLifetimeDays,
   readGroup,
   readGroupInvite,
   readJoinCandidates,
   type GroupPrinter,
 } from "@/lib/household/groups";
+import { groupInviteLifetimeDays } from "@/lib/household/group-limits";
 import { memberPrinters } from "@/lib/household/membership";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
-import { uuidPattern } from "@/lib/household/store";
+import { isUuid } from "@/lib/household/store";
 import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameAndPhotoForm, GroupPrinterList } from "./group-controls";
 import { ClockTime } from "./clock-time";
 import { ChangingWords } from "./changing-words";
@@ -28,7 +28,6 @@ import { MessageComposer } from "./message-composer";
 import { MessageFeed, type FeedEntry } from "./message-feed";
 import { PageHeader, TitledContent, type BackLinkTarget } from "./page-frame";
 import { PaperSlip } from "./paper-slip";
-import { timeUntil } from "./screens";
 
 // Groups belong to full mode. A person sees a group only while one of their printers is in it.
 
@@ -41,7 +40,7 @@ type GroupAddress = Promise<{ groupId: string }>;
 const memberGroup = cache(async (address: GroupAddress) => {
   const { groupId } = await address;
   const person = await requireFullModePerson();
-  const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
+  const group = isUuid(groupId) ? await readGroup(person, groupId) : null;
   if (!group) notFound();
   return { person, group };
 });
@@ -109,9 +108,15 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
         )}
         {entry.replyWindow && (
           <p className="text-meta">
-            {entry.replyWindow.open
-              ? `Replies close in ${timeUntil(entry.replyWindow.closesAt)}. People reply from the paper slip.`
-              : `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`}
+            {/* A time, not a countdown, stays true while the page stays open: docs/design.md, "Slip". */}
+            {entry.replyWindow.open ? (
+              <>
+                Replies until <ClockTime instant={entry.replyWindow.closesAt} form="deadline" />. People reply from the paper
+                slip.
+              </>
+            ) : (
+              `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`
+            )}
           </p>
         )}
         <Disclosure
@@ -127,7 +132,7 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
                   size={20}
                   held={delivery.state === "napping" || delivery.state === "offline"}
                 />
-                <span className="font-printer">{printer.name}</span>
+                <span className="font-printer" translate="no">{printer.name}</span>
                 <span className="text-meta">
                   <DeliveryWords delivery={delivery} />
                 </span>
@@ -202,7 +207,7 @@ type SearchParameter = string | string[] | undefined;
 
 /** The `before` address parameter, when it names a message. */
 const messageIdFrom = (before: SearchParameter) =>
-  typeof before === "string" && uuidPattern.test(before) ? before : undefined;
+  isUuid(before) ? before : undefined;
 
 const composerPrinters = (printers: GroupPrinter[]) =>
   printers.map(({ id, name, icon, color, members }) => ({ id, name, icon, color, memberUserIds: members.map((member) => member.userId) }));
@@ -212,8 +217,7 @@ export async function GroupScreen({ address, before }: { address: GroupAddress; 
   const { person, group } = await memberGroup(address);
   const id = group.id;
   const beforeMessageId = messageIdFrom(before);
-  const page = await listFeed(person, id, { beforeMessageId });
-  if (!page) notFound();
+  const page = await listFeed(person, group, { beforeMessageId });
   const path = `/groups/${id}`;
   const otherPeople = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
     .filter((member) => member.userId !== person.userId)
@@ -262,8 +266,7 @@ export async function GroupPersonScreen({
   const other = otherPrinter?.members.find((member) => member.userId === personId);
   if (!otherPrinter || !other || other.userId === person.userId) notFound();
   const beforeMessageId = messageIdFrom(before);
-  const page = await listFeed(person, groupId, { withUserId: other.userId, beforeMessageId });
-  if (!page) notFound();
+  const page = await listFeed(person, group, { withUserId: other.userId, beforeMessageId });
   const path = `/groups/${groupId}/people/${other.userId}`;
   return (
     <>
@@ -284,8 +287,7 @@ export async function GroupPersonScreen({
 export async function GroupSettingsContent({ address }: { address: GroupAddress }) {
   const { person, group } = await memberGroup(address);
   const id = group.id;
-  const ownPrinterIds = new Set((await memberPrinters(person.userId)).map((printer) => printer.id));
-  const ownPrinters = group.printers.filter((printer) => ownPrinterIds.has(printer.id));
+  const ownPrinters = group.printers.filter((printer) => printer.members.some((member) => member.userId === person.userId));
   // The code on a real invite is made when it prints, so the previews carry a sample that opens the start page.
   const invitePreviews = Object.fromEntries(
     ownPrinters.map((printer) => [
@@ -328,7 +330,7 @@ export async function GroupSettingsContent({ address }: { address: GroupAddress 
 export async function GroupInviteScreen({ address }: { address: Promise<{ groupInviteCode: string }> }) {
   const { groupInviteCode: inviteId } = await address;
   if (!fullModeEnabled()) notFound();
-  const invite = uuidPattern.test(inviteId) ? await readGroupInvite(inviteId) : null;
+  const [invite, session] = await Promise.all([isUuid(inviteId) ? readGroupInvite(inviteId) : null, householdSession()]);
   if (!invite) notFound();
   if (invite.expired)
     return (
@@ -337,7 +339,6 @@ export async function GroupInviteScreen({ address }: { address: Promise<{ groupI
         <p>Ask a group member to print another invite.</p>
       </TitledContent>
     );
-  const session = await householdSession();
   if (!session)
     return (
       <TitledContent title={invite.groupName}>

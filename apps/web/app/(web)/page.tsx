@@ -1,7 +1,6 @@
 import { PasskeySignIn } from "@/components/household/household-controls";
-import { signInDestination } from "@/lib/household/actions";
+import { signInDestination } from "@/lib/household/session";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
 import { ArrowUpRight } from "lucide-react";
 import { PaperSlip } from "@/components/household/paper-slip";
 import { fullModeEnabled, virtualPrintersEnabled } from "@/lib/environment";
@@ -32,7 +31,6 @@ const exampleNote: PrintDocument = {
 };
 
 export default async function Home() {
-  await connection();
   const destination = await signInDestination();
   if (destination !== "/") redirect(destination);
   // Service mode has no built-in agent and no slips between people.

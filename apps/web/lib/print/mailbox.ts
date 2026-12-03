@@ -6,6 +6,8 @@ import { authenticatedDeviceId } from "@/lib/device-auth";
 import { recordCheckIn } from "./check-in";
 import { heldByQuietHours } from "./quiet-hours";
 import { queueDueReplyDigests } from "@/lib/household/replies";
+import { uuidPattern } from "@/lib/household/store";
+import { randomSecretPattern } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
 
 // The board's side of printing. It polls for its next job, downloads the bytes under a short
@@ -13,8 +15,6 @@ import { randomSecret, secretHash } from "@/lib/secrets";
 // lease expire, so the same slip can print twice.
 
 const leaseSeconds = 120;
-const printJobIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const leaseTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
 const empty = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -74,7 +74,7 @@ export async function poll(request: Request) {
 export async function download(request: Request) {
   const deviceId = await authenticatedDeviceId(request);
   if (!deviceId) return empty(401);
-  const printJobId = await readBodyField(request, "jobId", printJobIdPattern);
+  const printJobId = await readBodyField(request, "jobId", uuidPattern);
   if (!printJobId) return empty(400);
   const leaseToken = randomSecret();
   const [leasedJob] = await database()
@@ -108,7 +108,7 @@ export async function download(request: Request) {
 export async function acknowledge(request: Request) {
   const deviceId = await authenticatedDeviceId(request);
   if (!deviceId) return empty(401);
-  const leaseToken = await readBodyField(request, "lease", leaseTokenPattern);
+  const leaseToken = await readBodyField(request, "lease", randomSecretPattern);
   if (!leaseToken) return empty(400);
   // A repeated acknowledgment of the same lease succeeds again and keeps the first timestamp.
   const [acceptedJob] = await database()

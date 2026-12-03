@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { PrinterTile } from "./identity";
 import { memberPrinters } from "@/lib/household/membership";
 import { requireFullModePerson } from "@/lib/household/session";
-import { uuidPattern } from "@/lib/household/store";
+import { isUuid } from "@/lib/household/store";
 import { listTodoLists, readTodoList, type TodoListSummary } from "@/lib/household/todos";
 import { TitledContent } from "./page-frame";
 import { NewTodoListDialog, TodoListEditor } from "./todo-controls";
@@ -13,8 +13,8 @@ import { NewTodoListDialog, TodoListEditor } from "./todo-controls";
 
 /** A list with a ring for how much of it is done, its first open tasks, and its printer when there is a choice. */
 function ListLink({ list, showsPrinter }: { list: TodoListSummary; showsPrinter: boolean }) {
-  const preview = list.openTasks.slice(0, 2).join(" · ");
-  const doneCount = list.taskCount - list.openTasks.length;
+  const preview = list.firstOpenTasks.join(" · ");
+  const doneCount = list.taskCount - list.openTaskCount;
   return (
     <Link className="todo-list-link" href={`/todo/${list.id}`}>
       <svg
@@ -46,12 +46,12 @@ function ListLink({ list, showsPrinter }: { list: TodoListSummary; showsPrinter:
         {showsPrinter && list.printer && (
           <small className="list-printer">
             <PrinterTile printer={list.printer} size={20} />
-            <span className="font-printer">{list.printer.name}</span>
+            <span className="font-printer" translate="no">{list.printer.name}</span>
           </small>
         )}
       </span>
       <span className="open-count">
-        {list.openTasks.length}
+        {list.openTaskCount}
         <span className="sr-only"> open tasks</span>
       </span>
       <ChevronRight aria-hidden="true" />
@@ -88,7 +88,7 @@ export async function TodoIndexContent() {
 export async function TodoListScreen({ address }: { address: Promise<{ listId: string }> }) {
   const { listId } = await address;
   const person = await requireFullModePerson();
-  const list = uuidPattern.test(listId) ? await readTodoList(person, listId) : null;
+  const list = isUuid(listId) ? await readTodoList(person, listId) : null;
   if (!list)
     return (
       <TitledContent title="To-do">

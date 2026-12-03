@@ -5,12 +5,14 @@ import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "./document";
 import type { PrinterGrantAuthority } from "./grants";
 import { printJobView, type PrintJobView } from "./jobs";
-import { encodeEscpos, PrintDocumentRenderError, renderPrintDocument } from "./render";
+import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument } from "./render";
 
 // Accepting a document is the only part of the print service that renders, so it lives apart
 // from the reads that pages use.
 
 export type PrintJobSubmission = { document: PrintDocument; idempotencyKey: string };
+/** A member's submission may carry its slip already laid out, so it is not rendered twice. */
+type MemberSubmission = PrintJobSubmission & { escposBytes?: Buffer };
 export type SubmitPrintJobResult =
   | { outcome: "created" | "replayed"; printJob: PrintJobView }
   | { outcome: "idempotency_key_reused" };
@@ -44,10 +46,10 @@ async function findEarlierSubmission(
   return sameDocument ? { outcome: "replayed", printJob: earlierJob } : { outcome: "idempotency_key_reused" };
 }
 
-async function acceptPrintJob(submitter: Submitter, submission: PrintJobSubmission): Promise<SubmitPrintJobResult> {
+async function acceptPrintJob(submitter: Submitter, submission: MemberSubmission): Promise<SubmitPrintJobResult> {
   const earlier = await findEarlierSubmission(submitter, submission);
   if (earlier) return earlier;
-  const escposBytes = encodeEscpos(await renderPrintDocument(submission.document));
+  const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document));
   const [created] = await database()
     .insert(printJob)
     .values({
@@ -86,11 +88,14 @@ export function submitPrintJob(
   return acceptPrintJob(authority, submission);
 }
 
-/** Accepts a document a member prints on one of their own printers. Null when the person is not a member of it. */
+/**
+ * Accepts a document a member prints on one of their own printers. Pass a slip rendered with renderSlip
+ * as `{ ...slip, idempotencyKey }` to use its bytes. Null when the person is not a member of it.
+ */
 export async function submitPrintJobAsMember(
   actor: { userId: string },
   ownershipPeriodId: string,
-  submission: PrintJobSubmission,
+  submission: MemberSubmission,
 ): Promise<SubmitPrintJobResult | null> {
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   if (!printer) return null;
@@ -116,7 +121,7 @@ export async function renderLongestSlip(
     try {
       return await renderSlip(documentWith(count));
     } catch (error) {
-      if (!(error instanceof PrintDocumentRenderError) || count === 0) throw error;
+      if (!(error instanceof PrintDocumentTooLongError) || count === 0) throw error;
     }
   }
 }

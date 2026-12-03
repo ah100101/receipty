@@ -264,6 +264,12 @@ nav[aria-label="Workspace"] {
   color: var(--ink-muted);
   font-size: 0.875rem;
 }
+.printer-rows-placeholder {
+  display: none;
+}
+.app-shell:has(.main-column[data-section="printer"]) .printer-rows-placeholder {
+  display: grid;
+}
 .nav-children .nav-item[aria-current] {
   color: var(--slip);
   background: var(--ink);
@@ -287,36 +293,14 @@ nav[aria-label="Workspace"] {
   background: var(--paper-deep);
   border-radius: 10px;
 }
-.title-placeholder,
 .text-placeholder {
   display: inline-block;
   vertical-align: middle;
   height: 0.875em;
 }
-.title-placeholder {
-  width: 8em;
-}
-.text-placeholder {
-  width: 5em;
-}
-.placeholder-content {
-  display: grid;
-  gap: 12px;
-}
-.placeholder-content .placeholder {
-  height: 72px;
-}
-.placeholder-content .placeholder:first-child {
-  width: 60%;
-  height: 22px;
-}
-.navigation-placeholder {
-  display: grid;
-  gap: 8px;
-  padding: 24px 16px;
-}
-.navigation-placeholder .placeholder {
-  height: 40px;
+/* An empty status line stays in the page for screen readers, and out of the layout. */
+.status-line:empty {
+  position: absolute;
 }
 .printer-tile,
 .avatar,
@@ -424,7 +408,6 @@ nav[aria-label="Workspace"] {
   text-overflow: ellipsis;
   font-size: 1.25rem;
   line-height: 1.5;
-  text-wrap: nowrap;
 }
 .header-actions {
   display: flex;
@@ -574,6 +557,15 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   filter: grayscale(1);
   margin-block: 4px;
 }
+/* A photo with a clip is a button that plays it, in the photo's place. */
+.motion-photo {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .slip[data-theme="strip"] .paper-photo {
   aspect-ratio: 1;
   height: auto;
@@ -677,11 +669,12 @@ button[data-size][data-variant="default"],
 .button:hover {
   background: var(--paper-deep);
 }
-[data-variant="outline"] {
+/* Menus and tabs also carry data-variant, so these rules name the button. */
+[data-slot="button"][data-variant="outline"] {
   background: transparent;
   border: 1px solid var(--rule-slip);
 }
-[data-variant="outline"]:hover {
+[data-slot="button"][data-variant="outline"]:hover {
   background: var(--paper-deep);
 }
 [data-slot="input"],
@@ -689,7 +682,7 @@ button[data-size][data-variant="default"],
   min-height: 44px;
 }
 .primary:hover,
-[data-variant="default"]:hover {
+[data-slot="button"][data-variant="default"]:hover {
   filter: brightness(0.93);
 }
 button[data-size^="icon"] {
@@ -697,10 +690,29 @@ button[data-size^="icon"] {
   height: 44px;
   padding: 0;
 }
+/* A pending button's spinner sits on its left, in place of a leading icon, so the label stays put. */
+.pending-spinner {
+  animation: pending-spinner-turn 0.8s linear infinite;
+}
+[data-pending] > .pending-spinner + svg {
+  display: none;
+}
+@keyframes pending-spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pending-spinner {
+    animation-duration: 2.4s;
+  }
+}
 [data-slot="input"],
 [data-slot="textarea"],
 [data-slot="native-select"] {
   font: inherit;
+  /* Both colours are explicit, so a select's options stay legible under Windows' dark mode. */
+  color: var(--ink);
   background: var(--slip);
   box-shadow: none;
   border: 1px solid var(--line);
@@ -746,8 +758,7 @@ button[data-size^="icon"] {
   .content {
     padding-top: 16px;
   }
-  [data-slot="dropdown-menu-item"],
-  [data-slot="combobox-item"] {
+  [data-slot="dropdown-menu-item"] {
     min-height: 44px;
     padding-inline: 12px;
   }
@@ -801,7 +812,7 @@ code {
   border: 1px dashed var(--rule);
   padding: 12px;
 }
-[data-variant="destructive"] {
+[data-slot="button"][data-variant="destructive"] {
   background: var(--deadline);
   color: var(--white);
 }
@@ -867,8 +878,6 @@ code {
   min-height: 0;
   overflow: auto;
   flex: 1;
-}
-.feed-history {
   gap: 32px;
 }
 .feed-item {
@@ -877,7 +886,7 @@ code {
   align-items: start;
   gap: 20px;
 }
-.feed-item > .slip {
+.feed-item > :is(.slip, .slip-placeholder) {
   width: 100%;
 }
 .feed-caption {
@@ -932,7 +941,7 @@ code {
   width: 18px;
   height: 18px;
 }
-.composer button[type="submit"]:disabled {
+.composer button[type="submit"]:is(:disabled, [aria-disabled="true"]) {
   background: var(--paper-deep);
   color: var(--ink-muted);
   opacity: 1;
@@ -964,7 +973,7 @@ progress {
     gap: 6px;
     align-items: flex-start;
   }
-  .feed-item > .slip {
+  .feed-item > :is(.slip, .slip-placeholder) {
     width: min(280px, 100%);
   }
   .feed-caption {
@@ -997,22 +1006,6 @@ progress {
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
-}
-[data-slot="toggle-group"] {
-  display: flex;
-  width: fit-content;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  padding: 3px;
-}
-[data-slot="toggle-group-item"] {
-  border-radius: var(--radius-pill);
-  min-height: 44px;
-  padding: 0 16px;
-}
-[data-slot="toggle-group-item"][aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--slip);
 }
 /* The agent transcript owns scrolling. The prompt stays available during tool calls. */
 .agent-workspace {
@@ -1130,7 +1123,7 @@ progress {
 .agent-input-actions button[data-size="icon"] {
   border-radius: 100%;
 }
-.agent-input-actions button:disabled {
+.agent-input-actions button:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
   color: var(--ink-muted);
   background: var(--paper-deep);
@@ -1163,10 +1156,6 @@ progress {
   width: min(100%, 340px);
   gap: 8px;
 }
-.print-tool .approval {
-  width: fit-content;
-  max-width: 100%;
-}
 .agent-inline-preview {
   display: grid;
   justify-items: start;
@@ -1175,9 +1164,6 @@ progress {
 }
 .agent-inline-preview .slip {
   width: min(100%, 280px);
-}
-.approval .slip {
-  width: min(260px, 100%);
 }
 .page-header h1 > .font-printer {
   font-size: 1.25rem;
@@ -1190,7 +1176,8 @@ progress {
 .list-row > label {
   min-height: 44px;
 }
-.attachment img {
+.attachment img,
+.attachment-placeholder {
   width: 44px;
   height: 44px;
   object-fit: cover;
@@ -1426,8 +1413,8 @@ progress {
   width: 18px;
   height: 18px;
 }
-.identity-form button[type="submit"]:disabled,
-.group-form button[type="submit"]:disabled {
+.identity-form button[type="submit"]:is(:disabled, [aria-disabled="true"]),
+.group-form button[type="submit"]:is(:disabled, [aria-disabled="true"]) {
   background: var(--paper-deep);
   color: var(--ink-muted);
   opacity: 1;
@@ -1664,7 +1651,7 @@ button.allowance-trigger[data-size] {
 .connection-settings .list-row + .list-row {
   border: 0;
 }
-button[data-variant="default"]:disabled {
+button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
   background: var(--paper-deep);
   color: var(--ink-muted);
   opacity: 1;
@@ -2016,13 +2003,6 @@ button[data-variant="default"]:disabled {
     min-height: 0;
     background: var(--workspace-paper);
   }
-  .desktop-sidebar .navigation-placeholder {
-    padding: 54px clamp(12px, 1.2vw, 22px) 16px;
-  }
-  html[data-sidebar="collapsed"] .desktop-sidebar .navigation-placeholder .placeholder {
-    width: 44px;
-    margin-inline: auto;
-  }
   .desktop-sidebar nav {
     gap: 0;
     padding: 0 clamp(12px, 1.2vw, 22px) 16px;
@@ -2266,7 +2246,8 @@ button[data-variant="default"]:disabled {
   .history-row:hover {
     background: var(--workspace-paper);
   }
-  .history-row:has(:checked) {
+  .history-row:has(:checked),
+  .history-row[data-selected] {
     background: var(--slip);
   }
   .history-row:has(:focus-visible) {
@@ -2440,3 +2421,32 @@ button[data-variant="default"]:disabled {
 .camera-review { width: 100%; max-width: 640px; border-radius: var(--radius-card); }
 .own-photos { display: flex; flex-wrap: wrap; gap: 8px; }
 .own-photos img { display: block; width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }
+
+/* Skeletons stand in for a page while it streams in: docs/design.md, "Loading". A control in one is the
+   control itself, blank, so its --paper-deep block is exactly its size. */
+:root [data-skeleton],
+:root :is(button, input, textarea, select)[data-skeleton]:disabled {
+  color: transparent;
+  background: var(--paper-deep);
+  border-color: transparent;
+  box-shadow: none;
+  opacity: 1;
+}
+:root [data-skeleton] * {
+  visibility: hidden;
+}
+[data-slot="native-select-wrapper"]:has(> [data-skeleton]) {
+  opacity: 1;
+}
+[data-slot="native-select-wrapper"]:has(> [data-skeleton]) > svg {
+  visibility: hidden;
+}
+.placeholder:is(.printer-tile, .avatar, .mosaic, .color-swatch) {
+  background: var(--paper-deep);
+}
+/* As wide as the slip it stands in for, and as tall as a short one. */
+.slip-placeholder {
+  width: 200px;
+  max-width: 100%;
+  height: 168px;
+}

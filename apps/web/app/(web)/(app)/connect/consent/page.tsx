@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
+import { Workspace } from "@/components/household/page-frame";
+import { ConsentSkeleton } from "@/components/household/skeletons";
 import { McpConnectionConsentScreen } from "@/components/household/screens";
 import { signedOAuthQueryFrom } from "@/lib/print/mcp-connection";
 
@@ -10,7 +11,7 @@ type Route = PageProps<"/connect/consent">;
 export default function Page({ searchParams }: Route) {
   return (
     <Workspace>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<ConsentSkeleton />}>
         <Consent searchParams={searchParams} />
       </Suspense>
     </Workspace>

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { PagePlaceholder, Workspace } from "@/components/household/page-frame";
+import { Workspace } from "@/components/household/page-frame";
+import { TodoListSkeleton } from "@/components/household/skeletons";
 import { TodoListScreen } from "@/components/household/todo-screens";
 
 export const metadata = { title: "To-do list" };
@@ -7,7 +8,7 @@ export const metadata = { title: "To-do list" };
 export default function Page({ params }: PageProps<"/todo/[listId]">) {
   return (
     <Workspace>
-      <Suspense fallback={<PagePlaceholder back={{ href: "/todo", parent: "To-do" }} />}>
+      <Suspense fallback={<TodoListSkeleton />}>
         <TodoListScreen address={params} />
       </Suspense>
     </Workspace>

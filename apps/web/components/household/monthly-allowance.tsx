@@ -7,6 +7,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+// Amounts render on the server and again in the browser, so they use one fixed locale and always match.
 const tokenUnits = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
@@ -77,7 +78,8 @@ export function MonthlyAllowance({
         <p className="text-meta">
           Renews{" "}
           <time dateTime={renewsAt}>
-            {new Date(renewsAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}
+            {/* The dialog only opens in the browser, so the date takes the viewer's own locale. The allowance renews at midnight UTC. */}
+            {new Date(renewsAt).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" })}
           </time>
         </p>
       </DialogContent>

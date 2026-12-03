@@ -15,7 +15,8 @@ import {
   type PrinterIdentity,
 } from "@/lib/household/printer-identity";
 import { welcomeSlipLines } from "@/lib/household/welcome-slip";
-import { useOperation } from "./household-controls";
+import { StatusLine } from "./common";
+import { useOperation } from "./use-operation";
 
 /**
  * Edits a printer's name, colour, icon and voice. Settings save in place. The welcome step, right
@@ -37,7 +38,8 @@ export function PrinterIdentityForm({
   editVoice: boolean;
   welcome?: boolean;
 }) {
-  const { pending, run, feedback } = useOperation();
+  const save = useOperation();
+  const skip = useOperation();
   const [saved, setSaved] = useState(identity);
   const [name, setName] = useState(identity.name);
   const [color, setColor] = useState(identity.color);
@@ -45,6 +47,8 @@ export function PrinterIdentityForm({
   const [voice, setVoice] = useState(identity.voice);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState("");
+  // "Printer updated" shows until the next change, so it never sits beside changes not yet saved.
+  const [updated, setUpdated] = useState(false);
   function shuffleName() {
     const existing = new Set([name, ...otherPrinterNames].map((value) => value.toLowerCase()));
     const pool = printerNameIdeas.filter((value) => !existing.has(value));
@@ -55,35 +59,35 @@ export function PrinterIdentityForm({
       : printerNameIdeas[Math.floor(Math.random() * printerNameIdeas.length)] + " " + (suggestions.length + 1);
     setSuggestions(unused.length ? [...suggestions, idea] : [idea]);
     setName(idea);
+    setUpdated(false);
     setAnnouncement("Suggested name: " + idea);
   }
   const normalizedName = name.trim().toLowerCase();
-  const changed =
-    normalizedName !== saved.name || color !== saved.color || icon !== saved.icon || voice.trim() !== saved.voice;
   // The preview keeps the saved name while the field is empty.
   const shownPrinter = { name: normalizedName || saved.name, color, icon };
-  function finishWelcome(chosen: PrinterIdentity | null) {
-    run(async () => {
-      const refusal = await finishWelcomeAction(printerId, chosen);
-      // A finished step opens the printer, so reaching this line means it was refused.
-      throw new Error(refusal.reason);
-    });
+  async function finishWelcome(chosen: PrinterIdentity | null) {
+    const refusal = await finishWelcomeAction(printerId, chosen);
+    // A finished step opens the printer, so reaching this line means it was refused.
+    throw new Error(refusal.reason);
   }
   const form = (
     <form
       className={welcome ? "identity-form printer-accent" : "identity-form"}
       data-color={welcome ? color : undefined}
+      // Every field's change bubbles up to here.
+      onChange={() => setUpdated(false)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!normalizedName) return;
-        const next = { name: normalizedName, color, icon, voice: voice.trim() };
-        if (welcome) return finishWelcome(next);
-        run(async () => {
-          setAnnouncement("");
-          if (!(await savePrinterIdentityAction(printerId, next))) throw new Error("Could not save this printer.");
+        save.run(async () => {
+          if (!normalizedName) throw new Error("Name the printer.");
+          const next = { name: normalizedName, color, icon, voice: voice.trim() };
+          if (welcome) return finishWelcome(next);
+          setUpdated(false);
+          const refusal = await savePrinterIdentityAction(printerId, next);
+          if (refusal) throw new Error(refusal.reason);
           setName(normalizedName);
           setSaved(next);
-          setAnnouncement("Printer updated");
+          setUpdated(true);
         });
       }}
     >
@@ -116,6 +120,7 @@ export function PrinterIdentityForm({
           </div>
         </div>
       </div>
+      {/* Says which name Shuffle chose to people who cannot see the field change. */}
       <span className="sr-only" role="status">
         {announcement}
       </span>
@@ -163,8 +168,9 @@ export function PrinterIdentityForm({
             Agent voice
             <Textarea
               name="persona"
+              autoComplete="off"
               maxLength={maximumVoiceCharacters}
-              placeholder="Thoughtful, with a soft spot for recipes."
+              placeholder="Thoughtful, with a soft spot for recipes…"
               value={voice}
               onChange={(event) => setVoice(event.target.value)}
             />
@@ -172,16 +178,24 @@ export function PrinterIdentityForm({
         )}
       </div>
       <div className="actions">
-        <Button type="submit" disabled={pending || !normalizedName || (!welcome && !changed)}>
+        <Button type="submit" pending={save.pending} disabled={skip.pending}>
           {welcome ? "Save and continue" : "Save changes"}
         </Button>
         {welcome && (
-          <Button type="button" variant="link" disabled={pending} onClick={() => finishWelcome(null)}>
+          <Button
+            type="button"
+            variant="link"
+            pending={skip.pending}
+            disabled={save.pending}
+            onClick={() => skip.run(() => finishWelcome(null))}
+          >
             Skip for now
           </Button>
         )}
       </div>
-      {feedback}
+      {!welcome && <StatusLine message={updated ? "Printer updated" : ""} />}
+      {save.feedback}
+      {skip.feedback}
     </form>
   );
   if (!welcome) return form;

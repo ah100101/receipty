@@ -141,6 +141,13 @@
       "when": 1796239668811,
       "tag": "0019_design-photos",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796254289754,
+      "tag": "0020_lookup-indexes",
+      "breakpoints": true
     }
   ]
 }

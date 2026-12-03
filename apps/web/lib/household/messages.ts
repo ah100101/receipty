@@ -18,8 +18,9 @@ import { PrintDocumentRenderError } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { ownUnexpiredPhoto, photoElement, type PhotoChoice } from "@/lib/media/media";
 import { randomSecret, secretHash } from "@/lib/secrets";
-import { readGroup } from "./groups";
-import { maximumMessageCharacters, type MessageAudience, type replyWindowHours } from "./message-limits";
+import { readGroup, type GroupWithPrinters } from "./groups";
+import type { MessageAudience } from "./message-audience";
+import { maximumMessageCharacters, type replyWindowHours } from "./message-limits";
 import { replyElements, replyWindowOpen } from "./replies";
 
 // Messages. A person sends words to a group, to some of its printers, or to one person in it.
@@ -55,10 +56,8 @@ function messageDocument(
 
 export type SendMessageResult = { outcome: "sent" } | { outcome: "refused"; reason: string };
 
-type Group = NonNullable<Awaited<ReturnType<typeof readGroup>>>;
-
 /** Which of the group's printers a message goes to, and the words the slip uses for them. */
-export function resolveAudience(group: Group, audience: MessageAudience) {
+export function resolveAudience(group: GroupWithPrinters, audience: MessageAudience) {
   const addressedTo =
     audience.kind === "person"
       ? group.printers.flatMap((printer) => printer.members).find((member) => member.userId === audience.userId)
@@ -240,18 +239,17 @@ export function messageReadableBy(userId: string) {
 
 /**
  * One page of a group's messages, newest first, with where each slip has got to and the printers that
- * joined in the same stretch of time. `withUserId` asks for the slips between the reader and that
- * person instead, with no events. `beforeMessageId` asks for the page that comes before that message.
- * Null when the reader is not in the group.
+ * joined in the same stretch of time. `group` is the reader's group as readGroup returned it, which
+ * checked that they are in it. `withUserId` asks for the slips between the reader and that person
+ * instead, with no events. `beforeMessageId` asks for the page that comes before that message.
  * Each message shows only to people who may read it (see messageReadableBy).
  */
 export async function listFeed(
   actor: { userId: string },
-  groupId: string,
+  group: GroupWithPrinters,
   { withUserId, beforeMessageId }: { withUserId?: string; beforeMessageId?: string } = {},
-): Promise<FeedPage | null> {
-  const group = await readGroup(actor, groupId);
-  if (!group) return null;
+): Promise<FeedPage> {
+  const groupId = group.id;
   const cursor = alias(message, "cursor");
   const earlierThanTheCursor = beforeMessageId
     ? sql`(${message.createdAt}, ${message.id}) < (${database()
@@ -304,38 +302,41 @@ export async function listFeed(
   const hasEarlier = found.length > feedPageSize;
   // A page's events run from its oldest message, or from the start on the oldest page, up to the
   // message the page comes before, or to now on the latest page.
-  const joined = withUserId
-    ? []
-    : await database()
-        .select({ printerId: printerOwnership.id, printerName: printerOwnership.name, joinedAt: groupPrinter.joinedAt })
-        .from(groupPrinter)
-        .innerJoin(printerOwnership, eq(printerOwnership.id, groupPrinter.ownershipPeriodId))
-        .where(
-          and(
-            eq(groupPrinter.groupId, groupId),
-            isNotNull(groupPrinter.joinedAt),
-            hasEarlier ? sql`${groupPrinter.joinedAt} >= (${createdAtOf(messages.at(-1)!.id)})` : undefined,
-            beforeMessageId ? sql`${groupPrinter.joinedAt} < (${createdAtOf(beforeMessageId)})` : undefined,
+  const [joined, jobs] = await Promise.all([
+    withUserId
+      ? []
+      : database()
+          .select({ printerId: printerOwnership.id, printerName: printerOwnership.name, joinedAt: groupPrinter.joinedAt })
+          .from(groupPrinter)
+          .innerJoin(printerOwnership, eq(printerOwnership.id, groupPrinter.ownershipPeriodId))
+          .where(
+            and(
+              eq(groupPrinter.groupId, groupId),
+              isNotNull(groupPrinter.joinedAt),
+              hasEarlier ? sql`${groupPrinter.joinedAt} >= (${createdAtOf(messages.at(-1)!.id)})` : undefined,
+              beforeMessageId ? sql`${groupPrinter.joinedAt} < (${createdAtOf(beforeMessageId)})` : undefined,
+            ),
           ),
-        );
-  const events = joined.filter((event): event is FeedEvent => event.joinedAt !== null);
-  if (!messages.length) return { messages: [], events, hasEarlier };
-  const jobs = await database()
-    .select({
-      id: printJob.id,
-      messageId: printJob.messageId,
-      printerId: printerOwnership.id,
-      printerName: printerOwnership.name,
-      icon: printerOwnership.icon,
-      color: printerOwnership.color,
-      ...deliveryColumns,
-      document: printJob.document,
-    })
-    .from(printJob)
-    .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
-    .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
-    .where(inArray(printJob.messageId, messages.map((entry) => entry.id)))
-    .orderBy(printerOwnership.name, printerOwnership.id);
+    messages.length
+      ? database()
+          .select({
+            id: printJob.id,
+            messageId: printJob.messageId,
+            printerId: printerOwnership.id,
+            printerName: printerOwnership.name,
+            icon: printerOwnership.icon,
+            color: printerOwnership.color,
+            ...deliveryColumns,
+            document: printJob.document,
+          })
+          .from(printJob)
+          .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
+          .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
+          .where(inArray(printJob.messageId, messages.map((entry) => entry.id)))
+          .orderBy(printerOwnership.name, printerOwnership.id)
+      : [],
+  ]);
+  const events = joined.flatMap(({ joinedAt, ...event }): FeedEvent[] => (joinedAt ? [{ ...event, joinedAt }] : []));
   const people = new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member.name]));
   const feed = messages.map((entry): FeedMessage => {
     const ownJobs = jobs.filter((job) => job.messageId === entry.id);

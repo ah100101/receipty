@@ -1,10 +1,12 @@
 import { and, eq, exists } from "drizzle-orm";
 import { printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
+import { unprintableTextRefusal } from "@/lib/print/render";
 import { memberPrinters } from "./membership";
 import {
   maximumPrinterNameCharacters,
   maximumVoiceCharacters,
+  normalizedPrinterName,
   printerColors,
   printerIcons,
   validQuietHours,
@@ -35,9 +37,11 @@ export async function readPrinterSettings(
     .from(printerOwnership)
     .where(and(eq(printerOwnership.id, ownershipPeriodId), exists(memberPrinters(actor.userId, ownershipPeriodId))));
   if (!printer) return null;
+  if (!printerIcons.includes(printer.icon) || !printerColors.includes(printer.color))
+    throw new Error(`Printer ${printer.id} has icon "${printer.icon}" and colour "${printer.color}", which the app does not know.`);
   const { quietStart, quietEnd, timeZone, ...identity } = printer;
   return {
-    ...(identity as PrinterIdentity & { id: string }),
+    ...identity,
     // Postgres returns a time as HH:MM:SS.
     quietHours: quietStart && quietEnd && timeZone ? { start: quietStart.slice(0, 5), end: quietEnd.slice(0, 5), timeZone } : null,
   };
@@ -51,13 +55,17 @@ function updateAsMember(actor: { userId: string }, ownershipPeriodId: string, ch
     .returning({ id: printerOwnership.id });
 }
 
-/** Saves the printer's name, icon, colour and voice. False when the person is not a member or a value is not allowed. */
+/**
+ * Saves the printer's name, icon, colour and voice. Null when saved. Otherwise why not: the printer
+ * cannot print the name, the person is not a member, or a value is not allowed.
+ */
 export async function savePrinterIdentity(
   actor: { userId: string },
   ownershipPeriodId: string,
   identity: PrinterIdentity,
-): Promise<boolean> {
-  const name = identity.name.trim().toLowerCase();
+): Promise<{ reason: string } | null> {
+  const notSaved = { reason: "Could not save this printer." };
+  const name = normalizedPrinterName(identity.name);
   const voice = identity.voice.trim();
   if (
     !name ||
@@ -66,22 +74,25 @@ export async function savePrinterIdentity(
     !printerIcons.includes(identity.icon) ||
     !printerColors.includes(identity.color)
   )
-    return false;
+    return notSaved;
+  const refusal = await unprintableTextRefusal(name, "this name");
+  if (refusal) return refusal;
   const saved = await updateAsMember(actor, ownershipPeriodId, { name, icon: identity.icon, color: identity.color, voice });
-  return saved.length === 1;
+  return saved.length === 1 ? null : { reason: "You are no longer at this printer. Reload the page to see your printers." };
 }
 
-/** Sets the printer's quiet hours, or clears them with null. False when the person is not a member or the range is not valid. */
+/** Sets the printer's quiet hours, or clears them with null. Null when saved. Otherwise why not. */
 export async function saveQuietHours(
   actor: { userId: string },
   ownershipPeriodId: string,
   quietHours: QuietHours | null,
-): Promise<boolean> {
-  if (quietHours && !validQuietHours(quietHours)) return false;
+): Promise<{ reason: string } | null> {
+  if (quietHours && quietHours.start === quietHours.end) return { reason: "Quiet hours start and end at the same time. Choose a different end time." };
+  if (quietHours && !validQuietHours(quietHours)) return { reason: "These quiet hours are not valid." };
   const saved = await updateAsMember(actor, ownershipPeriodId, {
     quietStart: quietHours?.start ?? null,
     quietEnd: quietHours?.end ?? null,
     timeZone: quietHours?.timeZone ?? null,
   });
-  return saved.length === 1;
+  return saved.length === 1 ? null : { reason: "You no longer have access to this printer." };
 }

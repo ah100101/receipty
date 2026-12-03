@@ -1,8 +1,8 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { ArrowUp, Check, ChevronRight, ListFilter, LockKeyhole, Plus, Printer as PrintIcon, Trash2, Users } from "lucide-react";
-import { Choice } from "./common";
+import { Choice, StatusLine } from "./common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,13 +25,12 @@ import {
   parseTaskLine,
 } from "@/lib/household/todo-limits";
 import type { TodoListDetail, TodoTask } from "@/lib/household/todos";
-import { useOperation } from "./household-controls";
+import { useOperation } from "./use-operation";
 import { PageHeader } from "./page-frame";
 import { SlipCountdown } from "./slip-countdown";
 
 /** A personal list is the person's own. A shared list belongs to one of their printers. */
 export function NewTodoListDialog({ printers }: { printers: { id: string; name: string }[] }) {
-  const router = useRouter();
   const [name, setName] = useState("");
   // "personal", or the ID of the printer whose people share the list.
   const [owner, setOwner] = useState("personal");
@@ -49,16 +48,18 @@ export function NewTodoListDialog({ printers }: { printers: { id: string; name: 
           onSubmit={(event) => {
             event.preventDefault();
             run(async () => {
-              const listId = await createTodoListAction(name, owner === "personal" ? null : owner);
-              if (!listId) throw new Error("This list could not be created.");
-              router.push(`/todo/${listId}`);
+              if (!name.trim()) throw new Error("Name the list.");
+              // The new list opens, so an answer here is the reason it could not be made.
+              const refusal = await createTodoListAction(name, owner === "personal" ? null : owner);
+              throw new Error(refusal.reason);
             });
           }}
         >
           <label className="field">
             List name
             <Input
-              name="name"
+              name="listName"
+              autoComplete="off"
               required
               maxLength={maximumListNameCharacters}
               placeholder="Saturday errands…"
@@ -74,7 +75,7 @@ export function NewTodoListDialog({ printers }: { printers: { id: string; name: 
               </option>
             ))}
           </Choice>
-          <Button type="submit" disabled={pending || !name.trim()}>
+          <Button type="submit" pending={pending}>
             Create list
           </Button>
           {feedback}
@@ -115,7 +116,8 @@ type Undoable = { message: string; change: TaskChange; save: () => Promise<TodoC
 export function TodoListEditor({ list }: { list: TodoListDetail }) {
   const [tasks, showChange] = useOptimistic(list.tasks, applyChange);
   const [, startTransition] = useTransition();
-  const [notice, setNotice] = useState("");
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
   const [selectedTag, setSelectedTag] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
@@ -124,6 +126,8 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
   const [printerId, setPrinterId] = useState(list.printers[0]?.id ?? "");
   const [printing, setPrinting] = useState<{ idempotencyKey: string }>();
   const capture = useRef<HTMLTextAreaElement>(null);
+  const printListButton = useRef<HTMLButtonElement>(null);
+  const focusAfterEdit = useRef<HTMLElement | null>(null);
 
   const tags = [...new Set(tasks.map((task) => task.tag).filter(Boolean))].sort();
   const filter = tags.includes(selectedTag) ? selectedTag : "";
@@ -138,21 +142,39 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
     .filter(Boolean);
 
   function save(change: TaskChange, persist: () => Promise<TodoChangeResult>, undoable?: Undoable) {
-    setNotice("");
+    setStatus("");
+    setError("");
     setUndo(undefined);
     startTransition(async () => {
       showChange(change);
-      const result = await persist();
-      if (result.outcome === "refused") setNotice(result.reason);
-      else if (undoable) setUndo(undoable);
+      // A change that fails is shown here. Its optimistic version leaves when the transition ends.
+      try {
+        const result = await persist();
+        if (result.outcome === "refused") setError(result.reason);
+        else if (undoable) setUndo(undoable);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "This change was not saved. Try again.");
+      }
     });
   }
 
+  /** The control to carry on from when a task leaves the list it is shown in: the task beside it, or the task box. */
+  function besideTask(task: TodoTask) {
+    const siblings = task.completed ? completed : open;
+    const index = siblings.findIndex((candidate) => candidate.id === task.id);
+    const beside = siblings[index + 1] ?? siblings[index - 1];
+    return beside ? document.getElementById("task-" + beside.id) : capture.current;
+  }
+
   function addTasks() {
-    if (!lines.length) return;
+    if (!lines.length) {
+      setError("Write a task first.");
+      capture.current?.focus();
+      return;
+    }
     const added = lines.map((line) => parseTaskLine(line, filter));
     if (added.some((task) => task.text.length > maximumTaskCharacters || task.tag.length > maximumTagCharacters)) {
-      setNotice(`Keep each task under ${maximumTaskCharacters} characters and each tag under ${maximumTagCharacters}.`);
+      setError(`Keep each task under ${maximumTaskCharacters} characters and each tag under ${maximumTagCharacters}.`);
       return;
     }
     const now = new Date().toISOString();
@@ -164,7 +186,9 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
     capture.current?.focus();
   }
 
-  function toggle(task: TodoTask) {
+  function toggle(task: TodoTask, checkbox: HTMLInputElement) {
+    // A ticked task leaves the list it is in. Someone on a keyboard carries on from the task beside it.
+    if (checkbox.matches(":focus-visible")) besideTask(task)?.focus();
     const completed = !task.completed;
     save({ kind: "set-completed", taskId: task.id, completed }, () => setTodoTaskCompletedAction(task.id, completed), {
       message: completed ? "Task completed" : "Task reopened",
@@ -174,6 +198,8 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
   }
 
   function remove(task: TodoTask) {
+    // The dialog would return focus to the task's Edit button, which leaves with the task.
+    focusAfterEdit.current = besideTask(task);
     setEditing(undefined);
     save({ kind: "delete", taskId: task.id }, () => deleteTodoTaskAction(task.id), {
       message: "Task deleted",
@@ -183,15 +209,22 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
   }
 
   async function printList() {
-    if (!printing || !printer) return;
+    if (!printing || !printer) throw new Error("Choose a printer for this list.");
     const result = await printTodoListAction(
       list.id,
       printer.id,
       { tag: filter, includeCompleted: showCompleted },
       printing.idempotencyKey,
     );
-    setPrinting(undefined);
-    setNotice(result.outcome === "printed" ? `List sent to ${printer.name}.` : result.reason);
+    closeCountdown();
+    if (result.outcome === "printed") setStatus(`List sent to ${printer.name}.`);
+    else setError(result.reason);
+  }
+
+  /** The countdown held focus, so focus goes back to Print list. */
+  function closeCountdown() {
+    flushSync(() => setPrinting(undefined));
+    printListButton.current?.focus();
   }
 
   function row(task: TodoTask) {
@@ -200,7 +233,14 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
     return (
       <li key={task.id} className="task-row" data-completed={task.completed}>
         <label className="task-check">
-          <input type="checkbox" checked={task.completed} aria-label={task.text} disabled={saving} onChange={() => toggle(task)} />
+          <input
+            id={"task-" + task.id}
+            type="checkbox"
+            checked={task.completed}
+            aria-label={task.text}
+            disabled={saving}
+            onChange={(event) => toggle(task, event.currentTarget)}
+          />
           <span aria-hidden="true">{task.completed && <Check />}</span>
         </label>
         <button className="task-title" type="button" aria-label={"Edit " + task.text} disabled={saving} onClick={() => setEditing(task)}>
@@ -219,7 +259,7 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
           <SlipCountdown
             summary={`${onPaper.length} ${onPaper.length === 1 ? "task" : "tasks"} · ${printer.name}`}
             onPrint={printList}
-            onStop={() => setPrinting(undefined)}
+            onStop={closeCountdown}
           />
         </div>
       ) : (
@@ -229,7 +269,7 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
               <span className="list-scope">
                 {list.printer ? (
                   <>
-                    <Users aria-hidden="true" /> Shared · <span className="font-printer">{list.printer.name}</span>
+                    <Users aria-hidden="true" /> Shared · <span className="font-printer" translate="no">{list.printer.name}</span>
                   </>
                 ) : (
                   <>
@@ -247,9 +287,14 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
                 </Choice>
               )}
               <Button
+                ref={printListButton}
                 variant="outline"
                 disabled={!onPaper.length || !printer}
-                onClick={() => setPrinting({ idempotencyKey: crypto.randomUUID() })}
+                onClick={() => {
+                  setStatus("");
+                  setError("");
+                  setPrinting({ idempotencyKey: crypto.randomUUID() });
+                }}
               >
                 <PrintIcon aria-hidden="true" />
                 Print list
@@ -285,16 +330,20 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
               </div>
             )}
             {!list.printers.length && <p className="text-meta">Join a printer to print this list.</p>}
-            {notice && (
-              <p className="text-meta" role="status">
-                {notice}
+            {error && (
+              <p className="error" role="alert">
+                {error}
               </p>
             )}
+            <StatusLine message={status} />
           </div>
           <div className="composer-dock task-dock">
+            <span className="sr-only" role="status">
+              {undo?.message}
+            </span>
             {undo && (
               <div className="undo-row">
-                <span role="status">{undo.message}</span>
+                <span aria-hidden="true">{undo.message}</span>
                 <button type="button" onClick={() => save(undo.change, undo.save)}>
                   Undo
                 </button>
@@ -329,7 +378,6 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
                 size="icon"
                 type="submit"
                 aria-label={lines.length > 1 ? "Add " + lines.length + " tasks" : "Add task"}
-                disabled={!lines.length}
               >
                 <ArrowUp aria-hidden="true" />
               </Button>
@@ -347,16 +395,23 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
         }}
       >
         {editing && (
-          <DialogContent className="form-dialog" showCloseButton>
+          <DialogContent
+            className="form-dialog"
+            showCloseButton
+            finalFocus={() => {
+              const deletedTaskNeighbor = focusAfterEdit.current;
+              focusAfterEdit.current = null;
+              return deletedTaskNeighbor ?? true;
+            }}
+          >
             <DialogTitle>Edit task</DialogTitle>
             <form
               className="stack"
               onSubmit={(event) => {
                 event.preventDefault();
                 const values = new FormData(event.currentTarget);
-                const text = String(values.get("text")).trim();
-                const tag = String(values.get("tag")).trim().replace(/^#/, "");
-                if (!text) return;
+                const text = String(values.get("taskText")).trim();
+                const tag = String(values.get("taskTag")).trim().replace(/^#/, "");
                 save({ kind: "update", taskId: editing.id, text, tag }, () => updateTodoTaskAction(editing.id, { text, tag }));
                 if (filter && tag !== filter) setSelectedTag("");
                 setEditing(undefined);
@@ -364,11 +419,24 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
             >
               <label className="field">
                 Task
-                <Input name="text" required maxLength={maximumTaskCharacters} pattern={".*\\S.*"} defaultValue={editing.text} />
+                <Input
+                  name="taskText"
+                  autoComplete="off"
+                  required
+                  maxLength={maximumTaskCharacters}
+                  pattern={".*\\S.*"}
+                  defaultValue={editing.text}
+                />
               </label>
               <label className="field">
                 Tag
-                <Input name="tag" maxLength={maximumTagCharacters} placeholder="Optional" defaultValue={editing.tag} />
+                <Input
+                  name="taskTag"
+                  autoComplete="off"
+                  maxLength={maximumTagCharacters}
+                  placeholder="errands…"
+                  defaultValue={editing.tag}
+                />
               </label>
               <div className="edit-task-actions">
                 <Button type="button" variant="ghost" aria-label="Delete task" onClick={() => remove(editing)}>

@@ -5,6 +5,7 @@ import { alias } from "drizzle-orm/pg-core";
 import sharp from "sharp";
 import { media } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
+import { isUuid } from "@/lib/household/store";
 import type { PrintElement } from "@/lib/print/document";
 
 // Photos and short clips people take, and the photos people choose for themselves and their groups.
@@ -89,16 +90,10 @@ export async function saveClip(actor: { userId: string }, photoMediaId: string, 
 
 export type PhotoChoice = { mediaId: string; clipMediaId: string | null };
 
-const uuidShape = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
 /** The shape of a photo choice from the browser. Whether the person may use it is checked apart. */
 export function isPhotoChoice(value: unknown): value is PhotoChoice {
   const choice = value as PhotoChoice | null;
-  return (
-    typeof choice?.mediaId === "string" &&
-    uuidShape.test(choice.mediaId) &&
-    (choice.clipMediaId === null || (typeof choice.clipMediaId === "string" && uuidShape.test(choice.clipMediaId)))
-  );
+  return isUuid(choice?.mediaId) && (choice.clipMediaId === null || isUuid(choice.clipMediaId));
 }
 
 /** A photo on a slip. Its clip, when it has one, plays on screen. */
@@ -167,6 +162,9 @@ export async function mediaFileResponse(mediaId: string): Promise<Response> {
 export async function deleteMediaFiles(mediaIds: string[]) {
   if (mediaIds.length) await del(mediaIds.map(mediaPathname));
 }
+
+/** The refusal when lockUploadedPicture finds no upload: it expired before the person saved. */
+export const expiredPictureRefusal = { reason: "The photo you chose has expired. Choose it again." };
 
 /**
  * In the caller's transaction, before it saves a reference to the photo: locks the person's own

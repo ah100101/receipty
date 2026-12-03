@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { fullModeEnabled } from "@/lib/environment";
 import { readReplyDigest, readReplySlip } from "@/lib/household/replies";
 import { householdSession } from "@/lib/household/session";
-import { uuidPattern } from "@/lib/household/store";
+import { isUuid } from "@/lib/household/store";
 import { ClockTime } from "./clock-time";
 import { Disclosure } from "./disclosure";
 import { PasskeySignIn } from "./household-controls";
@@ -16,7 +16,7 @@ type MessageAddress = Promise<{ messageId: string }>;
 
 /** The signed-in person, or null after showing who should sign in. */
 async function signedInReader(messageId: string) {
-  if (!fullModeEnabled() || !uuidPattern.test(messageId)) notFound();
+  if (!fullModeEnabled() || !isUuid(messageId)) notFound();
   const session = await householdSession();
   return session && { userId: session.user.id };
 }
@@ -69,7 +69,9 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
           This message is for {state.addressedToName}. Only {state.addressedToName} can reply.
         </h2>
       )}
-      {state.kind === "not-at-a-destination" && <h2>This slip went to printers you are not part of.</h2>}
+      {state.kind === "not-at-a-destination" && (
+        <h2>This slip went to printers you are not part of. Only people at those printers can reply.</h2>
+      )}
     </div>
   );
 }

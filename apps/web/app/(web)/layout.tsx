@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree, IBM_Plex_Mono, Silkscreen } from "next/font/google";
 import type { ReactNode } from "react";
 import { shellPreferencesScript } from "@/lib/household/shell-preferences";
@@ -22,6 +22,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
+// The browser's own bar takes the page's paper colour, --paper in globals.css.
+export const viewport: Viewport = { themeColor: "#f1ede4" };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The head script adds the remembered accent and sidebar state to <html> before React hydrates.

@@ -2,23 +2,34 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { householdSession } from "./session";
+import { householdSession, signInDestination } from "./session";
 import { fullModeEnabled, printerHomePath, serviceOrigin } from "@/lib/environment";
+import { unprintableTextRefusal } from "@/lib/print/render";
+import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { issueMemberInvitation } from "./claim-paper";
 import { cleanDisplayName } from "./display-name";
-import { memberPrinters } from "./membership";
 import type { PrinterIdentity, QuietHours } from "./printer-identity";
 import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
+import { expiredPictureRefusal } from "@/lib/media/media";
 import { saveProfile } from "./profile";
 import { finishWelcome } from "./welcome";
-import { attemptCookie, leaveMembership, redeemClaim, startSignup, uuidPattern } from "./store";
+import { attemptCookie, isUuid, leaveMembership, redeemClaim, startSignup } from "./store";
 
-export async function prepareSignup(id: string, secret: string, name: string) {
+const printerNotSaved = { reason: "Could not save this printer." };
+
+/**
+ * Lets someone holding a claim slip or member invitation create a passkey under their display name.
+ * Null when they can create it now. Otherwise why not.
+ */
+export async function prepareSignup(id: string, secret: string, name: string): Promise<{ reason: string } | null> {
+  const unavailable = { reason: "This slip has expired or was already used. Get a new one from the printer, then scan it." };
   const displayName = cleanDisplayName(name);
-  if (!displayName || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret) || typeof id !== "string") return false;
-  if (await householdSession()) return false;
+  if (!displayName || !hasRandomSecretShape(secret) || typeof id !== "string") return unavailable;
+  if (await householdSession()) return { reason: "You are already signed in. Reload the page to continue." };
+  const refusal = await unprintableTextRefusal(displayName, "this name");
+  if (refusal) return refusal;
   const token = await startSignup(id, secret, displayName);
-  if (!token) return false;
+  if (!token) return unavailable;
   (await cookies()).set(attemptCookie, token, {
     httpOnly: true,
     secure: serviceOrigin().startsWith("https:"),
@@ -26,7 +37,7 @@ export async function prepareSignup(id: string, secret: string, name: string) {
     path: "/api/auth",
     maxAge: 300,
   });
-  return true;
+  return null;
 }
 
 /**
@@ -34,7 +45,7 @@ export async function prepareSignup(id: string, secret: string, name: string) {
  * navigation refreshed to list it. Returns only when the slip cannot be used.
  */
 export async function confirmClaim(id: string, secret: string): Promise<void> {
-  if (typeof id !== "string" || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret)) return;
+  if (typeof id !== "string" || !hasRandomSecretShape(secret)) return;
   const session = await householdSession();
   if (!session) return;
   const redeemed = await redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
@@ -52,45 +63,33 @@ export async function openStartPage(): Promise<never> {
   redirect(await signInDestination());
 }
 
-export async function signInDestination() {
-  const session = await householdSession();
-  if (!session) return "/";
-  const printers = await memberPrinters(session.user.id);
-  if (printers.length !== 1) return "/account";
-  return printerHomePath(printers[0].id);
-}
-
 export async function printMemberInvite(periodId: string, requestId: string) {
-  if (
-    typeof periodId !== "string" ||
-    !uuidPattern.test(periodId) ||
-    typeof requestId !== "string" ||
-    !uuidPattern.test(requestId)
-  )
-    return false;
+  if (!isUuid(periodId) || !isUuid(requestId)) return false;
   const session = await householdSession();
   return !!session && issueMemberInvitation(periodId, session.user.id, requestId);
 }
 
-export async function leavePrinter(periodId: string) {
-  if (typeof periodId !== "string" || !uuidPattern.test(periodId)) return false;
+/** Leaves a printer, then opens the account page with the navigation refreshed. Returns only when the person could not leave. */
+export async function leavePrinter(periodId: string): Promise<void> {
+  if (!isUuid(periodId)) return;
   const session = await householdSession();
-  return !!session && leaveMembership(periodId, session.user.id);
+  if (!session || !(await leaveMembership(periodId, session.user.id))) return;
+  refresh();
+  redirect("/account");
 }
 
-/** Saves a printer's name, icon, colour and voice for one of its members. The navigation shows them, so the page refreshes. */
-export async function savePrinterIdentityAction(printerId: string, identity: PrinterIdentity): Promise<boolean> {
-  if (
-    typeof printerId !== "string" ||
-    !uuidPattern.test(printerId) ||
-    typeof identity?.name !== "string" ||
-    typeof identity.voice !== "string"
-  )
-    return false;
+/**
+ * Saves a printer's name, icon, colour and voice for one of its members. Null when saved. Otherwise why
+ * not. The navigation shows them, so the page refreshes.
+ */
+export async function savePrinterIdentityAction(printerId: string, identity: PrinterIdentity): Promise<{ reason: string } | null> {
+  if (!isUuid(printerId) || typeof identity?.name !== "string" || typeof identity.voice !== "string") return printerNotSaved;
   const session = await householdSession();
-  if (!session || !(await savePrinterIdentity({ userId: session.user.id }, printerId, identity))) return false;
+  if (!session) return { reason: "Sign in again to change this printer." };
+  const refusal = await savePrinterIdentity({ userId: session.user.id }, printerId, identity);
+  if (refusal) return refusal;
   refresh();
-  return true;
+  return null;
 }
 
 /**
@@ -99,15 +98,14 @@ export async function savePrinterIdentityAction(printerId: string, identity: Pri
  */
 export async function finishWelcomeAction(printerId: string, identity: PrinterIdentity | null) {
   if (
-    typeof printerId !== "string" ||
-    !uuidPattern.test(printerId) ||
+    !isUuid(printerId) ||
     (identity !== null &&
       (typeof identity?.name !== "string" ||
         typeof identity.voice !== "string" ||
         typeof identity.icon !== "string" ||
         typeof identity.color !== "string"))
   )
-    return { reason: "Could not save this printer." };
+    return printerNotSaved;
   const session = await householdSession();
   if (!session) redirect("/");
   const refusal = await finishWelcome({ userId: session.user.id }, printerId, identity);
@@ -116,27 +114,35 @@ export async function finishWelcomeAction(printerId: string, identity: PrinterId
   redirect(printerHomePath(printerId));
 }
 
-/** Sets a printer's quiet hours, or clears them with null. */
-export async function saveQuietHoursAction(printerId: string, quietHours: QuietHours | null): Promise<boolean> {
+/** Sets a printer's quiet hours, or clears them with null. Null when saved, and then the page refreshes. Otherwise why not. */
+export async function saveQuietHoursAction(printerId: string, quietHours: QuietHours | null): Promise<{ reason: string } | null> {
   if (
-    typeof printerId !== "string" ||
-    !uuidPattern.test(printerId) ||
+    !isUuid(printerId) ||
     (quietHours !== null &&
       (typeof quietHours?.start !== "string" || typeof quietHours.end !== "string" || typeof quietHours.timeZone !== "string"))
   )
-    return false;
+    return { reason: "These quiet hours are not valid." };
   const session = await householdSession();
-  return !!session && saveQuietHours({ userId: session.user.id }, printerId, quietHours);
+  if (!session) return { reason: "Sign in again to save quiet hours." };
+  const refusal = await saveQuietHours({ userId: session.user.id }, printerId, quietHours);
+  if (refusal) return refusal;
+  refresh();
+  return null;
 }
 
-/** Saves the person's display name and, when they chose one, their new profile photo. Photos are part of full mode. */
-export async function saveProfileAction(name: string, photoMediaId: string | null): Promise<boolean> {
+/**
+ * Saves the person's display name and, when they chose one, their new profile photo. Photos are part of
+ * full mode. Null when saved. Otherwise why not.
+ */
+export async function saveProfileAction(name: string, photoMediaId: string | null): Promise<{ reason: string } | null> {
+  const profileNotSaved = { reason: "Could not save your profile." };
   const displayName = cleanDisplayName(name);
-  const photoChosen = photoMediaId !== null;
-  if (!displayName || (photoChosen && (!fullModeEnabled() || typeof photoMediaId !== "string" || !uuidPattern.test(photoMediaId))))
-    return false;
+  if (!displayName || (photoMediaId !== null && (!fullModeEnabled() || !isUuid(photoMediaId)))) return profileNotSaved;
   const session = await householdSession();
-  if (!session || !(await saveProfile({ userId: session.user.id }, displayName, photoMediaId))) return false;
+  if (!session) return { reason: "Sign in again to save your profile." };
+  const refusal = await unprintableTextRefusal(displayName, "this name");
+  if (refusal) return refusal;
+  if (!(await saveProfile({ userId: session.user.id }, displayName, photoMediaId))) return expiredPictureRefusal;
   refresh();
-  return true;
+  return null;
 }

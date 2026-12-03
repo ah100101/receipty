@@ -43,6 +43,9 @@ export const printerNameIdeas = [
   ),
 ];
 
+/** A printer's name as it is saved and printed: trimmed and lowercase. */
+export const normalizedPrinterName = (typedName: string) => typedName.trim().toLowerCase();
+
 export type PrinterIdentity = {
   name: string;
   icon: (typeof printerIcons)[number];

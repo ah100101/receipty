@@ -2,23 +2,18 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { cache, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
-import { and, eq, exists } from "drizzle-orm";
 import { Cable, ChevronRight, KeyRound } from "lucide-react";
 import { ClockTime } from "./clock-time";
 import { Avatar, PrinterHero, PrinterTile } from "./identity";
-import { openAgentThread } from "@/lib/agent/threads";
-import { readAiAllowance } from "@/lib/agent/usage";
 import { householdSession } from "@/lib/household/session";
-import { householdPasskey, householdUser, printerMember } from "@/db/schema";
-import { database } from "@/lib/database";
 import { fullModeEnabled, mcpEndpoint, printerHomePath, serviceOrigin } from "@/lib/environment";
-import { memberPrinters } from "@/lib/household/membership";
+import { listPrinterMembers, memberPrinters } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
-import { lookupClaim, uuidPattern } from "@/lib/household/store";
+import { listOwnPasskeys } from "@/lib/household/profile";
+import { lookupClaim } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
 import { listRecentPrintJobs, readPrinterStatus } from "@/lib/print/delivery";
 import { readMcpConnectionRequest } from "@/lib/print/mcp-connection";
-import { AgentChat } from "./agent-chat";
 import { DeliveryWords, PrinterStatusWords } from "./delivery-words";
 import { Disclosure } from "./disclosure";
 import {
@@ -26,6 +21,7 @@ import {
   ClaimForm,
   CopyButton,
   McpConnectionConsentForm,
+  McpConnectionDenyForm,
   MemberControls,
   PasskeySignIn,
   PrinterConnectionList,
@@ -34,18 +30,10 @@ import {
   SignOutButton,
 } from "./household-controls";
 import { TitledContent, type BackLinkTarget } from "./page-frame";
+import { signedInPrinterAddress, type PrinterAddress } from "./printer-address";
 import { PaperSlip } from "./paper-slip";
 import { PrinterIdentityForm } from "./printer-identity-form";
 import { QuietHoursForm } from "./quiet-hours-form";
-
-type PrinterAddress = Promise<{ printerId: string }>;
-
-/** "55 min" or "3 h 20 min" from now. */
-export function timeUntil(moment: Date) {
-  const minutes = Math.max(1, Math.ceil((moment.getTime() - Date.now()) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
-}
 
 function ClaimState({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -133,10 +121,7 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
  * anyone else. A page's header and content pass the same address, so they share one read.
  */
 const memberPrinterSettings = cache(async (address: PrinterAddress) => {
-  const { printerId: id } = await address;
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id)) notFound();
+  const { id, session } = await signedInPrinterAddress(address);
   const printer = await readPrinterSettings({ userId: session.user.id }, id);
   if (!printer) notFound();
   return { id, session, printer };
@@ -151,13 +136,14 @@ export async function backToPrinter(address: PrinterAddress): Promise<BackLinkTa
 }
 
 export async function PrinterWelcomeContent({ address }: { address: PrinterAddress }) {
-  const { id, session, printer } = await memberPrinterSettings(address);
+  const { id, session } = await signedInPrinterAddress(address);
+  const [{ printer }, names] = await Promise.all([memberPrinterSettings(address), otherPrinterNames(session.user.id, id)]);
   return (
-    <div className="content settings-content welcome-content">
+    <div className="content settings-content">
       <PrinterIdentityForm
         printerId={id}
         identity={printer}
-        otherPrinterNames={await otherPrinterNames(session.user.id, id)}
+        otherPrinterNames={names}
         nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
         editVoice={fullModeEnabled()}
         welcome
@@ -180,16 +166,14 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
   const { id, session, printer } = await memberPrinterSettings(address);
   const [recentJobs, status, connections] = await Promise.all([
     listRecentPrintJobs({ userId: session.user.id }, id),
-    readPrinterStatus(id),
+    readPrinterStatus({ userId: session.user.id }, id),
     printerConnections(session.user.id, id),
   ]);
+  if (!status) notFound();
   return (
     <div className="content console-content">
       <p className="text-meta">
-        <span className="console-printer">
-          <span className="font-printer">{printer.name}</span> ·{" "}
-        </span>
-        <PrinterStatusWords status={status} />
+        <span className="font-printer" translate="no">{printer.name}</span> · <PrinterStatusWords status={status} />
       </p>
       <section className="console-jobs">
         <h2>Recent jobs</h2>
@@ -231,48 +215,19 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
   );
 }
 
-/** The person's private chat with a printer's built-in agent. Full mode only. */
-export async function AgentChatScreen({ address }: { address: PrinterAddress }) {
-  const { printerId: id } = await address;
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id) || !fullModeEnabled()) notFound();
-  const [thread, allowance] = await Promise.all([
-    openAgentThread({ userId: session.user.id, name: session.user.name }, id),
-    readAiAllowance(id),
-  ]);
-  if (!thread) notFound();
-  return (
-    <AgentChat
-      printerId={id}
-      printer={thread.printer}
-      eveSessionId={thread.eveSessionId}
-      allowance={{
-        allowanceUsd: allowance.allowanceUsd,
-        spentUsd: allowance.spentUsd,
-        renewsAt: allowance.renewsAt.toISOString(),
-        exhausted: allowance.exhausted,
-      }}
-    />
-  );
-}
-
 /** The person's other printers, so a suggested name is not one they already use. */
 async function otherPrinterNames(userId: string, exceptPrinterId: string) {
   return (await memberPrinters(userId)).filter((printer) => printer.id !== exceptPrinterId).map((printer) => printer.name);
 }
 
 export async function PrinterSettingsContent({ address }: { address: PrinterAddress }) {
-  const { id, session, printer } = await memberPrinterSettings(address);
-  const [names, members] = await Promise.all([
+  const { id, session } = await signedInPrinterAddress(address);
+  const [{ printer }, names, members] = await Promise.all([
+    memberPrinterSettings(address),
     otherPrinterNames(session.user.id, id),
-    database()
-      .select({ name: householdUser.name, id: householdUser.id, photoMediaId: householdUser.image })
-      .from(printerMember)
-      .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
-      .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
-      .orderBy(householdUser.name),
+    listPrinterMembers({ userId: session.user.id }, id),
   ]);
+  if (!members) notFound();
   return (
     <div className="content settings-content">
       <PrinterIdentityForm
@@ -324,13 +279,9 @@ export async function PrinterSettingsContent({ address }: { address: PrinterAddr
 }
 
 export async function ConnectContent({ address }: { address: PrinterAddress }) {
-  const { printerId: id } = await address;
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id)) notFound();
-  const [printer] = await memberPrinters(session.user.id, id);
+  const { id, session } = await signedInPrinterAddress(address);
+  const [[printer], connections] = await Promise.all([memberPrinters(session.user.id, id), printerConnections(session.user.id, id)]);
   if (!printer) notFound();
-  const connections = await printerConnections(session.user.id, id);
   const addCommand = `claude mcp add --transport http receipty ${mcpEndpoint()}`;
   const exampleRequest = [
     `curl -X POST ${serviceOrigin()}/api/v1/print-jobs \\`,
@@ -388,18 +339,24 @@ export function ConnectSignInContent() {
 export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedOAuthQuery: string }) {
   const session = await householdSession();
   if (!session) redirect("/connect/sign-in?" + signedOAuthQuery);
-  const request = await readMcpConnectionRequest(signedOAuthQuery, await headers());
+  const [request, printers] = await Promise.all([
+    readMcpConnectionRequest(signedOAuthQuery, await headers()),
+    memberPrinters(session.user.id),
+  ]);
   if (!request)
     return (
       <TitledContent title="This request has expired">
         <p>Start the connection again from your agent.</p>
       </TitledContent>
     );
-  const printers = await memberPrinters(session.user.id);
   if (!printers.length)
     return (
       <TitledContent title="No printer to connect">
-        <p>Scan a claim slip or a member invitation to join a printer, then connect your agent again.</p>
+        <p>
+          Scan a claim slip or a member invitation to join a printer, then connect your agent again. Deny tells{" "}
+          {request.clientName} to stop waiting.
+        </p>
+        <McpConnectionDenyForm signedOAuthQuery={signedOAuthQuery} clientName={request.clientName} />
       </TitledContent>
     );
   return (
@@ -421,14 +378,7 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
 export async function AccountContent() {
   const session = await householdSession();
   if (!session) redirect("/");
-  const [printers, passkeys] = await Promise.all([
-    memberPrinters(session.user.id),
-    database()
-      .select({ id: householdPasskey.id, createdAt: householdPasskey.createdAt })
-      .from(householdPasskey)
-      .where(eq(householdPasskey.userId, session.user.id))
-      .orderBy(householdPasskey.createdAt),
-  ]);
+  const [printers, passkeys] = await Promise.all([memberPrinters(session.user.id), listOwnPasskeys({ userId: session.user.id })]);
   return (
     <div className="content account-content">
       <ProfileForm
@@ -455,7 +405,7 @@ export async function AccountContent() {
           {printers.map((printer) => (
             <Link key={printer.id} className="settings-link" href={`/printers/${printer.id}/settings`}>
               <PrinterTile printer={printer} />
-              <span className="font-printer">{printer.name}</span>
+              <span className="font-printer" translate="no">{printer.name}</span>
               <ChevronRight aria-hidden="true" />
             </Link>
           ))}

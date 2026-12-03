@@ -1,49 +1,53 @@
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { readGroup } from "@/lib/household/groups";
 import { memberPrinters } from "@/lib/household/membership";
 import { requireFullModePerson } from "@/lib/household/session";
-import { uuidPattern } from "@/lib/household/store";
-import { listOwnPhotos } from "@/lib/media/media";
+import { isUuid } from "@/lib/household/store";
+import { listOwnPhotos, type OwnPhoto } from "@/lib/media/media";
 import { CameraCapture } from "./camera-capture";
 import type { BackLinkTarget } from "./page-frame";
+import { ClockTime } from "./clock-time";
 
 // The Camera takes one photo at a time for a group, someone in it, or the person's own printer.
 
 /**
  * The group a Camera or Photo Booth page sends to, and the person in it when `to` names one. The way
- * back leads to that person's slips, or else to the group. A page's header and content share this read.
+ * back leads to that person's slips, or else to the group. A page calls this once and hands the promise
+ * to its header and its content.
  */
-export const groupCapturePlace = cache(
-  async (address: Promise<{ groupId: string }>, search: Promise<{ to?: string | string[] }>) => {
-    const [{ groupId }, { to }] = await Promise.all([address, search]);
-    const person = await requireFullModePerson();
-    const group = uuidPattern.test(groupId) ? await readGroup(person, groupId) : null;
-    if (!group) notFound();
-    const people = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
-      .filter((member) => member.userId !== person.userId)
-      .sort((first, second) => first.name.localeCompare(second.name));
-    const initialPerson = people.find((member) => member.userId === to) ?? null;
-    const back: BackLinkTarget = initialPerson
-      ? { href: `/groups/${groupId}/people/${initialPerson.userId}`, parent: initialPerson.name }
-      : { href: `/groups/${groupId}`, parent: group.name };
-    return { person, group, people, initialPersonId: initialPerson?.userId ?? null, back };
-  },
-);
+export async function groupCapturePlace(address: Promise<{ groupId: string }>, search: Promise<{ to?: string | string[] }>) {
+  const [{ groupId }, { to }] = await Promise.all([address, search]);
+  const person = await requireFullModePerson();
+  const group = isUuid(groupId) ? await readGroup(person, groupId) : null;
+  if (!group) notFound();
+  const people = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
+    .filter((member) => member.userId !== person.userId)
+    .sort((first, second) => first.name.localeCompare(second.name));
+  const initialPerson = people.find((member) => member.userId === to) ?? null;
+  const back: BackLinkTarget = initialPerson
+    ? { href: `/groups/${groupId}/people/${initialPerson.userId}`, parent: initialPerson.name }
+    : { href: `/groups/${groupId}`, parent: group.name };
+  return { person, group, people, initialPersonId: initialPerson?.userId ?? null, back };
+}
 
-/** The person's own printer that a Camera or Photo Booth page prints on. The way back leads to its chat. */
-export const printerCapturePlace = cache(async (address: Promise<{ printerId: string }>) => {
+/**
+ * The person's own printer that a Camera or Photo Booth page prints on. The way back leads to its chat.
+ * A page calls this once and hands the promise to its header and its content.
+ */
+export async function printerCapturePlace(address: Promise<{ printerId: string }>) {
   const { printerId } = await address;
   const person = await requireFullModePerson();
-  const [printer] = uuidPattern.test(printerId) ? await memberPrinters(person.userId, printerId) : [];
+  const [printer] = isUuid(printerId) ? await memberPrinters(person.userId, printerId) : [];
   if (!printer) notFound();
   const back: BackLinkTarget = { href: `/printers/${printerId}`, parent: printer.name };
   return { person, printer, back };
-});
+}
+
+/** The signed-in person's photos. They need only the session, so they are read beside the place. */
+const signedInPersonPhotos = async () => listOwnPhotos(await requireFullModePerson());
 
 /** The person's photos from the last 30 days, which only they see here. */
-async function OwnPhotos({ userId }: { userId: string }) {
-  const photos = await listOwnPhotos({ userId });
+function OwnPhotos({ photos }: { photos: OwnPhoto[] }) {
   if (!photos.length) return null;
   return (
     <section className="stack">
@@ -52,7 +56,11 @@ async function OwnPhotos({ userId }: { userId: string }) {
       <div className="own-photos">
         {photos.map((photo) => (
           <a key={photo.mediaId} href={`/media/${photo.mediaId}`}>
-            <img src={`/media/${photo.mediaId}`} alt={`Photo from ${photo.createdAt.toDateString()}`} width={96} height={72} />
+            {/* The link is named in the viewer's own time, which ClockTime writes. */}
+            <img src={`/media/${photo.mediaId}`} alt="" width={96} height={72} loading="lazy" />
+            <span className="sr-only">
+              Photo from <ClockTime instant={photo.createdAt} form="feed" />
+            </span>
           </a>
         ))}
       </div>
@@ -61,7 +69,7 @@ async function OwnPhotos({ userId }: { userId: string }) {
 }
 
 export async function GroupCameraContent({ place }: { place: ReturnType<typeof groupCapturePlace> }) {
-  const { person, group, people, initialPersonId, back } = await place;
+  const [{ group, people, initialPersonId, back }, photos] = await Promise.all([place, signedInPersonPhotos()]);
   return (
     <div className="content">
       <CameraCapture
@@ -74,20 +82,20 @@ export async function GroupCameraContent({ place }: { place: ReturnType<typeof g
           people,
           initialPersonId,
         }}
-        ownPhotos={<OwnPhotos userId={person.userId} />}
+        ownPhotos={<OwnPhotos photos={photos} />}
       />
     </div>
   );
 }
 
 export async function PrinterCameraContent({ place }: { place: ReturnType<typeof printerCapturePlace> }) {
-  const { person, printer, back } = await place;
+  const [{ printer, back }, photos] = await Promise.all([place, signedInPersonPhotos()]);
   return (
     <div className="content">
       <CameraCapture
         returnPath={back.href}
         destination={{ kind: "printer", printerId: printer.id, printerName: printer.name }}
-        ownPhotos={<OwnPhotos userId={person.userId} />}
+        ownPhotos={<OwnPhotos photos={photos} />}
       />
     </div>
   );

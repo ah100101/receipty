@@ -1,5 +1,6 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
-import { householdUser, media } from "@/db/schema";
+import { after } from "next/server";
+import { householdPasskey, householdUser, media } from "@/db/schema";
 import { database } from "@/lib/database";
 import { deleteMediaFiles, keepPicture, lockUploadedPicture } from "@/lib/media/media";
 
@@ -31,6 +32,16 @@ export async function saveProfile(actor: { userId: string }, name: string, photo
     return replacedPhotos.map((photo) => photo.id);
   });
   if (!replaced) return false;
-  await deleteMediaFiles(replaced);
+  // The old photo's row went with the transaction, so no one can open it. Its file goes after the response.
+  if (replaced.length) after(() => deleteMediaFiles(replaced));
   return true;
+}
+
+/** When each of the person's passkeys was added, oldest first. */
+export function listOwnPasskeys(actor: { userId: string }) {
+  return database()
+    .select({ id: householdPasskey.id, createdAt: householdPasskey.createdAt })
+    .from(householdPasskey)
+    .where(eq(householdPasskey.userId, actor.userId))
+    .orderBy(householdPasskey.createdAt);
 }

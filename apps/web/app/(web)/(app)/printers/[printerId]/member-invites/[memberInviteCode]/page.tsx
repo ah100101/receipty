@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { ClaimSkeleton } from "@/components/household/skeletons";
 import { ClaimContent } from "@/components/household/screens";
 
 export const metadata = { title: "Printer invitation" };
@@ -10,7 +11,7 @@ export default function Page({ params }: Route) {
   return (
     <Workspace>
       <PageHeader title="Printer invitation" />
-      <Suspense fallback={<ContentPlaceholder />}>
+      <Suspense fallback={<ClaimSkeleton invitation />}>
         <Invitation params={params} />
       </Suspense>
     </Workspace>

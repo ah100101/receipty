@@ -11,6 +11,7 @@ import { Sidebar, SidebarMenuButton, SidebarTrigger } from "@/components/ui/side
 import type { WorkspaceNavigationData } from "@/lib/household/navigation";
 import { rememberSidebarCollapsed, rememberViewerAccent, sidebarRemembersCollapsed } from "@/lib/household/shell-preferences";
 import { Avatar, GroupMosaic, PrinterTile } from "./identity";
+import { IdentityPlaceholder, TextPlaceholder } from "./placeholders";
 
 // The workspace navigation. From 1024 px wide it is a sidebar that collapses to icons. Narrower, it is
 // a drawer that the menu button in every page header opens. Both show the same items.
@@ -117,7 +118,7 @@ function NavigationFrame({
   children,
 }: {
   placement: Placement;
-  heading: string;
+  heading: ReactNode;
   /** The stylesheet hides the page headers' menu button for someone signed out, who has nothing to open. */
   signedOut?: boolean;
   children?: ReactNode;
@@ -216,7 +217,7 @@ export function Navigation({
             const inPrinterTools = path === settingsPath || path === consolePath || inConnections;
             const tile = <PrinterTile printer={printer} />;
             return (
-              <div key={printer.id} className="nav-destination">
+              <div key={printer.id}>
                 {serviceMode && isCurrentPrinter ? (
                   // In service mode a printer's home is its console, so its own row is not a link.
                   <div className="nav-item nav-identity" title={printer.name}>
@@ -290,8 +291,62 @@ export function Navigation({
 /** For someone signed out, who reached a page from paper. That page has its own sign-in, so this holds only the name. */
 export function GuestNavigation({ placement }: { placement: Placement }) {
   return (
-    <NavigationFrame placement={placement} heading="Receipty" signedOut>
+    <NavigationFrame placement={placement} heading={<span translate="no">Receipty</span>} signedOut>
       {placement === "sidebar" && <ViewerAccent color={null} />}
+    </NavigationFrame>
+  );
+}
+
+/** The navigation while the session is read, laid out as a signed-in person's: docs/design.md, "Loading". */
+export function NavigationSkeleton({ placement, fullMode }: { placement: Placement; fullMode: boolean }) {
+  const row = (identity: ReactNode, width: string) => (
+    <span className="nav-item">
+      {identity}
+      <span className="nav-text">
+        <TextPlaceholder width={width} />
+      </span>
+    </span>
+  );
+  const heading = <TextPlaceholder width="6.5em" />;
+  return (
+    <NavigationFrame placement={placement} heading={heading}>
+      <div className="nav-body" inert>
+        <section>
+          {placement === "drawer" && <h2>{heading}</h2>}
+          {row(<IdentityPlaceholder kind="printer-tile" />, "4.5em")}
+          {/* Shown only on a printer's pages, where the printer opens these rows: globals.css. */}
+          <div className="nav-children printer-rows-placeholder">
+            <span className="nav-item">
+              <Settings aria-hidden="true" />
+              <span className="nav-text">Printer settings</span>
+            </span>
+            <span className="nav-item">
+              <PrinterIcon aria-hidden="true" />
+              <span className="nav-text">Printer console</span>
+            </span>
+          </div>
+        </section>
+        {fullMode && (
+          <>
+            <span className="nav-item">
+              <ListTodo aria-hidden="true" />
+              <span className="nav-text">To-do</span>
+            </span>
+            <section>
+              <div className="nav-label">
+                <h2>Groups</h2>
+                <a>
+                  <Plus size={16} aria-hidden="true" />
+                </a>
+              </div>
+              {row(<IdentityPlaceholder kind="mosaic" />, "6em")}
+            </section>
+          </>
+        )}
+      </div>
+      <div className="nav-footer" inert>
+        {row(<IdentityPlaceholder kind="avatar" />, "4em")}
+      </div>
     </NavigationFrame>
   );
 }

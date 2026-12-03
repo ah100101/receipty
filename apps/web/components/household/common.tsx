@@ -11,12 +11,26 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
+
+/**
+ * Says what just happened, such as "Profile saved". The line stays in the page, empty until there is
+ * something to say, so a screen reader reads each new message.
+ */
+export function StatusLine({ message }: { message: string }) {
+  return (
+    <p className="text-meta status-line" role="status">
+      {message}
+    </p>
+  );
+}
+
 export function Confirm({
   trigger,
   triggerLabel,
   title,
   description,
   confirm,
+  pending,
   onConfirm,
 }: {
   trigger: string;
@@ -24,11 +38,13 @@ export function Confirm({
   title: string;
   description: string;
   confirm: string;
+  /** The dialog closes on confirm, so the trigger shows the work it started. */
+  pending: boolean;
   onConfirm: () => void;
 }) {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" aria-label={triggerLabel} />}>
+      <DialogTrigger render={<Button variant="outline" aria-label={triggerLabel} pending={pending} />}>
         {trigger}
       </DialogTrigger>
       <DialogContent showCloseButton={false}>

@@ -1,9 +1,8 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
-import { PrintDocumentRenderError } from "@/lib/print/render";
-import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
-import type { PrinterIdentity } from "./printer-identity";
+import { queueSlips, renderSlip } from "@/lib/print/submit";
+import { normalizedPrinterName, type PrinterIdentity } from "./printer-identity";
 import { readPrinterSettings, savePrinterIdentity } from "./printer-settings";
 import { welcomeSlipDocument } from "./welcome-slip";
 
@@ -21,16 +20,12 @@ export async function finishWelcome(
 ): Promise<WelcomeRefusal> {
   const printer = await readPrinterSettings(actor, printerId);
   if (!printer) return { reason: "You no longer have access to this printer." };
-  let slip: RenderedSlip;
-  try {
-    // Rendering first refuses a name the slip font cannot print, such as an emoji, before it is saved.
-    slip = await renderSlip(welcomeSlipDocument(identity ? identity.name.trim().toLowerCase() : printer.name));
-  } catch (error) {
-    if (!(error instanceof PrintDocumentRenderError)) throw error;
-    return { reason: "The printer can’t print some characters in this name. Try another name." };
+  if (identity) {
+    // Saving refuses a name the slip font cannot print, such as an emoji.
+    const refusal = await savePrinterIdentity(actor, printerId, identity);
+    if (refusal) return refusal;
   }
-  if (identity && !(await savePrinterIdentity(actor, printerId, identity)))
-    return { reason: "Could not save this printer." };
+  const slip = await renderSlip(welcomeSlipDocument(identity ? normalizedPrinterName(identity.name) : printer.name));
   await database().transaction(async (transaction) => {
     const [unqueued] = await transaction
       .update(printerOwnership)

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { ContentPlaceholder, PageHeader, Workspace } from "@/components/household/page-frame";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { ReplySkeleton } from "@/components/household/skeletons";
 import { ReplyContent } from "@/components/household/reply-screens";
 
 export const metadata = { title: "Reply" };
@@ -8,7 +9,7 @@ export default function Page({ params }: PageProps<"/reply/[messageId]">) {
   return (
     <Workspace>
       <PageHeader title="Reply" />
-      <Suspense fallback={<ContentPlaceholder />}>
+      <Suspense fallback={<ReplySkeleton />}>
         <ReplyContent address={params} />
       </Suspense>
     </Workspace>

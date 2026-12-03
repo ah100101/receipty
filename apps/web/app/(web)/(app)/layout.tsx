@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
-import { DesktopSidebar, NavigationDrawer } from "@/components/household/navigation";
-import { NavigationPlaceholder } from "@/components/household/page-frame";
+import { DesktopSidebar, NavigationDrawer, NavigationSkeleton } from "@/components/household/navigation";
 import { WorkspaceNavigation } from "@/components/household/workspace-navigation";
+import { fullModeEnabled } from "@/lib/environment";
 
 // The frame around every app page: the sidebar from 1024 px, the phone drawer, and the page itself.
 // The frame shows at once. The navigation reads the session, so it streams in.
@@ -12,7 +12,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <DesktopSidebar>
-        <Suspense fallback={<NavigationPlaceholder />}>
+        <Suspense fallback={<NavigationSkeleton placement="sidebar" fullMode={fullModeEnabled()} />}>
           <WorkspaceNavigation placement="sidebar" />
         </Suspense>
       </DesktopSidebar>
@@ -20,7 +20,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <NavigationDrawer>
-        <Suspense fallback={<NavigationPlaceholder />}>
+        <Suspense fallback={<NavigationSkeleton placement="drawer" fullMode={fullModeEnabled()} />}>
           <WorkspaceNavigation placement="drawer" />
         </Suspense>
       </NavigationDrawer>

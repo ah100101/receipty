@@ -2,8 +2,9 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { fullModeEnabled } from "@/lib/environment";
+import { fullModeEnabled, printerHomePath } from "@/lib/environment";
 import { householdAuth } from "./auth";
+import { memberPrinters } from "./membership";
 
 /** OAuth discovery documents live at fixed addresses outside /api/auth. Their routes hand the request to Better Auth. */
 export async function serveOAuthMetadata(request: Request): Promise<Response> {
@@ -32,4 +33,13 @@ export async function requireFullModePerson() {
   const session = await householdSession();
   if (!session) redirect("/");
   return { userId: session.user.id, name: session.user.name };
+}
+
+/** Where a person lands after signing in: their printer when they have exactly one, else their account. Home when signed out. */
+export async function signInDestination() {
+  const session = await householdSession();
+  if (!session) return "/";
+  const printers = await memberPrinters(session.user.id);
+  if (printers.length !== 1) return "/account";
+  return printerHomePath(printers[0].id);
 }

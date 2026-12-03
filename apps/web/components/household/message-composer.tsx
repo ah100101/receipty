@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "./common";
@@ -9,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
-import { maximumMessageCharacters, replyWindowHours, type MessageAudience } from "@/lib/household/message-limits";
+import type { MessageAudience } from "@/lib/household/message-audience";
+import { maximumMessageCharacters, replyWindowHours } from "@/lib/household/message-limits";
 import { uploadPhoto } from "./photo-file";
 import { SlipCountdown } from "./slip-countdown";
 
@@ -41,6 +43,7 @@ export function MessageComposer({
 }) {
   const router = useRouter();
   const settingsPanel = useRef<HTMLDivElement>(null);
+  const printButton = useRef<HTMLButtonElement>(null);
   const [body, setBody] = useState("");
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -51,7 +54,6 @@ export function MessageComposer({
   // 0 when the slip takes no replies.
   const [replyHours, setReplyHours] = useState(0);
   const [pendingMessageId, setPendingMessageId] = useState("");
-  const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -77,7 +79,6 @@ export function MessageComposer({
   ].filter(Boolean);
 
   async function send() {
-    setSending(true);
     const result = await sendMessageAction(
       groupId,
       pendingMessageId,
@@ -86,16 +87,18 @@ export function MessageComposer({
       replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
       photoMediaId ? { mediaId: photoMediaId, clipMediaId: null } : null,
     );
-    setSending(false);
-    setPendingMessageId("");
-    if (result.outcome === "refused") {
-      setNotice(result.reason);
-      return;
-    }
-    setBody("");
-    setPhotoMediaId(null);
+    flushSync(() => {
+      setPendingMessageId("");
+      if (result.outcome === "refused") setNotice(result.reason);
+      else {
+        setBody("");
+        setPhotoMediaId(null);
+      }
+    });
+    printButton.current?.focus();
+    if (result.outcome === "refused") return;
+    // The action refreshes this page. On a page of earlier slips, the sender goes to the latest ones.
     if (latestSlipsPath) router.push(latestSlipsPath);
-    else router.refresh();
   }
 
   return (
@@ -104,9 +107,12 @@ export function MessageComposer({
         {pendingMessageId ? (
           <SlipCountdown
             summary={copy + " · " + (label || "no printers")}
-            disabled={sending}
             onPrint={send}
-            onStop={() => setPendingMessageId("")}
+            onStop={() => {
+              // The countdown held focus, so focus goes back to the Print button that opened it.
+              flushSync(() => setPendingMessageId(""));
+              printButton.current?.focus();
+            }}
           />
         ) : (
           <div>
@@ -133,10 +139,14 @@ export function MessageComposer({
                 }
               }}
             />
-            {photoMediaId && (
-              <div className="attachment row">
-                <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
-                <Button variant="ghost" onClick={() => setPhotoMediaId(null)}>
+            {(photoMediaId || uploading) && (
+              <div className="attachment row" aria-busy={uploading || undefined}>
+                {photoMediaId && !uploading ? (
+                  <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
+                ) : (
+                  <span className="placeholder attachment-placeholder" />
+                )}
+                <Button variant="ghost" disabled={uploading} onClick={() => setPhotoMediaId(null)}>
                   Remove photo
                 </Button>
               </div>
@@ -147,7 +157,8 @@ export function MessageComposer({
                 event.preventDefault();
                 setNotice("");
                 if (!selected.length) setSettingsOpen(true);
-                else if (body.trim() || photoMediaId) setPendingMessageId(crypto.randomUUID());
+                else if (!body.trim() && !photoMediaId) setNotice("Write a slip or attach a photo.");
+                else setPendingMessageId(crypto.randomUUID());
               }}
             >
               <ComposerMenu
@@ -170,7 +181,8 @@ export function MessageComposer({
               >
                 <SlidersHorizontal aria-hidden="true" />
               </DialogTrigger>
-              <Button size="icon" type="submit" aria-label={copy} title={copy} disabled={uploading || (!body.trim() && !photoMediaId)}>
+              {/* A photo still uploading has no ID to send yet. */}
+              <Button ref={printButton} size="icon" type="submit" aria-label={copy} title={copy} disabled={uploading}>
                 <PrinterIcon />
               </Button>
             </form>
@@ -181,7 +193,20 @@ export function MessageComposer({
             )}
           </div>
         )}
-        <DialogContent ref={settingsPanel} className="print-options-dialog" showCloseButton={false}>
+        <DialogContent
+          ref={settingsPanel}
+          // Opened by touch or mouse, the panel takes focus rather than its first field, and its fields
+          // show no focus ring until a key is pressed. Opened from the keyboard, the first field takes focus.
+          onPointerDownCapture={(event) => {
+            event.currentTarget.dataset.pointerFocus = "";
+          }}
+          onKeyDownCapture={(event) => {
+            delete event.currentTarget.dataset.pointerFocus;
+          }}
+          initialFocus={(interaction) => (interaction === "keyboard" ? true : settingsPanel.current)}
+          className="print-options-dialog"
+          showCloseButton={false}
+        >
           <DialogTitle>Print settings</DialogTitle>
           <div className="print-settings-fields">
             {fixedRecipient ? (
@@ -190,7 +215,7 @@ export function MessageComposer({
                 {fixedRecipient.name}
               </p>
             ) : (
-              <div className="recipient-picker">
+              <div>
                 <Choice label="Recipients" value={recipients} onChange={setRecipients}>
                   <option value="everyone">Everyone in {groupName}</option>
                   <option value="printers">Choose printers…</option>
@@ -211,7 +236,7 @@ export function MessageComposer({
                       <label key={printer.id}>
                         <PrinterTile printer={printer} />
                         <span>
-                          <span className="font-printer">{printer.name}</span>
+                          <span className="font-printer" translate="no">{printer.name}</span>
                         </span>
                         <input
                           type="checkbox"

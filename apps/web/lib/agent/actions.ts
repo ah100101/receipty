@@ -1,17 +1,15 @@
 "use server";
-import { messageAudienceSchema } from "@/lib/household/message-limits";
+import { messageAudienceSchema } from "@/lib/household/message-audience";
 import { describeMessageAudience } from "@/lib/household/messages";
 import { householdSession } from "@/lib/household/session";
+import { isUuid } from "@/lib/household/store";
 import { printDocumentSchema, type PrintDocument } from "@/lib/print/document";
-import { readDeliveryAsMember, type Delivery } from "@/lib/print/delivery";
 import { encodePng, PrintDocumentRenderError, renderPrintDocument } from "@/lib/print/render";
 import { submitPrintJobAsMember } from "@/lib/print/submit";
 import { restartAgentThread, signThreadAccessToken } from "./threads";
 
-const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
 async function signedInMember(printerId: unknown) {
-  if (typeof printerId !== "string" || !uuidPattern.test(printerId)) return null;
+  if (!isUuid(printerId)) return null;
   const session = await householdSession();
   return session ? { userId: session.user.id, name: session.user.name, printerId } : null;
 }
@@ -54,15 +52,8 @@ export async function describeGroupMessageAction(
 ): Promise<{ groupName: string; audienceLabel: string; printerCount: number } | null> {
   const member = await signedInMember(printerId);
   const parsedAudience = messageAudienceSchema.safeParse(audience);
-  if (!member || typeof groupId !== "string" || !uuidPattern.test(groupId) || !parsedAudience.success) return null;
+  if (!member || !isUuid(groupId) || !parsedAudience.success) return null;
   return describeMessageAudience(member, groupId, parsedAudience.data);
-}
-
-/** Where a slip the agent printed has got to. */
-export async function printJobDeliveryAction(printerId: string, printJobId: string): Promise<Delivery | null> {
-  const member = await signedInMember(printerId);
-  if (!member || typeof printJobId !== "string" || !uuidPattern.test(printJobId)) return null;
-  return readDeliveryAsMember(member, member.printerId, printJobId);
 }
 
 /**
@@ -75,7 +66,7 @@ export async function printOwnWordsAction(
   requestId: string,
 ): Promise<{ outcome: "printed"; printJobId: string } | { outcome: "refused"; reason: string }> {
   const member = await signedInMember(printerId);
-  if (!member || typeof words !== "string" || typeof requestId !== "string" || !uuidPattern.test(requestId))
+  if (!member || typeof words !== "string" || !isUuid(requestId))
     return { outcome: "refused", reason: "This request is not valid." };
   const document = printDocumentSchema.safeParse({
     version: 1,

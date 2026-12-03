@@ -115,8 +115,8 @@ export type PrinterStatus =
   | { state: "napping"; quietEndsAt: Date }
   | { state: "online"; lastSeenAt: Date };
 
-/** The caller checks that the person is a member of the printer. */
-export async function readPrinterStatus(ownershipPeriodId: string): Promise<PrinterStatus> {
+/** The printer's status for one of its members. Null when the person is not a member of it. */
+export async function readPrinterStatus(actor: { userId: string }, ownershipPeriodId: string): Promise<PrinterStatus | null> {
   const [printer] = await database()
     .select({
       lastSeenAt: deviceRegistration.lastSeenAt,
@@ -126,8 +126,9 @@ export async function readPrinterStatus(ownershipPeriodId: string): Promise<Prin
     })
     .from(printerOwnership)
     .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
-    .where(eq(printerOwnership.id, ownershipPeriodId));
-  if (!printer) throw new Error(`Printer ${ownershipPeriodId} has no device registration.`);
+    .where(and(eq(printerOwnership.id, ownershipPeriodId), exists(memberPrinters(actor.userId, ownershipPeriodId))));
+  // Every ownership period belongs to a registered device, so no row means the person is not a member.
+  if (!printer) return null;
   if (!printer.online || !printer.lastSeenAt) return { state: "offline", lastSeenAt: printer.lastSeenAt };
   if (printer.quietNow) {
     if (!printer.quietEndsAt) throw new Error(`Printer ${ownershipPeriodId} is quiet without quiet hours.`);

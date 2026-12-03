@@ -1,4 +1,5 @@
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { hasRandomSecretShape } from "../random-secret-shape.ts";
 import { downloadLength, acceptTransfer } from "./transfer.ts";
 
 export type Fault = "normal" | "disconnect" | "drop-request" | "drop-response";
@@ -11,7 +12,7 @@ function expectStatus(response: Response, status: number, step: string) {
 async function readSecret(response: Response, field: string) {
   expectStatus(response, 200, field);
   const value = (await response.json())[field];
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value)) throw new Error(`Invalid device ${field}`);
+  if (!hasRandomSecretShape(value)) throw new Error(`Invalid device ${field}`);
   return value;
 }
 export async function openSession(origin: string, printer: BridgeIdentity, call: DeviceCall) {
