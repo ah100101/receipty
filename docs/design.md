@@ -113,13 +113,13 @@ The public welcome introduces Receipty as an open-source receipt printer project
 
 Below 1024 px, use the single reading column and navigation drawer. Printer chats, groups and DMs share an identity and title row. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 
-At 1024 px and wider, the toggle inside the sidebar switches between names and a narrow icon rail. Group mosaics and people’s avatars stay interactive, with names on hover and keyboard focus. Remember this preference on reload. The sidebar and phone drawer use the same navigation tree. Within a printer, keep Printer settings and Printer console directly under its name, in that order. Manage connections belongs to Printer console. Open Group settings from the group header. Give Group settings, Printer settings and Manage connections a single desktop title and an icon-only parent link on phones. Highlight the current destination. Group and DM history use a keyboard-selectable slip list beside the paper and its delivery details. Keep the composer below the list. Align the agent transcript and composer to the workspace gutter. Keep individual replies readable. Open print tool previews beside the conversation on desktop and inline on phones. Give the booth a large live stage with its controls beside it. Give the job list, booth stage and settings editor the primary area, with connected agents, controls or preferences in a right-hand column. Use the full workspace for these tools and center single-purpose forms. Give personal and shared lists equal columns.
+At 1024 px and wider, the toggle inside the sidebar switches between names and a narrow icon rail. Group mosaics and people’s avatars stay interactive, with names on hover and keyboard focus. Remember this preference on reload. The sidebar and phone drawer use the same navigation tree. Within a printer, keep Printer settings and Printer console directly under its name, in that order. Manage connections belongs to Printer console. Open Group settings from the group header. Give Group settings, Printer settings and Manage connections a single desktop title and an icon-only parent link on phones. Highlight the current destination. Group and DM history use a keyboard-selectable slip list beside the paper and its delivery details. Keep the composer below the list. Center the agent transcript and composer in one reading column, with the person's messages on the right. Each print call keeps its slip preview folded until opened, at every width, so the slip is a surprise on paper. A Chats button beside New chat opens a sheet of earlier chats, with each chat's first words and when it was last used. An earlier chat reads like the transcript, with Continue in the composer's place. Give the booth a large live stage with its controls beside it. Give the job list, booth stage and settings editor the primary area, with connected agents, controls or preferences in a right-hand column. Use the full workspace for these tools and center single-purpose forms. Give personal and shared lists equal columns.
 
 On the private agent screen, place the pixel token symbol and the numeric monthly limit (5) together in the header. Use the same token symbol for balances and usage. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
 
 Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
 
-On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On phones and desktops, center the empty agent prompt and its note and lunch suggestions within the conversation pane. Ordinary messages receive conversational replies. Explicit print requests appear as tool calls with preview, countdown and delivery state. Keep the composer usable throughout. Keep review tools and printer options available at either width.
+On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On phones and desktops, center the empty agent prompt and its note and lunch suggestions within the conversation pane. Ordinary messages receive conversational replies. Explicit print requests appear as tool calls with a folded preview, countdown and delivery state. Replies render Markdown. Keep the composer usable throughout. Keep review tools and printer options available at either width.
 
 ## Components
 
@@ -219,9 +219,21 @@ This is the default ending for any flow that produces something to print: Photo 
 - When the countdown ends, the flow returns to the feed and the new slip appears there with its delivery lines.
 - With `prefers-reduced-motion`, the bar does not animate. The number still counts down.
 
+### Camera
+
+- The camera fills the screen's height: a 3:4 portrait viewfinder with the card radius, then the shutter bar under it.
+- The bar holds a round 72 px shutter in the middle, the switch to the other camera on its left (only when there are two), and for a group, the sliders button for recipients on its right. A meta line under it names where the photo goes.
+- The viewfinder shows exactly the crop that is saved, printed and shown in the feed. Only the front camera's live picture is mirrored.
+- Each slip from the camera prints a code under the photo. It opens the slip's page, where the full-size photo shows with **Download full size** for 30 days.
+
 ### Photo Booth
 
-Keep the shared back link and menu around the booth. Inside, follow the local Out of Character camera station. Place Roast / Compliment and Nice / Silly above a square, taped butter-paper frame on a dotted sage stage. Put the terracotta shutter at thumb height with print settings beside it. Mirror only the front-facing preview. One press counts down three poses, with a shorter countdown after the first. Respect reduced motion when flashing the shutter.
+Keep the shared back link and menu around the booth. Inside, use the app's own tokens, type roles and controls, with no decoration of its own:
+
+- Roast / Compliment and Nice / Silly are pill-shaped pairs above the viewfinder. The chosen option fills with the printer colour.
+- The viewfinder is a square with the card radius on the page background.
+- Under it sits the camera's bar: the switch to the other camera, the camera's round shutter at thumb height, and the same Print options button and dialog as the camera.
+- Mirror only the front-facing preview. One press counts down three poses, with a shorter countdown after the first. The count is white on an ink disc. Respect reduced motion when flashing the shutter.
 
 Show the three photographs together during the print countdown. Reveal captions on the delivered strip and its color keepsake. Use the same square crop for the preview, silent clips, paper and download. The print settings and party copies follow the destination the photographer opened.
 

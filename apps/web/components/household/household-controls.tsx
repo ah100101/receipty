@@ -102,7 +102,7 @@ export function ClaimForm({
           if (!authenticated) {
             if (existing) check(await auth.signIn.passkey());
             else {
-              if (!name.trim()) throw new Error("Enter a display name.");
+              if (!name.trim()) throw new Error("Enter your name.");
               const refusal = await prepareSignup(id, code, name);
               if (refusal) throw new Error(refusal.reason);
               check(await auth.passkey.addPasskey({ context: "claim", createSession: true }));
@@ -116,22 +116,24 @@ export function ClaimForm({
           throw new Error(
             invitation
               ? "This invite has expired or was already used. Ask someone at the printer to print a new one."
-              : "This claim slip has expired or was already used. Hold the button on the printer’s board for 30 seconds to print a new one.",
+              : "This claim slip has expired or was already used. To start the printer over, hold the button on its board for 30 seconds, then follow the slips it prints.",
           );
         })
       }
     >
       {!authenticated && !existing && (
         <label className="field">
-          Display name
+          Your name
           <Input
             name="name"
             autoComplete="nickname"
+            aria-describedby="your-name-hint"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={maximumDisplayNameCharacters}
             required
           />
+          <span id="your-name-hint">How you appear to people you share printers with</span>
         </label>
       )}
       <Button pending={pending} type="submit">
@@ -243,7 +245,7 @@ export function ProfileForm({
         event.preventDefault();
         save.run(async () => {
           setSaved(false);
-          if (!draftName.trim()) throw new Error("Enter a display name.");
+          if (!draftName.trim()) throw new Error("Enter your name.");
           const refusal = await saveProfileAction(draftName, chosenPhotoMediaId);
           if (refusal) throw new Error(refusal.reason);
           setChosenPhotoMediaId(null);
@@ -267,7 +269,7 @@ export function ProfileForm({
         </PhotoPicker>
       )}
       <label className="field">
-        Display name
+        Your name
         <Input
           name="displayName"
           autoComplete="nickname"

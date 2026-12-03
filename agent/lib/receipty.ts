@@ -1,5 +1,6 @@
 import { getVercelOidcToken } from "@vercel/oidc";
 import { createHmac } from "node:crypto";
+import { extractBearerToken, verifyJwtHmac } from "eve/channels/auth";
 
 // How the agent reaches the Receipty app, which signs people in and owns the print service.
 // apps/web/lib/agent/credentials.ts derives the same two secrets. Change the labels there too.
@@ -36,6 +37,46 @@ function vercelHost(name: string): string {
   if (!host)
     throw new Error(name + " is missing. Turn on system environment variables in the Vercel project, and deploy previews from a Git branch.");
   return host;
+}
+
+/** What the app signs into a member's access token. apps/web/lib/agent/credentials.ts writes them. */
+export type AccessTokenClaims = {
+  sub: string;
+  printer: string;
+  printer_name: string;
+  printer_voice: string;
+  person_name: string;
+  eve_session?: string;
+  may_start_session?: boolean;
+};
+
+/** The claims of a valid access token the app signed, or null when the request carries none. */
+export async function verifiedAccessToken(request: Request): Promise<AccessTokenClaims | null> {
+  const token = extractBearerToken(request.headers.get("authorization"));
+  if (!token) return null;
+  const verified = await verifyJwtHmac(token, {
+    algorithm: "HS256",
+    issuer: serviceOrigin(),
+    audiences: [accessTokenAudience],
+    secret: accessTokenSecret(),
+  });
+  if (!verified.ok) return null;
+  return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")) as AccessTokenClaims;
+}
+
+/** Who a session acts for, as eve records it. Tools and hooks read it back with actingMember(). */
+export function memberAuth(claims: AccessTokenClaims) {
+  return {
+    authenticator: "receipty",
+    principalId: claims.sub,
+    principalType: "user",
+    attributes: {
+      ownershipPeriodId: claims.printer,
+      printerName: claims.printer_name,
+      printerVoice: claims.printer_voice,
+      personName: claims.person_name,
+    },
+  };
 }
 
 /** The person a session belongs to and the printer they are talking with. */

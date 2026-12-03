@@ -40,7 +40,7 @@ This is the one plan for the web app, the print service and Eve. It replaces the
 | Who may use a chat | eve checks that a caller is signed in but keeps no list of who owns which session. So only the app starts sessions, and it signs a 10-minute token that names the person, the printer and the session. The agent accepts only that token, for that session. |
 | Service mode | The agent service still deploys. The app signs no tokens in service mode, so nothing can reach it. |
 | Memory | eve's built-in file memory, one document per person (`byPrincipal`). |
-| Chats | Store only the eve session ID per person and printer. eve keeps the transcript. It ends a chat after 30 idle days and deletes a private chat's transcript when the chat ends. **New chat** ends one on request. Memory outlives chats. |
+| Chats | eve keeps the open chat. It ends a chat after 30 idle days and deletes a private chat's transcript when the chat ends. **New chat** ends one on request. The app saves each finished turn (the person's words, Eve's reply and the slips it printed) so the person can read an earlier chat or continue it. A saved chat is private to its person and deleted 90 days after it was last used. Memory outlives chats. |
 | Spend | One `ai_usage_event` row per model answer, summed per printer per UTC month. The agent asks for the sum once per turn and refuses the turn's model calls when it has passed the allowance. A turn that starts inside the allowance may finish. The chat then prints the person's own words with no model call. One project budget on AI Gateway limits the total. |
 | Approval | A print to your own printer starts after a 5-second countdown you can stop. The print tool asks for approval, and the page answers when the countdown ends. A print that was already waiting when the page opened is not counted down. A send to other people waits for the requester's own approval, which is eve's default. |
 | Eve's group slips | `send_group_message` drafts a slip for a group, some of its printers or one person. The chat shows a card with the exact words and where they go, read again from the app, and nothing sends until the person presses **Print to N printers**. The tool call's ID makes the message's ID, so a call that runs twice sends one message. Eve's slips take no replies. |
@@ -158,7 +158,9 @@ A grant holds exactly one of the two credentials, which a check constraint enfor
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
-| `agent_thread` | `user_id`, `ownership_period_id`, `eve_session_id`; primary key (`user_id`, `ownership_period_id`) | Finds a person's private chat with a printer. The app writes it when it starts the session. |
+| `agent_thread` | `user_id`, `ownership_period_id`, `eve_session_id`; primary key (`user_id`, `ownership_period_id`) | Finds the chat a person has open with a printer. The app writes it when it starts the session. |
+| `agent_chat` | `id`, `user_id`, `ownership_period_id`, `eve_session_id` (unique), `title`, `last_active_at` | A saved chat, for chat history. Its session is the one that adds to it now: Continue moves it to a new session. Deleted 90 days after `last_active_at`, when the next turn is saved. |
+| `agent_chat_turn` | `chat_id`, `eve_session_id`, `eve_turn_id`, `person_text`, `reply_markdown`, `print_job_ids`, `settled_at`; unique (`eve_session_id`, `eve_turn_id`) | One finished turn. `agent/hooks/save-chat-turns.ts` posts it on `turn.settled`. |
 | `ai_usage_event` | `event_idempotency_key` (primary key), `ownership_period_id`, `cost_usd`, `recorded_at` | One row per model answer. The month's spend is a sum. |
 
 Memory needs no table. A job Eve prints has no grant, so its idempotency key belongs to the person: (`submitted_by_user_id`, `idempotency_key`) is unique where `printer_grant_id` is null. The key is the tool call's ID.

@@ -1,42 +1,98 @@
-import { Client } from "eve/client";
+import { Client, SessionNotActiveError } from "eve/client";
 import { and, eq } from "drizzle-orm";
 import { agentThread } from "@/db/schema";
 import { database } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
+import type { PrintDocument } from "@/lib/print/document";
 import { signAgentAccessToken } from "./credentials";
 
-// A person has one private chat with each of their printers. eve keeps the conversation, and
-// agent_thread records which eve session it is. Only this app starts sessions, so the row exists
-// before a browser ever reaches one, and the agent holds every browser to the session in its token.
+// A person has one chat open with each of their printers. eve keeps the open conversation, and
+// agent_thread records which eve session it is. lib/agent/chats.ts keeps every chat for the
+// person's chat history. Only this app starts sessions, so the row exists before a browser ever
+// reaches one, and the agent holds every browser to the session in its token.
 
 export type AgentThread = { eveSessionId: string; printer: { name: string; icon: string; color: string } };
 
-function findThread(userId: string, ownershipPeriodId: string) {
+export function findThread(userId: string, ownershipPeriodId: string) {
   return database()
     .select({ eveSessionId: agentThread.eveSessionId })
     .from(agentThread)
     .where(and(eq(agentThread.userId, userId), eq(agentThread.ownershipPeriodId, ownershipPeriodId)));
 }
 
+type ThreadPrinter = { id: string; name: string; voice: string };
+
+function agentServiceUrl(): string {
+  const url = process.env.EVE_INTERNAL_URL;
+  if (!url) throw new Error("EVE_INTERNAL_URL is missing. vercel.ts binds the web service to the eve service; run the app with vercel dev or deploy it on Vercel.");
+  return url.replace(/\/$/, "");
+}
+
+function memberClaims(actor: { userId: string; name: string }, printer: ThreadPrinter) {
+  return {
+    userId: actor.userId,
+    personName: actor.name,
+    ownershipPeriodId: printer.id,
+    printerName: printer.name,
+    printerVoice: printer.voice,
+  };
+}
+
 /** Asks the agent service for a new, empty session that belongs to this person and printer. */
-async function startEveSession(actor: { userId: string; name: string }, printer: { id: string; name: string; voice: string }) {
-  const agentServiceUrl = process.env.EVE_INTERNAL_URL;
-  if (!agentServiceUrl) throw new Error("EVE_INTERNAL_URL is missing. vercel.ts binds the web service to the eve service; run the app with vercel dev or deploy it on Vercel.");
+async function startEveSession(actor: { userId: string; name: string }, printer: ThreadPrinter) {
   const agent = new Client({
-    baseUrl: agentServiceUrl,
-    auth: {
-      bearer: await signAgentAccessToken({
-        userId: actor.userId,
-        personName: actor.name,
-        ownershipPeriodId: printer.id,
-        printerName: printer.name,
-        printerVoice: printer.voice,
-        mayStartSession: true,
-      }),
-    },
+    baseUrl: agentServiceUrl(),
+    auth: { bearer: await signAgentAccessToken({ ...memberClaims(actor, printer), mayStartSession: true }) },
   });
   const { session } = await agent.sessions.create();
   return session.id;
+}
+
+/** One saved message of an earlier chat, as agent/channels/receipty.ts takes it. */
+export type ChatHistoryEntry =
+  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "assistant";
+      parts: (
+        | { type: "text"; text: string }
+        | { type: "tool"; name: "print_on_my_printer"; input: { document: PrintDocument }; output: { id: string } }
+      )[];
+    };
+
+/** Asks the agent service for a session that starts with an earlier chat's messages. */
+export async function startContinuedEveSession(
+  actor: { userId: string; name: string },
+  printer: ThreadPrinter,
+  history: ChatHistoryEntry[],
+): Promise<string> {
+  const response = await fetch(agentServiceUrl() + "/eve/v1/receipty/continued-chats", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + (await signAgentAccessToken({ ...memberClaims(actor, printer), mayStartSession: true })),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ history }),
+    redirect: "error",
+  });
+  if (response.status !== 201)
+    throw new Error(`The agent service would not continue the chat. It answered HTTP ${response.status}: ${await response.text()}`);
+  const answer = (await response.json()) as { eveSessionId?: unknown };
+  if (typeof answer.eveSessionId !== "string") throw new Error("The agent service continued the chat without naming its session.");
+  return answer.eveSessionId;
+}
+
+/** Ends a session, which lets eve delete its transcript. A session eve has already ended needs nothing. */
+export async function endEveSession(actor: { userId: string; name: string }, printer: ThreadPrinter, eveSessionId: string) {
+  const agent = new Client({
+    baseUrl: agentServiceUrl(),
+    auth: { bearer: await signAgentAccessToken({ ...memberClaims(actor, printer), eveSessionId }) },
+  });
+  try {
+    await agent.sessions.attach(eveSessionId).end();
+  } catch (error) {
+    if (!SessionNotActiveError.is(error) || error.retryable) throw error;
+  }
 }
 
 /** The person's chat with one of their printers, started on first use. Null when they are not a member of it. */
@@ -85,12 +141,5 @@ export async function signThreadAccessToken(
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   const [thread] = printer ? await findThread(actor.userId, ownershipPeriodId) : [];
   if (!printer || !thread) return null;
-  return signAgentAccessToken({
-    userId: actor.userId,
-    personName: actor.name,
-    ownershipPeriodId,
-    printerName: printer.name,
-    printerVoice: printer.voice,
-    eveSessionId: thread.eveSessionId,
-  });
+  return signAgentAccessToken({ ...memberClaims(actor, printer), eveSessionId: thread.eveSessionId });
 }

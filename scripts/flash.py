@@ -2,7 +2,11 @@
 # requires-python = ">=3.10,<3.14"
 # dependencies = ["esptool==5.6.0", "esp-idf-nvs-partition-gen==0.3.0", "qrcode==8.2"]
 # ///
-"""Install Receipty on an 8 MB ESP32-S3 USB-host board over its UART port."""
+"""Install Receipty on an 8 MB ESP32-S3 USB-host board over its UART port.
+
+Every install starts the board over: it erases what the board saved for its household (the home Wi-Fi and
+its claim and reset requests), so the board prints its Wi-Fi setup slip and, once online, a claim slip.
+"""
 import argparse
 import csv
 import json
@@ -57,6 +61,8 @@ def main():
     parser.add_argument("--bench-relay-url", help="LAN HTTPS transport for a signed-auth bench; --service-url remains the signed origin")
     parser.add_argument("--test-flash", metavar="HTTPS_ORIGIN",
                         help="provision a dedicated Vercel bypass for this protected test deployment")
+    parser.add_argument("--print-chip-id", action="store_true", help="print the attached board's chip ID and install nothing")
+    parser.add_argument("--expect-chip-id", help="refuse to install unless the attached board has this chip ID")
     args = parser.parse_args()
     # `pnpm flash-printer` hands over the board's one-time grant in the environment, so it never touches disk.
     enrollment_json = os.environ.get("RECEIPTY_PRINTER_ENROLLMENT")
@@ -113,7 +119,7 @@ def main():
         ca = args.ca_pem.resolve()
         ssl.create_default_context(cafile=str(ca))
         service = (args.service_url.rstrip("/"), ca, fields)
-    images, (offset, size) = read_bundle(args.bundle)
+    images, partitions = read_bundle(args.bundle)
     if args.verify_only:
         print(f"Verified firmware bundle: {args.bundle}")
         return
@@ -134,9 +140,19 @@ def main():
         if flash_size != "8MB":
             raise ValueError(f"This hardware profile requires 8 MB flash, found {flash_size}")
         mac = ":".join(f"{byte:02X}" for byte in chip.read_mac())
+        if args.print_chip_id:
+            print(f"Chip ID {mac}", flush=True)
+            return
+        if args.expect_chip_id and args.expect_chip_id != mac:
+            raise ValueError(f"Expected the board {args.expect_chip_id}, found {mac}. Connect the board you registered")
         print(f"Installing Receipty on {mac} via {port}", flush=True)
         with tempfile.TemporaryDirectory(prefix="receipty-flash-") as scratch:
-            images[offset] = provision(Path(scratch), mac, service, size)
+            household_offset, household_size = partitions["nvs"]
+            erased_household = Path(scratch) / "household.bin"
+            erased_household.write_bytes(b"\xff" * household_size)
+            images[household_offset] = erased_household
+            provision_offset, provision_size = partitions["provision"]
+            images[provision_offset] = provision(Path(scratch), mac, service, provision_size)
             chip.change_baud(460800)
             esptool.write_flash(chip, [(address, str(path)) for address, path in sorted(images.items())],
                                 flash_size="8MB")

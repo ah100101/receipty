@@ -6,8 +6,10 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Ellipsis,
   Flame,
   Heart,
+  History,
   ImagePlus,
   KeyRound,
   LogOut,
@@ -120,6 +122,9 @@ export function PrinterChatSkeleton() {
                 <svg width="16" height="16" aria-hidden="true" />
                 <TextPlaceholder width="2.5em" />
               </span>
+            </Button>
+            <Button variant="ghost" size="icon" {...blankControl}>
+              <History />
             </Button>
             <Button variant="ghost" size="icon" {...blankControl}>
               <SquarePen />
@@ -252,6 +257,11 @@ export function TodoListSkeleton() {
       <PageHeader
         title={<TextPlaceholder width="7em" />}
         back={{ display: "label", to: { href: "/todo", parent: "To-do" } }}
+        action={
+          <Button variant="ghost" size="icon" {...blankControl}>
+            <Ellipsis />
+          </Button>
+        }
       />
       <div className="content todo-content task-scroll" inert>
         <div className="list-tools">
@@ -395,13 +405,8 @@ export function PrinterSettingsSkeleton() {
 
 export function PrinterWelcomeSkeleton() {
   return (
-    <div className="content settings-content" inert>
+    <div className="content welcome-content" inert>
       <IdentityFormBlock welcome />
-      <section className="welcome-slip workspace-aside">
-        <h2>First slip</h2>
-        <SlipBlock />
-        <p className="text-meta">Prints when you save or skip.</p>
-      </section>
     </div>
   );
 }
@@ -495,7 +500,7 @@ export function AccountSkeleton() {
           <PhotoPickerBlock label="Change profile photo" photo={<IdentityPlaceholder kind="avatar" />} />
         )}
         <label className="field">
-          Display name
+          Your name
           <Input {...blankControl} />
         </label>
         <Button {...blankControl}>Save profile</Button>
@@ -619,31 +624,40 @@ export function GroupEntrySkeleton() {
   );
 }
 
-/** The camera before it starts: its viewfinder, Enable camera and, for a group, its print options. */
+/** An earlier chat while its turns load: the empty transcript and Continue. */
+export function EarlierChatSkeleton() {
+  return (
+    <div className="agent-workspace" inert>
+      <div className="agent-transcript" />
+      <div className="agent-composer">
+        <div className="earlier-chat-actions">
+          <Button {...blankControl}>Continue this chat</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The camera before it starts: its 3:4 viewfinder, Enable camera and, for a group, its print options. */
 export function CameraSkeleton({ of }: { of: "group" | "printer" }) {
   return (
     <div className="content" inert>
-      <div className="viewfinder">
-        <div>
-          <Camera size={36} aria-hidden="true" />
+      <div className="camera">
+        <div className="camera-frame">
+          <div>
+            <Camera size={36} aria-hidden="true" />
+          </div>
         </div>
-      </div>
-      <div className="camera-controls">
-        <div className="actions">
-          <Button {...blankControl}>Enable camera</Button>
+        <div className="camera-bar">
+          <div />
+          <Button size="lg" {...blankControl}>
+            Enable camera
+          </Button>
+          <div>{of === "group" && <Button variant="outline" size="icon-lg" {...blankControl} />}</div>
         </div>
-        {of === "group" && (
-          <DisclosureBlock
-            title={
-              <>
-                Print options{" "}
-                <small>
-                  <TextPlaceholder width="6em" />
-                </small>
-              </>
-            }
-          />
-        )}
+        <p className="text-meta camera-destination">
+          <TextPlaceholder width="9em" />
+        </p>
       </div>
     </div>
   );
@@ -670,46 +684,32 @@ export function BoothSkeleton() {
             <legend className="sr-only">Photo style</legend>
             <button type="button" {...blankControl}>Nice</button>
             <button type="button" {...blankControl}>
-              Silly <span>✳</span>
+              Silly
             </button>
           </fieldset>
         </div>
         <div className={boothStyles.stage}>
-          <span className={boothStyles.spark} aria-hidden="true">
-            ✳
-          </span>
-          <span className={boothStyles.star} aria-hidden="true">
-            ✦
-          </span>
-          <div className={boothStyles.card}>
-            <span className={boothStyles.tape} aria-hidden="true" />
-            <div className={boothStyles.window}>
-              <div className={boothStyles.placeholder}>
-                <Aperture size={46} strokeWidth={1.2} aria-hidden="true" />
-                <p>Come as you are.</p>
-                <span>Allow your camera to join.</span>
-                <div className={boothStyles.recovery}>
-                  <button type="button" {...blankControl}>
-                    Use sample frames
-                  </button>
-                </div>
+          <div className={boothStyles.window}>
+            <div className={boothStyles.placeholder}>
+              <Aperture size={46} strokeWidth={1.2} aria-hidden="true" />
+              <p>Come as you are.</p>
+              <span>Allow your camera to join.</span>
+              <div className={boothStyles.recovery}>
+                <Button variant="ghost" {...blankControl}>
+                  Use sample frames
+                </Button>
               </div>
-            </div>
-            <div className={boothStyles.flowers} aria-hidden="true">
-              ✿ ✿
             </div>
           </div>
         </div>
         <div className={boothStyles.controls}>
+          <div />
+          <button type="button" className="shutter" {...blankControl} />
           <div>
-            <Button variant="ghost" size="icon" {...blankControl}>
+            <Button variant="outline" size="icon-lg" {...blankControl}>
               <SlidersHorizontal />
             </Button>
           </div>
-          <button type="button" className={boothStyles.shutter} {...blankControl}>
-            <Camera size={26} aria-hidden="true" />
-          </button>
-          <div />
         </div>
         <p className={boothStyles.hint}>
           <TextPlaceholder width="10em" />
@@ -720,6 +720,24 @@ export function BoothSkeleton() {
 }
 
 /** A slip that takes replies: where it came from, the original, and the reply form. */
+export function SlipPageSkeleton() {
+  return (
+    <div className="content stack" inert>
+      <p className="text-meta">
+        Printed on <TextPlaceholder width="5em" /> · <TextPlaceholder width="4em" />
+      </p>
+      <section className="stack">
+        <h2>
+          <TextPlaceholder width="9em" />
+        </h2>
+        <p className="hidden-message">
+          <TextPlaceholder width="14em" />
+        </p>
+      </section>
+    </div>
+  );
+}
+
 export function ReplySkeleton() {
   return (
     <div className="content stack" inert>
@@ -791,8 +809,9 @@ export function ClaimSkeleton({ invitation }: { invitation: boolean }) {
       )}
       <div className="stack">
         <label className="field">
-          Display name
+          Your name
           <Input {...blankControl} />
+          <span>How you appear to people you share printers with</span>
         </label>
         <Button {...blankControl}>
           <KeyRound />

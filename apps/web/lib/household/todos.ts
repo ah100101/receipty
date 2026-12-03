@@ -2,7 +2,7 @@ import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, todoList, todoTask } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import { printDocumentLimits, type PrintDocument } from "@/lib/print/document";
 import { PrintDocumentRenderError, PrintDocumentTooLongError, slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { submitPrintJobAsMember, renderLongestSlip, type RenderedSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
 import { memberPrinters } from "./membership";
@@ -114,6 +114,30 @@ export async function createTodoList(
     })
     .returning({ id: todoList.id });
   return { listId: created.id };
+}
+
+/** Renames a list the person may open. True when renamed, false when it is not theirs, or why the name will not do. */
+export async function renameTodoList(actor: { userId: string }, listId: string, name: string): Promise<boolean | { reason: string }> {
+  const listName = name.trim();
+  if (!listName) return { reason: "Name the list." };
+  if (listName.length > maximumListNameCharacters) return { reason: `Keep the name to ${maximumListNameCharacters} characters.` };
+  const refusal = await unprintableTextRefusal(listName, "this name");
+  if (refusal) return refusal;
+  const renamed = await database()
+    .update(todoList)
+    .set({ name: listName })
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)))
+    .returning({ id: todoList.id });
+  return renamed.length === 1;
+}
+
+/** Deletes a list and its tasks for everyone who could open it. False when it is not the person's to delete. */
+export async function deleteTodoList(actor: { userId: string }, listId: string): Promise<boolean> {
+  const deleted = await database()
+    .delete(todoList)
+    .where(and(eq(todoList.id, listId), openableBy(actor.userId)))
+    .returning({ id: todoList.id });
+  return deleted.length === 1;
 }
 
 /** `createdAt` keeps the database's microseconds, so a task restored by Undo returns to its exact place. */
@@ -280,9 +304,17 @@ function listDocument(list: TodoListDetail, tasks: TodoTask[], printedCount: num
       { type: "heading", text: list.name },
       { type: "caption", text: tag ? `${scope} · #${tag}` : scope },
       { type: "divider" },
-      ...tasks
-        .slice(0, printedCount)
-        .map((task): PrintElement => ({ type: "text", text: `${task.completed ? "[x]" : "[ ]"} ${task.text}${task.tag ? " · " + task.tag : ""}` })),
+      ...(printedCount
+        ? [
+            {
+              type: "list",
+              style: "checkbox",
+              items: tasks
+                .slice(0, printedCount)
+                .map((task) => ({ text: task.text + (task.tag ? " · " + task.tag : ""), done: task.completed })),
+            } as const,
+          ]
+        : []),
       ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
       { type: "qr", href: `${serviceOrigin()}/todo/${list.id}`, label: "Open live list" },
     ],
@@ -325,7 +357,8 @@ export async function printTodoList(
   if (!tasks.length) return { outcome: "refused", reason: "There are no tasks to print." };
   let slip: RenderedSlip;
   try {
-    slip = await renderLongestSlip(tasks.length, (count) => listDocument(list, tasks, count, selection.tag));
+    const listedCount = Math.min(tasks.length, printDocumentLimits.maximumItemsPerList);
+    slip = await renderLongestSlip(listedCount, (count) => listDocument(list, tasks, count, selection.tag));
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError) || error instanceof PrintDocumentTooLongError) throw error;
     const reason = await unprintableListReason(list, tasks);

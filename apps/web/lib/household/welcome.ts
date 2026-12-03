@@ -25,7 +25,9 @@ export async function finishWelcome(
     const refusal = await savePrinterIdentity(actor, printerId, identity);
     if (refusal) return refusal;
   }
-  const slip = await renderSlip(welcomeSlipDocument(identity ? normalizedPrinterName(identity.name) : printer.name));
+  const slip = await renderSlip(
+    welcomeSlipDocument(identity ? { name: normalizedPrinterName(identity.name), icon: identity.icon } : printer),
+  );
   await database().transaction(async (transaction) => {
     const [unqueued] = await transaction
       .update(printerOwnership)

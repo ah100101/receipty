@@ -36,7 +36,7 @@ For group removal, verify that the acting person currently participates through 
 
 The shared release contains no fleet secret. Ordinary flash keeps erase-and-reflash available, with private-key extraction still possible for someone with physical flash access. This design uses no eFuse programming. On device replacement or a full erase, revoke the old registration and enroll the replacement key. An ordinary Wi-Fi reset clears household network settings and preserves device identity and server-side ownership.
 
-For the planned ownership reset, anyone at the running board can hold BOOT for 30 seconds and release it. The enrolled board authenticates the release with its device credentials. The service retires the old household's deliveries before accepting a fresh claim. The five-second gesture continues to change Wi-Fi only. [Reset and offline handoff requirements](product-scope.md#unboxing-ownership-and-starting-over)
+To start a printer over, anyone at the running board can hold BOOT for 30 seconds and release it. The board forgets its Wi-Fi and keeps the request until it is back online. The enrolled board then authenticates the release with its device credentials, and the service retires the old household's deliveries before accepting a fresh claim. The five-second gesture continues to change Wi-Fi only. [Reset and offline handoff requirements](product-scope.md#unboxing-ownership-and-starting-over)
 
 ## Local device protocol
 

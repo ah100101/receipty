@@ -2,15 +2,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Camera as CameraIcon } from "lucide-react";
+import { Camera as CameraIcon, SlidersHorizontal, SwitchCamera } from "lucide-react";
 import { Choice, StatusLine } from "./common";
-import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@/lib/household/message-audience";
 import { printPhotoAction } from "@/lib/media/media-actions";
 import type { PhotoChoice } from "@/lib/media/media";
-import { uploadClip, uploadPhoto } from "./photo-file";
+import { portraitPhoto, uploadClip, uploadOriginal, uploadPhoto } from "./photo-file";
 import { SlipCountdown } from "./slip-countdown";
 import { useOperation } from "./use-operation";
 
@@ -56,11 +56,14 @@ function recordClip(stream: MediaStream): Promise<Blob | null> {
 }
 
 type Shot = { photo: Blob; clip: Blob | null; previewUrl: string };
+type Facing = "user" | "environment";
 
 /**
- * Takes one photo with a short silent clip, then lets the person print it, take it again, or keep
- * it without printing. A kept photo stays private to them for 30 days. While capturing, the
- * viewfinder and its controls sit side by side on wide screens. `ownPhotos` goes with the controls.
+ * A full-height camera. The viewfinder shows the 3:4 crop that is saved, printed and shown, mirrored
+ * only on screen for the front camera. The shutter sits at the bottom, between the switch to the other
+ * camera and the print options. After a shot, the person prints it, takes it again, or keeps it without
+ * printing. A kept photo stays private to them for 30 days, and its slip links to the full-size original.
+ * `ownPhotos` goes under the camera.
  */
 export function CameraCapture({
   destination,
@@ -77,10 +80,12 @@ export function CameraCapture({
   const fileInput = useRef<HTMLInputElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
   const [camera, setCamera] = useState<"off" | "starting" | "live" | "unavailable">("off");
+  const [facing, setFacing] = useState<Facing>("user");
+  const [cameraCount, setCameraCount] = useState(0);
   const [shot, setShot] = useState<Shot>();
   const [stage, setStage] = useState<"capture" | "review" | "countdown">("capture");
   const [status, setStatus] = useState("");
-  // Taking a photo records a short clip first, so the button shows that it is working.
+  // Taking a photo records a short clip first, so the shutter shows that it is working.
   const capture = useOperation();
   const keep = useOperation();
   const [personId, setPersonId] = useState(destination.kind === "group" ? (destination.initialPersonId ?? "") : "");
@@ -98,14 +103,22 @@ export function CameraCapture({
   }, [shot]);
   useEffect(() => {
     if (camera === "live" && stage === "capture" && video.current) video.current.srcObject = stream.current;
-  }, [camera, stage]);
+  }, [camera, stage, facing]);
 
-  async function startCamera() {
+  async function startCamera(facingMode: Facing) {
+    stopCamera();
     setCamera("starting");
     setStatus("");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("No camera API", "NotSupportedError");
-      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      // The camera's largest picture, for the full-size original. The viewfinder crops it to 3:4.
+      stream.current = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode, width: { ideal: 4096 }, height: { ideal: 4096 } },
+        audio: false,
+      });
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setCameraCount(devices.filter((device) => device.kind === "videoinput").length);
+      setFacing(facingMode);
       setCamera("live");
     } catch (error) {
       if (!(error instanceof DOMException)) throw error;
@@ -122,16 +135,23 @@ export function CameraCapture({
   async function takePhoto() {
     const live = video.current;
     if (!live?.videoWidth || !stream.current) throw new Error("The camera is still starting. Wait for the picture, then try again.");
-    const canvas = document.createElement("canvas");
-    canvas.width = live.videoWidth;
-    canvas.height = live.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("This browser could not take the photo. Choose a photo instead.");
-    context.drawImage(live, 0, 0);
-    const photo = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-    if (!photo) throw new Error("This browser could not take the photo. Try again.");
+    const photo = await portraitPhoto(live, live.videoWidth, live.videoHeight);
     const clip = await recordClip(stream.current);
     setShot({ photo, clip, previewUrl: URL.createObjectURL(photo) });
+    setStage("review");
+  }
+
+  async function takePickedPhoto(picked: File) {
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(picked);
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+      throw new Error("This browser cannot open that photo. Try another.");
+    }
+    const photo = await portraitPhoto(bitmap, bitmap.width, bitmap.height);
+    bitmap.close();
+    setShot({ photo, clip: null, previewUrl: URL.createObjectURL(photo) });
     setStage("review");
   }
 
@@ -141,15 +161,20 @@ export function CameraCapture({
     setStage("capture");
   }
 
-  /** Stores the photo and its clip once, however many times it is asked. */
+  /** Stores the photo, its full-size original and its clip once, however many times it is asked. A failure can be tried again. */
   function save(): Promise<PhotoChoice> {
     if (!shot) throw new Error("There is no photo to keep.");
-    return (saved.current ??= (async () => {
+    saved.current ??= (async () => {
       const mediaId = await uploadPhoto(shot.photo, "photo");
+      await uploadOriginal(shot.photo, mediaId);
       // A clip that cannot be kept leaves the photo, which still prints.
       const clipMediaId = shot.clip && (await uploadClip(shot.clip, mediaId));
       return { mediaId, clipMediaId };
-    })());
+    })().catch((error: unknown) => {
+      saved.current = null;
+      throw error;
+    });
+    return saved.current;
   }
 
   function keepWithoutPrinting() {
@@ -181,82 +206,80 @@ export function CameraCapture({
       ? 1
       : destination.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId)).length;
   const printLabel = `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"}`;
-  const summary =
-    printLabel + " · " + (destination.kind === "printer" ? destination.printerName : (person?.name ?? destination.groupName));
+  const destinationName = destination.kind === "printer" ? destination.printerName : (person?.name ?? destination.groupName);
+  const summary = printLabel + " · " + destinationName;
 
-  // A group's recipients sit in "Print options", as the design has them. A printer's camera prints only there.
-  const printOptions =
-    destination.kind === "group" && destination.people.length > 0 && stage !== "countdown" ? (
-      <Disclosure
-        title={
-          <>
-            Print options <small>{person?.name ?? destination.groupName}</small>
-          </>
-        }
-      >
-        <Choice label="Recipients" value={personId} onChange={setPersonId}>
-          <option value="">Everyone in {destination.groupName}</option>
-          {destination.people.map((candidate) => (
-            <option key={candidate.userId} value={candidate.userId}>
-              {candidate.name}
-            </option>
-          ))}
-        </Choice>
-      </Disclosure>
-    ) : null;
-  if (stage === "capture")
-    return (
-      <>
-        <div className="viewfinder">
-          {camera === "live" ? (
-            <video ref={video} autoPlay muted playsInline aria-label="Live camera preview" />
-          ) : (
-            <div>
-              <CameraIcon size={36} aria-hidden="true" />
-            </div>
-          )}
+  // A group's recipients sit behind the sliders beside the shutter. A printer's camera prints only there.
+  const printOptions = destination.kind === "group" && destination.people.length > 0 && stage !== "countdown" && (
+    <Dialog>
+      <DialogTrigger render={<Button variant="outline" size="icon-lg" aria-label={`Print options: ${destinationName}`} />}>
+        <SlidersHorizontal aria-hidden="true" />
+      </DialogTrigger>
+      <DialogContent className="print-options-dialog" showCloseButton={false}>
+        <DialogTitle>Print options</DialogTitle>
+        <div className="print-settings-fields">
+          <Choice label="Recipients" value={personId} onChange={setPersonId}>
+            <option value="">Everyone in {destination.groupName}</option>
+            {destination.people.map((candidate) => (
+              <option key={candidate.userId} value={candidate.userId}>
+                {candidate.name}
+              </option>
+            ))}
+          </Choice>
         </div>
-        <div className="camera-controls">
-          <div className="actions">
-            {camera === "live" ? (
-              <Button pending={capture.pending} onClick={() => capture.run(takePhoto)}>
-                Take photo
-              </Button>
-            ) : camera === "unavailable" ? (
-              <Button onClick={() => fileInput.current?.click()}>Choose a photo</Button>
-            ) : (
-              <Button onClick={startCamera} pending={camera === "starting"}>
-                Enable camera
+        <DialogClose render={<Button />}>Done</DialogClose>
+      </DialogContent>
+    </Dialog>
+  );
+  const otherFacing: Facing = facing === "user" ? "environment" : "user";
+  return (
+    <div className="camera">
+      <div className="camera-frame" data-mirrored={stage === "capture" && camera === "live" && facing === "user"}>
+        {stage !== "capture" && shot ? (
+          <img src={shot.previewUrl} alt="The photo you took" />
+        ) : camera === "live" ? (
+          <video key={facing} ref={video} autoPlay muted playsInline aria-label="Live camera preview" />
+        ) : (
+          <div>
+            <CameraIcon size={36} aria-hidden="true" />
+          </div>
+        )}
+      </div>
+      {stage === "capture" ? (
+        <div className="camera-bar">
+          <div>
+            {camera === "live" && cameraCount > 1 && (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                aria-label={otherFacing === "user" ? "Use the front camera" : "Use the back camera"}
+                onClick={() => startCamera(otherFacing)}
+              >
+                <SwitchCamera aria-hidden="true" />
               </Button>
             )}
           </div>
-          <input
-            ref={fileInput}
-            className="sr-only"
-            tabIndex={-1}
-            type="file"
-            accept="image/*"
-            aria-label="Photo to use"
-            onChange={(event) => {
-              const picked = event.target.files?.[0];
-              event.target.value = "";
-              if (!picked) return;
-              setShot({ photo: picked, clip: null, previewUrl: URL.createObjectURL(picked) });
-              setStage("review");
-            }}
-          />
-          {printOptions}
-          {capture.feedback}
-          <StatusLine message={status} />
-          {ownPhotos}
+          {camera === "live" ? (
+            <button
+              type="button"
+              className="shutter"
+              aria-label="Take photo"
+              aria-busy={capture.pending}
+              disabled={capture.pending}
+              onClick={() => capture.run(takePhoto)}
+            />
+          ) : camera === "unavailable" ? (
+            <Button size="lg" onClick={() => fileInput.current?.click()}>
+              Choose a photo
+            </Button>
+          ) : (
+            <Button size="lg" onClick={() => startCamera(facing)} pending={camera === "starting"}>
+              Enable camera
+            </Button>
+          )}
+          <div>{printOptions}</div>
         </div>
-      </>
-    );
-  return (
-    <div className="stack">
-      {printOptions}
-      {shot && <img className="camera-review" src={shot.previewUrl} alt="The photo you took" />}
-      {stage === "countdown" ? (
+      ) : stage === "countdown" ? (
         <SlipCountdown
           summary={summary}
           onPrint={print}
@@ -272,7 +295,7 @@ export function CameraCapture({
           }}
         />
       ) : (
-        <div className="actions">
+        <div className="actions camera-actions">
           <Button
             disabled={keep.pending || !slipCount}
             onClick={() => {
@@ -288,10 +311,29 @@ export function CameraCapture({
           <Button ref={keepButton} variant="ghost" pending={keep.pending} onClick={keepWithoutPrinting}>
             Keep without printing
           </Button>
+          {printOptions}
         </div>
       )}
+      <p className="text-meta camera-destination">
+        {destination.kind === "printer" ? `Prints on ${destination.printerName}` : `To ${destinationName}`}
+      </p>
+      <input
+        ref={fileInput}
+        className="sr-only"
+        tabIndex={-1}
+        type="file"
+        accept="image/*"
+        aria-label="Photo to use"
+        onChange={(event) => {
+          const picked = event.target.files?.[0];
+          event.target.value = "";
+          if (picked) capture.run(() => takePickedPhoto(picked));
+        }}
+      />
+      {capture.feedback}
       {keep.feedback}
       <StatusLine message={status} />
+      {stage === "capture" && ownPhotos}
     </div>
   );
 }

@@ -32,9 +32,9 @@ static bool connected() {
 }
 
 static std::atomic<bool> wifiResetRequested{false};
-static std::atomic<bool> ownershipResetRequested{false};
+static std::atomic<bool> startOverRequested{false};
 
-// Held for 30 seconds, BOOT hands the printer to a new household. Held for 5, it resets Wi-Fi.
+// Held for 5 seconds, BOOT changes Wi-Fi. Held for 30, it starts over.
 static void watchBootButton(void *) {
     constexpr int bootButton = 0;
     pinMode(bootButton, INPUT_PULLUP);
@@ -43,32 +43,35 @@ static void watchBootButton(void *) {
         uint32_t pressedAt = millis();
         while (digitalRead(bootButton) == LOW) delay(25);
         uint32_t heldFor = millis() - pressedAt;
-        if (heldFor >= 30000) ownershipResetRequested.store(true);
+        if (heldFor >= 30000) startOverRequested.store(true);
         else if (heldFor >= 5000) wifiResetRequested.store(true);
     }
 }
 
-bool takeOwnershipResetRequest() {
-    return ownershipResetRequested.exchange(false);
-}
-
-void startWifiResetButton() {
+void startResetButton() {
     if (xTaskCreate(watchBootButton, "wifi-reset", 2048, nullptr, 1, nullptr) != pdPASS) {
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
 }
 
-void applyRequestedWifiReset() {
-    if (!wifiResetRequested.exchange(false)) return;
+// Changing Wi-Fi forgets the home network, and the printer keeps its household. Starting over also ends the
+// household: the board keeps that request until the service confirms it, then asks for a claim slip. Both
+// restart into Wi-Fi setup, so the next step is always the printed Wi-Fi slip.
+void applyRequestedReset() {
+    bool startOver = startOverRequested.exchange(false);
+    bool changeWifi = wifiResetRequested.exchange(false);
+    if (!startOver && !changeWifi) return;
     nvs_handle_t storage;
     ESP_ERROR_CHECK(nvs_open("receipty", NVS_READWRITE, &storage));
     esp_err_t result = nvs_erase_key(storage, "home");
     if (result != ESP_ERR_NVS_NOT_FOUND) ESP_ERROR_CHECK(result);
-    // Clearing installer Wi-Fi prepares the next household setup. Persist across offline boots.
-    if (!deviceId.isEmpty()) ESP_ERROR_CHECK(nvs_set_u8(storage, "claim_due", 1));
+    if (!deviceId.isEmpty()) {
+        if (startOver) ESP_ERROR_CHECK(nvs_set_u8(storage, "owner_reset", 1));
+        ESP_ERROR_CHECK(nvs_set_u8(storage, "claim_due", 1));
+    }
     ESP_ERROR_CHECK(nvs_commit(storage));
     nvs_close(storage);
-    Serial.println("Home Wi-Fi cleared. Restarting setup.");
+    Serial.println(startOver ? "Starting over. Home Wi-Fi cleared." : "Home Wi-Fi cleared. Restarting setup.");
     ESP.restart();
 }
 
@@ -90,7 +93,7 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
         beginConnection(home);
         uint32_t start = millis();
         while (!connected() && millis() - start < 30000) {
-            applyRequestedWifiReset();
+            applyRequestedReset();
             delay(100);
         }
         if (connected()) {
@@ -139,6 +142,8 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
             return;
         }
         String ssid = portal.arg("ssid");
+        // Phone keyboards add a space after a suggested word. Passwords stay as typed: spaces are valid in them.
+        ssid.trim();
         String password = portal.arg("password");
         if (!ssid.length() || ssid.length() > 32 || password.length() > 64 ||
             (password.length() && password.length() < 8)) {
@@ -165,7 +170,7 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     if (result == ESP_OK) {
         Serial.printf("Setup hotspot ready: %s at %s\n", setupNetwork, portalAddress.toString().c_str());
         for (;;) {
-            applyRequestedWifiReset();
+            applyRequestedReset();
             dns.processNextRequest();
             portal.handleClient();
             if (joining && connected()) {

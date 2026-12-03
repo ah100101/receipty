@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
-import type { PrintDocument } from "./document";
+import { linksToItsPage, type PrintDocument } from "./document";
 import type { PrinterGrantAuthority } from "./grants";
 import { printJobView, type PrintJobView } from "./jobs";
 import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument } from "./render";
@@ -11,7 +12,10 @@ import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument } from "./
 // from the reads that pages use.
 
 export type PrintJobSubmission = { document: PrintDocument; idempotencyKey: string };
-/** A member's submission may carry its slip already laid out, so it is not rendered twice. */
+/**
+ * A member's submission may carry its slip already laid out, so it is not rendered twice. Such a slip
+ * cannot hide a message, because it was laid out before its job had an ID.
+ */
 type MemberSubmission = PrintJobSubmission & { escposBytes?: Buffer };
 export type SubmitPrintJobResult =
   | { outcome: "created" | "replayed"; printJob: PrintJobView }
@@ -49,10 +53,13 @@ async function findEarlierSubmission(
 async function acceptPrintJob(submitter: Submitter, submission: MemberSubmission): Promise<SubmitPrintJobResult> {
   const earlier = await findEarlierSubmission(submitter, submission);
   if (earlier) return earlier;
-  const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document));
+  // The ID is chosen before rendering, so a hidden message's code can open this job's page.
+  const printJobId = randomUUID();
+  const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document, printJobId));
   const [created] = await database()
     .insert(printJob)
     .values({
+      id: printJobId,
       ownershipPeriodId: submitter.ownershipPeriodId,
       submittedByUserId: submitter.userId,
       printerGrantId: submitter.printerGrantId,
@@ -102,11 +109,16 @@ export async function submitPrintJobAsMember(
   return acceptPrintJob({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, submission);
 }
 
-/** A document laid out for the printer once, ready to queue for any number of printers. */
-export type RenderedSlip = { document: PrintDocument; escposBytes: Buffer };
+/**
+ * A document laid out for the printer once, ready to queue for any number of printers. A slip
+ * rendered with its print job ID has a page that its codes open, so it is queued once, as that job.
+ */
+export type RenderedSlip = { document: PrintDocument; escposBytes: Buffer; printJobId?: string };
 
-export async function renderSlip(document: PrintDocument): Promise<RenderedSlip> {
-  return { document, escposBytes: encodeEscpos(await renderPrintDocument(document)) };
+export async function renderSlip(document: PrintDocument, printJobId?: string): Promise<RenderedSlip> {
+  if (!printJobId && linksToItsPage(document.elements))
+    throw new Error("A slip whose codes open its page is rendered with its print job ID.");
+  return { document, escposBytes: encodeEscpos(await renderPrintDocument(document, printJobId)), printJobId };
 }
 
 /**
@@ -147,6 +159,7 @@ export async function queueSlips(
     .insert(printJob)
     .values(
       slips.map(({ slip, ownershipPeriodId, submittedByUserId, keptInHistory, messageId, keepsakeId }) => ({
+        id: slip.printJobId,
         ownershipPeriodId,
         submittedByUserId,
         messageId,

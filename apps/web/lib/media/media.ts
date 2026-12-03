@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { del, get, put, setTtl } from "@vercel/blob";
-import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import sharp from "sharp";
 import { media } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { isUuid } from "@/lib/household/store";
-import type { PrintElement } from "@/lib/print/document";
+import type { PhotoElement } from "@/lib/print/document";
 
 // Photos and short clips people take, and the photos people choose for themselves and their groups.
 // Each file lives in the private Vercel Blob store connected to this environment, under the
@@ -19,9 +19,16 @@ export const mediaLifetimeDays = 30;
 /** Photos arrive already shrunk by the browser, well under the 1 MB limit of a server action. */
 export const maximumUploadBytes = 900_000;
 const maximumPhotoSide = 1280;
+/** A full-size original arrives in one request, under Vercel's 4.5 MB limit for a request body. */
+export const maximumOriginalBytes = 4_000_000;
+export const maximumOriginalSide = 4096;
 
 function mediaPathname(mediaId: string) {
   return `${process.env.VERCEL_ENV ?? "development"}/media/${mediaId}`;
+}
+
+function originalPathname(mediaId: string) {
+  return `${process.env.VERCEL_ENV ?? "development"}/media/originals/${mediaId}`;
 }
 
 /** Media still kept: unexpired, or a photo in use as a person's or a group's picture. */
@@ -88,6 +95,64 @@ export async function saveClip(actor: { userId: string }, photoMediaId: string, 
   return mediaId;
 }
 
+/**
+ * Keeps the full-size original of one of the person's own photos for as long as the photo, as a
+ * JPEG without its metadata. False when the photo is not theirs, has expired or already has one.
+ */
+export async function saveOriginal(actor: { userId: string }, photoMediaId: string, upload: Buffer): Promise<boolean> {
+  if (!upload.length || upload.length > maximumOriginalBytes) return false;
+  const [photo] = await database()
+    .select({ expiresAt: media.expiresAt })
+    .from(media)
+    .where(
+      and(
+        eq(media.id, photoMediaId),
+        eq(media.ownerUserId, actor.userId),
+        eq(media.kind, "photo"),
+        isNull(media.originalByteSize),
+        gt(media.expiresAt, sql`now()`),
+      ),
+    );
+  if (!photo) return false;
+  const jpeg = await sharp(upload)
+    .rotate()
+    .resize({ width: maximumOriginalSide, height: maximumOriginalSide, fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  await put(originalPathname(photoMediaId), jpeg, {
+    access: "private",
+    contentType: "image/jpeg",
+    addRandomSuffix: false,
+    ttlDays: mediaLifetimeDays + 1,
+  });
+  await database().update(media).set({ originalByteSize: jpeg.length }).where(eq(media.id, photoMediaId));
+  return true;
+}
+
+/** The full-size originals still kept, among these photos. */
+export async function keptOriginals(mediaIds: string[]): Promise<Set<string>> {
+  if (!mediaIds.length) return new Set();
+  const found = await database()
+    .select({ id: media.id })
+    .from(media)
+    .where(and(inArray(media.id, mediaIds), isNotNull(media.originalByteSize), mediaKept));
+  return new Set(found.map((photo) => photo.id));
+}
+
+/** A full-size original as a download, for someone the caller has already allowed to see it. */
+export async function originalFileResponse(mediaId: string, fileName: string): Promise<Response> {
+  const stored = await get(originalPathname(mediaId), { access: "private" });
+  if (stored?.statusCode !== 200) throw new Error(`The original of media ${mediaId} is missing from Blob storage.`);
+  return new Response(stored.stream, {
+    headers: {
+      "Content-Type": "image/jpeg",
+      "Content-Length": String(stored.blob.size),
+      "Content-Disposition": `inline; filename="${fileName}"`,
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
+}
+
 export type PhotoChoice = { mediaId: string; clipMediaId: string | null };
 
 /** The shape of a photo choice from the browser. Whether the person may use it is checked apart. */
@@ -96,20 +161,27 @@ export function isPhotoChoice(value: unknown): value is PhotoChoice {
   return isUuid(choice?.mediaId) && (choice.clipMediaId === null || isUuid(choice.clipMediaId));
 }
 
-/** A photo on a slip. Its clip, when it has one, plays on screen. */
-export function photoElement(photo: PhotoChoice, description: string): PrintElement {
-  return photo.clipMediaId
-    ? { type: "photo", mediaId: photo.mediaId, description, clipMediaId: photo.clipMediaId }
-    : { type: "photo", mediaId: photo.mediaId, description };
+/**
+ * A photo on a slip. Its clip, when it has one, plays on screen. With `fullSizeLink`, the slip also
+ * prints a code to its page, where the full-size original downloads.
+ */
+export function photoElement(photo: PhotoChoice, description: string, fullSizeLink = false): PhotoElement {
+  return {
+    type: "photo",
+    mediaId: photo.mediaId,
+    description,
+    ...(photo.clipMediaId && { clipMediaId: photo.clipMediaId }),
+    ...(fullSizeLink && { fullSizeLink }),
+  };
 }
 
 /**
  * Whether a photo, and the clip with it, were taken by the person and have not expired, for
- * attaching to something they send.
+ * attaching to something they send. Says too whether its full-size original is kept.
  */
-export async function ownUnexpiredPhoto(actor: { userId: string }, photo: PhotoChoice): Promise<boolean> {
+export async function ownUnexpiredPhoto(actor: { userId: string }, photo: PhotoChoice): Promise<{ fullSizeKept: boolean } | null> {
   const found = await database()
-    .select({ id: media.id, kind: media.kind, clipOfMediaId: media.clipOfMediaId })
+    .select({ id: media.id, kind: media.kind, clipOfMediaId: media.clipOfMediaId, originalByteSize: media.originalByteSize })
     .from(media)
     .where(
       and(
@@ -120,7 +192,7 @@ export async function ownUnexpiredPhoto(actor: { userId: string }, photo: PhotoC
     );
   const still = found.find((item) => item.id === photo.mediaId && item.kind === "photo");
   const clip = found.find((item) => item.id === photo.clipMediaId && item.clipOfMediaId === photo.mediaId);
-  return Boolean(still && (!photo.clipMediaId || clip));
+  return still && (!photo.clipMediaId || clip) ? { fullSizeKept: still.originalByteSize !== null } : null;
 }
 
 export type OwnPhoto = { mediaId: string; clipMediaId: string | null; createdAt: Date };

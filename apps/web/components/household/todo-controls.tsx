@@ -1,18 +1,42 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { ArrowUp, Check, ChevronRight, ListFilter, LockKeyhole, Plus, Printer as PrintIcon, Trash2, Users } from "lucide-react";
+import {
+  ArrowUp,
+  Check,
+  ChevronRight,
+  Ellipsis,
+  ListFilter,
+  LockKeyhole,
+  Pencil,
+  Plus,
+  Printer as PrintIcon,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { Choice, StatusLine } from "./common";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   addTodoTasksAction,
   createTodoListAction,
+  deleteTodoListAction,
   deleteTodoTaskAction,
   printTodoListAction,
+  renameTodoListAction,
   restoreTodoTaskAction,
   setTodoTaskCompletedAction,
   updateTodoTaskAction,
@@ -82,6 +106,101 @@ export function NewTodoListDialog({ printers }: { printers: { id: string; name: 
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Rename and Delete for a list, behind the menu in its header. */
+function TodoListMenu({ list }: { list: TodoListDetail }) {
+  const [openDialog, setOpenDialog] = useState<"rename" | "delete" | null>(null);
+  const [name, setName] = useState(list.name);
+  const rename = useOperation();
+  const remove = useOperation();
+  const taskCount = list.tasks.length === 1 ? "Its task goes too" : `Its ${list.tasks.length} tasks go too`;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="List options" title="List options" />}>
+          <Ellipsis />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onClick={() => {
+              setName(list.name);
+              setOpenDialog("rename");
+            }}
+          >
+            <Pencil aria-hidden="true" />
+            Rename list
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => setOpenDialog("delete")}>
+            <Trash2 aria-hidden="true" />
+            Delete list
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={openDialog === "rename"} onOpenChange={(open) => setOpenDialog(open ? "rename" : null)}>
+        <DialogContent className="form-dialog" showCloseButton>
+          <DialogTitle>Rename list</DialogTitle>
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              rename.run(async () => {
+                if (!name.trim()) throw new Error("Name the list.");
+                const result = await renameTodoListAction(list.id, name);
+                if (result.outcome === "refused") throw new Error(result.reason);
+                setOpenDialog(null);
+              });
+            }}
+          >
+            <label className="field">
+              List name
+              <Input
+                name="listName"
+                autoComplete="off"
+                required
+                maxLength={maximumListNameCharacters}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <Button type="submit" pending={rename.pending}>
+              Save name
+            </Button>
+            {rename.feedback}
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={openDialog === "delete"} onOpenChange={(open) => setOpenDialog(open ? "delete" : null)}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Delete {list.name}?</DialogTitle>
+            <DialogDescription>
+              {list.printer
+                ? `${taskCount}, for everyone at ${list.printer.name}. This can’t be undone.`
+                : `${taskCount}. This can’t be undone.`}
+            </DialogDescription>
+          </DialogHeader>
+          {remove.feedback}
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button
+              variant="destructive"
+              pending={remove.pending}
+              onClick={() =>
+                remove.run(async () => {
+                  // Deleting opens the to-do index, so reaching this line means the list was not deleted.
+                  const refusal = await deleteTodoListAction(list.id);
+                  throw new Error(refusal.reason);
+                })
+              }
+            >
+              Delete list
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -253,7 +372,11 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
 
   return (
     <>
-      <PageHeader title={list.name} back={{ display: "label", to: { href: "/todo", parent: "To-do" } }} />
+      <PageHeader
+        title={list.name}
+        back={{ display: "label", to: { href: "/todo", parent: "To-do" } }}
+        action={<TodoListMenu list={list} />}
+      />
       {printing && printer ? (
         <div className="content todo-content">
           <SlipCountdown

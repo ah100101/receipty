@@ -2,11 +2,11 @@ import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/a
 import { memberPrinters } from "@/lib/household/membership";
 import { printDocumentSchema } from "@/lib/print/document";
 import { noStore, renderProblem } from "@/lib/print/http";
-import { paperWidthDots, renderPrintDocument } from "@/lib/print/render";
+import { encodePng, paperWidthDots, renderPrintDocument } from "@/lib/print/render";
 
 const previewRequestSchema = actingMemberSchema.extend({ document: printDocumentSchema });
 
-/** Lays a document out as it would print and reports its size. Nothing is stored or printed. */
+/** Lays a document out as it would print, and returns its size and a picture of it. Nothing is stored or printed. */
 export async function POST(request: Request) {
   const previewRequest = await readAgentServiceRequest(request, previewRequestSchema);
   if (previewRequest instanceof Response) return previewRequest;
@@ -14,7 +14,11 @@ export async function POST(request: Request) {
   if (!printer) return notAMember();
   try {
     const slip = await renderPrintDocument(previewRequest.document);
-    return Response.json({ widthDots: paperWidthDots, heightDots: slip.heightDots }, { headers: noStore });
+    const png = await encodePng(slip);
+    return Response.json(
+      { widthDots: paperWidthDots, heightDots: slip.heightDots, pngBase64: png.toString("base64") },
+      { headers: noStore },
+    );
   } catch (error) {
     return renderProblem(error);
   }

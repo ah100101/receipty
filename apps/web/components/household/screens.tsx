@@ -139,7 +139,7 @@ export async function PrinterWelcomeContent({ address }: { address: PrinterAddre
   const { id, session } = await signedInPrinterAddress(address);
   const [{ printer }, names] = await Promise.all([memberPrinterSettings(address), otherPrinterNames(session.user.id, id)]);
   return (
-    <div className="content settings-content">
+    <div className="content welcome-content">
       <PrinterIdentityForm
         printerId={id}
         identity={printer}

@@ -148,6 +148,27 @@
       "when": 1796254289754,
       "tag": "0020_lookup-indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796280531521,
+      "tag": "0021_board-chip",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796283075481,
+      "tag": "0022_camera-originals",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796310103636,
+      "tag": "0023_chat-history",
+      "breakpoints": true
     }
   ]
 }

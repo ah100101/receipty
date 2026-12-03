@@ -14,13 +14,13 @@ import {
   printerNameIdeas,
   type PrinterIdentity,
 } from "@/lib/household/printer-identity";
-import { welcomeSlipLines } from "@/lib/household/welcome-slip";
 import { StatusLine } from "./common";
 import { useOperation } from "./use-operation";
 
 /**
  * Edits a printer's name, colour, icon and voice. Settings save in place. The welcome step, right
- * after claiming, shows the printer and its first slip as they change, then opens the printer.
+ * after claiming, shows the printer as it changes, then opens the printer. Its first slip prints when
+ * the person saves or skips, and the page never shows it, so the paper is a surprise.
  */
 export function PrinterIdentityForm({
   printerId,
@@ -70,7 +70,7 @@ export function PrinterIdentityForm({
     // A finished step opens the printer, so reaching this line means it was refused.
     throw new Error(refusal.reason);
   }
-  const form = (
+  return (
     <form
       className={welcome ? "identity-form printer-accent" : "identity-form"}
       data-color={welcome ? color : undefined}
@@ -197,24 +197,5 @@ export function PrinterIdentityForm({
       {save.feedback}
       {skip.feedback}
     </form>
-  );
-  if (!welcome) return form;
-  const slip = welcomeSlipLines(shownPrinter.name);
-  return (
-    <>
-      {form}
-      <section className="welcome-slip workspace-aside" aria-labelledby="welcome-slip-title">
-        <h2 id="welcome-slip-title">First slip</h2>
-        <article className="slip" data-theme="message">
-          <header>
-            <strong>{slip.heading}</strong>
-            <PrinterTile printer={shownPrinter} size={20} />
-          </header>
-          <p className="paper-caption">{slip.caption}</p>
-          <p className="paper-text">{slip.text}</p>
-        </article>
-        <p className="text-meta">Prints when you save or skip.</p>
-      </section>
-    </>
   );
 }

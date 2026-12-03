@@ -1,4 +1,5 @@
 "use server";
+import { redirect } from "next/navigation";
 import { messageAudienceSchema } from "@/lib/household/message-audience";
 import { describeMessageAudience } from "@/lib/household/messages";
 import { householdSession } from "@/lib/household/session";
@@ -6,6 +7,7 @@ import { isUuid } from "@/lib/household/store";
 import { printDocumentSchema, type PrintDocument } from "@/lib/print/document";
 import { encodePng, PrintDocumentRenderError, renderPrintDocument } from "@/lib/print/render";
 import { submitPrintJobAsMember } from "@/lib/print/submit";
+import { continueChat, deleteChat, listEarlierChats, type EarlierChat } from "./chats";
 import { restartAgentThread, signThreadAccessToken } from "./threads";
 
 async function signedInMember(printerId: unknown) {
@@ -25,6 +27,28 @@ export async function restartAgentThreadAction(printerId: string): Promise<strin
   const member = await signedInMember(printerId);
   const thread = member && (await restartAgentThread(member, member.printerId));
   return thread ? thread.eveSessionId : null;
+}
+
+/** The person's earlier chats with this printer, for the Chats list. Null when they are signed out or not at it. */
+export async function listEarlierChatsAction(printerId: string): Promise<EarlierChat[] | null> {
+  const member = await signedInMember(printerId);
+  return member && listEarlierChats(member, member.printerId);
+}
+
+/** Deletes one of the person's chats. */
+export async function deleteChatAction(printerId: string, chatId: string): Promise<{ outcome: "deleted" } | { outcome: "refused"; reason: string }> {
+  const member = await signedInMember(printerId);
+  if (!member || !isUuid(chatId) || !(await deleteChat(member, member.printerId, chatId)))
+    return { outcome: "refused", reason: "This chat is already gone." };
+  return { outcome: "deleted" };
+}
+
+/** Makes an earlier chat the open one, then opens it. Returns only when it cannot. */
+export async function continueChatAction(printerId: string, chatId: string): Promise<{ outcome: "refused"; reason: string }> {
+  const member = await signedInMember(printerId);
+  if (!member || !isUuid(chatId) || !(await continueChat(member, member.printerId, chatId)))
+    return { outcome: "refused", reason: "This chat is no longer kept." };
+  redirect("/printers/" + member.printerId);
 }
 
 /** The slip a document would print as, for the chat's preview pane. Nothing is stored or printed. */

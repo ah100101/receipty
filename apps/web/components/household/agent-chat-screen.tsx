@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { earlierTurnsOfOpenChat } from "@/lib/agent/chats";
 import { openAgentThread } from "@/lib/agent/threads";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { fullModeEnabled } from "@/lib/environment";
@@ -11,16 +12,16 @@ import { signedInPrinterAddress, type PrinterAddress } from "./printer-address";
 export async function AgentChatScreen({ address }: { address: PrinterAddress }) {
   const { id, session } = await signedInPrinterAddress(address);
   if (!fullModeEnabled()) notFound();
-  const [thread, allowance] = await Promise.all([
-    openAgentThread({ userId: session.user.id, name: session.user.name }, id),
-    readAiAllowance(id),
-  ]);
+  const actor = { userId: session.user.id, name: session.user.name };
+  const [thread, allowance] = await Promise.all([openAgentThread(actor, id), readAiAllowance(id)]);
   if (!thread) notFound();
+  const earlierTurns = await earlierTurnsOfOpenChat(actor, id, thread.eveSessionId);
   return (
     <AgentChat
       printerId={id}
       printer={thread.printer}
       eveSessionId={thread.eveSessionId}
+      earlierTurns={earlierTurns}
       allowance={{
         allowanceUsd: allowance.allowanceUsd,
         spentUsd: allowance.spentUsd,

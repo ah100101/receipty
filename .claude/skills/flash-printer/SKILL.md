@@ -30,8 +30,8 @@ The command prints six numbered stages. Relay them to the person as they happen:
 1. **Checking this computer.** Vercel sign-in, project link, uv, the firmware bundle, and the address the printer will connect to.
 2. **Creating a printer enrollment key.** A fresh random key goes to the linked Vercel project as `RECEIPTY_PRINTER_ENROLLMENT_KEY` (sensitive). It replaces the previous key.
 3. **Redeploying.** Vercel applies a changed setting only to a new deployment, so the same code is rebuilt. About 2 minutes. The command then confirms the deployment accepts the new key.
-4. **Registering this board.** The service creates a device registration and a one-time grant that lasts one hour.
-5. **Installing the firmware.** `scripts/flash.py` writes the firmware, the service address, the grant, the service's root certificate and a Wi-Fi setup slip onto the board.
+4. **Registering this board.** The command reads the board's chip ID, then the service creates a device registration and a one-time grant that lasts one hour. It talks to the new deployment's own address, because right after a redeploy the domain can still reach the previous deployment and its old key.
+5. **Installing the firmware.** `scripts/flash.py` checks it's the same board, erases what the board saved before (home Wi-Fi, claim and reset requests), then writes the firmware, the service address, the grant, the service's root certificate and a Wi-Fi setup slip.
 6. **Getting the printer online.** The person plugs the printer into the board's left (printer) port, powers both, scans the Wi-Fi slip with a phone, joins the printed network and enters their home Wi-Fi. The command waits until the board registers, then the printer prints **Make this printer yours**. Scanning it and creating a passkey claims the printer.
 
 The command then offers another board with the same key, without redeploying.
@@ -73,8 +73,12 @@ Every error states its cause and a fix. The common ones:
 | Signing in with Vercel to approve boards | Ties admission to one hosting company's accounts. |
 | Pasting the production database URL | Gives a laptop full database access. |
 
-**Giving a printer away:** set it up, then hold BOOT for 5 seconds while it runs so it forgets your Wi-Fi. The new owner starts from the Wi-Fi slip and claims it with **Make this printer yours**.
+**Three ways to start again.** Each ends with the printed Wi-Fi slip:
 
-**Resets:** holding BOOT for 5 seconds forgets the Wi-Fi. Holding it for 30 seconds while the board is online hands the printer to a new household: the old household loses it, and a new claim slip prints.
+| Do this | What happens |
+| --- | --- |
+| Run `pnpm flash-printer` | A new registration for the board. Once it is back online, its earlier printer leaves its household. Then the claim slip prints. |
+| Hold BOOT for 30 seconds while it runs | Starts over: forgets the Wi-Fi and the household. Back online, a new claim slip prints. Use this to give a printer away. |
+| Hold BOOT for 5 seconds while it runs | Changes Wi-Fi only. The printer keeps its household. |
 
 **Until launch:** production is behind Vercel's login, so the command gives each board a dedicated bypass named "Receipty printers until launch". At launch, set Deployment Protection to previews only and delete the bypasses. Then check that one board still prints. If Vercel rejects its old bypass, run `pnpm flash-printer` for it again.
