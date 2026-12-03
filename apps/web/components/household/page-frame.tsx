@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense, use, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
-import { AppMark } from "./identity";
+import { HeaderHome } from "./header-home";
 import { NavigationDrawerTrigger } from "./navigation";
 import { TextPlaceholder } from "./placeholders";
 
@@ -42,10 +42,7 @@ export function PageHeader({
 }) {
   return (
     <header className={back?.display === "label" ? "page-header detail-header" : "page-header"}>
-      {/* Home is the page a person lands on after signing in. */}
-      <Link className="header-home" href="/" aria-label="Receipty home" title="Receipty home">
-        <AppMark />
-      </Link>
+      <HeaderHome />
       {back &&
         ("then" in back.to ? (
           <Suspense fallback={<BackLinkPlaceholder display={back.display} />}>

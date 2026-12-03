@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { PaperSlip } from "@/components/household/paper-slip";
 import { SitePage, projectRepositoryUrl } from "@/components/household/site-frame";
@@ -97,9 +96,10 @@ export default function About() {
             {fullMode && (
               <article>
                 <div className={styles.sample} aria-hidden="true">
+                  {/* The booth's own sample photo, as the strip prints it: black and white. */}
                   <div className="slip">
-                    <span className={styles.photo} />
-                    <span className={styles.photo} />
+                    <img className={styles.photo} src="/booth/lemons-2-silly.webp" width="640" height="640" alt="" />
+                    <p className={styles.photoCaption}>Cool Lemon · 1 of 3</p>
                   </div>
                 </div>
                 <h3>Photo booth strips</h3>
@@ -140,14 +140,9 @@ export default function About() {
         <section className={styles.open} aria-labelledby="open-title">
           <h2 id="open-title">Open source</h2>
           <p>Receipty is open source. Run your own network for your household, or join this one by invitation.</p>
-          <div className={styles.openActions}>
-            <a className={styles.github} href={projectRepositoryUrl}>
-              View on GitHub <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
-            <Link className={styles.signIn} href="/sign-in">
-              Sign in
-            </Link>
-          </div>
+          <a className={styles.github} href={projectRepositoryUrl}>
+            View on GitHub <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
         </section>
       </main>
     </SitePage>
