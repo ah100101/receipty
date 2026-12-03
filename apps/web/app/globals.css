@@ -560,6 +560,77 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
 .slip header + .paper-caption {
   margin-top: 0;
 }
+/* The catalog's styles, as the feed shows them. The printed slip is exact; these follow its content. */
+.slip [data-align="center"] {
+  text-align: center;
+}
+.slip hr[data-style="solid"] {
+  border-top-style: solid;
+}
+.slip hr[data-style="double"] {
+  height: 4px;
+  border-top-style: solid;
+  border-bottom: 1px solid var(--rule-slip);
+}
+.paper-heading[data-style="boxed"],
+.paper-text[data-style="boxed"] {
+  padding: 4px 8px;
+  border: 1px solid var(--ink);
+}
+.paper-heading[data-style="inverted"] {
+  padding: 4px 8px;
+  background: var(--ink);
+  color: var(--slip);
+}
+.paper-text[data-style="ruled"] {
+  padding-left: 8px;
+  border-left: 3px solid var(--ink);
+}
+.paper-emphasis {
+  font-weight: 600;
+  line-height: 1.1;
+}
+.paper-emphasis[data-size="medium"] {
+  font-size: 1.625rem;
+}
+.paper-emphasis[data-size="large"] {
+  font-size: 2.4rem;
+}
+.paper-emphasis[data-size="huge"] {
+  font-size: 3.25rem;
+}
+.paper-list {
+  padding-left: 1.5em;
+  list-style: disc;
+}
+ol.paper-list {
+  list-style: decimal;
+}
+.paper-list[data-style="checkbox"] {
+  padding-left: 0;
+  list-style: none;
+}
+.paper-table > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.paper-table dd {
+  font-weight: 600;
+  text-align: right;
+}
+.paper-date span {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.paper-icon svg {
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+}
 .paper-photo {
   width: 100%;
   aspect-ratio: 4/3;

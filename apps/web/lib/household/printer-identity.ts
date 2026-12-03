@@ -3,6 +3,15 @@
 
 export const printerColors = ["blue", "amber", "green", "violet", "teal", "rose", "olive", "slate"] as const;
 export const printerIcons = ["pip", "biscuit", "lantern", "fig", "folio", "leaf"] as const;
+/** Each icon as an SVG path on an 8 by 8 grid. Screens draw it in the printer's colour, and paper in black. */
+export const printerIconPaths: Record<(typeof printerIcons)[number], string> = {
+  pip: "M1 2h6v4H1zM2 1h1v1H2zm3 0h1v1H5zM2 6h1v1H2zm3 0h1v1H5zM2 3v1h1V3zm3 0v1h1V3z",
+  biscuit: "M2 1h4v1h1v4H6v1H2V6H1V2h1zM2 3v1h1V3zm2-1v1h1V2zm1 3v1h1V5z",
+  lantern: "M3 0h2v1h1v1H2V1h1zM1 3h6v1H6v2h1v1H1V6h1V4H1zm2 1v2h2V4z",
+  fig: "M4 0h2v1H5v2h1v1h1v2H6v1H2V6H1V4h1V3h2zM3 4v1h1V4z",
+  folio: "M1 1h3v1h1V1h2v6H5V6H3v1H1z",
+  leaf: "M5 1h2v3H6v1H5v1H3v1H1V5h1V3h1V2h2z",
+};
 export const maximumPrinterNameCharacters = 48;
 export const maximumVoiceCharacters = 280;
 

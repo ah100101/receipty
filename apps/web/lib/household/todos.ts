@@ -2,7 +2,7 @@ import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, todoList, todoTask } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import { printDocumentLimits, type PrintDocument } from "@/lib/print/document";
 import { PrintDocumentRenderError, PrintDocumentTooLongError, slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { submitPrintJobAsMember, renderLongestSlip, type RenderedSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
 import { memberPrinters } from "./membership";
@@ -304,9 +304,17 @@ function listDocument(list: TodoListDetail, tasks: TodoTask[], printedCount: num
       { type: "heading", text: list.name },
       { type: "caption", text: tag ? `${scope} · #${tag}` : scope },
       { type: "divider" },
-      ...tasks
-        .slice(0, printedCount)
-        .map((task): PrintElement => ({ type: "text", text: `${task.completed ? "[x]" : "[ ]"} ${task.text}${task.tag ? " · " + task.tag : ""}` })),
+      ...(printedCount
+        ? [
+            {
+              type: "list",
+              style: "checkbox",
+              items: tasks
+                .slice(0, printedCount)
+                .map((task) => ({ text: task.text + (task.tag ? " · " + task.tag : ""), done: task.completed })),
+            } as const,
+          ]
+        : []),
       ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
       { type: "qr", href: `${serviceOrigin()}/todo/${list.id}`, label: "Open live list" },
     ],
@@ -349,7 +357,8 @@ export async function printTodoList(
   if (!tasks.length) return { outcome: "refused", reason: "There are no tasks to print." };
   let slip: RenderedSlip;
   try {
-    slip = await renderLongestSlip(tasks.length, (count) => listDocument(list, tasks, count, selection.tag));
+    const listedCount = Math.min(tasks.length, printDocumentLimits.maximumItemsPerList);
+    slip = await renderLongestSlip(listedCount, (count) => listDocument(list, tasks, count, selection.tag));
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError) || error instanceof PrintDocumentTooLongError) throw error;
     const reason = await unprintableListReason(list, tasks);

@@ -1,7 +1,11 @@
 import { z } from "zod";
+import { printerIcons } from "../household/printer-identity";
 
-// The print document: the one JSON shape every client sends. REST validation, the MCP tool input,
-// the published JSON Schema and the TypeScript types all come from the schemas in this file.
+// The catalog of everything a slip can hold: the one JSON shape every client sends. REST validation,
+// the MCP tool, the agent's print tools, the published JSON Schema and the TypeScript types all come
+// from the schemas in this file, and their descriptions are what agents read about each element.
+// A document that matches the catalog prints. The renderer checks the two things a schema cannot,
+// the slip's length and characters the printer's font lacks, and refuses with what to change.
 
 export const printDocumentLimits = {
   maximumElementCount: 64,
@@ -10,6 +14,9 @@ export const printDocumentLimits = {
   maximumCharactersPerQrLink: 512,
   maximumChildrenPerGroup: 8,
   maximumCharactersPerHiddenMessage: 4000,
+  maximumCharactersPerEmphasis: 40,
+  maximumItemsPerList: 40,
+  maximumRowsPerTable: 30,
 } as const;
 
 const printedText = z
@@ -18,21 +25,107 @@ const printedText = z
   .max(printDocumentLimits.maximumCharactersPerText)
   .describe("Text to print. Line breaks are kept.");
 
-const textElementSchema = z.strictObject({
-  type: z
-    .enum(["heading", "text", "caption", "tag"])
-    .describe("heading: large and bold. text: body copy. caption: small. tag: a small boxed label."),
-  text: printedText,
-});
+const align = z
+  .enum(["left", "center"])
+  .optional()
+  .describe("left (the default) or center.");
 
-const qrElementSchema = z.strictObject({
-  type: z.literal("qr"),
-  href: z
-    .url({ protocol: /^https?$/ })
-    .max(printDocumentLimits.maximumCharactersPerQrLink)
-    .describe("The http or https link the QR code opens."),
-  label: printedText.describe("Printed beside the code so people know what it opens."),
-});
+const headingElementSchema = z
+  .strictObject({
+    type: z.literal("heading"),
+    text: printedText,
+    style: z
+      .enum(["plain", "boxed", "inverted"])
+      .optional()
+      .describe("plain (the default): large and bold. boxed: inside a black frame. inverted: white on a black band."),
+    align,
+  })
+  .describe("A title.");
+
+const textElementSchema = z
+  .strictObject({
+    type: z.literal("text"),
+    text: printedText,
+    style: z
+      .enum(["plain", "boxed", "ruled"])
+      .optional()
+      .describe("plain (the default): body copy. boxed: a note inside a frame. ruled: a note with a thick rule down its left side."),
+    align,
+  })
+  .describe("Body copy, or a note set apart with a style.");
+
+const captionElementSchema = z.strictObject({ type: z.literal("caption"), text: printedText, align }).describe("Small text.");
+
+const tagElementSchema = z
+  .strictObject({ type: z.literal("tag"), text: printedText, align })
+  .describe("A small boxed label, such as a category.");
+
+const emphasisElementSchema = z
+  .strictObject({
+    type: z.literal("emphasis"),
+    text: z.string().min(1).max(printDocumentLimits.maximumCharactersPerEmphasis),
+    size: z.enum(["medium", "large", "huge"]).describe("medium is twice body size, large three times, huge four."),
+    align,
+  })
+  .describe("One big number or word, such as a score, a price or a countdown.");
+
+const listItem = z.union([
+  printedText,
+  z.strictObject({
+    text: printedText,
+    done: z.boolean().describe("For a checkbox list: true prints [x], false prints [ ]."),
+  }),
+]);
+
+const listElementSchema = z
+  .strictObject({
+    type: z.literal("list"),
+    style: z.enum(["bullet", "numbered", "checkbox"]).describe("bullet: • items. numbered: 1. 2. 3. checkbox: [ ] items to tick off."),
+    items: z
+      .array(listItem)
+      .min(1)
+      .max(printDocumentLimits.maximumItemsPerList)
+      .describe("Each item is its text, or { text, done } to print a checkbox item as done."),
+  })
+  .describe("A list, one item per line.");
+
+const tableElementSchema = z
+  .strictObject({
+    type: z.literal("table"),
+    rows: z
+      .array(z.strictObject({ label: printedText, value: printedText }))
+      .min(1)
+      .max(printDocumentLimits.maximumRowsPerTable),
+  })
+  .describe("Labels on the left and their values on the right, such as a score card, a recipe's amounts or a receipt.");
+
+const dateElementSchema = z
+  .strictObject({
+    type: z.literal("date"),
+    date: z.iso.date().describe("The day to stamp, as YYYY-MM-DD."),
+    align,
+  })
+  .describe("A rubber-stamp date, such as THU 3 DEC 2026.");
+
+const iconElementSchema = z
+  .strictObject({
+    type: z.literal("icon"),
+    icon: z.enum(printerIcons).describe("One of Receipty's pixel icons, the same ones printers wear."),
+    align,
+  })
+  .describe("A pixel icon in black.");
+
+const qrElementSchema = z
+  .strictObject({
+    type: z.literal("qr"),
+    href: z
+      .url({ protocol: /^https?$/ })
+      .max(printDocumentLimits.maximumCharactersPerQrLink)
+      .describe("The http or https link the QR code opens."),
+    label: printedText.describe("Printed beside the code so people know what it opens."),
+    align,
+  })
+  .describe("A QR code for a link. Centred, its label goes underneath.");
 
 const hiddenElementSchema = z
   .strictObject({
@@ -43,36 +136,79 @@ const hiddenElementSchema = z
       .min(1)
       .max(printDocumentLimits.maximumCharactersPerHiddenMessage)
       .describe("Never printed. The code opens a page that shows it to the printer's members once they sign in."),
+    align,
   })
   .describe("A QR code that opens a hidden message, such as a puzzle's answer.");
 
-const dividerElementSchema = z.strictObject({ type: z.literal("divider") });
+const dividerElementSchema = z
+  .strictObject({
+    type: z.literal("divider"),
+    style: z.enum(["dashed", "solid", "double"]).optional().describe("dashed (the default), solid or double."),
+  })
+  .describe("A rule across the slip, between sections.");
 
-const singleElementSchemas = [textElementSchema, qrElementSchema, hiddenElementSchema, dividerElementSchema] as const;
+const singleElementSchemas = [
+  headingElementSchema,
+  textElementSchema,
+  captionElementSchema,
+  tagElementSchema,
+  emphasisElementSchema,
+  listElementSchema,
+  tableElementSchema,
+  dateElementSchema,
+  iconElementSchema,
+  qrElementSchema,
+  hiddenElementSchema,
+  dividerElementSchema,
+] as const;
 
-const groupElementSchema = z.strictObject({
-  type: z
-    .enum(["row", "stack"])
-    .describe("row: children side by side, spread across the paper. stack: children close together."),
-  children: z
-    .array(z.discriminatedUnion("type", singleElementSchemas))
-    .min(1)
-    .max(printDocumentLimits.maximumChildrenPerGroup),
-});
+const groupElementSchema = z
+  .strictObject({
+    type: z.enum(["row", "stack"]),
+    children: z
+      .array(z.discriminatedUnion("type", singleElementSchemas))
+      .min(1)
+      .max(printDocumentLimits.maximumChildrenPerGroup),
+  })
+  .describe("row: children side by side, spread across the paper. stack: children close together.");
 
 export const printElementSchema = z.discriminatedUnion("type", [...singleElementSchemas, groupElementSchema]);
+type CatalogElement = z.infer<typeof printElementSchema>;
+export type ListItem = z.infer<typeof listItem>;
 
-function printedCharacterCount(elements: readonly z.infer<typeof printElementSchema>[]): number {
-  let characterCount = 0;
-  for (const element of elements) {
-    if ("children" in element) characterCount += printedCharacterCount(element.children);
-    else if (element.type === "qr" || element.type === "hidden") characterCount += element.label.length;
-    else if (element.type !== "divider") characterCount += element.text.length;
+/** The words an element puts on paper, so they can be counted and checked against the slip font. */
+export function printedTextsOf(element: CatalogElement | PhotoElement): string[] {
+  switch (element.type) {
+    case "row":
+    case "stack":
+      return element.children.flatMap(printedTextsOf);
+    case "list":
+      return element.items.map((item) => (typeof item === "string" ? item : item.text));
+    case "table":
+      return element.rows.flatMap((row) => [row.label, row.value]);
+    case "qr":
+    case "hidden":
+      return [element.label];
+    case "date":
+    case "icon":
+    case "divider":
+    case "photo":
+      return [];
+    default:
+      return [element.text];
   }
-  return characterCount;
 }
 
-function elementCount(elements: readonly z.infer<typeof printElementSchema>[]): number {
+const weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/** A date element's day as the stamp reads it, such as THU 3 DEC 2026. The day has no time zone. */
+export function stampedDate(isoDate: string): string {
+  const day = new Date(isoDate + "T00:00:00Z");
+  return `${weekdays[day.getUTCDay()]} ${day.getUTCDate()} ${months[day.getUTCMonth()]} ${day.getUTCFullYear()}`;
+}
+
+function elementCount(elements: readonly CatalogElement[]): number {
   return elements.reduce(
     (count, element) => count + 1 + ("children" in element ? element.children.length : 0),
     0,
@@ -90,7 +226,9 @@ export const printDocumentSchema = z
     error: `A document holds at most ${printDocumentLimits.maximumElementCount} elements, counting children.`,
   })
   .refine(
-    (document) => printedCharacterCount(document.elements) <= printDocumentLimits.maximumCharactersPerDocument,
+    (document) =>
+      document.elements.flatMap(printedTextsOf).reduce((total, text) => total + text.length, 0) <=
+      printDocumentLimits.maximumCharactersPerDocument,
     {
       path: ["elements"],
       error: `A document prints at most ${printDocumentLimits.maximumCharactersPerDocument} characters in total.`,
@@ -108,5 +246,5 @@ export type PhotoElement = {
   /** A short silent clip of the moment, played on screen. Paper shows the photo. */
   clipMediaId?: string;
 };
-export type PrintElement = z.infer<typeof printElementSchema> | PhotoElement;
+export type PrintElement = CatalogElement | PhotoElement;
 export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements"> & { elements: PrintElement[] };

@@ -109,7 +109,16 @@ These settings shape Eve:
 3. Read the job with `curl "$RECEIPTY_ORIGIN/api/v1/print-jobs/$JOB_ID" -H "Authorization: Bearer $RECEIPTY_TOKEN"`. `state` moves from `pending` to `sending` to `usb_accepted`. A job the printer never collects reads `expired` after seven days. `usb_accepted` means the printer took the bytes. Paper can still come out later, and a lost acknowledgment can print a slip twice.
 4. To see a slip without printing it, post the same body to `/api/v1/print-previews`. It returns a PNG and stores nothing.
 
-The document format is published as JSON Schema at `/api/v1/print-document-schema`. Elements are `heading`, `text`, `caption`, `tag`, `qr`, `hidden` and `divider`, plus `row` and `stack` to group them. A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in. Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field. The slip font covers Latin and Cyrillic text, and a document with other characters, such as emoji, is refused with the characters named.
+The document format is published as JSON Schema at `/api/v1/print-document-schema`. The schema is the catalog of everything a slip can hold, and each element's description says how it prints:
+
+- **Text:** `heading` (plain, boxed or inverted), `text` (plain, boxed or ruled), `caption`, `tag` and `emphasis` (one big word or number, medium, large or huge).
+- **Structure:** `list` (bullet, numbered or checkbox), `table` (labels and values), `divider` (dashed, solid or double), and `row` and `stack` to group elements.
+- **Marks:** `date` (a rubber-stamp date), `icon` (one of the pixel icons printers wear), `qr`, and `hidden`.
+- Most elements take `align: "center"`.
+
+A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in.
+
+A document that matches the schema prints, unless it is too long for the paper or holds characters the slip font lacks. The font covers Latin and Cyrillic text, not emoji. Both are refused with what to change, such as `The printer can’t print “🌻” in elements[1] (text). Remove it, then try again.` Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field.
 
 For a deployment behind Vercel Deployment Protection, replace `curl` with `pnpm exec vercel curl`, which signs in as you. Revoke a token on the same page. It also stops working when you leave the printer.
 

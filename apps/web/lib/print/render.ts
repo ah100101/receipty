@@ -6,7 +6,8 @@ import satori from "satori";
 import sharp from "sharp";
 import { serviceOrigin } from "@/lib/environment";
 import { readMediaBytes } from "@/lib/media/media";
-import type { PhotoElement, PrintDocument, PrintElement } from "./document";
+import { printerIconPaths } from "@/lib/household/printer-identity";
+import { printedTextsOf, stampedDate, type PhotoElement, type PrintDocument, type PrintElement } from "./document";
 
 // Turns a print document into the exact dots a 576-dot thermal head prints. Layout runs in
 // satori with font files from this repo, so a slip looks the same on every machine.
@@ -38,6 +39,28 @@ export class PrintDocumentRenderError extends Error {}
 
 /** A document that would print longer than the printer allows. A shorter version of it may fit. */
 export class PrintDocumentTooLongError extends PrintDocumentRenderError {}
+
+const quoted = (characters: string[]) => characters.map((character) => `“${character}”`).join(", ");
+
+/** Characters the slip font lacks, found while drawing. renderPrintDocument names the elements that hold them. */
+class UnprintableCharactersError extends PrintDocumentRenderError {
+  constructor(readonly characters: string[]) {
+    super(`The printer can’t print ${quoted(characters)}. Remove ${characters.length === 1 ? "it" : "them"}, then try again.`);
+  }
+}
+
+/** Where each unprintable character sits, such as “🌻” in elements[2] (text), so the refusal says what to change. */
+function unprintableIn(document: PrintDocument, characters: string[]): PrintDocumentRenderError {
+  const places = document.elements.flatMap((element, index) => {
+    const texts = printedTextsOf(element);
+    const found = characters.filter((character) => texts.some((text) => text.includes(character)));
+    return found.length ? [`${quoted(found)} in elements[${index}] (${element.type})`] : [];
+  });
+  if (!places.length) return new UnprintableCharactersError(characters);
+  return new PrintDocumentRenderError(
+    `The printer can’t print ${places.join(", or ")}. Remove ${characters.length === 1 ? "it" : "them"}, then try again.`,
+  );
+}
 
 export type SlipRaster = {
   widthDots: number;
@@ -87,35 +110,128 @@ function qrCode(href: string): { image: ReactElement; widthDots: number } {
   return { image: { type: "img", key: null, props: { src: source, width: widthDots, height: widthDots } }, widthDots };
 }
 
+const bodyFontSizeDots = 26;
+const bodyLineHeight = 1.35;
+const smallFontSizeDots = 21;
+const emphasisFontSizeDots = { medium: 52, large: 78, huge: 104 } as const;
+// A monospace character is 0.6 of the font size wide.
+const bodyCharacterWidthDots = bodyFontSizeDots * 0.6;
+const iconSizeDots = 96;
+
+type Alignment = "left" | "center" | undefined;
+
+/** Puts a box that is only as wide as its content at the left or in the middle of the slip. */
+function aligned(alignment: Alignment, child: ReactElement): ReactElement {
+  return box({ display: "flex", justifyContent: alignment === "center" ? "center" : "flex-start" }, child);
+}
+
+/** Text across the slip's width, left or centred. */
+function textBox(style: CSSProperties, alignment: Alignment, text: string): ReactElement {
+  return box({ ...wrappedText, ...style, textAlign: alignment === "center" ? "center" : "left" }, text);
+}
+
+function pixelIcon(icon: keyof typeof printerIconPaths): ReactElement {
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="${iconSizeDots}" height="${iconSizeDots}" shape-rendering="crispEdges"><path d="${printerIconPaths[icon]}" fill="black" fill-rule="evenodd"/></svg>`;
+  const source = "data:image/svg+xml;base64," + Buffer.from(drawing).toString("base64");
+  return { type: "img", key: null, props: { src: source, width: iconSizeDots, height: iconSizeDots } };
+}
+
+function listBox(element: Extract<PrintElement, { type: "list" }>): ReactElement {
+  const markerCharacters = element.style === "numbered" ? String(element.items.length).length + 1 : element.style === "checkbox" ? 3 : 1;
+  const markerWidthDots = Math.ceil(markerCharacters * bodyCharacterWidthDots) + 12;
+  return box(
+    { display: "flex", flexDirection: "column", gap: 6 },
+    element.items.map((item, index) => {
+      const text = typeof item === "string" ? item : item.text;
+      const done = typeof item !== "string" && item.done;
+      const marker = element.style === "bullet" ? "•" : element.style === "numbered" ? `${index + 1}.` : done ? "[x]" : "[ ]";
+      return box({ display: "flex" }, [
+        box({ width: markerWidthDots, flexShrink: 0 }, marker),
+        box({ ...wrappedText, flexGrow: 1, flexShrink: 1 }, text),
+      ]);
+    }),
+  );
+}
+
+function tableBox(element: Extract<PrintElement, { type: "table" }>): ReactElement {
+  return box(
+    { display: "flex", flexDirection: "column", gap: 6 },
+    element.rows.map((row) =>
+      box({ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }, [
+        box({ ...wrappedText, flexShrink: 1 }, row.label),
+        box({ ...wrappedText, flexShrink: 1, fontWeight: 600, textAlign: "right" }, row.value),
+      ]),
+    ),
+  );
+}
+
+function dividerBox(style: "dashed" | "solid" | "double" | undefined): ReactElement {
+  if (style === "double")
+    return box({
+      flexGrow: 1,
+      height: 3 * ruleThicknessDots,
+      borderTop: `${ruleThicknessDots}px solid black`,
+      borderBottom: `${ruleThicknessDots}px solid black`,
+    });
+  return box({ flexGrow: 1, borderTop: `${ruleThicknessDots}px ${style === "solid" ? "solid" : "dashed"} black` });
+}
+
 /** `slipId` names the print job, whose page at /s/{slipId} a hidden message's code opens. */
 function elementBox(element: Exclude<PrintElement, PhotoElement>, slipId: string): ReactElement {
   switch (element.type) {
-    case "heading":
-      return box({ ...wrappedText, fontSize: 36, fontWeight: 600, lineHeight: 1.25 }, element.text);
+    case "heading": {
+      const heading: CSSProperties = { fontSize: 36, fontWeight: 600, lineHeight: 1.25 };
+      if (element.style === "boxed")
+        return textBox({ ...heading, border: `${ruleThicknessDots}px solid black`, padding: "8px 14px" }, element.align, element.text);
+      if (element.style === "inverted")
+        return textBox({ ...heading, backgroundColor: "black", color: "white", padding: "8px 14px" }, element.align, element.text);
+      return textBox(heading, element.align, element.text);
+    }
     case "text":
-      return box(wrappedText, element.text);
+      if (element.style === "boxed")
+        return textBox({ border: `${ruleThicknessDots}px solid black`, padding: "10px 14px" }, element.align, element.text);
+      if (element.style === "ruled")
+        return textBox({ borderLeft: `${2 * ruleThicknessDots}px solid black`, paddingLeft: 16 }, element.align, element.text);
+      return textBox({}, element.align, element.text);
     case "caption":
-      return box({ ...wrappedText, fontSize: 21 }, element.text);
+      return textBox({ fontSize: smallFontSizeDots }, element.align, element.text);
     case "tag":
-      return box(
-        { display: "flex" },
-        box({ ...wrappedText, fontSize: 21, padding: "2px 10px", border: `${ruleThicknessDots}px solid black` }, element.text),
+      return aligned(
+        element.align,
+        box({ ...wrappedText, fontSize: smallFontSizeDots, padding: "2px 10px", border: `${ruleThicknessDots}px solid black` }, element.text),
       );
+    case "emphasis":
+      return textBox({ fontSize: emphasisFontSizeDots[element.size], fontWeight: 600, lineHeight: 1.1 }, element.align, element.text);
+    case "list":
+      return listBox(element);
+    case "table":
+      return tableBox(element);
+    case "date":
+      return aligned(
+        element.align,
+        box(
+          { fontWeight: 600, letterSpacing: 3, padding: "4px 14px", border: `${ruleThicknessDots}px solid black` },
+          stampedDate(element.date),
+        ),
+      );
+    case "icon":
+      return aligned(element.align, pixelIcon(element.icon));
     case "divider":
-      return box({ flexGrow: 1, borderTop: `${ruleThicknessDots}px dashed black` });
+      return dividerBox(element.style);
     case "qr":
     case "hidden": {
       const code = qrCode(element.type === "qr" ? element.href : `${serviceOrigin()}/s/${slipId}`);
-      const label = box({ ...wrappedText, fontSize: 21, flexShrink: 1 }, element.label);
-      // A wide code leaves too little room beside it, so its label goes underneath.
-      return code.widthDots > contentWidthDots / 2
-        ? box({ display: "flex", flexDirection: "column", gap: 8 }, [code.image, label])
+      const centered = element.align === "center";
+      const label = box({ ...wrappedText, fontSize: smallFontSizeDots, flexShrink: 1, textAlign: centered ? "center" : "left" }, element.label);
+      // A centred code, or one too wide to leave room beside it, has its label underneath.
+      return centered || code.widthDots > contentWidthDots / 2
+        ? box({ display: "flex", flexDirection: "column", alignItems: centered ? "center" : "flex-start", gap: 8 }, [code.image, label])
         : box({ display: "flex", alignItems: "center", gap: 16 }, [code.image, label]);
     }
     case "row":
       return box(
         { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 },
-        element.children.map((child) => box({ display: "flex", flexShrink: 1 }, elementBox(child, slipId))),
+        element.children.map((child) => box({ display: "flex", flexDirection: "column", flexShrink: 1 }, elementBox(child, slipId))),
       );
     case "stack":
       return box(
@@ -171,8 +287,8 @@ async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[], slip
       backgroundColor: "white",
       color: "black",
       fontFamily: "IBM Plex Mono",
-      fontSize: 26,
-      lineHeight: 1.35,
+      fontSize: bodyFontSizeDots,
+      lineHeight: bodyLineHeight,
     },
     box(
       {
@@ -186,10 +302,7 @@ async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[], slip
     ),
   );
   const { drawing, unprintableText } = await layOut(slip);
-  if (unprintableText.length)
-    throw new PrintDocumentRenderError(
-      "The slip font cannot print: " + [...new Set(unprintableText)].map((text) => JSON.stringify(text)).join(", "),
-    );
+  if (unprintableText.length) throw new UnprintableCharactersError([...new Set(unprintableText)]);
   const heightDots = Number(/^<svg width="\d+" height="(\d+)"/.exec(drawing)?.[1]);
   if (!Number.isInteger(heightDots)) throw new Error("The slip drawing has no height");
   if (heightDots > maximumSlipHeightDots) throw slipTooLong(heightDots);
@@ -236,10 +349,13 @@ async function photoRaster(photo: PhotoElement): Promise<SlipRaster> {
   return { widthDots: paperWidthDots, heightDots: info.height, dots };
 }
 
-const slipTooLong = (heightDots: number) =>
-  new PrintDocumentTooLongError(
-    `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long. The maximum is ${maximumSlipHeightDots / dotsPerMillimeter} mm.`,
+function slipTooLong(heightDots: number) {
+  const linesToCut = Math.ceil((heightDots - maximumSlipHeightDots) / (bodyFontSizeDots * bodyLineHeight));
+  return new PrintDocumentTooLongError(
+    `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long, and the most is ${maximumSlipHeightDots / dotsPerMillimeter} mm. ` +
+      `Cut about ${linesToCut} ${linesToCut === 1 ? "line" : "lines"} of text, or split it into two slips.`,
   );
+}
 
 /**
  * `slipId` is the print job's ID, for the codes of hidden messages. A preview has no job yet, so its codes
@@ -258,7 +374,13 @@ export async function renderPrintDocument(
     else if (Array.isArray(lastRun)) lastRun.push(element);
     else runs.push([element]);
   }
-  const parts = await Promise.all(runs.map((run) => (Array.isArray(run) ? drawnRaster(run, slipId) : photoRaster(run))));
+  let parts: SlipRaster[];
+  try {
+    parts = await Promise.all(runs.map((run) => (Array.isArray(run) ? drawnRaster(run, slipId) : photoRaster(run))));
+  } catch (error) {
+    if (error instanceof UnprintableCharactersError) throw unprintableIn(document, error.characters);
+    throw error;
+  }
   const topDots = 16;
   const bottomDots = 8;
   const heightDots =

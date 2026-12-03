@@ -1,23 +1,17 @@
 import type { PrintDocument } from "@/lib/print/document";
+import type { PrinterIdentity } from "./printer-identity";
 
-/** The words of a printer's first slip. The welcome page previews them as the person names it. */
-function welcomeSlipLines(printerName: string) {
-  return {
-    heading: "Welcome to Receipty!",
-    caption: `${printerName} is ready`,
-    text: "Your next conversation can go on paper.",
-  };
-}
-
-export function welcomeSlipDocument(printerName: string): PrintDocument {
-  const lines = welcomeSlipLines(printerName);
+/** A printer's first slip, a surprise after naming it: its own pixel icon, then a welcome. */
+export function welcomeSlipDocument(printer: Pick<PrinterIdentity, "name" | "icon">): PrintDocument {
   return {
     version: 1,
     theme: "message",
     elements: [
-      { type: "heading", text: lines.heading },
-      { type: "caption", text: lines.caption },
-      { type: "text", text: lines.text },
+      { type: "icon", icon: printer.icon, align: "center" },
+      { type: "heading", text: "Welcome to Receipty!", style: "inverted", align: "center" },
+      { type: "caption", text: `${printer.name} is ready`, align: "center" },
+      { type: "divider", style: "double" },
+      { type: "text", text: "Your next conversation can go on paper." },
     ],
   };
 }

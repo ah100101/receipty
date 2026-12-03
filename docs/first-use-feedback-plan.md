@@ -154,6 +154,12 @@ It's also 0.x and changes often. So the catalog idea is built into Receipty's ow
 
 **Review:** a gallery of every style, printed on the real printer and rendered in the review sheet.
 
+**As built (2026-12-03):**
+- The schema's descriptions are the agent's catalog: the print tools carry them, and `agent/instructions.md` adds how to compose a slip. No second copy is generated.
+- The date stamp takes a day (`2026-12-03`) and prints it as `THU 3 DEC 2026`, so a slip can stamp any day, not only today.
+- The pixel icon names one of the six printer icons, so a slip can carry any of them.
+- The booth's square-photo theme moves to phase 8, with the rest of the booth.
+
 ### Phase 7: a real camera (items 15–16, about 5 hours)
 
 **The cause:**
