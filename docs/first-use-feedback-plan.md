@@ -43,17 +43,20 @@ Facts checked in code or on the board are marked **Found**.
 16. **Full-size download.** The camera's slip should carry a QR code for the full photo, which needs storage.
 17. **Booth design.** "Style the photo booth experience to be more in line with our design.md." It came from another app that had different design guidance.
 
+## Decided
+
+- **Paper (2026-12-03):** "As long as you create a valid JSON object, we'll be able to render it successfully. That's what I want." The agent, and the app, describe a slip as one JSON object. A catalog defines every element and style. An object that matches the catalog always prints, and one that doesn't is refused with what to fix. This is json-render's idea. Phase 6 delivers it.
+- **Slip links (2026-12-03):** the person scanning a slip's QR code must be signed in to a Receipty account. Any account will do.
+
 ## To confirm
 
-1. **Paper.** Extend Receipty's own slip format with three styles of each kind. Borrow json-render's catalog idea, not the package (see phase 6).
-2. **Slip links.** A QR code on a slip opens a page that needs no sign-in: a hidden message, or a photo to download. Each page lasts 30 days. The camera keeps the full-size photo for those 30 days (see phases 4 and 7).
-3. **Design changes.** `docs/design.md` asks for four things you want changed, so it changes with them:
+1. **Design changes.** `docs/design.md` asks for four things you want changed, so it changes with them:
    - the chat moves to a centred column with AI Elements;
    - the slip preview stays collapsed until opened;
    - the camera becomes a full-height portrait screen;
    - the booth drops the copied look.
-4. **Web search.** Both web tools are on. Each search counts against the printer's monthly AI allowance.
-5. **Order.** Phases 1–8 as below. Phase 1 ends with about 15 minutes of you at the board.
+2. **Web search.** Both web tools are on. Each search counts against the printer's monthly AI allowance.
+3. **Order.** Phases 1–8 as below. Phase 1 ends with about 15 minutes of you at the board.
 
 ## Plan
 
@@ -100,7 +103,7 @@ After this phase, a reflash and a 30-second hold end the same way: the Wi-Fi sli
 - **A new slip element, "hidden".** The agent writes `{ type: "hidden", label: "Scan for the answer", message: "…" }`.
   - When the slip prints, the print service stores the message and prints a QR code for `receipty.sh/s/{id}#{secret}`.
   - The secret stays in the link's fragment, and only its hash is stored, as with keepsakes (`lib/booth/keepsakes.ts:127`).
-  - The page shows the message without sign-in. After 30 days it says the link has expired.
+  - Only someone signed in to a Receipty account can open the page. Anyone else signs in first, then lands on it. After 30 days it says the link has expired.
 - **The agent never repeats the hidden message in the chat,** and the chat preview shows the QR code, not the answer.
 - **Instructions:** a new section teaches the agent when to hide something: puzzle answers, riddles, surprises, a link to a long text.
 - **Photos reuse this page in phase 7.**
@@ -121,15 +124,17 @@ The fix:
 - **The slip preview stays collapsed** inside the print call's `Tool` until you open it. The auto-open at `components/household/agent-chat.tsx:128-131` goes, and so does the desktop side panel.
 - **`docs/design.md:116, 215, 271, 280` are updated to match.**
 
-### Phase 6: a library of paper components (item 14, about a day)
+### Phase 6: any valid slip prints (item 14, about a day)
 
-**Keep our format; borrow json-render's idea.** json-render (0.x, 39 releases since January) has a satori target. It would still need our own renderer:
-- it fixes the image height;
-- it drops our check for characters the printer can't print;
-- it silently skips unknown components;
-- it pins an older satori (0.19, where ours is 0.63).
+**The promise:** an agent, or the app, describes a slip as one JSON object. If the object matches the catalog, it prints. If it doesn't, the answer says exactly what to change. That's json-render's idea.
 
-Our format is also a published contract (version 1, REST and MCP). So the slip format stays, and gains:
+**Today the promise has two gaps.** Slips are already JSON objects checked against a schema (`apps/web/lib/print/document.ts:69`), but two kinds of valid object still fail when the slip is drawn:
+- one that is too long for the paper (`lib/print/render.ts:15, 234`);
+- one with a character the printer's font lacks, such as an emoji (`render.ts:183`).
+
+**This phase closes both gaps.** Checking an object includes the character check, and a length check that measures the slip without printing it. A refusal names the element and the fix, for example "Remove “🌻” from the second text" or "The slip is 612 mm and the most is 500 mm. Cut about 20 lines."
+
+**The catalog.** One file defines every element and style:
 - **Three styles of each kind:**
   - **titles:** plain, boxed, inverted (white on black);
   - **dividers:** dashed, solid, double;
@@ -137,11 +142,21 @@ Our format is also a published contract (version 1, REST and MCP). So the slip f
   - **lists:** bullet, numbered, checkbox `[ ]`;
   - **emphasis:** a big number or word in three sizes.
 - **Alignment:** left or centre for every element.
-- **New elements:** the printer's pixel icon (`docs/design.md:142` asks for it), `hidden` (phase 4), a key–value table, and a date stamp.
-- **One catalog file** describes every element and style. It generates the tool's schema and the agent's paper instructions, which is the useful part of json-render.
-- **The agent gets an image preview,** so it can see a slip before printing.
-- **The app's own slips use the new styles:** messages, digests, to-do lists, booth strips and the welcome slip. Booth strips get their own square-photo theme, which is defined but never used (`app/globals.css:569`).
-- **Review:** a gallery of every style, printed on the real printer and rendered in the review sheet.
+- **New elements:** the printer's pixel icon (`docs/design.md:142` asks for it), `hidden` (phase 4), a key–value table and a date stamp.
+
+The same file generates the print tool's schema and the agent's paper instructions, so the agent always knows the whole catalog. The agent also gets an image preview, so it can see a slip before printing.
+
+**Why not the json-render package?** Its image renderer would break the promise:
+- it fixes the image's height;
+- it drops our check for characters the printer can't print;
+- it silently skips elements it doesn't know;
+- it pins an older satori (0.19, where ours is 0.63).
+
+It's also 0.x and changes often. So the catalog idea is built into Receipty's own format, which apps and agents already send (version 1, REST and MCP).
+
+**The app's own slips use the catalog too:** messages, digests, to-do lists, booth strips and the welcome slip. Booth strips get their own square-photo theme, which is defined but never used (`app/globals.css:569`).
+
+**Review:** a gallery of every style, printed on the real printer and rendered in the review sheet.
 
 ### Phase 7: a real camera (items 15–16, about 5 hours)
 
@@ -153,7 +168,7 @@ Our format is also a published contract (version 1, REST and MCP). So the slip f
 The fix:
 - **Full-height camera screen.** A portrait 3:4 viewfinder, a round shutter centred at the bottom, a switch for the front or back camera, and the print options beside the shutter. What you see is what's saved, printed and shown: one 3:4 crop, mirrored only on screen for the front camera.
 - **Full size kept.** The original goes to private Blob at up to 4096 px on the long side, for 30 days, beside today's 1280 px working copy.
-- **The camera slip carries a QR code** to the phase 4 page. It shows the photo with a Download button, without sign-in, for 30 days.
+- **The camera slip carries a QR code** to the phase 4 page. It shows the photo with a Download button to anyone signed in to a Receipty account, for 30 days.
 
 ### Phase 8: the booth in Receipty's design (item 17, about 3 hours)
 
