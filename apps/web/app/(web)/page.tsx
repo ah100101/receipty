@@ -97,15 +97,24 @@ export default async function Home() {
     <SitePage>
       <main className={styles.home}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
-          <h1 id="welcome-title" className={styles.wordmark} translate="no">
-            Receipty
-          </h1>
-          {/* Service mode has no built-in agent and no slips between people. */}
-          <p className={styles.lede}>
-            {fullModeEnabled()
-              ? "A receipt printer with its own agent. Ask it for a shopping list, a riddle or tomorrow’s plan, and send paper slips to friends and family."
-              : "A receipt printer for your agents. Print anything from an agent you connect over MCP, or from your own scripts."}
-          </p>
+          {/* The header names Receipty, so the greeting says what it is. Service mode has no built-in agent and no slips between people. */}
+          {fullModeEnabled() ? (
+            <>
+              <h1 id="welcome-title" className={styles.headline}>
+                A receipt printer with its own agent.
+              </h1>
+              <p className={styles.lede}>
+                Ask it for a shopping list, a riddle or tomorrow’s plan, and send paper slips to friends and family.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 id="welcome-title" className={styles.headline}>
+                A receipt printer for your agents.
+              </h1>
+              <p className={styles.lede}>Print anything from an agent you connect over MCP, or from your own scripts.</p>
+            </>
+          )}
           <Link className={styles.about} href="/about">
             What is Receipty? <ChevronRight size={16} aria-hidden="true" />
           </Link>

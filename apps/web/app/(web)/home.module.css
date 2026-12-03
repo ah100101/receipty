@@ -19,12 +19,13 @@
   gap: 22px;
 }
 
-.wordmark {
-  font-family: var(--printer-family);
-  font-weight: 400;
-  font-size: clamp(3.5rem, 8vw, 6.5rem);
-  line-height: 1;
-  letter-spacing: -0.01em;
+.headline {
+  max-width: 14ch;
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .lede {
@@ -71,8 +72,6 @@
   display: flex;
   justify-content: center;
   height: 520px;
-  /* Lines the printer's top up with the wordmark's letters, which sit low in their line. */
-  margin-top: 24px;
 }
 
 .machine {
@@ -212,8 +211,8 @@
     gap: 18px;
   }
 
-  .wordmark {
-    font-size: 3.625rem;
+  .headline {
+    font-size: 2.25rem;
   }
 
   .lede {
@@ -221,16 +220,9 @@
     line-height: 1.45;
   }
 
-  .about {
-    width: 100%;
-    min-height: 50px;
-    box-sizing: border-box;
-  }
-
   .stage {
     flex: none;
     height: 340px;
-    margin-top: 0;
   }
 
   .machine {
