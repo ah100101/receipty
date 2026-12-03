@@ -127,7 +127,7 @@ The fix:
 - it fixes the image height;
 - it drops our check for characters the printer can't print;
 - it silently skips unknown components;
-- it pins a satori version 44 releases older than ours.
+- it pins an older satori (0.19, where ours is 0.63).
 
 Our format is also a published contract (version 1, REST and MCP). So the slip format stays, and gains:
 - **Three styles of each kind:**
