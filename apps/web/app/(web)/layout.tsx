@@ -21,6 +21,11 @@ export const metadata: Metadata = {
   title: { default: "Receipty", template: "%s · Receipty" },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
+  // Installing Receipty from the browser. The app pages swap in the person's printer tile
+  // when they have one printer: app/(web)/(app)/layout.tsx.
+  manifest: "/app-manifests/receipty",
+  icons: { apple: "/app-icons/receipty/180" },
+  appleWebApp: { title: "Receipty" },
 };
 // The browser's own bar takes the page's paper colour, --paper in globals.css.
 export const viewport: Viewport = { themeColor: "#f1ede4" };

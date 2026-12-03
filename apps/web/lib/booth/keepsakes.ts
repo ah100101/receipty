@@ -14,6 +14,7 @@ import { slipFontPrints } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { writeBoothWords, type BoothTone, type BoothWords } from "./captions";
+import { notifySlipRecipients } from "@/lib/household/push-notifications";
 
 // Photo Booth keepsakes. A strip prints three photos with their captions and a code to the
 // keepsake: the colour photos and their clips. The code opens it for 48 hours to whoever holds
@@ -181,6 +182,15 @@ export async function printBoothStrip(
       })),
     );
   });
+  if (sharedWithGroup)
+    notifySlipRecipients({
+      senderUserId: actor.userId,
+      senderName: actor.name,
+      groupId: sharedWithGroup.groupId,
+      printerIds: destinations.map((printer) => printer.id),
+      addressedToUserId: sharedWithGroup.addressedToUserId ?? null,
+      what: "a photo strip",
+    });
   return { outcome: "printed", keepsakeId };
 }
 

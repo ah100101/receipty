@@ -19,6 +19,7 @@ import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
 import { maximumReplyCharacters } from "./message-limits";
 import { timeZoneLabel } from "./printer-identity";
+import { notifySlipRecipients } from "./push-notifications";
 
 // Paper replies. A message can take replies until a deadline. Each person at a printer it went to
 // can reply once, from the code on their slip. Once the window closes, the replies print together
@@ -365,6 +366,8 @@ export async function shareReplyDigest(
   const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
     digestDocument(groupName, `Shared by ${actor.name}`, found.body, replyLines, printedCount, []),
   );
+  // Sharing twice finds the shared message already saved, and neither prints nor notifies again.
+  let newlyShared = false;
   await database().transaction(async (transaction) => {
     const saved = await transaction
       .insert(message)
@@ -389,6 +392,16 @@ export async function shareReplyDigest(
         messageId: shareMessageId,
       })),
     );
+    newlyShared = true;
   });
+  if (newlyShared)
+    notifySlipRecipients({
+      senderUserId: actor.userId,
+      senderName: actor.name,
+      groupId: found.groupId,
+      printerIds: group.printers.map((printer) => printer.id),
+      addressedToUserId: null,
+      what: "the replies",
+    });
   return { outcome: "shared" };
 }

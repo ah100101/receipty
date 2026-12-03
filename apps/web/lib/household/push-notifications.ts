@@ -1,0 +1,99 @@
+import { after } from "next/server";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { sendNotification, WebPushError } from "web-push";
+import { printerMember, printerOwnership, pushSubscription } from "@/db/schema";
+import { database } from "@/lib/database";
+import { pushNotificationKeys } from "@/lib/environment";
+
+// Notifications on people's phones and computers when someone sends them a slip, through each
+// browser's push service with Web Push, as Next's progressive web app guide shows:
+// https://nextjs.org/docs/app/guides/progressive-web-apps
+
+/** Push services may contact the sender here about its notifications. It is the project's public page. */
+const pushContact = "https://github.com/ah100101/receipty";
+
+/** What a browser gives when a person turns on notifications. */
+export type BrowserPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** Remembers a browser where this person turned on notifications. */
+export async function savePushSubscription(userId: string, subscription: BrowserPushSubscription) {
+  const { endpoint, keys } = subscription;
+  await database()
+    .insert(pushSubscription)
+    .values({ endpoint, userId, p256dh: keys.p256dh, auth: keys.auth })
+    .onConflictDoUpdate({ target: pushSubscription.endpoint, set: { userId, p256dh: keys.p256dh, auth: keys.auth } });
+}
+
+/** Forgets a browser where this person turned notifications off. */
+export async function deletePushSubscription(userId: string, endpoint: string) {
+  await database()
+    .delete(pushSubscription)
+    .where(and(eq(pushSubscription.endpoint, endpoint), eq(pushSubscription.userId, userId)));
+}
+
+/** A new slip from a person, on its way to printers. */
+export type SentSlip = {
+  senderUserId: string;
+  senderName: string;
+  groupId: string;
+  printerIds: string[];
+  /** Set when the slip is for one person. Only they hear about it. */
+  addressedToUserId: string | null;
+  /** How the notification names it: "a slip", "a photo strip" or "the replies". */
+  what: string;
+};
+
+/**
+ * Tells the people a new slip is for that it is printing, on each browser where they turned on
+ * notifications. It runs after the response, so a slow push service never holds up sending. The
+ * words stay on paper: a notification says only who sent it and where it prints.
+ */
+export function notifySlipRecipients(slip: SentSlip) {
+  const keys = pushNotificationKeys();
+  if (!keys) return;
+  after(async () => {
+    const recipients = await database()
+      .select({ userId: printerMember.userId, printerName: printerOwnership.name })
+      .from(printerMember)
+      .innerJoin(printerOwnership, eq(printerOwnership.id, printerMember.periodId))
+      .where(
+        and(
+          inArray(printerMember.periodId, slip.printerIds),
+          ne(printerMember.userId, slip.senderUserId),
+          slip.addressedToUserId ? eq(printerMember.userId, slip.addressedToUserId) : undefined,
+        ),
+      );
+    // A person at two of the printers hears about it once, naming the first.
+    const printerNameByUserId = new Map<string, string>();
+    for (const { userId, printerName } of recipients)
+      if (!printerNameByUserId.has(userId)) printerNameByUserId.set(userId, printerName);
+    if (!printerNameByUserId.size) return;
+    const subscriptions = await database()
+      .select()
+      .from(pushSubscription)
+      .where(inArray(pushSubscription.userId, [...printerNameByUserId.keys()]));
+    const results = await Promise.allSettled(
+      subscriptions.map(async (subscription) => {
+        const notification = {
+          title: `${slip.senderName} sent you ${slip.what}`,
+          body: `Printing on ${printerNameByUserId.get(subscription.userId)}.`,
+          url: `/groups/${slip.groupId}`,
+        };
+        try {
+          await sendNotification(
+            { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
+            JSON.stringify(notification),
+            { TTL: 24 * 60 * 60, vapidDetails: { subject: pushContact, ...keys } },
+          );
+        } catch (error) {
+          // The push service says this browser no longer takes notifications, so stop sending to it.
+          if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410))
+            await deletePushSubscription(subscription.userId, subscription.endpoint);
+          else throw error;
+        }
+      }),
+    );
+    const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+    if (failures.length) throw new AggregateError(failures, `${failures.length} of ${results.length} notifications could not be sent.`);
+  });
+}

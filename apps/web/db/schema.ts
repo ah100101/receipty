@@ -752,3 +752,19 @@ export const keepsakeShot = pgTable(
   ],
 );
 
+
+/**
+ * A browser or installed app where a person turned on notifications. Their push service's address
+ * and keys come from the browser, and are deleted when the push service says the address is gone.
+ */
+export const pushSubscription = pgTable(
+  "push_subscription",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    userId: householdUserReference(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("push_subscription_user").on(table.userId)],
+);

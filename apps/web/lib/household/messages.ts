@@ -22,6 +22,7 @@ import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup, type GroupWithPrinters } from "./groups";
 import type { MessageAudience } from "./message-audience";
 import { maximumMessageCharacters, type replyWindowHours } from "./message-limits";
+import { notifySlipRecipients } from "./push-notifications";
 import { replyElements, replyWindowOpen } from "./replies";
 
 // Messages. A person sends words to a group, to some of its printers, or to one person in it.
@@ -143,6 +144,8 @@ export async function sendMessage(
     if (!(error instanceof PrintDocumentRenderError)) throw error;
     return { outcome: "refused", reason: error.message };
   }
+  // A retried send finds its message already saved, and neither prints nor notifies again.
+  let newlySent = false;
   await database().transaction(async (transaction) => {
     const saved = await transaction
       .insert(message)
@@ -171,7 +174,17 @@ export async function sendMessage(
         messageId,
       })),
     );
+    newlySent = true;
   });
+  if (newlySent)
+    notifySlipRecipients({
+      senderUserId: actor.userId,
+      senderName: actor.name,
+      groupId,
+      printerIds: destinations.map((printer) => printer.id),
+      addressedToUserId: addressedTo?.userId ?? null,
+      what: photo ? "a photo" : "a slip",
+    });
   return { outcome: "sent" };
 }
 
