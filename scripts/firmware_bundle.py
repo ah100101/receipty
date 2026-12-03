@@ -4,7 +4,7 @@ import json
 import struct
 from pathlib import Path
 
-SHIPPED = Path(__file__).resolve().parents[1] / "firmware/releases/v0.2"
+SHIPPED = Path(__file__).resolve().parents[1] / "firmware/releases/v0.3"
 FLASH_FILES = {
     0x0000: "bootloader.bin",
     0x8000: "partitions.bin",
@@ -39,4 +39,4 @@ def read_bundle(directory):
     for address, limit in [(0, 0x8000), (0x8000, 0x1000), (0xE000, 0x2000), (0x10000, expected["app0"][1])]:
         if images[address].stat().st_size > limit:
             raise ValueError(f"Firmware image at {address:#x} exceeds its region")
-    return images, partitions["provision"]
+    return images, {name: partitions[name] for name in ("nvs", "provision")}

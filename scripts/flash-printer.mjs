@@ -62,8 +62,9 @@ function vercelApi(path, { method = "GET", body } = {}) {
  * Calls the deployment through `vercel curl`, which signs in as you to pass Vercel's login while
  * the deployment is protected. The enrollment key goes to curl on stdin, never on a command line.
  */
-function callDeployment(origin, path, { method = "GET", enrollmentKey }) {
-  const result = vercel(["curl", origin + path, "--", "-sS", "-X", method, "-H", "@-", "-w", "\n%{http_code}"], {
+function callDeployment(origin, path, { method = "GET", enrollmentKey, requestBody }) {
+  const json = requestBody ? ["-H", "content-type: application/json", "--data", JSON.stringify(requestBody)] : [];
+  const result = vercel(["curl", origin + path, "--", "-sS", "-X", method, "-H", "@-", ...json, "-w", "\n%{http_code}"], {
     input: "authorization: Bearer " + enrollmentKey + "\n",
   });
   if (result.status !== 0) fail(`Could not reach ${origin}: ${lastLine(result)}`, "Check your connection and `pnpm exec vercel whoami`.");
@@ -167,16 +168,21 @@ async function main() {
   const ticker = setInterval(() => note("… still deploying (" + elapsed(redeployStart) + ")"), 30000);
   const redeployed = await new Promise((resolve) => {
     const child = spawn("vercel", ["redeploy", deployment.url, "--environment", environment], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
     let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stdout.on("data", (chunk) => ((stdout += chunk), (output += chunk)));
     child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("exit", (code) => resolve({ code, output }));
+    child.on("exit", (code) => resolve({ code, stdout, output }));
   });
   clearInterval(ticker);
   if (redeployed.code !== 0) fail("The redeploy failed: " + redeployed.output.trim().split("\n").at(-1), "Open the deployment in Vercel to read its build log, then run this again.");
+  // Registration talks to the new deployment itself. Right after a redeploy, a request to the domain can still
+  // reach the previous deployment, which has the old key.
+  const newDeployment = redeployed.stdout.match(/https:\/\/[a-z0-9.-]+\.vercel\.app/g)?.at(-1);
+  if (!newDeployment) fail("The redeploy did not print the new deployment's address.", "Update the Vercel CLI with `pnpm install`, then run this again.");
   const keyCheckStart = Date.now();
   for (;;) {
-    const { status } = callDeployment(origin, "/api/printer-enrollments/" + randomUUID(), { enrollmentKey });
+    const { status } = callDeployment(newDeployment, "/api/printer-enrollments/" + randomUUID(), { enrollmentKey });
     if (status === 404) break;
     if (status === 503 && Date.now() - keyCheckStart > 120000)
       fail(`${origin} does not see ${keyName}.`, "Check the variable in the project's settings, then run this again.");
@@ -201,18 +207,27 @@ async function main() {
   try {
     for (;;) {
       stage("Registering this board with " + new URL(origin).host, "Receipty gives the board a one-time grant. The board uses it once to register its own key, which never leaves the board.");
-      const registered = callDeployment(origin, "/api/printer-enrollments", { method: "POST", enrollmentKey });
+      // The chip ID lets the service retire this board's earlier registration once the board comes online.
+      const chipRead = run("uv", ["run", "scripts/flash.py", "--print-chip-id"]);
+      const chipId = chipRead?.stdout.match(/^Chip ID ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})$/m)?.[1];
+      if (!chipId) fail("Could not read the board: " + (chipRead ? lastLine(chipRead) : "uv is missing"), "Plug the board in by USB-C to its UART port, connect only one board, then run this again.");
+      done(`Found the board ${chipId}`);
+      const registered = callDeployment(newDeployment, "/api/printer-enrollments", { method: "POST", enrollmentKey, requestBody: { chipId } });
       if (registered.status !== 200 || !registered.body?.deviceId)
         fail(`Registration answered ${registered.status}: ${registered.body?.error ?? "no details"}`, "Run this again. If it keeps failing, check the deployment's function logs in Vercel.");
       const { deviceId, grant, grantExpiresAt } = registered.body;
       done(`Board ${deviceId.slice(0, 8)} registered. Its grant works once, until ${new Date(grantExpiresAt).toLocaleTimeString()}.`);
 
-      stage("Installing the firmware", "The installer writes the firmware, the service address, the grant and the Wi-Fi setup slip onto the board.");
+      stage("Installing the firmware", "The installer erases what the board saved before, then writes the firmware, the service address, the grant and the Wi-Fi setup slip.");
       const root = await rootCertificate(new URL(origin).host);
       const rootPath = join(rootCertificateDirectory, "root.pem");
       writeFileSync(rootPath, root.toString());
       note(`The board will trust ${root.subject.split("\n").find((line) => line.startsWith("CN="))?.slice(3) ?? "the service's root certificate"} for ${new URL(origin).host}.`);
-      const installerArgs = protectedTarget ? ["--test-flash", origin, "--ca-pem", rootPath] : ["--service-url", origin, "--ca-pem", rootPath];
+      const installerArgs = [
+        ...(protectedTarget ? ["--test-flash", origin] : ["--service-url", origin]),
+        "--ca-pem", rootPath,
+        "--expect-chip-id", chipId,
+      ];
       await runInstaller(installerArgs, {
         RECEIPTY_PRINTER_ENROLLMENT: JSON.stringify({ deviceId, grant }),
         ...(bypassSecret ? { RECEIPTY_BENCH_BYPASS_SECRET: bypassSecret } : {}),
@@ -226,11 +241,11 @@ async function main() {
       const waitStart = Date.now();
       let lastReminder = waitStart;
       for (;;) {
-        const { status, body } = callDeployment(origin, "/api/printer-enrollments/" + deviceId, { enrollmentKey });
+        const { status, body } = callDeployment(newDeployment, "/api/printer-enrollments/" + deviceId, { enrollmentKey });
         if (status === 200 && body?.enrolled) break;
         if (status !== 200) fail(`Checking the board answered ${status}.`, "Run this again to register the board afresh.");
         if (Date.now() > new Date(grantExpiresAt).getTime())
-          fail("The board did not register before its grant expired.", "Run this again to register it afresh. Hold BOOT for 5 seconds first if it already joined Wi-Fi.");
+          fail("The board did not register before its grant expired.", "Run this again to register it afresh.");
         if (Date.now() - lastReminder > 60000) {
           note(`… waiting for the board (${elapsed(waitStart)}). Is the printer on, and did it print the Wi-Fi slip?`);
           lastReminder = Date.now();
@@ -239,7 +254,7 @@ async function main() {
       }
       done(`Board ${deviceId.slice(0, 8)} is online and registered.`);
       note("The printer now prints Make this printer yours. Scan it and create a passkey to claim the printer.");
-      note("Giving it away? Hold BOOT for 5 seconds so it forgets your Wi-Fi. The new owner starts from the Wi-Fi slip.");
+      note("To start over, or to give it away, hold BOOT for 30 seconds. It forgets your Wi-Fi and your household, and prints the Wi-Fi slip.");
 
       const prompt = createInterface({ input: process.stdin, output: process.stdout });
       const again = (await prompt.question("\nAdd another printer with the same key? [y/N] ")).trim().toLowerCase();

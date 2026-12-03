@@ -188,18 +188,13 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
     Preferences household;
     if (!household.begin("receipty", false)) return ESP_FAIL;
     bool claimDue = household.getUChar("claim_due", 0) != 0;
-    // Kept until the service confirms it, so a reset asked for offline still happens.
+    // Set by a 30-second hold before the restart, and kept until the service confirms it.
     bool ownerResetDue = household.getUChar("owner_reset", 0) != 0;
     String token;
     bool reachable = false;
     uint32_t retryDelay = 1000;
     for (;;) {
-        applyRequestedWifiReset();
-        if (takeOwnershipResetRequest()) {
-            if (!household.putUChar("owner_reset", 1)) return ESP_FAIL;
-            ownerResetDue = true;
-            Serial.println("Ownership reset requested.");
-        }
+        applyRequestedReset();
         if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
         if (reachable && printerReady() && (token.length() || openSession(key, storage, publicKey, token))) {
             if (ownerResetDue) {
@@ -225,7 +220,7 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
             if (status == 204) retryDelay = 5000;
         }
         for (uint32_t elapsed = 0; elapsed < retryDelay; elapsed += 100) {
-            applyRequestedWifiReset();
+            applyRequestedReset();
             delay(100);
         }
         if (token.isEmpty() && retryDelay < 30000) retryDelay = std::min<uint32_t>(retryDelay * 2, 30000);

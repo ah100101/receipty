@@ -73,7 +73,7 @@ From the repository root with Python package manager `uv` installed, run:
 uv run scripts/flash.py
 ```
 
-Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.2 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. On Receipty's layout, a reflash retains the previously saved household network.
+Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.3 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. Every install also erases what the board saved for its household, including the home Wi-Fi, so a reinstalled board always starts from its Wi-Fi setup slip.
 
 The firmware application is shared across devices. The installer reads the chip MAC, generates the setup password and pre-renders the matching paper instructions. Each board gets its own provisioning data. A Wi-Fi reset removes the saved home network and preserves that provisioning data.
 
@@ -83,7 +83,7 @@ The firmware application is shared across devices. The installer reads the chip 
 2. Scan the QR with the phone camera and join the printed network. If the form does not open automatically, stay on that network and open `http://192.168.4.1`. The slip includes the setup network name and password for manual entry.
 3. Enter the home Wi-Fi name and password. After a wrong password, wait about 25 seconds for the form to return, then try again. On success, the board saves the network and prints **Connected to Wi-Fi** locally.
 4. Power-cycle the board. With home Wi-Fi available it reconnects quietly.
-5. To start over, hold **BOOT** for at least five seconds **while the board is running**, then release. The board forgets the household Wi-Fi, restarts and prints its setup slip again. Repeat from step 2. A short press leaves the network in place.
+5. **While the board is running**, hold **BOOT**, then release. After **5 seconds**, the board forgets the home Wi-Fi and keeps its household: use this for a new router or password. After **30 seconds**, it starts over: it forgets the Wi-Fi and its household, and a new claim slip prints once it is back online. Either way it restarts and prints its setup slip. Repeat from step 2. A short press does nothing.
 
 ## Deploy your own
 

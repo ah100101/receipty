@@ -123,7 +123,7 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
     });
     if (result != ESP_OK) return result;
     if (newlyConnected) {
-        static const uint8_t confirmation[] = "\x1b@RECEIPTY\nConnected to Wi-Fi.\n\nTo change Wi-Fi: while powered on, hold BOOT\nfor 5 seconds, then release.\n\n\n\n\n\x1dV\x00";
+        static const uint8_t confirmation[] = "\x1b@RECEIPTY\nConnected to Wi-Fi.\n\nWhile it is on, hold BOOT, then release:\n5 seconds to change Wi-Fi\n30 seconds to start over\n\n\n\n\n\x1dV\x00";
         result = streamReceipt(printer, endpoint, sizeof(confirmation) - 1,
             [](uint8_t *destination, size_t offset, size_t length) {
                 memcpy(destination, confirmation + offset, length);
@@ -139,7 +139,7 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
     Serial.println("Wi-Fi connected. Synchronizing clock for TLS.");
     configTime(0, 0, "time.apple.com", "pool.ntp.org");
     while (time(nullptr) < 1700000000) {
-        applyRequestedWifiReset();
+        applyRequestedReset();
         delay(250);
     }
     return runDeviceAuth([] { return updatePrinterConnection(0); }, [](Stream &body, size_t length) {
@@ -219,7 +219,7 @@ void setup() {
     Serial.begin(115200);
 #ifdef PROVISIONED_DEVICE
     loadDeviceConfig();
-    startWifiResetButton();
+    startResetButton();
 #endif
     usb_host_config_t hostConfig = {};
     hostConfig.intr_flags = ESP_INTR_FLAG_LEVEL1;
@@ -234,7 +234,7 @@ void setup() {
     Serial.println("USB host ready; waiting for printer.");
     while (!updatePrinterConnection(pdMS_TO_TICKS(5000))) {
 #ifdef PROVISIONED_DEVICE
-        applyRequestedWifiReset();
+        applyRequestedReset();
 #endif
     }
     esp_err_t result = sendTestReceipt(activePrinter, printerEndpoint);
@@ -244,7 +244,7 @@ void setup() {
 
 void loop() {
 #ifdef PROVISIONED_DEVICE
-    applyRequestedWifiReset();
+    applyRequestedReset();
 #endif
     delay(100);
 }

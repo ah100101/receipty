@@ -1,7 +1,8 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { deviceRegistration } from "@/db/schema";
-import { database } from "@/lib/database";
+import { database, type DatabaseTransaction } from "@/lib/database";
+import { closeOwnershipPeriods } from "@/lib/household/ownership";
 import { randomSecret, secretHash } from "@/lib/secrets";
 
 // `pnpm flash-printer` admits a new board with the deployment's printer enrollment key. The key
@@ -21,13 +22,16 @@ export function hasPrinterEnrollmentKey(request: Request): boolean | null {
   return timingSafeEqual(given, wanted);
 }
 
+/** A chip ID as the installer reads it from the board, such as `5C:94:05:25:62:1A`. */
+export const chipIdPattern = /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/;
+
 /** Registers a new board and returns its one-time grant, which the installer writes onto the board. */
-export async function registerBoard() {
+export async function registerBoard(chipId: string) {
   const deviceId = randomUUID();
   const grant = randomSecret();
   const [registration] = await database()
     .insert(deviceRegistration)
-    .values({ deviceId, grantHash: secretHash(grant), grantExpiresAt: grantLifetime })
+    .values({ deviceId, grantHash: secretHash(grant), grantExpiresAt: grantLifetime, chipIdHash: secretHash(chipId) })
     .returning({ grantExpiresAt: deviceRegistration.grantExpiresAt });
   return { deviceId, grant, grantExpiresAt: registration.grantExpiresAt };
 }
@@ -40,4 +44,29 @@ export async function boardEnrolled(deviceId: string): Promise<boolean | null> {
     .where(eq(deviceRegistration.deviceId, deviceId));
   if (!registration || registration.revokedAt) return null;
   return registration.publicKey !== null;
+}
+
+/**
+ * Once a reinstalled board enrolls, its earlier registrations can never sign in again: the install erased
+ * their keys. Revokes them and closes their ownership periods, so the board's old printer leaves its
+ * household instead of staying there offline.
+ */
+export async function retireEarlierRegistrations(transaction: DatabaseTransaction, deviceId: string) {
+  const [current] = await transaction
+    .select({ chipIdHash: deviceRegistration.chipIdHash })
+    .from(deviceRegistration)
+    .where(eq(deviceRegistration.deviceId, deviceId));
+  if (!current?.chipIdHash) return;
+  const retired = await transaction
+    .update(deviceRegistration)
+    .set({ revokedAt: sql`now()`, grantHash: null, challenge: null, sessionHash: null })
+    .where(
+      and(
+        eq(deviceRegistration.chipIdHash, current.chipIdHash),
+        ne(deviceRegistration.deviceId, deviceId),
+        isNull(deviceRegistration.revokedAt),
+      ),
+    )
+    .returning({ deviceId: deviceRegistration.deviceId });
+  await closeOwnershipPeriods(transaction, retired.map((registration) => registration.deviceId));
 }

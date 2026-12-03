@@ -116,7 +116,7 @@ export function ClaimForm({
           throw new Error(
             invitation
               ? "This invite has expired or was already used. Ask someone at the printer to print a new one."
-              : "This claim slip has expired or was already used. Hold the button on the printer’s board for 30 seconds to print a new one.",
+              : "This claim slip has expired or was already used. To start the printer over, hold the button on its board for 30 seconds, then follow the slips it prints.",
           );
         })
       }

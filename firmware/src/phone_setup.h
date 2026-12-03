@@ -5,8 +5,7 @@
 esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_err_t()> &printWelcome);
 
 #ifdef PROVISIONED_DEVICE
-void startWifiResetButton();
-void applyRequestedWifiReset();
-// True once after BOOT was held for 30 seconds: the printer goes to a new household.
-bool takeOwnershipResetRequest();
+void startResetButton();
+// Applies a BOOT hold, if one happened: it clears the home Wi-Fi and restarts the board.
+void applyRequestedReset();
 #endif

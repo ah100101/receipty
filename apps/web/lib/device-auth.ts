@@ -4,6 +4,7 @@ import { deviceRegistration as registration } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import { isUuid } from "@/lib/household/store";
+import { retireEarlierRegistrations } from "@/lib/printer-enrollment";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
 
@@ -48,14 +49,19 @@ export async function enroll(request: Request) {
   if (!body || !hasRandomSecretShape(body.grant) ||
       typeof body.publicKey !== "string" ||
       !validProof(body.publicKey, body.signature, "enroll", body.deviceId, body.grant)) return denied();
-  const db = database();
+  const { deviceId, publicKey, grant } = body;
   try {
-    const updated = await db.update(registration)
-      .set({ publicKey: body.publicKey, grantHash: null })
-      .where(and(eq(registration.deviceId, body.deviceId), eq(registration.grantHash, secretHash(body.grant)),
-        gt(registration.grantExpiresAt, sql`now()`), isNull(registration.revokedAt)))
-      .returning({ deviceId: registration.deviceId });
-    return updated.length ? new Response(null, { status: 204 }) : denied();
+    const enrolled = await database().transaction(async (transaction) => {
+      const updated = await transaction.update(registration)
+        .set({ publicKey, grantHash: null })
+        .where(and(eq(registration.deviceId, deviceId), eq(registration.grantHash, secretHash(grant)),
+          gt(registration.grantExpiresAt, sql`now()`), isNull(registration.revokedAt)))
+        .returning({ deviceId: registration.deviceId });
+      if (!updated.length) return false;
+      await retireEarlierRegistrations(transaction, deviceId);
+      return true;
+    });
+    return enrolled ? new Response(null, { status: 204 }) : denied();
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;
     if (cause instanceof Error && "code" in cause && cause.code === "23505") return denied();

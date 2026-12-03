@@ -38,7 +38,10 @@ export const deviceRegistration = pgTable("device_registration", {
   revokedAt: instant("revoked_at"),
   // When the board last asked for paper, written at most once a minute. Three minutes without one reads as offline.
   lastSeenAt: instant("last_seen_at"),
-});
+  // A hash of the board's chip ID, from the installer. Each install is a new registration, so a board that
+  // comes online retires its earlier ones. Empty for boards installed before chip IDs were recorded.
+  chipIdHash: text("chip_id_hash"),
+}, (table) => [index("device_registration_chip").on(table.chipIdHash)]);
 
 export const householdUser = pgTable("household_user", {
   id: text("id").primaryKey(),

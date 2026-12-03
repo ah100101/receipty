@@ -1,13 +1,13 @@
 # Receipty workflows
 
-Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.2/` contains the shared binaries. No per-device provisioning image is shipped.
+Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.3/` contains the shared binaries. No per-device provisioning image is shipped.
 
 ## Repository layout
 
 ```text
 apps/web/app/             Next.js App Router UI and API routes
 firmware/src/             ESP32 application source
-firmware/releases/v0.2/   bootloader, partition table, OTA selection, app and SHA-256 manifest
+firmware/releases/v0.3/   bootloader, partition table, OTA selection, app and SHA-256 manifest
 scripts/flash.py          verify, provision and install a bundle
 scripts/build_firmware.py compile and package a new bundle
 docs/                     operating instructions and bench evidence
@@ -28,7 +28,7 @@ Device auth handlers live under `apps/web/app/api/device/`. The prebuilt firmwar
 1. Clone the repository from its Git remote, enter `receipty`, and run `uv run scripts/flash.py --verify-only`. This checks SHA-256, required images, partition layout and flash bounds without touching USB. For a local clone, use `git clone /path/to/receipty receipty-clean` and enter that directory.
 2. Back up anything you want to keep on the board before installation. Connect the supported 8 MB ESP32-S3 by UART. Run `uv run scripts/flash.py`. If several serial devices are available, use `uv run scripts/flash.py --port PORT` with the board's port, such as `COM4` or `/dev/cu.usbmodem…`. Provisioning uses the actual board MAC.
 3. Connect the powered receipt printer to OTG and power the board. Follow the printed slip. Check that the setup page accepts Wi-Fi and the local confirmation receipt prints. A connected print service is optional.
-4. For an ordinary reinstall, use the same flash command. It regenerates the setup-slip password. On the Receipty layout the home Wi-Fi survives. To repeat onboarding, hold BOOT on the running board for five seconds and release.
+4. For a reinstall, use the same flash command. It regenerates the setup-slip password and erases the saved home Wi-Fi, so onboarding repeats from the setup slip.
 5. For a service-enabled install, run `pnpm flash-printer` instead. It registers the board with your deployment, installs this same bundle and waits until the board is online. [Add a printer](../README.md#add-a-printer)
 
 A developer who already uses the pnpm workspace can run `pnpm flash` with the same arguments. Firmware users can skip the web dependencies entirely.
@@ -67,7 +67,7 @@ Open http://localhost:3000 for the welcome page and http://localhost:3000/dev/pr
 
 For a two-person test on one Mac, use a second browser profile, which keeps its own passkeys. Print a member invitation from the printer's Settings, then open the link under that slip in the second profile.
 
-To hand a printer to a new household, hold its button for 30 seconds while the board is online. The current household loses the printer and everything that came with it, and a new claim slip prints. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**. The 30-second hold is in the checked-in v0.2 firmware.
+To start a printer over, or hand it to a new household, hold its button for 30 seconds while the board is running. The board forgets its Wi-Fi and prints the setup slip. Once it is back online, the current household loses the printer and everything that came with it, and a new claim slip prints. Reinstalling with `pnpm flash-printer` ends the same way, and the board's earlier printer leaves its household when the board comes back online. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**.
 
 A signed-in member can choose **Print invitation** from the printer console. Each slip admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 
@@ -274,6 +274,6 @@ To test a lost acknowledgment, start the relay with `cd apps/web && node scripts
 | Build your modified source | `uv run scripts/build_firmware.py --output dist/my-firmware` |
 | Validate a custom build | `uv run scripts/flash.py --bundle dist/my-firmware --verify-only` |
 | Install the custom build | `uv run scripts/flash.py --bundle dist/my-firmware --port PORT`. Add service arguments for a connected device. |
-| Prepare the next maintainer release | Bump the integer OTA release in `env:receipty-s3`, then build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.2`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and record the test evidence before tagging. |
+| Prepare the next maintainer release | Build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.4`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and record the test evidence before tagging. |
 
 Keep custom build output in ignored `dist/`. The packaging command requires a new output directory so an accidental rebuild cannot replace a tested release. SHA-256 detects missing or changed release files relative to the checked-in manifest. Release authenticity relies on obtaining the repository from a trusted source.
