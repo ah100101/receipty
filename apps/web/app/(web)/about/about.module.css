@@ -106,16 +106,16 @@
   transform: rotate(1.2deg);
 }
 
-/* A photo booth strip's shots, drawn as the printer's dither. */
 .photo {
   display: block;
-  height: 34px;
-  background: repeating-linear-gradient(90deg, var(--ink-muted) 0 2px, var(--rule) 2px 4px);
+  width: 100%;
+  height: auto;
+  filter: grayscale(1) contrast(1.15);
 }
 
-.photo + .photo {
-  margin-top: 6px;
-  background: repeating-linear-gradient(0deg, var(--ink-muted) 0 2px, var(--rule) 2px 4px);
+.photoCaption {
+  margin-top: 8px;
+  text-align: center;
 }
 
 .open {
@@ -132,14 +132,8 @@
   color: var(--paper-deep);
 }
 
-.openActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.github,
-.signIn {
+.github {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -147,24 +141,12 @@
   padding-inline: 18px;
   border-radius: var(--radius-pill);
   font-weight: 600;
-}
-
-.github {
   border: 1px solid var(--slip);
   color: var(--slip);
 }
 
 .github:hover {
   background: color-mix(in srgb, var(--ink) 85%, var(--white));
-}
-
-.signIn {
-  background: var(--slip);
-  color: var(--ink);
-}
-
-.signIn:hover {
-  background: var(--paper-deep);
 }
 
 @media (max-width: 46rem) {

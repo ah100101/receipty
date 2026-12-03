@@ -6,11 +6,14 @@
   width: min(100%, 460px);
   margin-inline: auto;
 }
+/* The viewfinder's row is never taller than the booth is wide, so the style choices and the shutter
+   sit against the square frame, and the group is centred in the space below the header. */
 .booth {
   flex: 1;
   min-height: min-content;
   display: grid;
-  grid-template-rows: auto minmax(202px, 1fr) auto auto;
+  grid-template-rows: auto minmax(202px, min(100cqw, 460px)) auto auto;
+  align-content: center;
   gap: 0;
   max-height: 740px;
 }
@@ -200,6 +203,8 @@
 :global(.content):has(> .booth) {
   --page-width: 524px;
   padding-block: 16px max(16px, env(safe-area-inset-bottom));
+  /* The booth's rows measure against this width. */
+  container-type: inline-size;
 }
 @media (min-width: 761px) {
   .booth {
