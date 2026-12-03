@@ -1,19 +1,17 @@
 import { Suspense } from "react";
-import { DigestScreen } from "@/components/household/reply-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { DigestSkeleton } from "@/components/household/skeletons";
+import { DigestContent } from "@/components/household/reply-screens";
 
 export const metadata = { title: "Reply digest" };
 
-type Route = PageProps<"/digest/[messageId]">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/digest/[messageId]">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Reply digest" />
+      <Suspense fallback={<DigestSkeleton />}>
+        <DigestContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <DigestScreen messageId={(await params).messageId} />;
 }

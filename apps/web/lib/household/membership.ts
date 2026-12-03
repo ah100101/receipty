@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { printerMember as membership, printerOwnership as period } from "@/db/schema";
+import { householdUser as user, printerMember as membership, printerOwnership as period } from "@/db/schema";
 import { database } from "@/lib/database";
 
 /** The printers a person belongs to now. Pass a printer to ask about that one only. */
@@ -16,4 +16,16 @@ export function memberPrinters(userId: string, periodId?: string) {
       ),
     )
     .orderBy(period.name, period.id);
+}
+
+/** The people at one of the person's printers, by name. Null when they are not at it. */
+export async function listPrinterMembers(actor: { userId: string }, periodId: string) {
+  const members = await database()
+    .select({ id: user.id, name: user.name, photoMediaId: user.image })
+    .from(membership)
+    .innerJoin(period, and(eq(period.id, membership.periodId), isNull(period.closedAt)))
+    .innerJoin(user, eq(user.id, membership.userId))
+    .where(eq(membership.periodId, periodId))
+    .orderBy(user.name);
+  return members.some((member) => member.id === actor.userId) ? members : null;
 }

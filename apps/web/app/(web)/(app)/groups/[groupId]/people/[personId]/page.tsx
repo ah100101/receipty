@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { GroupPersonScreen } from "@/components/household/group-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { Workspace } from "@/components/household/page-frame";
+import { FeedSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Slips with one person" };
 
@@ -8,13 +9,14 @@ type Route = PageProps<"/groups/[groupId]/people/[personId]">;
 
 export default function Page(route: Route) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content {...route} />
-    </Suspense>
+    <Workspace>
+      <Suspense fallback={<FeedSkeleton of="person" />}>
+        <Content {...route} />
+      </Suspense>
+    </Workspace>
   );
 }
 
 async function Content({ params, searchParams }: Route) {
-  const { groupId, personId } = await params;
-  return <GroupPersonScreen groupId={groupId} personId={personId} before={(await searchParams).before} />;
+  return <GroupPersonScreen address={params} before={(await searchParams).before} />;
 }

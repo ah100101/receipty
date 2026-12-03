@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Aperture, Camera, Flame, Heart, SwitchCamera, Zap } from "lucide-react";
+import { Aperture, Camera, Flame, Heart, LoaderCircle, SwitchCamera, Zap } from "lucide-react";
 import { drawSquarePhoto, startMotion, type BoothFrame } from "@/lib/booth/film";
 import type { startLiveProps } from "@/lib/booth/live-props";
 import styles from "./booth.module.css";
@@ -86,7 +86,7 @@ export function BoothViewfinder({
       release();
       const id = request.current;
       try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access needs HTTPS.");
+        if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("No camera API", "NotSupportedError");
         const next = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: direction },
@@ -129,10 +129,14 @@ export function BoothViewfinder({
               (others.find((device) => facingLabel.test(device.label)) ?? others[0])?.deviceId,
             );
           }
-        } catch {
+        } catch (reason) {
+          // A browser that will not list its cameras has no Switch camera button.
+          if (!(reason instanceof DOMException)) throw reason;
           if (id === request.current) setOtherCamera(undefined);
         }
       } catch (reason) {
+        // The camera refuses with a DOMException. Anything else is a fault in this code.
+        if (!(reason instanceof DOMException)) throw reason;
         if (id !== request.current) return;
         release();
         setCamera("failed");
@@ -299,7 +303,9 @@ export function BoothViewfinder({
               setSilly(true);
               setError("");
             }}
+            aria-busy={loadingProps || undefined}
           >
+            {loadingProps && <LoaderCircle className="pending-spinner" aria-hidden="true" />}
             Silly <span aria-hidden="true">✳</span>
           </button>
         </fieldset>
@@ -435,9 +441,7 @@ export function BoothViewfinder({
           ? error
           : !hasPrinters
             ? "Choose a printer in print settings."
-            : loadingProps
-              ? "Fitting your props…"
-              : budgetUsed
+            : budgetUsed
                 ? "Caption allowance used. Photos only."
                 : camera === "sample"
                   ? "Sample strip"

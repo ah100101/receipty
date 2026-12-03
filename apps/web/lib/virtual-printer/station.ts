@@ -1,7 +1,10 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
+import { openOwnershipPeriod } from "@/lib/household/ownership";
 import { ownDeploymentHeaders, serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { downloadLikeBoard } from "./download";
@@ -83,14 +86,18 @@ export async function queueFixture(printer: VirtualPrinter, fixture: "bands" | "
     ? Buffer.from("\x1b@RECEIPTY\nHosted queue test\nReceipt 4B444877\n\n\n\n\n\x1dV\x00", "ascii")
     : await readFile(file);
   const secondsUntilExpiry = fixture === "expiring" ? 60 : 7 * 24 * 60 * 60;
-  await database().$client.begin(async (transaction) => {
+  await database().transaction(async (transaction) => {
+    const [current] = await transaction
+      .select({ id: printerOwnership.id })
+      .from(printerOwnership)
+      .where(and(eq(printerOwnership.deviceId, deviceId), isNull(printerOwnership.closedAt)));
     // A printer that has not asked for its claim slip yet has no ownership period.
-    await transaction`insert into printer_ownership (device_id, name)
-      select ${deviceId}, ${"Printer " + deviceId.slice(0, 4).toUpperCase()}
-      where not exists (select 1 from printer_ownership where device_id = ${deviceId} and closed_at is null)`;
-    await transaction`insert into print_job (ownership_period_id, escpos_bytes, expires_at)
-      select id, ${bytes}, now() + make_interval(secs => ${secondsUntilExpiry})
-      from printer_ownership where device_id = ${deviceId} and closed_at is null`;
+    const ownership = current ?? (await openOwnershipPeriod(transaction, deviceId));
+    await transaction.insert(printJob).values({
+      ownershipPeriodId: ownership.id,
+      escposBytes: bytes,
+      expiresAt: sql`now() + make_interval(secs => ${secondsUntilExpiry})`,
+    });
   });
   return "Queued";
 }

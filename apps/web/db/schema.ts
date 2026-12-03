@@ -16,6 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { printerColors, printerIcons } from "../lib/household/printer-identity.ts";
 import type { PrintDocument } from "../lib/print/document.ts";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -35,6 +36,8 @@ export const deviceRegistration = pgTable("device_registration", {
   sessionHash: text("session_hash").unique("device_registration_session_hash_key"),
   sessionExpiresAt: instant("session_expires_at"),
   revokedAt: instant("revoked_at"),
+  // When the board last asked for paper, written at most once a minute. Three minutes without one reads as offline.
+  lastSeenAt: instant("last_seen_at"),
 });
 
 export const householdUser = pgTable("household_user", {
@@ -42,6 +45,7 @@ export const householdUser = pgTable("household_user", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  // The person's profile photo: the ID of their `profile` media. Only the save-profile action writes it.
   image: text("image"),
   admittedAt: instant("admitted_at"),
   ...timestamps(),
@@ -286,14 +290,17 @@ export const printerOwnership = pgTable(
     name: text("name").notNull(),
     closedAt: instant("closed_at"),
     firstMember: text("first_member").references(() => householdUser.id),
-    icon: text("icon").default("pip").notNull(),
-    color: text("color").default("blue").notNull(),
+    // The enums type these columns in TypeScript only. The database stores any text, so reads check the value.
+    icon: text("icon", { enum: printerIcons }).default("pip").notNull(),
+    color: text("color", { enum: printerColors }).default("blue").notNull(),
     // How the built-in agent speaks as this printer. Empty leaves its default voice.
     voice: text("voice").default("").notNull(),
     // A daily range, in the printer's own time zone, during which slips wait. An end before the start is the next day.
     quietStart: time("quiet_start"),
     quietEnd: time("quiet_end"),
     timeZone: text("time_zone"),
+    // Set in the transaction that queues the welcome slip, so it prints once.
+    welcomeQueuedAt: instant("welcome_queued_at"),
   },
   (table) => [
     uniqueIndex("printer_current_period")
@@ -315,7 +322,11 @@ export const printerMember = pgTable(
       .references(() => printerOwnership.id),
     userId: householdUserReference(),
   },
-  (table) => [primaryKey({ columns: [table.periodId, table.userId] })],
+  (table) => [
+    primaryKey({ columns: [table.periodId, table.userId] }),
+    // A person's printers, where almost every check of who may do what starts.
+    index("printer_member_user").on(table.userId),
+  ],
 );
 
 /**
@@ -381,6 +392,8 @@ export const printJob = pgTable(
   },
   (table) => [
     index("print_job_delivery_order").on(table.ownershipPeriodId, table.state, table.createdAt),
+    // A printer's latest jobs, newest first, for its console.
+    index("print_job_printer_history").on(table.ownershipPeriodId, table.createdAt),
     index("print_job_message").on(table.messageId),
     index("print_job_keepsake").on(table.keepsakeId),
     uniqueIndex("print_job_lease_token").on(table.leaseTokenHash),
@@ -456,10 +469,17 @@ export const aiUsageEvent = pgTable(
 );
 
 /** A set of printers whose people send each other slips. Printers join a group, and people take part through their printers. */
-export const printerGroup = pgTable("printer_group", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  name: text("name").notNull(),
-});
+export const printerGroup = pgTable(
+  "printer_group",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    // The group's photo, a `group` media kept until it is replaced. Without one, the group shows its printers' colours.
+    imageMediaId: uuid("image_media_id").references((): AnyPgColumn => media.id, { onDelete: "set null" }),
+  },
+  // Who may see a photo looks it up by its media ID.
+  (table) => [index("printer_group_image").on(table.imageMediaId)],
+);
 
 /** A printer's membership of a group, for one household's ownership of it. A transferred printer drops out. */
 export const groupPrinter = pgTable(
@@ -471,8 +491,14 @@ export const groupPrinter = pgTable(
     ownershipPeriodId: uuid("ownership_period_id")
       .notNull()
       .references(() => printerOwnership.id),
+    // For the feed's "pip joined Friday Friends". Rows from before this column have none and show no line.
+    joinedAt: instant("joined_at"),
   },
-  (table) => [primaryKey({ columns: [table.groupId, table.ownershipPeriodId] })],
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.ownershipPeriodId] }),
+    // A printer's groups.
+    index("group_printer_printer").on(table.ownershipPeriodId),
+  ],
 );
 
 /** A printed, reusable invitation. Until it expires, anyone holding it can add one of their printers to the group. */
@@ -496,17 +522,19 @@ export const media = pgTable(
     ownerUserId: text("owner_user_id")
       .notNull()
       .references(() => householdUser.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["photo", "clip"] }).notNull(),
+    // A `profile` or `group` photo is a person's or a group's picture rather than something taken to send.
+    kind: text("kind", { enum: ["photo", "clip", "profile", "group"] }).notNull(),
     // A clip is the moment around a photo. Whoever may see the photo may see its clip.
     clipOfMediaId: uuid("clip_of_media_id").references((): AnyPgColumn => media.id),
     contentType: text("content_type").notNull(),
     byteSize: integer("byte_size").notNull(),
     createdAt: instant("created_at").defaultNow().notNull(),
-    expiresAt: instant("expires_at").notNull(),
+    // Null for a profile or group photo in use, which is kept until it is replaced.
+    expiresAt: instant("expires_at"),
   },
   (table) => [
     index("media_owner").on(table.ownerUserId, table.createdAt),
-    check("media_kind", sql`${table.kind} IN ('photo', 'clip')`),
+    check("media_kind", sql`${table.kind} IN ('photo', 'clip', 'profile', 'group')`),
     check("media_clip_of_a_photo", sql`(${table.kind} = 'clip') = (${table.clipOfMediaId} IS NOT NULL)`),
   ],
 );
@@ -547,6 +575,8 @@ export const message = pgTable(
   },
   (table) => [
     index("message_group_feed").on(table.groupId, table.createdAt),
+    // Who may see a photo looks it up by its media ID.
+    index("message_photo").on(table.photoMediaId),
     index("message_open_reply_window")
       .on(table.digestOwnershipPeriodId, table.replyDeadline)
       .where(sql`${table.repliesClosedAt} IS NULL AND ${table.replyDeadline} IS NOT NULL`),
@@ -662,6 +692,11 @@ export const keepsakeShot = pgTable(
     clipMediaId: uuid("clip_media_id").references(() => media.id),
     caption: text("caption"),
   },
-  (table) => [primaryKey({ columns: [table.keepsakeId, table.position] })],
+  (table) => [
+    primaryKey({ columns: [table.keepsakeId, table.position] }),
+    // Who may see a photo or clip looks it up by its media ID.
+    index("keepsake_shot_photo").on(table.photoMediaId),
+    index("keepsake_shot_clip").on(table.clipMediaId),
+  ],
 );
 

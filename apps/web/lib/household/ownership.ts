@@ -1,6 +1,33 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { printJob, printerOwnership } from "@/db/schema";
-import { database } from "@/lib/database";
+import { database, type DatabaseTransaction } from "@/lib/database";
+import { printerColors, printerIcons, printerNameIdeas } from "./printer-identity";
+
+const randomChoice = <Choice>(choices: readonly Choice[]) => choices[Math.floor(Math.random() * choices.length)];
+
+/**
+ * Starts a printer's ownership period with a generated name, icon and colour, so its welcome says
+ * "Meet pebble". The name is one no open printer uses, or once all are taken, one with a number added.
+ */
+export async function openOwnershipPeriod(transaction: DatabaseTransaction, deviceId: string) {
+  const openPrinters = await transaction
+    .select({ name: printerOwnership.name })
+    .from(printerOwnership)
+    .where(isNull(printerOwnership.closedAt));
+  const namesInUse = new Set(openPrinters.map((printer) => printer.name));
+  const unusedNames = printerNameIdeas.filter((name) => !namesInUse.has(name));
+  let name = randomChoice(unusedNames.length ? unusedNames : printerNameIdeas);
+  if (!unusedNames.length) {
+    let number = 2;
+    while (namesInUse.has(`${name} ${number}`)) number++;
+    name = `${name} ${number}`;
+  }
+  const [period] = await transaction
+    .insert(printerOwnership)
+    .values({ deviceId, name, icon: randomChoice(printerIcons), color: randomChoice(printerColors) })
+    .returning();
+  return period;
+}
 
 /**
  * Hands a printer to its next household, after someone held its button for 30 seconds. Closing

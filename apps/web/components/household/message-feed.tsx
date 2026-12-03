@@ -1,21 +1,26 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ClockTime } from "./clock-time";
 import { Avatar } from "./identity";
 
-export type FeedEntry = {
-  id: string;
-  senderName: string;
-  senderColor?: string;
-  excerpt: string;
-  sentAgo: string;
-  /** The slip and its caption, drawn on the server. */
-  slip: ReactNode;
-};
+export type FeedEntry =
+  | {
+      kind: "slip";
+      id: string;
+      senderName: string;
+      senderPhotoMediaId: string | null;
+      senderColor?: string;
+      excerpt: string;
+      sentAt: Date;
+      /** The slip and its caption, drawn on the server. */
+      slip: ReactNode;
+    }
+  | { kind: "event"; id: string; text: string };
 
 /**
- * Sent slips, newest first. Wide screens list them beside a reading pane that shows the chosen one.
- * Phones show every slip in one feed. A new slip becomes the chosen one.
+ * Sent slips and one-line group events, newest first. Wide screens list them beside a reading pane
+ * that shows the chosen slip. Phones show everything in one feed. A new slip becomes the chosen one.
  */
 export function MessageFeed({
   entries,
@@ -29,38 +34,48 @@ export function MessageFeed({
   paging: ReactNode;
 }) {
   const reader = useRef<HTMLDivElement>(null);
+  // Slips sent after the newest one on the page when it opened arrive like paper leaving a printer.
+  const [newestTimeAtOpen] = useState(() => Math.max(...entries.map((entry) => (entry.kind === "slip" ? entry.sentAt.getTime() : -Infinity))));
   const [selection, setSelection] = useState<{ id: string; newestId: string }>();
-  const newestId = entries[0]?.id;
+  const newestId = entries.find((entry) => entry.kind === "slip")?.id;
   const selectedId =
     selection?.newestId === newestId && entries.some((entry) => entry.id === selection?.id) ? selection?.id : newestId;
   return (
-    <div className="feed-workspace" data-has-slips={entries.length > 0}>
-      {entries.length > 0 && (
+    <div className="feed-workspace" data-has-slips={newestId !== undefined}>
+      {newestId !== undefined && (
         <section className="history-index" aria-labelledby="history-title">
           <h2 id="history-title">Print history</h2>
           <fieldset>
             <legend className="sr-only">Select a slip to read</legend>
-            {entries.map((entry) => (
-              <label className="history-row" key={entry.id}>
-                <input
-                  className="sr-only"
-                  type="radio"
-                  name="selected-slip"
-                  aria-controls="slip-reading-pane"
-                  checked={selectedId === entry.id}
-                  onChange={() => {
-                    setSelection({ id: entry.id, newestId: newestId! });
-                    reader.current?.scrollTo({ top: 0 });
-                  }}
-                />
-                <Avatar name={entry.senderName} color={entry.senderColor} />
-                <span className="history-excerpt">
-                  <strong>{entry.senderName}</strong>
-                  <span>{entry.excerpt}</span>
-                </span>
-                <small>{entry.sentAgo}</small>
-              </label>
-            ))}
+            {entries.map((entry) =>
+              entry.kind === "event" ? (
+                <p className="history-event" key={entry.id}>
+                  {entry.text}
+                </p>
+              ) : (
+                <label className="history-row" key={entry.id}>
+                  <input
+                    className="sr-only"
+                    type="radio"
+                    name="selected-slip"
+                    aria-controls="slip-reading-pane"
+                    checked={selectedId === entry.id}
+                    onChange={() => {
+                      setSelection({ id: entry.id, newestId });
+                      reader.current?.scrollTo({ top: 0 });
+                    }}
+                  />
+                  <Avatar name={entry.senderName} color={entry.senderColor} photoMediaId={entry.senderPhotoMediaId} />
+                  <span className="history-excerpt">
+                    <strong>{entry.senderName}</strong>
+                    <span>{entry.excerpt}</span>
+                  </span>
+                  <small>
+                    <ClockTime instant={entry.sentAt} form="feed" />
+                  </small>
+                </label>
+              ),
+            )}
           </fieldset>
           {paging}
         </section>
@@ -74,18 +89,49 @@ export function MessageFeed({
         aria-label="Printed slips"
       >
         {entries.length ? (
-          entries.map((entry) => (
-            <article className="feed-item" key={entry.id} data-selected={selectedId === entry.id}>
-              {entry.slip}
-            </article>
-          ))
+          entries.map((entry) =>
+            entry.kind === "event" ? (
+              <p className="join-line text-meta" key={entry.id}>
+                {entry.text}
+              </p>
+            ) : (
+              <FeedItem key={entry.id} selected={selectedId === entry.id} arrived={entry.sentAt.getTime() > newestTimeAtOpen}>
+                {entry.slip}
+              </FeedItem>
+            ),
+          )
         ) : (
           <p className="empty-feed">No slips yet.</p>
         )}
         {paging}
       </div>
-      <FeedRefresher active={unsettled} />
+      {/* Each new slip gives the checks a fresh two minutes. */}
+      <FeedRefresher key={newestId} active={unsettled} />
     </div>
+  );
+}
+
+/**
+ * One slip in the feed. One that `arrived` while the page was open slides down 8 px and fades in over
+ * 200 ms, as docs/design.md asks. With reduced motion it only fades.
+ */
+function FeedItem({ selected, arrived, children }: { selected: boolean; arrived: boolean; children: ReactNode }) {
+  const item = useRef<HTMLElement>(null);
+  // A page kept in the background reruns its effects when it shows again. The slip arrives once.
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    if (!arrived || shown.current) return;
+    shown.current = true;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    item.current!.animate(
+      still ? { opacity: [0, 1] } : { opacity: [0, 1], translate: ["0 -8px", "0 0"] },
+      { duration: 200, easing: "ease-out" },
+    );
+  }, [arrived]);
+  return (
+    <article ref={item} className="feed-item" data-selected={selected}>
+      {children}
+    </article>
   );
 }
 

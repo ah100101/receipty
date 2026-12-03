@@ -1,71 +1,54 @@
 import Link from "next/link";
 import { headers } from "next/headers";
+import { cache, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
-import { and, eq, exists } from "drizzle-orm";
-import type { ReactNode } from "react";
-import { PrinterTile } from "./identity";
-import { openAgentThread } from "@/lib/agent/threads";
-import { readAiAllowance } from "@/lib/agent/usage";
+import { Cable, ChevronRight, KeyRound } from "lucide-react";
+import { ClockTime } from "./clock-time";
+import { Avatar, PrinterHero, PrinterTile } from "./identity";
 import { householdSession } from "@/lib/household/session";
-import { householdPasskey, householdUser, printerMember } from "@/db/schema";
-import { database } from "@/lib/database";
-import { fullModeEnabled, mcpEndpoint, serviceOrigin } from "@/lib/environment";
-import { memberGroups } from "@/lib/household/groups";
-import { memberPrinters } from "@/lib/household/membership";
-import { clockTimeLabel, quietAt, timeZoneLabel } from "@/lib/household/printer-identity";
+import { fullModeEnabled, mcpEndpoint, printerHomePath, serviceOrigin } from "@/lib/environment";
+import { listPrinterMembers, memberPrinters } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
-import { lookupClaim, uuidPattern } from "@/lib/household/store";
+import { listOwnPasskeys } from "@/lib/household/profile";
+import { lookupClaim } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
-import { printJobStateLabels } from "@/lib/print/job-state-labels";
-import { listRecentPrintJobs } from "@/lib/print/jobs";
+import { listRecentPrintJobs, readPrinterStatus } from "@/lib/print/delivery";
 import { readMcpConnectionRequest } from "@/lib/print/mcp-connection";
-import { AgentChat } from "./agent-chat";
+import { DeliveryWords, PrinterStatusWords } from "./delivery-words";
+import { Disclosure } from "./disclosure";
 import {
-  AccountControls,
+  AddPasskeyButton,
   ClaimForm,
+  CopyButton,
   McpConnectionConsentForm,
-  McpConnectionList,
+  McpConnectionDenyForm,
   MemberControls,
   PasskeySignIn,
+  PrinterConnectionList,
+  ProfileForm,
   ScriptTokenControls,
+  SignOutButton,
 } from "./household-controls";
+import { TitledContent, type BackLinkTarget } from "./page-frame";
+import { signedInPrinterAddress, type PrinterAddress } from "./printer-address";
+import { PaperSlip } from "./paper-slip";
 import { PrinterIdentityForm } from "./printer-identity-form";
 import { QuietHoursForm } from "./quiet-hours-form";
 
-export function Screen({ title, children }: { title: string; children: ReactNode }) {
+function ClaimState({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="household-screen stack">
-      <h1>{title}</h1>
+    <div className="content stack">
+      <h2>{title}</h2>
       {children}
-    </main>
+    </div>
   );
 }
 
-/** Shown while a screen reads the session and its data. */
-export function ScreenLoading() {
-  return (
-    <main className="household-screen stack" aria-busy="true">
-      <p className="text-meta">Loading…</p>
-    </main>
-  );
-}
-
-/** "55 min" or "3 h 20 min" from now. */
-export function timeUntil(moment: Date) {
-  const minutes = Math.max(1, Math.ceil((moment.getTime() - Date.now()) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
-}
-
-export function timeAgo(moment: Date) {
-  const minutes = Math.floor((Date.now() - moment.getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`;
-  return `${Math.floor(minutes / (60 * 24))} d ago`;
-}
-
-export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invitedPrinterId?: string }) {
+/**
+ * The claim and member invite pages. A claim introduces the printer and makes the person its first
+ * member. An invite asks them to join it. Both sign in or create a passkey in place.
+ */
+export async function ClaimContent({ id, invitedPrinterId }: { id: string; invitedPrinterId?: string }) {
   const [row, session] = await Promise.all([lookupClaim(id), householdSession()]);
   if (
     !row ||
@@ -74,184 +57,160 @@ export async function ClaimScreen({ id, invitedPrinterId }: { id: string; invite
   )
     notFound();
   const invitation = !!row.claim.invitedBy;
-  if (invitation ? row.claim.redeemedBy : row.period.firstMember) {
-    const owned = session && (await memberPrinters(session.user.id, row.period.id)).length > 0;
+  const printer = row.period;
+  const member = !!session && (await memberPrinters(session.user.id, printer.id)).length > 0;
+  const openPrinter = (
+    <Link className="button" href={printerHomePath(printer.id)}>
+      Open printer
+    </Link>
+  );
+  const whatMembersShare = fullModeEnabled()
+    ? "Members share the printer’s groups, history and shared lists. Private chats and personal lists belong to each account."
+    : "Members share the printer and its print history. Agents and tokens belong to each account.";
+  const askForInvite = invitation
+    ? "Ask someone at the printer for a fresh member invite."
+    : "Use a member invite from someone at this printer.";
+  if (invitation ? row.claim.redeemedBy : printer.firstMember)
     return (
-      <Screen title={invitation ? "Invitation used" : "Already claimed"}>
-        {owned ? (
-          <Link className="button primary" href={"/printers/" + row.period.id + "/console"}>
-            Open printer
-          </Link>
-        ) : (
-          <p>
-            {invitation
-              ? "Ask a member for a new invitation."
-              : "This printer already belongs to a household."}
-          </p>
-        )}
-      </Screen>
+      <ClaimState title={invitation ? "Invitation used" : "Already claimed"}>
+        {member ? openPrinter : <p>{askForInvite}</p>}
+      </ClaimState>
     );
-  }
   if (row.claim.replacedAt || row.claim.expiresAt <= new Date())
     return (
-      <Screen title="This slip has expired">
-        <p>
-          {invitation
-            ? "Ask a member to print a fresh invitation."
-            : "Use the newest claim slip from this printer."}
-        </p>
-      </Screen>
+      <ClaimState title={invitation ? "This invitation expired" : "This claim slip expired"}>
+        <p>{invitation ? askForInvite : "Use the newest claim slip from this printer."}</p>
+      </ClaimState>
     );
-  if (invitation && session && (await memberPrinters(session.user.id, row.period.id)).length) {
+  if (invitation && member)
     return (
-      <Screen title="You’re already a member">
-        <Link className="button primary" href={`/printers/${row.period.id}/console`}>
-          Open printer
-        </Link>
-      </Screen>
+      <ClaimState title="You’re already a member">
+        <p>{whatMembersShare}</p>
+        {openPrinter}
+      </ClaimState>
     );
-  }
   return (
-    <Screen title={invitation ? "Join this printer" : "Meet your printer"}>
-      <div className="row">
-        <PrinterTile printer={row.period} size={40} />
-        <strong>{row.period.name}</strong>
-      </div>
+    // The primary button takes the printer's colour.
+    <div className="content stack claim-content printer-accent" data-color={printer.color}>
+      {invitation ? (
+        <>
+          <h2>Join {printer.name}?</h2>
+          <p>{whatMembersShare}</p>
+        </>
+      ) : (
+        <>
+          <PrinterHero printer={printer} />
+          <div className="stack compact">
+            <p>
+              {printer.name}{" "}
+              {fullModeEnabled()
+                ? "prints notes from your people, your lists and your agent."
+                : "prints what your agents and scripts send."}
+            </p>
+            {!session && <p className="text-meta">Your phone saves a passkey, so there’s no password.</p>}
+          </div>
+        </>
+      )}
       <ClaimForm id={id} currentName={session?.user.name} invitation={invitation} />
-    </Screen>
+    </div>
   );
 }
 
-export async function PrinterScreen({ id, welcome = false }: { id: string; welcome?: boolean }) {
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id)) notFound();
+/**
+ * The signed-in member's settings for the printer in the address. Home when signed out, not found for
+ * anyone else. A page's header and content pass the same address, so they share one read.
+ */
+const memberPrinterSettings = cache(async (address: PrinterAddress) => {
+  const { id, session } = await signedInPrinterAddress(address);
   const printer = await readPrinterSettings({ userId: session.user.id }, id);
   if (!printer) notFound();
-  if (welcome)
-    return (
-      <Screen title="Make this printer yours">
-        <PrinterIdentityForm
-          printerId={id}
-          identity={printer}
-          otherPrinterNames={await otherPrinterNames(session.user.id, id)}
-          nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
-          editVoice={fullModeEnabled()}
-          submitLabel="Continue"
-          continueTo={`/printers/${id}/console`}
-        />
-      </Screen>
-    );
-  const quietNow = printer.quietHours !== null && quietAt(printer.quietHours, new Date());
-  const [members, recentJobs] = await Promise.all([
-    database()
-      .select({ name: householdUser.name, id: householdUser.id })
-      .from(printerMember)
-      .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
-      .where(and(eq(printerMember.periodId, id), exists(memberPrinters(session.user.id, id))))
-      .orderBy(householdUser.name),
-    listRecentPrintJobs({ userId: session.user.id }, id),
-  ]);
+  return { id, session, printer };
+});
+
+/** Where a printer's own pages lead back to: its chat in full mode, and its console otherwise. */
+export async function backToPrinter(address: PrinterAddress): Promise<BackLinkTarget> {
+  const { printerId } = await address;
+  if (!fullModeEnabled()) return { href: `/printers/${printerId}/console`, parent: "Printer console" };
+  const { printer } = await memberPrinterSettings(address);
+  return { href: `/printers/${printerId}`, parent: printer.name };
+}
+
+export async function PrinterWelcomeContent({ address }: { address: PrinterAddress }) {
+  const { id, session } = await signedInPrinterAddress(address);
+  const [{ printer }, names] = await Promise.all([memberPrinterSettings(address), otherPrinterNames(session.user.id, id)]);
   return (
-    <Screen title="Printer console">
-      <div className="row">
-        <PrinterTile printer={printer} size={40} />
-        <strong>{printer.name}</strong>
-      </div>
-      {printer.quietHours && (
-        <p className="text-meta">
-          {quietNow ? "Quiet now. Slips wait until " : "Quiet hours start at "}
-          {clockTimeLabel(quietNow ? printer.quietHours.end : printer.quietHours.start)},{" "}
-          {timeZoneLabel(printer.quietHours.timeZone)}.
-        </p>
-      )}
-      <Link className="text-link" href={`/printers/${id}/settings`}>
-        Printer settings
-      </Link>
-      {fullModeEnabled() && (
-        <>
-          <Link className="text-link" href={`/printers/${id}/camera`}>
-            Camera
-          </Link>
-          <Link className="text-link" href={`/printers/${id}/booth`}>
-            Photo Booth
-          </Link>
-        </>
-      )}
-      <section className="stack">
-        <h2>People at this printer</h2>
-        <ul className="household-members">
-          {members.map((member) => (
-            <li key={member.id}>
-              {member.name}
-              {member.id === session.user.id ? " (you)" : ""}
-            </li>
-          ))}
-        </ul>
-        <MemberControls printerId={id} printerName={printer.name} onlyMember={members.length === 1} />
-      </section>
-      <section className="stack">
-        <h2>Recent prints</h2>
+    <div className="content settings-content">
+      <PrinterIdentityForm
+        printerId={id}
+        identity={printer}
+        otherPrinterNames={names}
+        nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
+        editVoice={fullModeEnabled()}
+        welcome
+      />
+    </div>
+  );
+}
+
+/** The person's agents and script tokens at a printer, as the console and Manage connections list them. */
+async function printerConnections(userId: string, printerId: string) {
+  const grants = await listPrinterGrants({ userId }, printerId);
+  return grants.map((grant) => ({
+    id: grant.id,
+    displayLabel: grant.displayLabel,
+    kind: grant.isMcpConnection ? ("MCP" as const) : ("Token" as const),
+  }));
+}
+
+export async function PrinterConsoleContent({ address }: { address: PrinterAddress }) {
+  const { id, session, printer } = await memberPrinterSettings(address);
+  const [recentJobs, status, connections] = await Promise.all([
+    listRecentPrintJobs({ userId: session.user.id }, id),
+    readPrinterStatus({ userId: session.user.id }, id),
+    printerConnections(session.user.id, id),
+  ]);
+  if (!status) notFound();
+  return (
+    <div className="content console-content">
+      <p className="text-meta">
+        <span className="font-printer" translate="no">{printer.name}</span> · <PrinterStatusWords status={status} />
+      </p>
+      <section className="console-jobs">
+        <h2>Recent jobs</h2>
         {recentJobs.length ? (
-          <ul className="household-members">
+          <ul>
             {recentJobs.map((job) => (
-              <li key={job.id}>
-                {printJobStateLabels[job.state]}
+              <li className="job-row" key={job.id}>
+                <span>{job.title}</span>
                 <span className="text-meta">
-                  {" "}
-                  · {job.connectionLabel ?? "Receipty"}
-                  {job.submittedByName ? ` · ${job.submittedByName}` : ""} ·{" "}
-                  <time dateTime={job.createdAt.toISOString()}>{timeAgo(job.createdAt)}</time>
+                  <DeliveryWords delivery={job.delivery} />
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p>Nothing has printed yet.</p>
+          <p className="text-meta">Your first print will appear here.</p>
         )}
-        <Link className="text-link" href={`/printers/${id}/connect`}>
-          Connect an agent or a script
+      </section>
+      <section className="console-connections workspace-aside">
+        <h2>Connected agents</h2>
+        {connections.length ? (
+          <ul>
+            {connections.map((connection) => (
+              <li className="connection-row" key={connection.id}>
+                {connection.kind === "Token" ? <KeyRound aria-hidden="true" /> : <Cable aria-hidden="true" />}
+                <span>{connection.displayLabel}</span>
+                <small>{connection.kind}</small>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-meta">No agents connected</p>
+        )}
+        <Link className="manage-connections" href={`/printers/${id}/connect`}>
+          Manage connections <ChevronRight aria-hidden="true" />
         </Link>
       </section>
-      <section className="stack">
-        {fullModeEnabled() && (
-          <Link className="text-link" href={`/printers/${id}`}>
-            Chat with {printer.name}
-          </Link>
-        )}
-      </section>
-      <Link className="text-link" href="/account">
-        Account
-      </Link>
-    </Screen>
-  );
-}
-
-/** The person's private chat with a printer's built-in agent. Full mode only. */
-export async function AgentChatScreen({ id }: { id: string }) {
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id) || !fullModeEnabled()) notFound();
-  const [thread, allowance] = await Promise.all([
-    openAgentThread({ userId: session.user.id, name: session.user.name }, id),
-    readAiAllowance(id),
-  ]);
-  if (!thread) notFound();
-  return (
-    <div className="live-workspace workspace">
-      <div className="main-column">
-        <AgentChat
-          printerId={id}
-          printer={thread.printer}
-          eveSessionId={thread.eveSessionId}
-          allowance={{
-            allowanceUsd: allowance.allowanceUsd,
-            spentUsd: allowance.spentUsd,
-            renewsAt: allowance.renewsAt.toISOString(),
-            exhausted: allowance.exhausted,
-          }}
-        />
-      </div>
     </div>
   );
 }
@@ -261,43 +220,69 @@ async function otherPrinterNames(userId: string, exceptPrinterId: string) {
   return (await memberPrinters(userId)).filter((printer) => printer.id !== exceptPrinterId).map((printer) => printer.name);
 }
 
-export async function PrinterSettingsScreen({ id }: { id: string }) {
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id)) notFound();
-  const printer = await readPrinterSettings({ userId: session.user.id }, id);
-  if (!printer) notFound();
+export async function PrinterSettingsContent({ address }: { address: PrinterAddress }) {
+  const { id, session } = await signedInPrinterAddress(address);
+  const [{ printer }, names, members] = await Promise.all([
+    memberPrinterSettings(address),
+    otherPrinterNames(session.user.id, id),
+    listPrinterMembers({ userId: session.user.id }, id),
+  ]);
+  if (!members) notFound();
   return (
-    <Screen title="Printer settings">
+    <div className="content settings-content">
       <PrinterIdentityForm
         printerId={id}
         identity={printer}
-        otherPrinterNames={await otherPrinterNames(session.user.id, id)}
+        otherPrinterNames={names}
         nameLabel={fullModeEnabled() ? "Printer and agent name" : "Printer name"}
         editVoice={fullModeEnabled()}
-        submitLabel="Save changes"
       />
-      <QuietHoursForm printerId={id} quietHours={printer.quietHours} />
-      <Link className="text-link" href={`/printers/${id}/console`}>
-        Printer console
-      </Link>
-    </Screen>
+      <div className="printer-preferences workspace-aside">
+        <QuietHoursForm printerId={id} quietHours={printer.quietHours} />
+        <Disclosure
+          title={
+            <>
+              People at this printer <small>{members.length}</small>
+            </>
+          }
+        >
+          {members.map((member) => (
+            <div className="row" key={member.id}>
+              <Avatar color={printer.color} name={member.name} photoMediaId={member.photoMediaId} />
+              {member.name}
+              {member.id === session.user.id ? " (you)" : ""}
+            </div>
+          ))}
+          <MemberControls
+            printerId={id}
+            printerName={printer.name}
+            onlyMember={members.length === 1}
+            invitePreview={
+              <PaperSlip
+                printer={printer}
+                document={{
+                  version: 1,
+                  theme: "message",
+                  // The words claim-paper.ts prints. The sample code opens the start page.
+                  elements: [
+                    { type: "heading", text: "Share this printer" },
+                    { type: "qr", href: serviceOrigin(), label: "Scan with your phone to join." },
+                  ],
+                }}
+              />
+            }
+          />
+        </Disclosure>
+      </div>
+    </div>
   );
 }
 
-export async function ConnectScreen({ id }: { id: string }) {
-  const session = await householdSession();
-  if (!session) redirect("/");
-  if (!uuidPattern.test(id)) notFound();
-  const [printer] = await memberPrinters(session.user.id, id);
+export async function ConnectContent({ address }: { address: PrinterAddress }) {
+  const { id, session } = await signedInPrinterAddress(address);
+  const [[printer], connections] = await Promise.all([memberPrinters(session.user.id, id), printerConnections(session.user.id, id)]);
   if (!printer) notFound();
-  const grants = (await listPrinterGrants({ userId: session.user.id }, id)).map((grant) => ({
-    id: grant.id,
-    displayLabel: grant.displayLabel,
-    createdDescription: timeAgo(grant.createdAt),
-    isMcpConnection: grant.isMcpConnection,
-  }));
-  const connections = grants.filter((grant) => grant.isMcpConnection);
+  const addCommand = `claude mcp add --transport http receipty ${mcpEndpoint()}`;
   const exampleRequest = [
     `curl -X POST ${serviceOrigin()}/api/v1/print-jobs \\`,
     '  -H "Authorization: Bearer $RECEIPTY_TOKEN" \\',
@@ -306,70 +291,76 @@ export async function ConnectScreen({ id }: { id: string }) {
     `  -d '{"version":1,"theme":"message","elements":[{"type":"text","text":"Hello from a script"}]}'`,
   ].join("\n");
   return (
-    <Screen title="Connect">
-      <p>
-        Your own agent or a script can print on <strong>{printer.name}</strong> as you. Each one stops working when
-        you disconnect it or leave this printer.
-      </p>
+    <div className="content detail-content connection-settings">
       <section className="stack">
-        <h2>Your agent</h2>
-        <p>
-          Add this address as an MCP server in your agent. It asks you to sign in here and choose a printer.
-        </p>
-        <pre className="script-token">{mcpEndpoint()}</pre>
-        {connections.length > 0 && <McpConnectionList connections={connections} />}
+        <h2>Connect with MCP</h2>
+        <code>{addCommand}</code>
+        <div className="actions">
+          <CopyButton value={addCommand} />
+        </div>
       </section>
       <section className="stack">
-        <h2>Your scripts</h2>
-        <ScriptTokenControls printerId={id} tokens={grants.filter((grant) => !grant.isMcpConnection)} />
+        <h2>Connections</h2>
+        {connections.length ? (
+          <PrinterConnectionList printerName={printer.name} connections={connections} />
+        ) : (
+          <p>No agents connected.</p>
+        )}
       </section>
-      <section className="stack">
-        <h2>Print with a token</h2>
-        <pre className="script-token">{exampleRequest}</pre>
-        <p className="text-meta">
-          Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of printing
-          twice.
-        </p>
-        <a className="text-link" href="/api/v1/print-document-schema">
-          Document format (JSON Schema)
-        </a>
-      </section>
-      <Link className="text-link" href={`/printers/${id}/console`}>
-        Printer console
-      </Link>
-    </Screen>
+      <ScriptTokenControls
+        printerId={id}
+        howToPrint={
+          <div className="stack compact">
+            <pre className="script-token">{exampleRequest}</pre>
+            <p className="text-meta">
+              Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of
+              printing twice.
+            </p>
+            <a className="text-link" href="/api/v1/print-document-schema">
+              Document format (JSON Schema)
+            </a>
+          </div>
+        }
+      />
+    </div>
   );
 }
 
 /** Where an agent's sign-in request lands when the browser has no session. Signing in carries the request on. */
-export function ConnectSignInScreen() {
+export function ConnectSignInContent() {
   return (
-    <Screen title="Sign in to connect">
+    <div className="content stack">
       <p>An agent wants to print for you. Sign in, then choose which printer it may use.</p>
       <PasskeySignIn />
-    </Screen>
+    </div>
   );
 }
 
 export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedOAuthQuery: string }) {
   const session = await householdSession();
   if (!session) redirect("/connect/sign-in?" + signedOAuthQuery);
-  const request = await readMcpConnectionRequest(signedOAuthQuery, await headers());
+  const [request, printers] = await Promise.all([
+    readMcpConnectionRequest(signedOAuthQuery, await headers()),
+    memberPrinters(session.user.id),
+  ]);
   if (!request)
     return (
-      <Screen title="This request has expired">
+      <TitledContent title="This request has expired">
         <p>Start the connection again from your agent.</p>
-      </Screen>
+      </TitledContent>
     );
-  const printers = await memberPrinters(session.user.id);
   if (!printers.length)
     return (
-      <Screen title="No printer to connect">
-        <p>Scan a claim slip or a member invitation to join a printer, then connect your agent again.</p>
-      </Screen>
+      <TitledContent title="No printer to connect">
+        <p>
+          Scan a claim slip or a member invitation to join a printer, then connect your agent again. Deny tells{" "}
+          {request.clientName} to stop waiting.
+        </p>
+        <McpConnectionDenyForm signedOAuthQuery={signedOAuthQuery} clientName={request.clientName} />
+      </TitledContent>
     );
   return (
-    <Screen title={"Connect " + request.clientName}>
+    <TitledContent title={"Connect " + request.clientName}>
       <p className="text-meta">
         The app chose that name itself.
         {request.clientIdHost && ` It is identified by ${request.clientIdHost}.`} After you decide, your browser
@@ -380,65 +371,50 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
         clientName={request.clientName}
         printers={printers}
       />
-    </Screen>
+    </TitledContent>
   );
 }
 
-export async function AccountScreen() {
+export async function AccountContent() {
   const session = await householdSession();
   if (!session) redirect("/");
-  const [printers, groups, keys] = await Promise.all([
-    memberPrinters(session.user.id),
-    fullModeEnabled() ? memberGroups(session.user.id) : [],
-    database()
-      .select({ id: householdPasskey.id })
-      .from(householdPasskey)
-      .where(eq(householdPasskey.userId, session.user.id)),
-  ]);
+  const [printers, passkeys] = await Promise.all([memberPrinters(session.user.id), listOwnPasskeys({ userId: session.user.id })]);
   return (
-    <Screen title={session.user.name}>
-      <section className="stack">
-        <h2>Your printers</h2>
-        {printers.length ? (
-          printers.map((p) => (
-            <Link key={p.id} className="text-link" href={"/printers/" + p.id + "/console"}>
-              {p.name}
-            </Link>
-          ))
-        ) : (
-          <p>Scan a claim slip or a member invitation to join a printer.</p>
-        )}
-      </section>
-      {fullModeEnabled() && (
-        <section className="stack">
-          <h2>Your groups</h2>
-          {groups.map((group) => (
-            <Link key={group.id} className="text-link" href={"/groups/" + group.id}>
-              {group.name}
+    <div className="content account-content">
+      <ProfileForm
+        name={session.user.name}
+        photoMediaId={session.user.image ?? null}
+        color={printers[0]?.color}
+        photosAllowed={fullModeEnabled()}
+      />
+      <div className="workspace-aside settings-sections">
+        <section className="account-section">
+          <h2>Passkeys</h2>
+          {passkeys.map((passkey) => (
+            <div key={passkey.id} className="row">
+              <KeyRound size={18} aria-hidden="true" />
+              <span>
+                Passkey added <ClockTime instant={passkey.createdAt} form="feed" />
+              </span>
+            </div>
+          ))}
+          <AddPasskeyButton name={session.user.name} />
+        </section>
+        <section className="account-section">
+          <h2>Your printers</h2>
+          {printers.map((printer) => (
+            <Link key={printer.id} className="settings-link" href={`/printers/${printer.id}/settings`}>
+              <PrinterTile printer={printer} />
+              <span className="font-printer" translate="no">{printer.name}</span>
+              <ChevronRight aria-hidden="true" />
             </Link>
           ))}
-          {printers.length > 0 && (
-            <Link className="text-link" href="/groups/new">
-              Create or join a group
-            </Link>
-          )}
+          {!printers.length && <p>Scan a claim slip or a member invitation to join a printer.</p>}
         </section>
-      )}
-      {fullModeEnabled() && (
-        <section className="stack">
-          <h2>To-do</h2>
-          <Link className="text-link" href="/todo">
-            Your lists
-          </Link>
-        </section>
-      )}
-      <section className="stack">
-        <h2>Passkeys</h2>
-        <p>
-          {keys.length} {keys.length === 1 ? "passkey" : "passkeys"} saved
-        </p>
-        <AccountControls name={session.user.name} />
-      </section>
-    </Screen>
+      </div>
+      <div className="account-exit">
+        <SignOutButton />
+      </div>
+    </div>
   );
 }

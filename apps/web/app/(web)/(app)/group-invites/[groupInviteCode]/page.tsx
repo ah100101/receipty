@@ -1,19 +1,16 @@
 import { Suspense } from "react";
 import { GroupInviteScreen } from "@/components/household/group-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { Workspace } from "@/components/household/page-frame";
+import { GroupInviteSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Group invitation" };
 
-type Route = PageProps<"/group-invites/[groupInviteCode]">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/group-invites/[groupInviteCode]">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <Suspense fallback={<GroupInviteSkeleton />}>
+        <GroupInviteScreen address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <GroupInviteScreen inviteId={(await params).groupInviteCode} />;
 }

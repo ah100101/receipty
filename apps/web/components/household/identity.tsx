@@ -12,7 +12,7 @@ export function PrinterTile({
   held = false,
 }: {
   printer: { color: string; icon: string };
-  size?: 20 | 24 | 28 | 40;
+  size?: 20 | 24 | 28 | 40 | 96;
   held?: boolean;
 }) {
   return (
@@ -29,12 +29,33 @@ export function PrinterTile({
     </span>
   );
 }
-export function Avatar({ name, color, image }: { name: string; color?: string; image?: string }) {
-  return image ? (
-    <img className="avatar" alt="" width="28" height="28" src={image} />
+/** A printer introduced at full size, with its name in the printer font, as claiming and welcoming show it. */
+export function PrinterHero({ printer }: { printer: { name: string; color: string; icon: string } }) {
+  return (
+    <div className="printer-hero">
+      <PrinterTile printer={printer} size={96} />
+      <span className="font-printer" translate="no">{printer.name}</span>
+    </div>
+  );
+}
+/** The group's photo, or a mosaic of its printers' colours, repeating them when it has fewer than four. */
+export function GroupMosaic({ printerColors, photoMediaId }: { printerColors: string[]; photoMediaId: string | null }) {
+  if (photoMediaId) return <img className="mosaic" alt="" width="28" height="28" src={`/media/${photoMediaId}`} />;
+  return (
+    <span className="mosaic" aria-hidden="true">
+      {Array.from({ length: 4 }, (_, tile) => (
+        <i key={tile} data-color={printerColors[tile % printerColors.length]} />
+      ))}
+    </span>
+  );
+}
+/** The person's photo, or their initial in their printer's colour. */
+export function Avatar({ name, color, photoMediaId }: { name: string; color?: string; photoMediaId: string | null }) {
+  return photoMediaId ? (
+    <img className="avatar" alt="" width="28" height="28" src={`/media/${photoMediaId}`} />
   ) : (
     <span className="avatar" aria-hidden="true" data-color={color}>
-      {name.slice(0, 1)}
+      {Array.from(name)[0]}
     </span>
   );
 }

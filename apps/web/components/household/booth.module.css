@@ -352,15 +352,13 @@
   aspect-ratio: 1;
 }
 .moment img,
-.moment video {
+.moment video,
+.moment :global(.placeholder) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.moment :global(.frame-placeholder) {
-  height: 100%;
 }
 .keepsakeStrip figcaption {
   font: italic 1.1rem/1.4 var(--booth-seriffont);
@@ -462,7 +460,7 @@
   .hint {
     margin-top: -7px;
   }
-  .finish:global(.content) {
+  :global(.content):has(> .finish) {
     width: min(100%, 940px);
   }
   .finish :global(.countdown) {

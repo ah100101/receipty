@@ -1,19 +1,19 @@
 import { Suspense } from "react";
-import { PrinterBoothScreen } from "@/components/household/booth-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { PrinterBoothContent } from "@/components/household/booth-screens";
+import { printerCapturePlace } from "@/components/household/camera-screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { BoothSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Photo Booth" };
 
-type Route = PageProps<"/printers/[printerId]/booth">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]/booth">) {
+  const place = printerCapturePlace(params);
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace section="printer">
+      <PageHeader title="Photo Booth" back={{ display: "label", to: place.then((found) => found.back) }} />
+      <Suspense fallback={<BoothSkeleton />}>
+        <PrinterBoothContent place={place} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <PrinterBoothScreen printerId={(await params).printerId} />;
 }

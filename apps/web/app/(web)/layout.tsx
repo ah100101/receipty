@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree, IBM_Plex_Mono, Silkscreen } from "next/font/google";
 import type { ReactNode } from "react";
+import { shellPreferencesScript } from "@/lib/household/shell-preferences";
 import "../globals.css";
 
 const screen = Figtree({ subsets: ["latin"], variable: "--screen-family", display: "swap" });
@@ -21,9 +22,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
+// The browser's own bar takes the page's paper colour, --paper in globals.css.
+export const viewport: Viewport = { themeColor: "#f1ede4" };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={[screen.variable, paper.variable, printer.variable].join(" ")}>
+    // The head script adds the remembered accent and sidebar state to <html> before React hydrates.
+    <html lang="en" className={[screen.variable, paper.variable, printer.variable].join(" ")} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: shellPreferencesScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

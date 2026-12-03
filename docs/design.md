@@ -54,7 +54,7 @@ Each printer gets one colour when it is claimed. The owner can change it in prin
 Rules:
 
 - A printer's colour fills its **tile**, which holds its white pixel icon. People inherit the colour of their printer for their round avatar. A person with two printers uses their first.
-- **Your printer's colour is your action colour.** The primary button on every screen ("Print", "Send reply", "Approve") uses the signed-in person's printer colour. Alex and Morgan on Pip see blue. Jo and Sam on Biscuit see amber. Store it in `--accent` per session.
+- **Your printer's colour is your action colour.** The primary button on every screen ("Print", "Send reply", "Create group") uses the signed-in person's printer colour. Alex and Morgan on Pip see blue. Jo and Sam on Biscuit see amber. Store it in `--accent` per session.
 - Never colour text with a printer colour. Printer names are always ink or muted ink.
 - A group's image defaults to a 2 by 2 mosaic of its first four printers' colours until someone uploads an image.
 - Never use green for "online". Status is words, not traffic lights.
@@ -138,10 +138,10 @@ The core component. A `--slip` rectangle with a torn bottom edge made by a CSS m
 - Line 2 is the audience or mode ("To Friday Friends", "Roast mode").
 - Sections are separated by dashed `--rule-slip` rules.
 - A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the slip accepts replies.
-- Feed slips use up to 290 px on desktop and 280 px on phones. Show the full print design in the gallery.
+- Feed slips use up to 290 px on desktop and 280 px on phones.
 - On paper, the tile prints as the black pixel icon. Colour exists only on screen.
 - Checklists use `[ ]` and `[x]` inside slips. Do not use checkbox widgets on a slip. Editable lists on screen use real checkboxes.
-- A slip that has not been approved or sent yet, such as an Eve approval preview, uses `--paper-deep` instead of `--slip`, so it reads as a draft.
+- A slip that has not been sent yet uses `--paper-deep` instead of `--slip`, so it reads as a draft.
 
 ### Feed item
 
@@ -149,16 +149,18 @@ Each slip has one caption with the author, action and time. Put it beneath the s
 
 ### Delivery line
 
-One row per printer: tile, printer name in a 64 px column, meta status. Use only these verbs:
+One row per printer: tile, printer name in a 64 px column, meta status. Use only these words. The first matching row wins:
 
-| State | Copy | Meaning |
-| --- | --- | --- |
-| Queued | "Waiting to print" | Submitted, not yet fetched |
-| Held | "Napping, prints at 6:00 PM" | Quiet hours are active |
-| Offline | "Offline, will print when back" | No recent check-in |
-| Printed | "Printed 12:02 PM" | USB accepted every byte |
-| Failed | "Didn't print the first time" | The board reported failure and the job will retry. Name a cause only when the board actually reports one |
-| Expired | "Expired after 7 days" | Queue retention ended |
+| Condition | Copy |
+| --- | --- |
+| USB accepted every byte | "Printed 12:02 PM" |
+| Canceled: keepsake deleted, ownership reset | "Canceled" |
+| Queue retention ended | "Expired after 7 days" |
+| No check-in for 3 minutes | "Offline, will print when back" |
+| Quiet hours | "Napping, prints at 6:00 PM" |
+| Anything else, including a slip the board is fetching | "Waiting to print" |
+
+There is no failed state, because the board never reports a failure, and an expired lease can mean the slip printed but its acknowledgment was lost. Add "Didn't print the first time" when the firmware reports failures.
 
 "Printed" means USB accepted the bytes. Never say "seen", "read" or "delivered to Jo".
 
@@ -172,11 +174,11 @@ The mobile print-settings sheet aligns its two native selectors to the same edge
 
 ### To-do
 
-The list index separates personal and shared lists. Each row shows upcoming tasks and remaining work. Today is a personal selection across accessible lists. Completing a task there updates the source list. Capture multiple tasks by pasting one per line, optionally ending each with a tag. Keep completed tasks behind a single disclosure and offer Undo when checking off or deleting a task.
+The list index separates personal and shared lists. Each row shows upcoming tasks and remaining work. Capture multiple tasks by pasting one per line, optionally ending each with a tag. Keep completed tasks behind a single disclosure and offer Undo when checking off or deleting a task.
 
-Print the tasks visible under the current tag and completion filter. The paper QR opens the original live list. Today prints one pocket checklist grouped by source list, with a code for that account and day.
+Print the tasks visible under the current tag and completion filter. The paper QR opens the original live list.
 
-The daily view follows Things’ approach to planning across projects. Multi-line capture draws on Todoist’s paste-to-add interaction, and shared completion follows the behaviour of Apple Reminders. [Things Today](https://culturedcode.com/things/support/articles/4001304/) · [Todoist bulk entry](https://www.todoist.com/help/todoist/features/add-or-manage-multiple-tasks-in-todoist-PcPoskdUp) · [Reminders shared lists](https://support.apple.com/en-ca/guide/iphone/iph2a8f9121e/ios)
+Multi-line capture draws on Todoist’s paste-to-add interaction, and shared completion follows the behaviour of Apple Reminders. [Todoist bulk entry](https://www.todoist.com/help/todoist/features/add-or-manage-multiple-tasks-in-todoist-PcPoskdUp) · [Reminders shared lists](https://support.apple.com/en-ca/guide/iphone/iph2a8f9121e/ios)
 
 ### Expandable sections
 
@@ -195,6 +197,8 @@ Show the printer tile beside its editable name. Keep colour, icon and voice visi
 | Selected | `--ink` fill, `--slip` text | Selected chip or navigation item |
 | Destructive | Deadline-red fill, white text | Only inside a confirmation dialog |
 | Icon | 44 px target, visible focus, `aria-label` | Header and composer |
+
+A button whose work is under way keeps its label, is disabled, and shows a spinner to the left of the label, in place of any leading icon.
 
 ### Navigation item
 
@@ -221,10 +225,6 @@ Keep the shared back link and menu around the booth. Inside, follow the local Ou
 
 Show the three photographs together during the print countdown. Reveal captions on the delivered strip and its color keepsake. Use the same square crop for the preview, silent clips, paper and download. The print settings and party copies follow the destination the photographer opened.
 
-### Approval card
-
-Render approvals for Eve’s social sends in the originating thread. Other members can review the proposed slip from the printer page. The drawer contains destinations and tools. The shared approval shows the proposed slip, destinations, and two buttons, "Print to 4 printers" (primary) and "Don't send", plus a meta line with the approval deadline.
-
 ## Voice and copy
 
 - Address people by name and printers by their printer name. "Pip printed it", not "Your device received the job".
@@ -234,6 +234,15 @@ Render approvals for Eve’s social sends in the originating thread. Other membe
 - Errors give the cause, then the fix: "This slip's replies closed at 4:00 PM." "This message is for Morgan. Only Morgan can reply."
 - No exclamation marks in interface text, except the welcome slip, which the product scope specifies.
 - Do not use em dashes in interface copy. Use a full stop or the middle dot `·` to separate meta fields.
+- Show times in the viewer's own locale and time zone. A feed time is the time within 12 hours, then the weekday, then the date after a week. A reply deadline 12 hours or more away adds the weekday, or the date after 6 days.
+
+## Loading
+
+Never show a loading message. Show the frame, fixed page titles ("Printer settings"), section headings and fixed copy at once. The navigation, back links, titles that are names and every data region stream in behind their own boundaries, because they need the session or the address.
+
+While they stream, show placeholders: plain `--paper-deep` blocks sized like what replaces them. Never make them slip-shaped, so nothing looks like a draft, and never shimmer, pulse or fade them.
+
+Each page's skeleton mirrors that page box for box: the same sections, headings, fields and button rows, at the same sizes and positions, so nothing moves when the data arrives. A skeleton that cannot know a count, such as the number of slips, shows a typical one.
 
 ## Motion
 
@@ -242,8 +251,9 @@ Default to stillness. Allowed motion:
 - A new slip slides down 8 px and fades in over 200 ms when it joins the feed, the way paper leaves a printer.
 - A delivery state changes by cross-fading its text over 150 ms.
 - Photo Booth may use its own capture motion, because the product scope specifies it.
+- A pending button's spinner turns until its work finishes.
 
-Nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades.
+Apart from that spinner, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
 
 ## Accessibility
 
@@ -259,7 +269,7 @@ Nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion
 - Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card` and `--popover` are `--slip`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, and `--radius` is 20 px. Remove shadcn's default shadows.
 - Add the type roles as Tailwind utilities (`text-title`, `text-section`, `text-body`, `text-meta`, `font-printer`, `font-slip`). Do not use raw `text-sm` or `text-lg` in product code.
 - Controls come from shadcn/ui. The Eve thread uses shadcn AI Elements, which reads the same variables. [UI SDK](https://ui-sdk.dev) can replace individual controls later where its Agent Bridge is needed. Each control comes from exactly one library.
-- Build the Receipty components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`, `ApprovalCard`) on those primitives. Keep them in `components/household/`.
+- Build the Receipty components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`) on those primitives. Keep them in `components/household/`.
 - `Slip` should render from the same document JSON the print API accepts, so the on-screen preview and the paper match.
 - Light theme only for the gift release. Do not add a theme switcher.
 

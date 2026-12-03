@@ -3,10 +3,10 @@ import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { deviceRegistration as registration } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
+import { isUuid } from "@/lib/household/store";
+import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
 
-const secretPattern = /^[A-Za-z0-9_-]{43}$/;
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function denied() {
   return new Response(null, { status: 401 });
@@ -22,7 +22,7 @@ async function readDeviceRequest(request: Request): Promise<DeviceRequest | null
     if (error instanceof SyntaxError) return null;
     throw error;
   }
-  if (typeof data?.deviceId !== "string" || !uuidPattern.test(data.deviceId)) return null;
+  if (!isUuid(data?.deviceId)) return null;
   return data;
 }
 
@@ -45,7 +45,7 @@ function validProof(publicKey: unknown, signature: unknown, operation: string, d
 
 export async function enroll(request: Request) {
   const body = await readDeviceRequest(request);
-  if (!body || typeof body.grant !== "string" || !secretPattern.test(body.grant) ||
+  if (!body || !hasRandomSecretShape(body.grant) ||
       typeof body.publicKey !== "string" ||
       !validProof(body.publicKey, body.signature, "enroll", body.deviceId, body.grant)) return denied();
   const db = database();
@@ -78,7 +78,7 @@ export async function challenge(request: Request) {
 
 export async function session(request: Request) {
   const body = await readDeviceRequest(request);
-  if (!body || typeof body.challenge !== "string" || !secretPattern.test(body.challenge)) return denied();
+  if (!body || !hasRandomSecretShape(body.challenge)) return denied();
   const db = database();
   const validChallenge = and(eq(registration.deviceId, body.deviceId), eq(registration.challenge, body.challenge),
     gt(registration.challengeExpiresAt, sql`now()`), isNull(registration.revokedAt));

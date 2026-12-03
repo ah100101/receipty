@@ -1,5 +1,6 @@
 "use server";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { fullModeMember } from "./session";
 import { isUuid } from "./store";
 import {
@@ -25,20 +26,29 @@ const isTask = (task: { text: string; tag: string }) => isText(task?.text, 1000)
 const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
 const notAllowed = refused("This list is private or you no longer belong to its printer.");
 
-/** Runs one change as the signed-in person, then refreshes the page. */
-async function change(apply: (member: { userId: string }) => Promise<boolean>): Promise<TodoChangeResult> {
+/** Runs one change as the signed-in person, then refreshes the page. A change may refuse with a reason to show. */
+async function change(apply: (member: { userId: string }) => Promise<boolean | { reason: string }>): Promise<TodoChangeResult> {
   const member = await fullModeMember();
   if (!member) return refused("Sign in again to change this list.");
-  if (!(await apply(member))) return notAllowed;
+  const applied = await apply(member);
+  if (applied === false) return notAllowed;
+  if (applied !== true) return refused(applied.reason);
   refresh();
   return { outcome: "saved" };
 }
 
-/** Starts a personal list, or a list shared with one of the person's printers. Returns its ID. */
-export async function createTodoListAction(name: string, sharedWithPrinterId: string | null): Promise<string | null> {
+/**
+ * Starts a personal list, or a list shared with one of the person's printers, then opens it. Returns
+ * only when the list could not be made, with why.
+ */
+export async function createTodoListAction(name: string, sharedWithPrinterId: string | null): Promise<{ reason: string }> {
   const member = await fullModeMember();
-  if (!member || !isText(name, 1000) || (sharedWithPrinterId !== null && !isUuid(sharedWithPrinterId))) return null;
-  return createTodoList(member, name, sharedWithPrinterId);
+  if (!member || !isText(name, 1000) || (sharedWithPrinterId !== null && !isUuid(sharedWithPrinterId)))
+    return { reason: "This list could not be created." };
+  const created = await createTodoList(member, name, sharedWithPrinterId);
+  if ("reason" in created) return created;
+  refresh();
+  redirect("/todo/" + created.listId);
 }
 
 export async function addTodoTasksAction(listId: string, tasks: { text: string; tag: string }[]) {

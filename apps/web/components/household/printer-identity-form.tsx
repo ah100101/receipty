@@ -1,66 +1,34 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Shuffle, Check } from "lucide-react";
-import { PrinterTile } from "./identity";
+import { PrinterHero, PrinterTile } from "./identity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { savePrinterIdentityAction } from "@/lib/household/actions";
+import { finishWelcomeAction, savePrinterIdentityAction } from "@/lib/household/actions";
 import {
   maximumPrinterNameCharacters,
   maximumVoiceCharacters,
   printerColors,
   printerIcons,
+  printerNameIdeas,
   type PrinterIdentity,
 } from "@/lib/household/printer-identity";
-import { useOperation } from "./household-controls";
+import { welcomeSlipLines } from "@/lib/household/welcome-slip";
+import { StatusLine } from "./common";
+import { useOperation } from "./use-operation";
 
-const nameIdeas = [
-  "thimble",
-  "cricket",
-  "pocket",
-  "dumpling",
-  "wiggle",
-  "sparrow",
-  "goose",
-  "tater",
-  "inkling",
-  "marzipan",
-  "crumb",
-  "pepper",
-  "tulip",
-  "puddle",
-  "walnut",
-  "postie",
-  "bramble",
-  "doodle",
-  "peach",
-  "waffle",
-  "miso",
-  "otto",
-  "hazel",
-  "pickles",
-  "sprout",
-  "clover",
-  "sunday",
-  "midge",
-  "turnip",
-  "juno",
-  ...["paper", "honey", "pocket", "little"].flatMap((word) =>
-    ["wren", "fox", "bee", "moth", "finch"].map((animal) => word + " " + animal),
-  ),
-];
-/** Edits a printer's name, colour, icon and voice. Used when a printer is first claimed and in its settings. */
+/**
+ * Edits a printer's name, colour, icon and voice. Settings save in place. The welcome step, right
+ * after claiming, shows the printer and its first slip as they change, then opens the printer.
+ */
 export function PrinterIdentityForm({
   printerId,
   identity,
   otherPrinterNames,
   nameLabel,
   editVoice,
-  submitLabel,
-  continueTo,
+  welcome = false,
 }: {
   printerId: string;
   identity: PrinterIdentity;
@@ -68,12 +36,10 @@ export function PrinterIdentityForm({
   otherPrinterNames: string[];
   nameLabel: string;
   editVoice: boolean;
-  submitLabel: string;
-  /** Where the welcome step goes next. Settings stay on the page. */
-  continueTo?: string;
+  welcome?: boolean;
 }) {
-  const router = useRouter();
-  const { pending, run, feedback } = useOperation();
+  const save = useOperation();
+  const skip = useOperation();
   const [saved, setSaved] = useState(identity);
   const [name, setName] = useState(identity.name);
   const [color, setColor] = useState(identity.color);
@@ -81,43 +47,53 @@ export function PrinterIdentityForm({
   const [voice, setVoice] = useState(identity.voice);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState("");
+  // "Printer updated" shows until the next change, so it never sits beside changes not yet saved.
+  const [updated, setUpdated] = useState(false);
   function shuffleName() {
     const existing = new Set([name, ...otherPrinterNames].map((value) => value.toLowerCase()));
-    const pool = nameIdeas.filter((value) => !existing.has(value));
+    const pool = printerNameIdeas.filter((value) => !existing.has(value));
     const unused = pool.filter((value) => !suggestions.includes(value));
     const choices = unused.length ? unused : pool;
     const idea = choices.length
       ? choices[Math.floor(Math.random() * choices.length)]
-      : nameIdeas[Math.floor(Math.random() * nameIdeas.length)] + " " + (suggestions.length + 1);
+      : printerNameIdeas[Math.floor(Math.random() * printerNameIdeas.length)] + " " + (suggestions.length + 1);
     setSuggestions(unused.length ? [...suggestions, idea] : [idea]);
     setName(idea);
+    setUpdated(false);
     setAnnouncement("Suggested name: " + idea);
   }
   const normalizedName = name.trim().toLowerCase();
-  const changed =
-    normalizedName !== saved.name || color !== saved.color || icon !== saved.icon || voice.trim() !== saved.voice;
-  return (
+  // The preview keeps the saved name while the field is empty.
+  const shownPrinter = { name: normalizedName || saved.name, color, icon };
+  async function finishWelcome(chosen: PrinterIdentity | null) {
+    const refusal = await finishWelcomeAction(printerId, chosen);
+    // A finished step opens the printer, so reaching this line means it was refused.
+    throw new Error(refusal.reason);
+  }
+  const form = (
     <form
-      className="identity-form"
+      className={welcome ? "identity-form printer-accent" : "identity-form"}
+      data-color={welcome ? color : undefined}
+      // Every field's change bubbles up to here.
+      onChange={() => setUpdated(false)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!normalizedName) return;
-        const next = { name: normalizedName, color, icon, voice: voice.trim() };
-        run(async () => {
-          setAnnouncement("");
-          if (!(await savePrinterIdentityAction(printerId, next))) throw new Error("Could not save this printer.");
+        save.run(async () => {
+          if (!normalizedName) throw new Error("Name the printer.");
+          const next = { name: normalizedName, color, icon, voice: voice.trim() };
+          if (welcome) return finishWelcome(next);
+          setUpdated(false);
+          const refusal = await savePrinterIdentityAction(printerId, next);
+          if (refusal) throw new Error(refusal.reason);
           setName(normalizedName);
           setSaved(next);
-          if (continueTo) router.replace(continueTo);
-          else {
-            setAnnouncement("Printer updated");
-            router.refresh();
-          }
+          setUpdated(true);
         });
       }}
     >
+      {welcome && <PrinterHero printer={shownPrinter} />}
       <div className="identity-editor">
-        <PrinterTile printer={{ color, icon }} size={40} />
+        {!welcome && <PrinterTile printer={{ color, icon }} size={40} />}
         <div className="identity-name">
           <label htmlFor="printer-name">{nameLabel}</label>
           <div className="name-input">
@@ -144,6 +120,7 @@ export function PrinterIdentityForm({
           </div>
         </div>
       </div>
+      {/* Says which name Shuffle chose to people who cannot see the field change. */}
       <span className="sr-only" role="status">
         {announcement}
       </span>
@@ -191,8 +168,9 @@ export function PrinterIdentityForm({
             Agent voice
             <Textarea
               name="persona"
+              autoComplete="off"
               maxLength={maximumVoiceCharacters}
-              placeholder="Thoughtful, with a soft spot for recipes."
+              placeholder="Thoughtful, with a soft spot for recipes…"
               value={voice}
               onChange={(event) => setVoice(event.target.value)}
             />
@@ -200,16 +178,43 @@ export function PrinterIdentityForm({
         )}
       </div>
       <div className="actions">
-        <Button type="submit" disabled={pending || !normalizedName || (!continueTo && !changed)}>
-          {submitLabel}
+        <Button type="submit" pending={save.pending} disabled={skip.pending}>
+          {welcome ? "Save and continue" : "Save changes"}
         </Button>
-        {continueTo && (
-          <Link className="text-link" href={continueTo}>
+        {welcome && (
+          <Button
+            type="button"
+            variant="link"
+            pending={skip.pending}
+            disabled={save.pending}
+            onClick={() => skip.run(() => finishWelcome(null))}
+          >
             Skip for now
-          </Link>
+          </Button>
         )}
       </div>
-      {feedback}
+      {!welcome && <StatusLine message={updated ? "Printer updated" : ""} />}
+      {save.feedback}
+      {skip.feedback}
     </form>
+  );
+  if (!welcome) return form;
+  const slip = welcomeSlipLines(shownPrinter.name);
+  return (
+    <>
+      {form}
+      <section className="welcome-slip workspace-aside" aria-labelledby="welcome-slip-title">
+        <h2 id="welcome-slip-title">First slip</h2>
+        <article className="slip" data-theme="message">
+          <header>
+            <strong>{slip.heading}</strong>
+            <PrinterTile printer={shownPrinter} size={20} />
+          </header>
+          <p className="paper-caption">{slip.caption}</p>
+          <p className="paper-text">{slip.text}</p>
+        </article>
+        <p className="text-meta">Prints when you save or skip.</p>
+      </section>
+    </>
   );
 }

@@ -23,7 +23,9 @@ export async function POST(request: Request) {
   if (addRequest instanceof Response) return addRequest;
   const person = await actingPerson(addRequest);
   if (!person) return notAMember();
-  if (!(await addTodoTasks(person, addRequest.listId, addRequest.tasks)))
+  const added = await addTodoTasks(person, addRequest.listId, addRequest.tasks);
+  if (added === false)
     return problem(404, "Not Found", { detail: "This list is private or the person no longer belongs to its printer." });
+  if (added !== true) return problem(422, "Unprocessable Content", { detail: added.reason });
   return Response.json({ added: addRequest.tasks.length }, { status: 201, headers: noStore });
 }

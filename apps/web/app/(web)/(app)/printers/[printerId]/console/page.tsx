@@ -1,18 +1,17 @@
 import { Suspense } from "react";
-import { PrinterScreen, ScreenLoading } from "@/components/household/screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { PrinterConsoleSkeleton } from "@/components/household/skeletons";
+import { PrinterConsoleContent } from "@/components/household/screens";
 
 export const metadata = { title: "Printer console" };
 
-type Route = PageProps<"/printers/[printerId]/console">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]/console">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Console params={params} />
-    </Suspense>
+    <Workspace section="printer">
+      <PageHeader title="Printer console" />
+      <Suspense fallback={<PrinterConsoleSkeleton />}>
+        <PrinterConsoleContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Console({ params }: Pick<Route, "params">) {
-  return <PrinterScreen id={(await params).printerId} />;
 }

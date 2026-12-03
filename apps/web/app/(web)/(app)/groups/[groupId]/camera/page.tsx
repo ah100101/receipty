@@ -1,19 +1,18 @@
 import { Suspense } from "react";
-import { GroupCameraScreen } from "@/components/household/camera-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { GroupCameraContent, groupCapturePlace } from "@/components/household/camera-screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { CameraSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Camera" };
 
-type Route = PageProps<"/groups/[groupId]/camera">;
-
-export default function Page(route: Route) {
+export default function Page({ params, searchParams }: PageProps<"/groups/[groupId]/camera">) {
+  const place = groupCapturePlace(params, searchParams);
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content {...route} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Camera" back={{ display: "label", to: place.then((found) => found.back) }} />
+      <Suspense fallback={<CameraSkeleton of="group" />}>
+        <GroupCameraContent place={place} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params, searchParams }: Route) {
-  return <GroupCameraScreen groupId={(await params).groupId} to={(await searchParams).to} />;
 }

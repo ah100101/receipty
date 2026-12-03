@@ -108,7 +108,7 @@ It creates a fresh printer enrollment key, saves it to your Vercel project and r
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the setup page, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The firmware uses these Next.js routes. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](docs/bench.md#friction-log)
+The Next.js app in `apps/web` serves the start page with passkey sign-in, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The firmware uses these Next.js routes. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](docs/bench.md#friction-log)
 
 To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
 

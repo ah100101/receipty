@@ -1,18 +1,17 @@
 import { Suspense } from "react";
-import { PrinterSettingsScreen, ScreenLoading } from "@/components/household/screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { PrinterSettingsSkeleton } from "@/components/household/skeletons";
+import { backToPrinter, PrinterSettingsContent } from "@/components/household/screens";
 
 export const metadata = { title: "Printer settings" };
 
-type Route = PageProps<"/printers/[printerId]/settings">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]/settings">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Settings params={params} />
-    </Suspense>
+    <Workspace section="printer">
+      <PageHeader title="Printer settings" back={{ display: "mobile-icon", to: backToPrinter(params) }} />
+      <Suspense fallback={<PrinterSettingsSkeleton />}>
+        <PrinterSettingsContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Settings({ params }: Pick<Route, "params">) {
-  return <PrinterSettingsScreen id={(await params).printerId} />;
 }

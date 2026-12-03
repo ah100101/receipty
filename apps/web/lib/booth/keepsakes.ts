@@ -5,11 +5,12 @@ import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import { readAiAllowance, recordAiUsage } from "@/lib/agent/usage";
 import { readGroup } from "@/lib/household/groups";
-import type { MessageAudience } from "@/lib/household/message-limits";
+import type { MessageAudience } from "@/lib/household/message-audience";
 import { messageReadableBy, resolveAudience } from "@/lib/household/messages";
 import { memberPrinters } from "@/lib/household/membership";
 import { deleteMediaFiles, ownUnexpiredPhoto, photoElement, readMediaBytes, type PhotoChoice } from "@/lib/media/media";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import { slipFontPrints } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { writeBoothWords, type BoothTone, type BoothWords } from "./captions";
@@ -98,7 +99,7 @@ export async function printBoothStrip(
   const partyPrinter = partyPrinterId ? destinations.find((printer) => printer.id === partyPrinterId) : undefined;
   if (partyPrinterId && !partyPrinter) return refused("Choose the party printer from the strip's printers.");
 
-  // The captions. The strip prints without them when the allowance is used up or the call fails.
+  // The captions. The strip prints without them when the allowance is used up, the call fails, or the printer cannot print them.
   let words: BoothWords | null = null;
   let notice = "";
   if (tone) {
@@ -115,6 +116,11 @@ export async function printBoothStrip(
         notice = "The captions could not be written this time, so the strip printed without them.";
       }
     }
+  }
+  // The model can write characters the slip font lacks, such as an emoji.
+  if (words && !(await slipFontPrints([...words.captions, ...words.people].join("\n")))) {
+    words = null;
+    notice = "The captions had characters the printer can’t print, so the strip printed without them.";
   }
 
   // A strip for one person needs them to sign in, so its code carries no secret.

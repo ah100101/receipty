@@ -1,6 +1,6 @@
 import { authenticatedDeviceId } from "@/lib/device-auth";
 import { issueClaim } from "@/lib/household/claim-paper";
-import { uuidPattern } from "@/lib/household/store";
+import { isUuid } from "@/lib/household/store";
 
 export async function POST(request: Request) {
   const deviceId = await authenticatedDeviceId(request);
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     Array.isArray(body) ||
     Object.keys(body).some((key) => key !== "replacementRequest") ||
     (body.replacementRequest !== undefined &&
-      (typeof body.replacementRequest !== "string" || !uuidPattern.test(body.replacementRequest)))
+      !isUuid(body.replacementRequest))
   )
     return new Response(null, { status: 400 });
   const issued = await issueClaim(deviceId, body.replacementRequest);

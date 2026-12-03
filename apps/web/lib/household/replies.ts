@@ -13,6 +13,7 @@ import {
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import { slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { queueSlips, renderLongestSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
@@ -61,8 +62,8 @@ export type ReplySlip = {
   closesAt: Date;
   state:
     | { kind: "open"; document: PrintDocument }
-    | { kind: "replied"; reply: string }
-    | { kind: "closed" }
+    | { kind: "replied"; reply: string; document: PrintDocument }
+    | { kind: "closed"; document: PrintDocument }
     | { kind: "sent-by-reader" }
     | { kind: "for-someone-else"; addressedToName: string }
     | { kind: "not-at-a-destination" };
@@ -97,21 +98,23 @@ export async function readReplySlip(actor: { userId: string }, messageId: string
     if (!found.addressedToName) throw new Error(`Message ${messageId} is for one person but names nobody.`);
     return { ...slip, state: { kind: "for-someone-else", addressedToName: found.addressedToName } };
   }
-  const [copy] = await database()
-    .select({ document: printJob.document })
-    .from(printJob)
-    .innerJoin(printerMember, and(eq(printerMember.periodId, printJob.ownershipPeriodId), eq(printerMember.userId, actor.userId)))
-    .innerJoin(printerOwnership, and(eq(printerOwnership.id, printJob.ownershipPeriodId), isNull(printerOwnership.closedAt)))
-    .where(eq(printJob.messageId, messageId))
-    .limit(1);
+  const [[copy], [reply]] = await Promise.all([
+    database()
+      .select({ document: printJob.document })
+      .from(printJob)
+      .innerJoin(printerMember, and(eq(printerMember.periodId, printJob.ownershipPeriodId), eq(printerMember.userId, actor.userId)))
+      .innerJoin(printerOwnership, and(eq(printerOwnership.id, printJob.ownershipPeriodId), isNull(printerOwnership.closedAt)))
+      .where(eq(printJob.messageId, messageId))
+      .limit(1),
+    database()
+      .select({ body: messageReply.body })
+      .from(messageReply)
+      .where(and(eq(messageReply.messageId, messageId), eq(messageReply.authorUserId, actor.userId))),
+  ]);
   if (!copy) return { ...slip, state: { kind: "not-at-a-destination" } };
   if (!copy.document) throw new Error(`A copy of message ${messageId} has no document.`);
-  const [reply] = await database()
-    .select({ body: messageReply.body })
-    .from(messageReply)
-    .where(and(eq(messageReply.messageId, messageId), eq(messageReply.authorUserId, actor.userId)));
-  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body } };
-  if (!found.open) return { ...slip, state: { kind: "closed" } };
+  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body, document: copy.document } };
+  if (!found.open) return { ...slip, state: { kind: "closed", document: copy.document } };
   return { ...slip, state: { kind: "open", document: copy.document } };
 }
 
@@ -128,6 +131,9 @@ export async function replyToMessage(
 ): Promise<ReplyResult> {
   const words = body.trim();
   if (!words || words.length > maximumReplyCharacters) return refused(`Write 1 to ${maximumReplyCharacters} characters.`);
+  // The reply prints later in the sender's digest, so words the printer cannot print are refused now.
+  const unprintable = await unprintableTextRefusal(words, "this reply");
+  if (unprintable) return refused(unprintable.reason);
   return database().transaction(async (transaction) => {
     // Holding the message row means the window cannot close while this reply commits.
     const [found] = await transaction
@@ -158,6 +164,8 @@ export async function replyToMessage(
 
 type Reply = { authorName: string; body: string };
 
+const replyCount = (count: number) => `${count} ${count === 1 ? "reply" : "replies"}`;
+
 function readReplies(executor: DatabaseTransaction | ReturnType<typeof database>, messageId: string): Promise<Reply[]> {
   return executor
     .select({ authorName: householdUser.name, body: messageReply.body })
@@ -169,19 +177,36 @@ function readReplies(executor: DatabaseTransaction | ReturnType<typeof database>
 
 const excerpt = (text: string) => (text.length > 280 ? text.slice(0, 279) + "…" : text);
 
+const replyLine = (reply: Reply) => `${reply.authorName} · ${reply.body}`;
+
 /**
- * The original and the first `printedCount` replies, each with its author's name, then a line
+ * Each reply as it prints. A reply or name saved before they were checked may hold characters the slip
+ * font lacks, such as an emoji. That reply prints as a line saying so, and the digest page shows it.
+ */
+function printableReplyLines(replies: Reply[]): Promise<string[]> {
+  return Promise.all(
+    replies.map(async (reply) =>
+      (await slipFontPrints(replyLine(reply))) ? replyLine(reply) : "One reply has characters the printer can’t print.",
+    ),
+  );
+}
+
+/** The group's name as it prints. A name saved before names were checked may not print. */
+const printableGroupName = async (groupName: string) => ((await slipFontPrints(groupName)) ? groupName : "your group");
+
+/**
+ * The original and the first `printedCount` reply lines, each with its author's name, then a line
  * counting the rest, which the digest page shows.
  */
 function digestDocument(
   groupName: string,
   caption: string,
   original: string,
-  replies: Reply[],
+  replyLines: string[],
   printedCount: number,
   closing: PrintElement[],
 ): PrintDocument {
-  const omitted = replies.length - printedCount;
+  const omitted = replyLines.length - printedCount;
   return {
     version: 1,
     theme: "message",
@@ -191,7 +216,7 @@ function digestDocument(
       { type: "divider" },
       { type: "text", text: excerpt(original) },
       { type: "divider" },
-      ...replies.slice(0, printedCount).map((reply): PrintElement => ({ type: "text", text: `${reply.authorName} · ${reply.body}` })),
+      ...replyLines.slice(0, printedCount).map((text): PrintElement => ({ type: "text", text })),
       ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
       ...closing,
     ],
@@ -246,10 +271,12 @@ async function closeReplyWindow(messageId: string) {
       .where(and(eq(groupPrinter.groupId, closed.groupId), eq(groupPrinter.ownershipPeriodId, closed.digestOwnershipPeriodId)));
     if (!destination) return;
     const digestSecret = randomSecret();
-    const count = `${replies.length} ${replies.length === 1 ? "reply" : "replies"} to your slip`;
+    const count = `${replyCount(replies.length)} to your slip`;
     const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
-    const slip = await renderLongestSlip(replies.length, (printedCount) =>
-      digestDocument(destination.groupName, count, closed.body, replies, printedCount, [code]),
+    // This runs after every poll, so nothing here may fail on words saved before they were checked.
+    const [groupName, replyLines] = await Promise.all([printableGroupName(destination.groupName), printableReplyLines(replies)]);
+    const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
+      digestDocument(groupName, count, closed.body, replyLines, printedCount, [code]),
     );
     await transaction.update(message).set({ digestSecretHash: secretHash(digestSecret) }).where(eq(message.id, messageId));
     await queueSlips(transaction, [
@@ -264,8 +291,8 @@ export type ReplyDigest =
       kind: "readable";
       groupName: string;
       senderName: string;
-      original: string;
-      replies: Reply[];
+      /** The digest with every reply, as the page draws it. */
+      document: PrintDocument;
       readerIsSender: boolean;
       shared: boolean;
     };
@@ -299,13 +326,15 @@ export async function readReplyDigest(actor: { userId: string }, messageId: stri
     .where(and(eq(message.id, messageId), isNotNull(message.digestSecretHash)));
   if (!found) return null;
   if (!found.atDigestPrinter) return { kind: "elsewhere" };
+  const replies = await readReplies(database(), messageId);
+  const readerIsSender = found.senderUserId === actor.userId;
+  const caption = `${replyCount(replies.length)} to ${readerIsSender ? "your" : `${found.senderName}’s`} slip`;
   return {
     kind: "readable",
     groupName: found.groupName,
     senderName: found.senderName,
-    original: found.original,
-    replies: await readReplies(database(), messageId),
-    readerIsSender: found.senderUserId === actor.userId,
+    document: digestDocument(found.groupName, caption, found.original, replies.map(replyLine), replies.length, []),
+    readerIsSender,
     shared: found.shared,
   };
 }
@@ -328,11 +357,13 @@ export async function shareReplyDigest(
     .where(and(eq(message.id, messageId), eq(message.digestSecretHash, secretHash(digestSecret))));
   if (!found) return refused("Scan the complete code on the digest to share it.");
   if (found.senderUserId !== actor.userId) return refused("Only the person who sent the slip can share its replies.");
-  const group = await readGroup(actor, found.groupId);
+  const [group, replies] = await Promise.all([readGroup(actor, found.groupId), readReplies(database(), messageId)]);
   if (!group) return refused("You are no longer in this group.");
-  const replies = await readReplies(database(), messageId);
-  const slip = await renderLongestSlip(replies.length, (printedCount) =>
-    digestDocument(group.name, `Shared by ${actor.name}`, found.body, replies, printedCount, []),
+  if (!(await slipFontPrints(actor.name)))
+    return refused("The printer can’t print some characters in your name. Change your name on the account page, then share again.");
+  const [groupName, replyLines] = await Promise.all([printableGroupName(group.name), printableReplyLines(replies)]);
+  const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
+    digestDocument(groupName, `Shared by ${actor.name}`, found.body, replyLines, printedCount, []),
   );
   await database().transaction(async (transaction) => {
     const saved = await transaction

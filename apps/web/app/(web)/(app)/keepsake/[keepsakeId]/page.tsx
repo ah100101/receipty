@@ -1,19 +1,23 @@
 import { Suspense } from "react";
-import { KeepsakeScreen } from "@/components/household/booth-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { KeepsakeContent } from "@/components/household/booth-screens";
+import { KeepsakeSkeleton } from "@/components/household/booth-keepsake";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
 
 export const metadata = { title: "Booth keepsake" };
 
-type Route = PageProps<"/keepsake/[keepsakeId]">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/keepsake/[keepsakeId]">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Booth keepsake" />
+      <Suspense
+        fallback={
+          <div className="content stack">
+            <KeepsakeSkeleton />
+          </div>
+        }
+      >
+        <KeepsakeContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <KeepsakeScreen keepsakeId={(await params).keepsakeId} />;
 }

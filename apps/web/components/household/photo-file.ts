@@ -1,4 +1,5 @@
 import { uploadClipAction, uploadPhotoAction } from "@/lib/media/media-actions";
+import type { PhotoKind } from "@/lib/media/media";
 
 /** Shrinks a photo in the browser to a JPEG at most 1280 dots on its long side, the size the server keeps. */
 async function shrinkPhoto(photo: Blob): Promise<Blob> {
@@ -23,10 +24,11 @@ async function shrinkPhoto(photo: Blob): Promise<Blob> {
   return jpeg;
 }
 
-/** Shrinks and stores a photo. Returns its media ID. */
-export async function uploadPhoto(photo: Blob): Promise<string> {
+/** Shrinks and stores a photo for the use `kind` names. Returns its media ID. */
+export async function uploadPhoto(photo: Blob, kind: PhotoKind): Promise<string> {
   const form = new FormData();
   form.set("photo", await shrinkPhoto(photo));
+  form.set("kind", kind);
   const mediaId = await uploadPhotoAction(form);
   if (!mediaId) throw new Error("This photo could not be saved. Try again.");
   return mediaId;

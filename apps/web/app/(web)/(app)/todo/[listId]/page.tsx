@@ -1,19 +1,16 @@
 import { Suspense } from "react";
-import { ScreenLoading } from "@/components/household/screens";
+import { Workspace } from "@/components/household/page-frame";
+import { TodoListSkeleton } from "@/components/household/skeletons";
 import { TodoListScreen } from "@/components/household/todo-screens";
 
 export const metadata = { title: "To-do list" };
 
-type Route = PageProps<"/todo/[listId]">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/todo/[listId]">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <Suspense fallback={<TodoListSkeleton />}>
+        <TodoListScreen address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <TodoListScreen listId={(await params).listId} />;
 }

@@ -84,7 +84,8 @@ export async function activeAttempt(cookie: string | undefined) {
   return claimIsOpen(row) ? row.attempt : null;
 }
 
-// Serialize membership changes with redemption and revalidate the session before admission.
+// Serialize membership changes with redemption and revalidate the session before admission. Returns the
+// printer, and whether the slip was a member invitation rather than the printer's own claim slip.
 export async function redeemClaim(id: string, code: string, identity: { userId: string; sessionId: string }) {
   if (!uuidPattern.test(id)) return null;
   return database().transaction(async (tx) => {
@@ -116,14 +117,15 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
     // Read the claim after acquiring the lock so a waiting retry sees the committed winner.
     const [current] = await tx.select(claimDetails).from(claim).where(eq(claim.id, id));
     if (!current || current.digest !== secretHash(code)) return null;
+    const redeemed = { printerId: ownership.id, joinedByInvitation: Boolean(current.invitedBy) };
     const [member] = await tx
       .select({ id: membership.userId })
       .from(membership)
       .where(and(eq(membership.periodId, ownership.id), eq(membership.userId, identity.userId)));
-    if (current.redeemedBy) return member && current.redeemedBy === identity.userId ? ownership.id : null;
+    if (current.redeemedBy) return member && current.redeemedBy === identity.userId ? redeemed : null;
     if (Boolean(current.invitedBy) !== Boolean(ownership.firstMember)) return null;
     if (current.replacedAt || current.expiresAt <= new Date()) return null;
-    if (member) return ownership.id;
+    if (member) return redeemed;
     const [spent] = await tx
       .update(claim)
       .set({ redeemedBy: identity.userId })
@@ -146,7 +148,7 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
       .update(user)
       .set({ admittedAt: sql`coalesce(${user.admittedAt}, now())` })
       .where(eq(user.id, identity.userId));
-    return ownership.id;
+    return redeemed;
   });
 }
 

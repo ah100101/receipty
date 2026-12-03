@@ -1,19 +1,19 @@
 import { Suspense } from "react";
-import { GroupBoothScreen } from "@/components/household/booth-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { GroupBoothContent } from "@/components/household/booth-screens";
+import { groupCapturePlace } from "@/components/household/camera-screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { BoothSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Photo Booth" };
 
-type Route = PageProps<"/groups/[groupId]/booth">;
-
-export default function Page(route: Route) {
+export default function Page({ params, searchParams }: PageProps<"/groups/[groupId]/booth">) {
+  const place = groupCapturePlace(params, searchParams);
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content {...route} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Photo Booth" back={{ display: "label", to: place.then((found) => found.back) }} />
+      <Suspense fallback={<BoothSkeleton />}>
+        <GroupBoothContent place={place} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params, searchParams }: Route) {
-  return <GroupBoothScreen groupId={(await params).groupId} to={(await searchParams).to} />;
 }

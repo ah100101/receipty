@@ -2,10 +2,11 @@
 import { cookies } from "next/headers";
 import { refresh } from "next/cache";
 import { fullModeEnabled } from "@/lib/environment";
-import { messageAudienceSchema } from "@/lib/household/message-limits";
+import { messageAudienceSchema } from "@/lib/household/message-audience";
 import { fullModeMember } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
+import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import type { BoothTone } from "./captions";
 import { claimGuestAccess, deleteKeepsake, printBoothStrip, type BoothDestination, type PrintStripResult } from "./keepsakes";
 
@@ -31,10 +32,12 @@ export async function printBoothStripAction(
   return printBoothStrip(member, keepsakeId, destination, partyPrinterId, tone, shots);
 }
 
-/** Exchanges the paper's secret for a cookie that opens this keepsake for its first 48 hours. */
+/**
+ * Exchanges the paper's secret for a cookie that opens this keepsake for its first 48 hours. Setting the
+ * cookie re-renders the page, which then shows the photos.
+ */
 export async function claimKeepsakeAccessAction(keepsakeId: string, secret: string): Promise<boolean> {
-  if (!fullModeEnabled() || !isUuid(keepsakeId) || typeof secret !== "string" || !/^[\w-]{43}$/.test(secret))
-    return false;
+  if (!fullModeEnabled() || !isUuid(keepsakeId) || !hasRandomSecretShape(secret)) return false;
   const cookie = await claimGuestAccess(keepsakeId, secret);
   if (!cookie) return false;
   (await cookies()).set(cookie.name, cookie.value, {
@@ -47,11 +50,11 @@ export async function claimKeepsakeAccessAction(keepsakeId: string, secret: stri
   return true;
 }
 
-/** Deletes the person's own keepsake photos early. */
+/** Deletes the person's own keepsake photos early, then refreshes the page. False when there was nothing of theirs to delete. */
 export async function deleteKeepsakeAction(keepsakeId: string): Promise<boolean> {
   const member = await fullModeMember();
   if (!member || !isUuid(keepsakeId)) return false;
   const deleted = await deleteKeepsake(member, keepsakeId);
-  refresh();
+  if (deleted) refresh();
   return deleted;
 }

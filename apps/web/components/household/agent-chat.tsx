@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useEveAgent } from "eve/react";
-import { ClientError, TurnFailedError, type EveMessagePart } from "eve/client";
+import { SessionNotActiveError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Printer as PrinterIcon, Send, SquarePen, X } from "lucide-react";
 import { PrinterTile } from "./identity";
+import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
+import { PageHeader } from "./page-frame";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
@@ -16,14 +17,15 @@ import {
   agentAccessTokenAction,
   describeGroupMessageAction,
   previewSlipAction,
-  printJobStateAction,
   printOwnWordsAction,
   restartAgentThreadAction,
 } from "@/lib/agent/actions";
-import type { MessageAudience } from "@/lib/household/message-limits";
-import { printJobStateLabels } from "@/lib/print/job-state-labels";
+import type { MessageAudience } from "@/lib/household/message-audience";
 import { SlipCountdown } from "./slip-countdown";
-import type { PrintJobState } from "@/lib/print/jobs";
+import { useOperation } from "./use-operation";
+import type { Delivery } from "@/lib/print/delivery";
+import { DeliveryWords } from "./delivery-words";
+import { TextPlaceholder } from "./placeholders";
 
 type ToolPart = Extract<EveMessagePart, { type: "tool" }>;
 
@@ -96,7 +98,10 @@ function Thread({
   const resuming = agent.status === "resuming";
 
   const [prompt, setPrompt] = useState("");
-  const [notice, setNotice] = useState("");
+  const promptField = useRef<HTMLTextAreaElement>(null);
+  const [failure, setFailure] = useState("");
+  const [startingNewChat, startNewChatTransition] = useTransition();
+  const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
   const [selectedCallId, setSelectedCallId] = useState<string>();
   const selectedTrigger = useRef<HTMLButtonElement>(null);
@@ -129,67 +134,84 @@ function Thread({
 
   function submit() {
     const text = prompt.trim();
-    if (!text || resuming) return;
-    setNotice("");
-    setPrompt("");
-    if (!allowanceExhausted) {
-      agent.send(text).catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not send. Try again."));
+    if (!text) {
+      setFailure("Write a message first.");
+      promptField.current?.focus();
       return;
     }
-    printOwnWordsAction(printerId, text, crypto.randomUUID()).then((result) => {
-      if (result.outcome === "refused") {
-        setNotice(result.reason);
-        setPrompt(text);
-      } else setOwnWordsPrints((prints) => [...prints, { words: text, printJobId: result.printJobId }]);
+    setPrompt("");
+    send(text);
+  }
+
+  function send(text: string) {
+    setFailure("");
+    // Words that fail to go come back to the message box, so nothing is lost.
+    const giveBack = (message: string) => {
+      setPrompt((current) => current || text);
+      setFailure(message);
+    };
+    if (!allowanceExhausted) {
+      agent.send(text).catch((error: unknown) => giveBack(error instanceof Error ? error.message : "Could not send. Try again."));
+      return;
+    }
+    startOwnWordsPrint(async () => {
+      try {
+        const result = await printOwnWordsAction(printerId, text, crypto.randomUUID());
+        if (result.outcome === "printed")
+          setOwnWordsPrints((prints) => [...prints, { words: text, printJobId: result.printJobId }]);
+        else giveBack(result.reason);
+      } catch (error) {
+        giveBack(error instanceof Error ? error.message : "Could not print. Try again.");
+      }
     });
   }
 
   /** Answers a tool call that waits for the person: a print's countdown, or a draft for other people. */
-  function decide(call: ToolPart, optionId: "approve" | "deny") {
-    if (!call.interaction) return;
-    agent
-      .respond([{ interactionId: call.interaction.interactionId, optionId }])
-      .catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not answer. Try again."));
+  async function decide(call: ToolPart, optionId: "approve" | "deny") {
+    if (!call.interaction) throw new Error("This slip is no longer waiting for an answer.");
+    await agent.respond([{ interactionId: call.interaction.interactionId, optionId }]);
   }
 
   /** Ends this conversation, which lets eve delete its transcript, and opens an empty one. Memory is kept. */
   async function startNewChat() {
-    setNotice("");
+    setFailure("");
     try {
       await agent.end();
     } catch (error) {
-      // eve has already ended a session that sat idle for 30 days. Starting over is still right.
-      if (!ClientError.is(error)) throw error;
+      // A session eve has already ended needs no ending, so starting over is still right. Anything else is a failure.
+      if (!SessionNotActiveError.is(error) || error.retryable) throw error;
     }
     await onStartOver();
   }
-  const reportFailure = (error: unknown) => setNotice(error instanceof Error ? error.message : "Something went wrong. Try again.");
+  const reportFailure = (error: unknown) => setFailure(error instanceof Error ? error.message : "Something went wrong. Try again.");
 
   const empty = !resuming && !agent.messages.length && !ownWordsPrints.length;
-  const preview = selectedDocument !== undefined && <SlipPreview printerId={printerId} document={selectedDocument} />;
+  const preview = selectedDocument !== undefined && (
+    <SlipPreview key={selectedCallId} printerId={printerId} document={selectedDocument} />
+  );
 
   return (
     <>
-    <header className="page-header">
-      <PrinterTile printer={printer} size={40} />
-      <h1>{printerName}</h1>
-      <div className="header-actions">
-        <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="New chat"
-          title="New chat"
-          disabled={resuming || empty}
-          onClick={() => startNewChat().catch(reportFailure)}
-        >
-          <SquarePen aria-hidden="true" />
-        </Button>
-        <Link className="text-link" href={`/printers/${printerId}/console`}>
-          Console
-        </Link>
-      </div>
-    </header>
+    <PageHeader
+      icon={<PrinterTile printer={printer} size={40} />}
+      title={<span className="font-printer" translate="no">{printerName}</span>}
+      action={
+        <>
+          <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="New chat"
+            title="New chat"
+            pending={startingNewChat}
+            disabled={resuming || empty}
+            onClick={() => startNewChatTransition(() => startNewChat().catch(reportFailure))}
+          >
+            <SquarePen aria-hidden="true" />
+          </Button>
+        </>
+      }
+    />
     <div className="agent-workspace" data-preview={Boolean(wide && preview)}>
       <MessageScroller.Provider autoScroll defaultScrollPosition="end">
         <MessageScroller.Root className="agent-transcript">
@@ -204,10 +226,10 @@ function Thread({
                   </p>
                   {!allowanceExhausted && (
                     <div className="agent-starters">
-                      <Button variant="ghost" onClick={() => setPrompt("Help me draft a note")}>
+                      <Button variant="ghost" onClick={() => send("Help me draft a note")}>
                         Draft a note
                       </Button>
-                      <Button variant="ghost" onClick={() => setPrompt("Suggest a quick lunch")}>
+                      <Button variant="ghost" onClick={() => send("Suggest a quick lunch")}>
                         Suggest a quick lunch
                       </Button>
                     </div>
@@ -297,27 +319,31 @@ function Thread({
                       <Bubble align="end" variant="muted">
                         <BubbleContent>{print.words}</BubbleContent>
                       </Bubble>
-                      <PrintJobStatus printerId={printerId} printJobId={print.printJobId} initialState="pending" />
+                      <PrintJobStatus printerId={printerId} printJobId={print.printJobId} />
                     </MessageContent>
                   </Message>
                 </MessageScroller.Item>
               ))}
               {agent.error && (
                 <div className="stack compact" role="alert">
-                  <p>{agent.error.message}</p>
+                  <p className="error">{agent.error.message}</p>
                   {/* A failed turn leaves the conversation usable. Anything else means this session is gone. */}
                   {!TurnFailedError.is(agent.error) && (
                     <div className="actions">
-                      <Button variant="outline" onClick={() => startNewChat().catch(reportFailure)}>
+                      <Button
+                        variant="outline"
+                        pending={startingNewChat}
+                        onClick={() => startNewChatTransition(() => startNewChat().catch(reportFailure))}
+                      >
                         Start a new chat
                       </Button>
                     </div>
                   )}
                 </div>
               )}
-              {notice && (
-                <p className="text-meta" role="alert">
-                  {notice}
+              {failure && (
+                <p className="error" role="alert">
+                  {failure}
                 </p>
               )}
             </MessageScroller.Content>
@@ -342,6 +368,7 @@ function Thread({
       >
         <InputGroup className="agent-input">
           <InputGroupTextarea
+            ref={promptField}
             rows={1}
             aria-label={"Message " + printerName}
             name="prompt"
@@ -357,11 +384,13 @@ function Thread({
             }}
           />
           <div className="agent-input-actions">
+            <ComposerMenu captureBase={"/printers/" + printerId} />
             <Button
               size="icon"
               type="submit"
               aria-label={allowanceExhausted ? "Print my words" : "Send"}
-              disabled={!prompt.trim() || resuming}
+              pending={printingOwnWords}
+              disabled={resuming}
             >
               {allowanceExhausted ? <PrinterIcon /> : <ArrowUp />}
             </Button>
@@ -392,22 +421,55 @@ function Thread({
   );
 }
 
-/** The document a print call carries, once its input has arrived whole. */
+// eve checks each tool's input against the tool's schema, and the outputs come from this app's tools.
+// These read both back and fail at once if a tool changes shape, rather than somewhere far from the cause.
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** The document a print call carries, once its input has arrived whole. The server checks it again to draw it. */
 function slipDocument(call: ToolPart): unknown {
-  return call.state === "streaming" ? undefined : (call.input as { document?: unknown } | undefined)?.document;
+  if (call.state === "streaming" || call.input === undefined) return undefined;
+  if (!isRecord(call.input) || !("document" in call.input)) throw new Error("A print_on_my_printer call has no document.");
+  return call.input.document;
+}
+
+/** The job a finished print call queued. */
+function printJobId(call: ToolPart): string {
+  if (!isRecord(call.output) || typeof call.output.id !== "string")
+    throw new Error("A print_on_my_printer call finished without a print job.");
+  return call.output.id;
 }
 
 function activityLabel(call: ToolPart): string {
   if (call.name === "file__save_memory") return "Saved to memory";
   if (call.name === "file__remove_memory") return "Removed from memory";
   if (call.name === "preview_document") {
-    const slip = call.output as { lengthMillimeters?: number } | undefined;
-    return slip?.lengthMillimeters ? `Checked a slip · ${slip.lengthMillimeters} mm long` : "Checking a slip";
+    if (call.state !== "completed") return "Checking a slip";
+    if (!isRecord(call.output) || typeof call.output.lengthMillimeters !== "number")
+      throw new Error("A preview_document call finished without a slip length.");
+    return `Checked a slip · ${call.output.lengthMillimeters} mm long`;
   }
   return call.label;
 }
 
 type GroupMessageDraft = { groupId: string; text: string; audience: MessageAudience };
+
+function isMessageAudience(value: unknown): value is MessageAudience {
+  if (!isRecord(value)) return false;
+  if (value.kind === "everyone") return true;
+  if (value.kind === "person") return typeof value.userId === "string";
+  return value.kind === "printers" && Array.isArray(value.printerIds) && value.printerIds.every((id) => typeof id === "string");
+}
+
+/** The slip a send_group_message call drafted, once its input has arrived whole. */
+function groupMessageDraft(call: ToolPart): GroupMessageDraft | undefined {
+  if (call.state === "streaming" || call.input === undefined) return undefined;
+  const input = call.input;
+  if (!isRecord(input) || typeof input.groupId !== "string" || typeof input.text !== "string" || !isMessageAudience(input.audience))
+    throw new Error("A send_group_message call has no group, words or audience.");
+  return { groupId: input.groupId, text: input.text, audience: input.audience };
+}
 
 /**
  * Eve's draft of a slip for other people. Nothing is sent until the person presses the button here.
@@ -422,70 +484,104 @@ function GroupMessageCall({
   call: ToolPart;
   printerId: string;
   disabled: boolean;
-  onDecide: (optionId: "approve" | "deny") => void;
+  onDecide: (optionId: "approve" | "deny") => Promise<void>;
 }) {
-  const draft = call.state === "streaming" ? undefined : (call.input as GroupMessageDraft | undefined);
-  const waiting = call.interaction?.status === "open" && !call.interaction.answer;
-  // undefined while it loads, null when the draft can no longer go there.
+  const draft = groupMessageDraft(call);
+  const chosenOption = call.interaction?.answer?.optionId;
+  const waiting = call.interaction?.status === "open" && !chosenOption;
+  const approval = useOperation();
+  const denial = useOperation();
+  const approving = approval.pending || chosenOption === "approve";
+  // undefined while it loads, null when the draft can no longer go there or the check failed.
   const [destination, setDestination] = useState<{ groupName: string; audienceLabel: string; printerCount: number } | null>();
-  const draftKey = draft && JSON.stringify([draft.groupId, draft.audience]);
+  const [destinationFailure, setDestinationFailure] = useState("");
+  // The draft is a new object on every render, so the check follows its value: the group, and the audience as text.
+  const groupId = draft?.groupId;
+  const audienceKey = draft && JSON.stringify(draft.audience);
   useEffect(() => {
-    if (!draftKey) return;
+    if (!groupId || !audienceKey) return;
     let current = true;
-    const [groupId, audience] = JSON.parse(draftKey) as [string, MessageAudience];
-    describeGroupMessageAction(printerId, groupId, audience).then((described) => {
-      if (current) setDestination(described);
-    });
+    describeGroupMessageAction(printerId, groupId, JSON.parse(audienceKey) as MessageAudience)
+      .then((described) => {
+        if (current) setDestination(described);
+      })
+      .catch((error: unknown) => {
+        if (!current) return;
+        setDestination(null);
+        setDestinationFailure(error instanceof Error ? error.message : "Where this slip goes could not be checked. Reload to try again.");
+      });
     return () => {
       current = false;
     };
-  }, [printerId, draftKey]);
+  }, [printerId, groupId, audienceKey]);
   const printers = destination ? `${destination.printerCount} ${destination.printerCount === 1 ? "printer" : "printers"}` : "";
   return (
-    <Trace className="group-message-tool">
+    <Trace>
       <TraceLine>
         <TraceIcon>
           <Send />
         </TraceIcon>
-        <TraceTitle>{destination ? `Slip for ${destination.groupName}` : "Slip for a group"}</TraceTitle>
+        <TraceTitle>
+          {destination === null ? (
+            "Slip for a group"
+          ) : (
+            <>Slip for {destination ? destination.groupName : <TextPlaceholder width="6em" />}</>
+          )}
+        </TraceTitle>
       </TraceLine>
       {draft && (
         <article className="slip" data-draft={waiting}>
-          {destination && <p className="paper-caption">To {destination.audienceLabel}</p>}
+          {destination !== null && (
+            <p className="paper-caption">
+              To {destination ? destination.audienceLabel : <TextPlaceholder width="6em" />}
+            </p>
+          )}
           <hr />
           <p className="paper-text">{draft.text}</p>
         </article>
       )}
-      {waiting ? (
-        destination === null ? (
-          <div className="stack compact">
-            <p className="text-meta" role="alert">
-              This slip can no longer go there.
-            </p>
-            <Button variant="ghost" disabled={disabled} onClick={() => onDecide("deny")}>
-              Don&apos;t send
-            </Button>
-          </div>
-        ) : (
-          <div className="actions">
-            <Button disabled={disabled || !destination} onClick={() => onDecide("approve")}>
-              {destination ? `Print to ${printers}` : "Checking where it goes…"}
-            </Button>
-            <Button variant="ghost" disabled={disabled} onClick={() => onDecide("deny")}>
-              Don&apos;t send
-            </Button>
-          </div>
-        )
-      ) : call.state === "completed" ? (
+      {call.state === "completed" ? (
         <span className="text-meta">Sent{destination ? ` to ${printers} in ${destination.groupName}` : ""}</span>
-      ) : call.state === "rejected" || call.state === "cancelled" ? (
+      ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === "deny" ? (
         <span className="text-meta">Not sent</span>
       ) : call.state === "failed" ? (
-        <span className="text-meta" role="alert">
-          {call.error?.message ?? "This slip could not be sent."}
-        </span>
+        // The transcript is a log, which announces what is added to it.
+        <span className="error">{call.error?.message ?? "This slip could not be sent."}</span>
+      ) : !call.interaction ? null : destination === null ? (
+        <div className="stack compact">
+          <p className="error">{destinationFailure || "This slip can no longer go there."}</p>
+          <Button
+            variant="ghost"
+            pending={denial.pending}
+            disabled={disabled}
+            onClick={() => denial.run(() => onDecide("deny"))}
+          >
+            Don’t send
+          </Button>
+          {denial.feedback}
+        </div>
       ) : (
-        <span className="text-meta">Sending…</span>
+        <div className="stack compact">
+          <div className="actions">
+            <Button
+              pending={approving}
+              disabled={disabled || !destination || denial.pending}
+              onClick={() => approval.run(() => onDecide("approve"))}
+            >
+              Print to {destination ? printers : <TextPlaceholder width="5em" />}
+            </Button>
+            <Button
+              variant="ghost"
+              pending={denial.pending}
+              disabled={disabled || approving}
+              onClick={() => denial.run(() => onDecide("deny"))}
+            >
+              Don’t send
+            </Button>
+          </div>
+          {approval.feedback}
+          {denial.feedback}
+        </div>
       )}
     </Trace>
   );
@@ -503,48 +599,104 @@ function PrintCallStatus({
   printerId: string;
   countsDown: boolean;
   disabled: boolean;
-  onDecide: (optionId: "approve" | "deny") => void;
+  onDecide: (optionId: "approve" | "deny") => Promise<void>;
 }) {
-  if (call.interaction?.status === "open" && !call.interaction.answer)
-    return <SlipCountdown countsDown={countsDown} disabled={disabled} onPrint={() => onDecide("approve")} onStop={() => onDecide("deny")} />;
-  if (call.state === "completed") {
-    const printJob = call.output as { id: string; state: PrintJobState };
-    return <PrintJobStatus printerId={printerId} printJobId={printJob.id} initialState={printJob.state} />;
-  }
-  if (call.state === "rejected" || call.state === "cancelled") return <span className="text-meta">Print stopped</span>;
-  if (call.state === "failed")
-    return (
-      <span className="text-meta" role="alert">
-        {call.error?.message ?? "This slip could not be printed."}
-      </span>
-    );
-  return <span className="text-meta">Sending to the print queue…</span>;
+  const chosenOption = call.interaction?.answer?.optionId;
+  if (call.state === "completed") return <PrintJobStatus printerId={printerId} printJobId={printJobId(call)} />;
+  if (call.state === "rejected" || call.state === "cancelled" || chosenOption === "deny")
+    return <span className="text-meta">Print stopped</span>;
+  // The transcript is a log, which announces what is added to it.
+  if (call.state === "failed") return <span className="error">{call.error?.message ?? "This slip could not be printed."}</span>;
+  // The countdown appears once the slip is ready, and Print now spins until the print is queued.
+  if (!call.interaction) return null;
+  return (
+    <SlipCountdown
+      countsDown={countsDown}
+      disabled={disabled}
+      printing={chosenOption === "approve"}
+      onPrint={() => onDecide("approve")}
+      onStop={() => onDecide("deny")}
+    />
+  );
 }
 
-const unsettledStates: readonly PrintJobState[] = ["pending", "sending"];
+const checksPerJob = 60;
 
-/** Follows a job until the printer has taken it, for up to two minutes. */
-function PrintJobStatus({
-  printerId,
-  printJobId,
-  initialState,
-}: {
-  printerId: string;
-  printJobId: string;
-  initialState: PrintJobState;
-}) {
-  const [state, setState] = useState(initialState);
-  const [checksLeft, setChecksLeft] = useState(60);
+/** A job's delivery, or why it cannot be followed: the person signed out, or none of their printers has it. */
+type DeliveryCheck = { delivery: Delivery } | { problem: string };
+
+/** Asks GET /api/printers/[printerId]/print-jobs/[printJobId]/delivery where a job has got to. */
+async function checkDelivery(printerId: string, printJobId: string, signal: AbortSignal): Promise<DeliveryCheck> {
+  const response = await fetch(`/api/printers/${printerId}/print-jobs/${printJobId}/delivery`, { signal });
+  if (response.status === 401 || response.status === 404) {
+    const problem: unknown = await response.json();
+    if (isRecord(problem) && typeof problem.detail === "string") return { problem: problem.detail };
+  }
+  if (!response.ok) throw new Error("This slip could not be checked. Reload the page to try again.");
+  const answer: unknown = await response.json();
+  if (!isRecord(answer)) throw new Error("The delivery route answered with something other than an object.");
+  switch (answer.state) {
+    case "printed":
+      if (typeof answer.printedAt !== "string") break;
+      return { delivery: { state: "printed", printedAt: new Date(answer.printedAt) } };
+    case "napping":
+      if (typeof answer.quietEndsAt !== "string") break;
+      return { delivery: { state: "napping", quietEndsAt: new Date(answer.quietEndsAt) } };
+    case "canceled":
+    case "expired":
+    case "offline":
+    case "waiting":
+      return { delivery: { state: answer.state } };
+  }
+  throw new Error(`The delivery route answered an unknown state: ${JSON.stringify(answer)}.`);
+}
+
+/**
+ * Follows a job, in the delivery words the feed uses, until the printer has taken it or two minutes
+ * pass. The first check runs at once, since a resumed chat shows jobs that may have printed long ago,
+ * and its answer shows without a fade.
+ */
+function PrintJobStatus({ printerId, printJobId }: { printerId: string; printJobId: string }) {
+  const [latest, setLatest] = useState<DeliveryCheck>();
+  const [failure, setFailure] = useState("");
+  const [checksLeft, setChecksLeft] = useState(checksPerJob);
+  const unsettled =
+    latest === undefined ||
+    ("delivery" in latest && (latest.delivery.state === "waiting" || latest.delivery.state === "offline"));
   useEffect(() => {
-    if (!unsettledStates.includes(state) || !checksLeft) return;
-    const timer = window.setTimeout(async () => {
-      const latest = await printJobStateAction(printerId, printJobId);
-      if (latest) setState(latest);
-      setChecksLeft(checksLeft - 1);
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [printerId, printJobId, state, checksLeft]);
-  return <span className="text-meta">{printJobStateLabels[state]}</span>;
+    if (!unsettled || !checksLeft || failure) return;
+    const request = new AbortController();
+    const timer = window.setTimeout(
+      () => {
+        checkDelivery(printerId, printJobId, request.signal)
+          .then((answer) => {
+            setLatest(answer);
+            setChecksLeft(checksLeft - 1);
+          })
+          .catch((error: unknown) => {
+            if (request.signal.aborted) return;
+            setFailure(error instanceof Error ? error.message : "This slip could not be checked.");
+          });
+      },
+      checksLeft === checksPerJob ? 0 : 2000,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      request.abort();
+    };
+  }, [printerId, printJobId, unsettled, checksLeft, failure]);
+  if (failure) return <span className="error">{failure}</span>;
+  return (
+    <span className="text-meta">
+      {latest === undefined ? (
+        <TextPlaceholder width="8em" />
+      ) : "problem" in latest ? (
+        latest.problem
+      ) : (
+        <DeliveryWords delivery={latest.delivery} />
+      )}
+    </span>
+  );
 }
 
 /** The slip exactly as the printer will print it. */
@@ -553,16 +705,19 @@ function SlipPreview({ printerId, document }: { printerId: string; document: unk
   const serialized = JSON.stringify(document);
   useEffect(() => {
     let current = true;
-    previewSlipAction(printerId, JSON.parse(serialized)).then((result) => {
-      if (!current) return;
-      setSlip(result.outcome === "rendered" ? { pngDataUrl: result.pngDataUrl } : { problem: result.reason });
-    });
+    previewSlipAction(printerId, JSON.parse(serialized))
+      .then((result) => {
+        if (current) setSlip(result.outcome === "rendered" ? { pngDataUrl: result.pngDataUrl } : { problem: result.reason });
+      })
+      .catch((error: unknown) => {
+        if (current) setSlip({ problem: error instanceof Error ? error.message : "This slip could not be drawn. Try again." });
+      });
     return () => {
       current = false;
     };
   }, [printerId, serialized]);
-  if (slip.problem) return <p className="text-meta">{slip.problem}</p>;
-  if (!slip.pngDataUrl) return <p className="text-meta">Drawing the slip…</p>;
+  if (slip.problem) return <p className="error">{slip.problem}</p>;
+  if (!slip.pngDataUrl) return <span className="placeholder slip-raster-placeholder" />;
   return (
     <div className="slip slip-raster">
       <img src={slip.pngDataUrl} alt="Slip preview" />

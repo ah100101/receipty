@@ -35,6 +35,9 @@ const feedAndCut = Buffer.from("\n\n\n\n\n\x1dV\x00", "latin1");
 /** A valid document that cannot go on paper. The message is safe to show to the caller. */
 export class PrintDocumentRenderError extends Error {}
 
+/** A document that would print longer than the printer allows. A shorter version of it may fit. */
+export class PrintDocumentTooLongError extends PrintDocumentRenderError {}
+
 export type SlipRaster = {
   widthDots: number;
   heightDots: number;
@@ -116,6 +119,43 @@ function elementBox(element: Exclude<PrintElement, PhotoElement>): ReactElement 
   }
 }
 
+/** Lays out a slip with satori. `unprintableText` lists the text the slip font has no characters for. */
+async function layOut(slip: ReactElement): Promise<{ drawing: string; unprintableText: string[] }> {
+  const unprintableText: string[] = [];
+  const drawing = await satori(slip, {
+    width: paperWidthDots,
+    fonts: await loadSlipFonts(),
+    // Satori asks for more fonts when the slip font lacks a character. There are none to give.
+    loadAdditionalAsset: async (_languageCode, text) => {
+      unprintableText.push(text);
+      return [];
+    },
+  });
+  return { drawing, unprintableText };
+}
+
+/** The characters of the text that the slip font lacks, such as an emoji. Empty when every one prints. */
+async function unprintableCharacters(text: string): Promise<string[]> {
+  const { unprintableText } = await layOut(box({ ...wrappedText, width: contentWidthDots }, text));
+  return [...new Set(unprintableText)];
+}
+
+/**
+ * Refuses text the slip font cannot print, such as an emoji, before it is saved. `where` names the
+ * text in the reason, such as "this name". Null when every character prints.
+ */
+export async function unprintableTextRefusal(text: string, where: string): Promise<{ reason: string } | null> {
+  const characters = await unprintableCharacters(text);
+  if (!characters.length) return null;
+  const listed = characters.map((character) => `“${character}”`).join(", ");
+  return { reason: `The printer can’t print ${listed} in ${where}. Remove ${characters.length === 1 ? "it" : "them"}, then try again.` };
+}
+
+/** Whether the slip font has every character of the text. */
+export async function slipFontPrints(text: string): Promise<boolean> {
+  return !(await unprintableCharacters(text)).length;
+}
+
 /** Lays out text, codes and rules with satori and turns them into black and white dots. */
 async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[]): Promise<SlipRaster> {
   const slip = box(
@@ -139,16 +179,7 @@ async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[]): Pro
       elements.map(elementBox),
     ),
   );
-  const unprintableText: string[] = [];
-  const drawing = await satori(slip, {
-    width: paperWidthDots,
-    fonts: await loadSlipFonts(),
-    // Satori asks for more fonts when the slip font lacks a character. There are none to give.
-    loadAdditionalAsset: async (_languageCode, text) => {
-      unprintableText.push(text);
-      return [];
-    },
-  });
+  const { drawing, unprintableText } = await layOut(slip);
   if (unprintableText.length)
     throw new PrintDocumentRenderError(
       "The slip font cannot print: " + [...new Set(unprintableText)].map((text) => JSON.stringify(text)).join(", "),
@@ -200,7 +231,7 @@ async function photoRaster(photo: PhotoElement): Promise<SlipRaster> {
 }
 
 const slipTooLong = (heightDots: number) =>
-  new PrintDocumentRenderError(
+  new PrintDocumentTooLongError(
     `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long. The maximum is ${maximumSlipHeightDots / dotsPerMillimeter} mm.`,
   );
 

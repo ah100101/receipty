@@ -1,19 +1,17 @@
 import { Suspense } from "react";
-import { GroupSettingsScreen } from "@/components/household/group-screens";
-import { ScreenLoading } from "@/components/household/screens";
+import { backToGroup, GroupSettingsContent } from "@/components/household/group-screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { GroupSettingsSkeleton } from "@/components/household/skeletons";
 
 export const metadata = { title: "Group settings" };
 
-type Route = PageProps<"/groups/[groupId]/settings">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/groups/[groupId]/settings">) {
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Content params={params} />
-    </Suspense>
+    <Workspace>
+      <PageHeader title="Group settings" back={{ display: "mobile-icon", to: backToGroup(params) }} />
+      <Suspense fallback={<GroupSettingsSkeleton />}>
+        <GroupSettingsContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Content({ params }: Pick<Route, "params">) {
-  return <GroupSettingsScreen id={(await params).groupId} />;
 }

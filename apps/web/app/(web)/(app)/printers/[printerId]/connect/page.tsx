@@ -1,18 +1,18 @@
 import { Suspense } from "react";
-import { ConnectScreen, ScreenLoading } from "@/components/household/screens";
+import { PageHeader, Workspace } from "@/components/household/page-frame";
+import { ConnectSkeleton } from "@/components/household/skeletons";
+import { ConnectContent } from "@/components/household/screens";
 
-export const metadata = { title: "Connect" };
+export const metadata = { title: "Manage connections" };
 
-type Route = PageProps<"/printers/[printerId]/connect">;
-
-export default function Page({ params }: Route) {
+export default function Page({ params }: PageProps<"/printers/[printerId]/connect">) {
+  const backToConsole = params.then(({ printerId }) => ({ href: `/printers/${printerId}/console`, parent: "Printer console" }));
   return (
-    <Suspense fallback={<ScreenLoading />}>
-      <Connect params={params} />
-    </Suspense>
+    <Workspace section="printer">
+      <PageHeader title="Manage connections" back={{ display: "mobile-icon", to: backToConsole }} />
+      <Suspense fallback={<ConnectSkeleton />}>
+        <ConnectContent address={params} />
+      </Suspense>
+    </Workspace>
   );
-}
-
-async function Connect({ params }: Pick<Route, "params">) {
-  return <ConnectScreen id={(await params).printerId} />;
 }
