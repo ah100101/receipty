@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense, use, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { AppMark } from "./identity";
 import { NavigationDrawerTrigger } from "./navigation";
 import { TextPlaceholder } from "./placeholders";
 
@@ -24,7 +25,10 @@ export type BackLinkTarget = { href: string; parent: string };
  */
 type BackLinkDisplay = "label" | "mobile-icon" | "icon";
 
-/** `back.to` is a promise when the link needs the page's data, and then the link streams in. */
+/**
+ * Below 1024 px every header starts with the app mark, one tap from home. `back.to` is a promise when
+ * the link needs the page's data, and then the link streams in.
+ */
 export function PageHeader({
   title,
   icon,
@@ -38,6 +42,10 @@ export function PageHeader({
 }) {
   return (
     <header className={back?.display === "label" ? "page-header detail-header" : "page-header"}>
+      {/* Home is the page a person lands on after signing in. */}
+      <Link className="header-home" href="/" aria-label="Receipty home" title="Receipty home">
+        <AppMark />
+      </Link>
       {back &&
         ("then" in back.to ? (
           <Suspense fallback={<BackLinkPlaceholder display={back.display} />}>

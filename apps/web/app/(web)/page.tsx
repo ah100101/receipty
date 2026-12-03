@@ -1,8 +1,10 @@
-import { PasskeySignIn } from "@/components/household/household-controls";
-import { signInDestination } from "@/lib/household/session";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { PrinterTile } from "@/components/household/identity";
 import { PaperSlip } from "@/components/household/paper-slip";
+import { SitePage } from "@/components/household/site-frame";
+import { signInDestination } from "@/lib/household/session";
 import { fullModeEnabled, virtualPrintersEnabled } from "@/lib/environment";
 import type { PrintDocument } from "@/lib/print/document";
 import styles from "./home.module.css";
@@ -19,48 +21,96 @@ export const metadata = {
     "An open-source project for printing with agents and sending paper slips to friends and family.",
 };
 
-const exampleNote: PrintDocument = {
-  version: 1,
-  theme: "message",
-  elements: [
-    { type: "heading", text: "From Nell" },
-    { type: "caption", text: "To the kitchen" },
-    { type: "divider" },
-    { type: "text", text: "Pancakes on Sunday?\nI’ll put the coffee on at ten." },
-  ],
-};
+/**
+ * The slips the homepage's printer prints, one after another. home.module.css gives each slip a
+ * quarter of the loop, so there are exactly four.
+ */
+const examples: { document: PrintDocument; printer: { icon: string; color: string } }[] = [
+  {
+    printer: { icon: "pip", color: "blue" },
+    document: {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "Sunday pancakes" },
+        { type: "caption", text: "Shopping list" },
+        { type: "divider" },
+        { type: "list", style: "checkbox", items: ["Flour", "Eggs, a dozen", "Milk", "Butter", "Maple syrup", "Coffee"] },
+      ],
+    },
+  },
+  {
+    printer: { icon: "biscuit", color: "amber" },
+    document: {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "From Nell" },
+        { type: "caption", text: "To the kitchen" },
+        { type: "divider" },
+        { type: "text", text: "Pancakes on Sunday?\nI’ll put the coffee on at ten." },
+      ],
+    },
+  },
+  {
+    printer: { icon: "lantern", color: "violet" },
+    document: {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "Word of the day" },
+        { type: "divider" },
+        { type: "heading", text: "PETRICHOR", style: "inverted", align: "center" },
+        { type: "text", text: "noun. The smell of rain on dry earth." },
+        { type: "divider" },
+        { type: "text", text: "Use it at dinner.", align: "center" },
+      ],
+    },
+  },
+  {
+    printer: { icon: "leaf", color: "green" },
+    document: {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "Tuesday" },
+        { type: "caption", text: "To do" },
+        { type: "divider" },
+        {
+          type: "list",
+          style: "checkbox",
+          items: [{ text: "Water the basil", done: true }, "Call Grandma", "Library books back", "Book the dentist"],
+        },
+      ],
+    },
+  },
+];
+
+/** Seconds each example slip takes to print, hang and fall. Matches the loop in home.module.css. */
+const secondsPerSlip = 7;
 
 export default async function Home() {
   const destination = await signInDestination();
   if (destination !== "/") redirect(destination);
-  // Service mode has no built-in agent and no slips between people.
-  const fullMode = fullModeEnabled();
 
   return (
-    <main className={styles.home}>
-      <div className={styles.welcome}>
+    <SitePage>
+      <main className={styles.home}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
-          <h1 id="welcome-title">Welcome to Receipty</h1>
-          {fullMode ? (
-            <p>
-              Print anything with our built-in agent or one you connect via MCP. Link receipt
-              printers with friends and family to send each other slips.
-            </p>
-          ) : (
-            <p>Print anything from an agent you connect via MCP, or from your own scripts.</p>
-          )}
-          <p className={styles.project}>
-            Receipty is open source. Host your own network or join this one by invitation.
+          <h1 id="welcome-title" className={styles.wordmark} translate="no">
+            Receipty
+          </h1>
+          {/* Service mode has no built-in agent and no slips between people. */}
+          <p className={styles.lede}>
+            {fullModeEnabled()
+              ? "A receipt printer with its own agent. Ask it for a shopping list, a riddle or tomorrow’s plan, and send paper slips to friends and family."
+              : "A receipt printer for your agents. Print anything from an agent you connect over MCP, or from your own scripts."}
           </p>
-          <div className={styles.actions}>
-            <PasskeySignIn />
-            <a className={styles.projectLink} href="https://github.com/ah100101/receipty#readme">
-              Read more on GitHub <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
-          </div>
+          <Link className={styles.about} href="/about">
+            What is Receipty? <ChevronRight size={16} aria-hidden="true" />
+          </Link>
           <p className={styles.setup}>
-            <strong>New printer?</strong> Follow the printed Wi-Fi instructions, then scan the QR
-            code on your claim slip.
+            <strong>New printer?</strong> Scan the QR code on its claim slip.
           </p>
           {virtualPrintersEnabled() && (
             <p className={styles.setup}>
@@ -72,10 +122,25 @@ export default async function Home() {
             </p>
           )}
         </section>
-        <figure className={styles.example} aria-label="Example of a printed note">
-          <PaperSlip document={exampleNote} printer={{ icon: "pip", color: "blue" }} />
-        </figure>
-      </div>
-    </main>
+        <div className={styles.stage} role="img" aria-label="Examples of slips Receipty prints">
+          <div className={styles.machine} aria-hidden="true">
+            <div className={styles.printer}>
+              <span className={styles.printerName}>
+                <PrinterTile printer={{ icon: "pip", color: "blue" }} />
+                <span translate="no">pip</span>
+              </span>
+              <span className={styles.slot} />
+            </div>
+            <div className={styles.feed}>
+              {examples.map((example, index) => (
+                <div key={index} className={styles.fall} style={{ animationDelay: `${index * secondsPerSlip}s` }}>
+                  <PaperSlip document={example.document} printer={example.printer} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </main>
+    </SitePage>
   );
 }

@@ -1,83 +1,261 @@
 .home {
-  --accent: var(--ink);
-  display: grid;
-  min-height: 100svh;
-  place-items: center;
-  padding: 40px 24px;
-}
-
-.welcome {
-  display: grid;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 48px 72px;
   width: 100%;
-  max-width: 26rem;
-  gap: 40px;
-  align-items: center;
+  max-width: 70rem;
+  margin-inline: auto;
+  padding: 88px 24px 0;
+  box-sizing: border-box;
 }
 
 .greeting {
+  flex: 1 1 26rem;
+  min-width: 0;
   display: grid;
   justify-items: start;
-  gap: 16px;
-  max-width: 26rem;
+  gap: 22px;
 }
 
-.greeting p {
+.wordmark {
+  font-family: var(--printer-family);
+  font-weight: 400;
+  font-size: clamp(3.5rem, 8vw, 6.5rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  max-width: 30ch;
+  font-size: 1.375rem;
+  line-height: 1.4;
   text-wrap: pretty;
 }
 
-.project,
-.setup {
-  color: var(--ink-muted);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 20px;
-  margin-block: 4px;
-}
-
-.projectLink {
+.about {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  text-decoration: underline;
-  text-decoration-color: var(--rule-slip);
-  text-underline-offset: 4px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 6px;
+  padding-inline: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--slip);
+  font-weight: 600;
 }
 
-.projectLink:hover,
-.projectLink:focus-visible {
-  text-decoration-color: currentColor;
+.about:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--white));
 }
 
 .setup {
   max-width: 38ch;
-  font-size: 0.8125rem;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
 .setup strong {
   color: var(--ink);
+  font-weight: 600;
 }
 
-.example {
-  justify-self: center;
-  width: min(100%, 17.5rem);
+/* A drawn printer whose example slips feed out of its slot, hang to be read, tear off and fall. */
+.stage {
+  flex: 1 1 22rem;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  height: 520px;
+  /* Lines the printer's top up with the wordmark's letters, which sit low in their line. */
+  margin-top: 24px;
 }
 
-.example article {
+.machine {
+  position: relative;
+  width: 320px;
+}
+
+.printer {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 100px;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border-radius: 26px 26px 18px 18px;
+  background: color-mix(in srgb, var(--ink) 94%, var(--white));
+  box-shadow:
+    0 22px 30px -20px rgb(28 27 24 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.printerName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--slip);
+  font-family: var(--printer-family);
+  font-size: 0.8125rem;
+}
+
+.slot {
+  position: absolute;
+  inset: auto 34px 18px;
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 55%, black);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.7);
+}
+
+/* The paper path starts at the slot. Only what is above the slot is hidden. */
+.feed {
+  position: absolute;
+  z-index: 2;
+  top: 78px;
+  left: 42px;
+  width: 236px;
+  height: 440px;
+  clip-path: inset(0 -800px -1600px -800px);
+}
+
+/*
+ * Four slips share one 28-second loop, seven seconds each, each starting a quarter later
+ * (page.tsx sets the delays). In its quarter a slip feeds out in steps like a thermal printer,
+ * sways while it hangs, gives a small tug as it tears, then falls, speeding up and turning.
+ */
+.fall {
+  position: absolute;
+  inset: 0 0 auto;
+  transform: translateY(-101%);
+  transform-origin: 50% 0;
+  filter: drop-shadow(0 14px 18px rgb(28 27 24 / 0.16)) drop-shadow(0 2px 3px rgb(28 27 24 / 0.1));
+  animation: print-and-fall 28s infinite both;
+}
+
+.fall article {
   width: 100%;
-  padding: 20px 20px 32px;
-  transform: rotate(-2deg);
+  padding: 18px 18px 30px;
+  /* The paper's shade where it leaves the slot. */
+  box-shadow: inset 0 16px 14px -14px rgb(28 27 24 / 0.22);
 }
 
-@media (min-width: 46rem) {
-  .welcome {
-    max-width: 54rem;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: clamp(40px, 6vw, 88px);
+@keyframes print-and-fall {
+  0% {
+    transform: translateY(-101%);
+    opacity: 1;
+    animation-timing-function: steps(22, end);
+  }
+  5% {
+    transform: translateY(0);
+    animation-timing-function: ease-in-out;
+  }
+  11% {
+    transform: translateY(0) rotate(0.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  17% {
+    transform: translateY(0) rotate(-0.4deg);
+    animation-timing-function: ease-in-out;
+  }
+  19.5% {
+    transform: translateY(0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  20.5% {
+    transform: translateY(12px) rotate(-1.5deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  22.5% {
+    transform: translate(28px, 240px) rotate(8deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  25% {
+    transform: translate(72px, 820px) rotate(24deg);
+    opacity: 1;
+  }
+  25.01%,
+  100% {
+    transform: translateY(-101%);
+    opacity: 0;
+  }
+}
+
+/* One slip hangs still. */
+@media (prefers-reduced-motion: reduce) {
+  .fall {
+    animation: none;
+    transform: none;
+  }
+
+  .fall + .fall {
+    display: none;
+  }
+}
+
+/* On phones the details sit above the printer, and the stage is only as tall as a hanging slip. */
+@media (max-width: 46rem) {
+  .home {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 28px;
+    padding: 28px 20px 8px;
+  }
+
+  .greeting {
+    flex: none;
+    gap: 18px;
+  }
+
+  .wordmark {
+    font-size: 3.625rem;
+  }
+
+  .lede {
+    font-size: 1.1875rem;
+    line-height: 1.45;
+  }
+
+  .about {
+    width: 100%;
+    min-height: 50px;
+    box-sizing: border-box;
+  }
+
+  .stage {
+    flex: none;
+    height: 340px;
+    margin-top: 0;
+  }
+
+  .machine {
+    width: 280px;
+  }
+
+  .printer {
+    height: 88px;
+    padding: 14px 16px;
+    border-radius: 24px 24px 16px 16px;
+  }
+
+  .slot {
+    inset: auto 30px 16px;
+    height: 7px;
+  }
+
+  .feed {
+    top: 68px;
+    left: 37px;
+    width: 206px;
+    height: 272px;
+  }
+
+  .fall article {
+    padding: 16px 16px 28px;
   }
 }

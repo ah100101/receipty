@@ -422,6 +422,44 @@ nav[aria-label="Workspace"] {
 body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   display: none;
 }
+/* Receipty's mark. Below 1024 px every page header starts with it, as the link home. */
+.app-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--slip);
+  flex: none;
+}
+.app-mark svg {
+  width: 21px;
+  height: 21px;
+}
+.header-home {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  margin-inline: -5px 4px;
+  border-radius: 12px;
+}
+.header-home:hover .app-mark {
+  background: color-mix(in srgb, var(--ink) 85%, var(--white));
+}
+/* A fine rule sets the mark apart from the page's own title. */
+.header-home::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -6px;
+  top: 10px;
+  width: 1px;
+  height: 24px;
+  background: var(--rule);
+}
 .header-back {
   display: inline-flex;
   align-items: center;
@@ -1603,9 +1641,13 @@ progress {
   width: 36px;
   height: 36px;
 }
+/* Below 1024 px the mark leads the header, so a chat's printer goes by its name, which keeps the room. */
+.page-header > .printer-tile {
+  display: none;
+}
 .page-header.detail-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 4px 12px;
   padding-block: 8px 0;
 }
@@ -1619,7 +1661,7 @@ progress {
   white-space: nowrap;
 }
 .detail-header > .header-actions {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
 }
 .detail-header h1 {
@@ -2236,8 +2278,19 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
       background: var(--slip);
     }
   }
-  .header-actions button.drawer-trigger[data-size] {
+  .header-actions button.drawer-trigger[data-size],
+  .header-home {
     display: none;
+  }
+  .page-header > .printer-tile {
+    display: inline-grid;
+  }
+  /* The sidebar shows the way home, so the mark's column goes. */
+  .page-header.detail-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .detail-header > .header-actions {
+    grid-column: 2;
   }
   .desktop-sidebar .nav-body {
     gap: 20px;

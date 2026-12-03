@@ -12,10 +12,10 @@ Receipty is a paper route: slips delivered from house to house. The screen is fl
 
 1. **Paper is the hero.** The screen frames the slip. If something will print, show it as a slip. If it will not print, do not make it look like paper.
 2. **Colour means a printer.** Printer colours are the only bright colours on screen. The single exception is deadline red. Never use a printer colour for decoration, a heading or a general accent.
-3. **One font per job.** Figtree for the screen, IBM Plex Mono for paper, Silkscreen for printer names. No other fonts and no exceptions.
+3. **One font per job.** Figtree for the screen, IBM Plex Mono for paper, Silkscreen for printer names and the Receipty wordmark. No other fonts and no exceptions.
 4. **Say what the paper will do.** Status copy says what happens next in plain words: "Prints at 6:00 PM", "Held for quiet hours". Never claim more than the hardware knows.
 5. **Friendly, not cute.** Warm wording and rounded controls, but no emoji, mascots, illustrations, gradients or confetti.
-6. **Flat.** No shadows, glows, glass or gradients. Separate things with spacing first, then a dashed rule, then a solid rule.
+6. **Flat.** No shadows, glows, glass or gradients. Separate things with spacing first, then a dashed rule, then a solid rule. The one exception is the drawn printer on the signed-out homepage: its slips cast a soft shadow, so the paper looks real as it hangs and falls.
 7. **Print by default.** Every flow should end in paper without extra taps. Choose a sensible default, show it, and start a short countdown. The person can step in to change something or stop, but never has to. Prefer a countdown over a confirmation, and a confirmation over a form. Ask for an explicit approval only where the product scope requires one.
 
 ## Colour
@@ -68,7 +68,7 @@ Three families, each with exactly one job:
 | --- | --- | --- |
 | **Figtree** | All screen text: headings, body, buttons, inputs, status | 400, 600 |
 | **IBM Plex Mono** | Only text that represents paper (inside slips and slip previews), plus commands and tokens a person copies | 400, 600 |
-| **Silkscreen** | Only printer names, always lowercase | 400 |
+| **Silkscreen** | Only printer names, always lowercase, and the Receipty wordmark | 400 |
 
 Load them with `next/font/google`. Do not load other weights.
 
@@ -109,9 +109,9 @@ Rules:
 
 **Layout**
 
-The public welcome introduces Receipty as an open-source receipt printer project. Give sign-in the primary ink button and the GitHub README a secondary text link. Keep the distinction between hosting a network and joining this one by invitation near those actions. On phones, the setup instruction and example printed note follow the actions.
+The signed-out pages (home, About and sign-in) share one header and footer. The header has the app mark and the Receipty wordmark, linking home, with About and Sign in on the right. The footer says Receipty is open source, to host your own or join this one by invitation, and links About and GitHub. The homepage sets the wordmark large, says what Receipty is, and gives What is Receipty? the one ink button. Sign-in lives in the header. Beside the greeting, or below it on phones, a drawn printer prints example slips. On phones the setup instruction sits above the printer, and the printer's area is only as tall as a hanging slip: a falling slip drops over the footer and off the page, rather than adding space to scroll. The sign-in page holds the passkey button and says joining is by invitation only, with an invite slip or link or a new printer's claim slip.
 
-Below 1024 px, use the single reading column and navigation drawer. Printer chats, groups and DMs share an identity and title row. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
+Below 1024 px, use the single reading column and navigation drawer. Every page header starts with the app mark, a pixel slip on an ink tile, which links home. A fine rule sets it apart from the page's title. Groups and DMs then show their identity beside the title, and a printer chat goes by its name alone, to leave the name room beside the chat's buttons. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 
 At 1024 px and wider, the toggle inside the sidebar switches between names and a narrow icon rail. Group mosaics and people’s avatars stay interactive, with names on hover and keyboard focus. Remember this preference on reload. The sidebar and phone drawer use the same navigation tree. Within a printer, keep Printer settings and Printer console directly under its name, in that order. Manage connections belongs to Printer console. Open Group settings from the group header. Give Group settings, Printer settings and Manage connections a single desktop title and an icon-only parent link on phones. Highlight the current destination. Group and DM history use a keyboard-selectable slip list beside the paper and its delivery details. Keep the composer below the list. Center the agent transcript and composer in one reading column, with the person's messages on the right. Each print call keeps its slip preview folded until opened, at every width, so the slip is a surprise on paper. A Chats button beside New chat opens a sheet of earlier chats, with each chat's first words and when it was last used. An earlier chat reads like the transcript, with Continue in the composer's place. Give the booth a large live stage with its controls beside it. Give the job list, booth stage and settings editor the primary area, with connected agents, controls or preferences in a right-hand column. Use the full workspace for these tools and center single-purpose forms. Give personal and shared lists equal columns.
 
@@ -264,8 +264,9 @@ Default to stillness. Allowed motion:
 - A delivery state changes by cross-fading its text over 150 ms.
 - Photo Booth may use its own capture motion, because the product scope specifies it.
 - A pending button's spinner turns until its work finishes.
+- The signed-out homepage's printer loops four example slips, seven seconds each: a slip feeds out of the slot in steps, sways a little while it hangs to be read, tears off with a small tug and falls out of view. With reduced motion, one slip hangs still.
 
-Apart from that spinner, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
+Apart from that spinner and the homepage's printer, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
 
 ## Accessibility
 

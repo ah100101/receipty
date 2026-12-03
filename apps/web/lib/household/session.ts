@@ -27,11 +27,14 @@ export async function fullModeMember() {
   return session && { userId: session.user.id, name: session.user.name };
 }
 
-/** The signed-in person for a page of the full app. Not found outside full mode, and the home page when signed out. */
+/** Where someone signed out goes when a page needs them signed in. */
+export const signInPath = "/sign-in";
+
+/** The signed-in person for a page of the full app. Not found outside full mode, and the sign-in page when signed out. */
 export async function requireFullModePerson() {
   if (!fullModeEnabled()) notFound();
   const session = await householdSession();
-  if (!session) redirect("/");
+  if (!session) redirect(signInPath);
   return { userId: session.user.id, name: session.user.name };
 }
 

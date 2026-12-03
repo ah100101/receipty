@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Cable, ChevronRight, KeyRound } from "lucide-react";
 import { ClockTime } from "./clock-time";
 import { Avatar, PrinterHero, PrinterTile } from "./identity";
-import { householdSession } from "@/lib/household/session";
+import { householdSession, signInPath } from "@/lib/household/session";
 import { fullModeEnabled, mcpEndpoint, printerHomePath, serviceOrigin } from "@/lib/environment";
 import { listPrinterMembers, memberPrinters } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
@@ -377,7 +377,7 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
 
 export async function AccountContent() {
   const session = await householdSession();
-  if (!session) redirect("/");
+  if (!session) redirect(signInPath);
   const [printers, passkeys] = await Promise.all([memberPrinters(session.user.id), listOwnPasskeys({ userId: session.user.id })]);
   return (
     <div className="content account-content">
