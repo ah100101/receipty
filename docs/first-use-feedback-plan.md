@@ -1,6 +1,6 @@
 # First-use feedback
 
-On 2026-12-02 the owner reset production, reflashed the desk board, claimed it again and used the whole app. This file records their feedback. The plan for each item follows once it is written, then the fixes, all on branch `first-use-feedback`.
+On 2026-12-02 the owner reset production, reflashed the desk board, claimed it again and used the whole app. This file records their feedback and the plan for it. The fixes follow on branch `first-use-feedback`, in PR #3.
 
 Facts checked in code or on the board are marked **Found**.
 
@@ -43,13 +43,129 @@ Facts checked in code or on the board are marked **Found**.
 16. **Full-size download.** The camera's slip should carry a QR code for the full photo, which needs storage.
 17. **Booth design.** "Style the photo booth experience to be more in line with our design.md." It came from another app that had different design guidance.
 
-## Research so far (2026-12-02)
+## To confirm
 
-Items 12–17 (chat, slips, camera, booth) are not yet researched.
+1. **Paper.** Extend Receipty's own slip format with three styles of each kind. Borrow json-render's catalog idea, not the package (see phase 6).
+2. **Slip links.** A QR code on a slip opens a page that needs no sign-in: a hidden message, or a photo to download. Each page lasts 30 days. The camera keeps the full-size photo for those 30 days (see phases 4 and 7).
+3. **Design changes.** `docs/design.md` asks for four things you want changed, so it changes with them:
+   - the chat moves to a centred column with AI Elements;
+   - the slip preview stays collapsed until opened;
+   - the camera becomes a full-height portrait screen;
+   - the booth drops the copied look.
+4. **Web search.** Both web tools are on. Each search counts against the printer's monthly AI allowance.
+5. **Order.** Phases 1–8 as below. Phase 1 ends with about 15 minutes of you at the board.
 
-- **Item 6:** **Found:** the board's form saves the Wi-Fi name exactly as typed (`firmware/src/phone_setup.cpp:141-149`). Trimming it needs a firmware rebuild (`scripts/build_firmware.py` into a new `firmware/releases/v0.3`).
-- **Item 7:** **Found:** the claim form's field is labelled "Display name" (`apps/web/components/household/household-controls.tsx:126`).
-- **Item 8:** **Found:** the welcome page's "First slip" section is at `apps/web/components/household/printer-identity-form.tsx:207`.
-- **Item 9:** **Found:** `agent/agent.ts:10` sets `defaultTools: false`, and `agent/instructions.md:11` says "You cannot browse the web". Eve 1.6.0 adds `web_fetch` with `eve add tool/web_fetch` (no key) and `web_search` with `eve add tool/web_search` (Parallel through AI Gateway) (`node_modules/eve/docs/concepts/built-in-tools.md:195-343`). Not yet confirmed: that search works with the agent's dynamic model choice, and whether search spend counts against the printer's monthly allowance.
-- **Item 10:** **Found:** the agent has tools to list to-do lists, add tasks and check them off (`agent/tools/list_todo_lists.ts`, `add_todo_tasks.ts`, `set_todo_task_completed.ts`). It has none to create a list, edit, delete or restore a task, or print a list, though `apps/web/lib/household/todos.ts` has all of those. Nothing in the app renames a list, deletes a list or changes its sharing.
-- **Item 11:** **Found:** slips already support a `qr` element (`apps/web/lib/print/document.ts:27-34`, drawn at `lib/print/render.ts:69-110`), and the instructions use it only for to-do lists (`agent/instructions.md:32`). The booth keepsake page (`/keepsake/{id}#{secret}`, `lib/booth/keepsakes.ts:127-128`) opens by an unguessable link without sign-in. It's the closest existing model for a hidden-answer page and for photo downloads.
+## Plan
+
+Each phase is one commit. Typecheck, lint and build pass after each one, and the preview deploys. Estimates are for the build. Your checks come at the end, in one review sheet.
+
+### Phase 1: one reset that always works (items 1–6, about 3 hours)
+
+After this phase, a reflash and a 30-second hold end the same way: the Wi-Fi slip prints, then the claim slip.
+
+- **Every install erases the board's household data.** That's the `nvs` partition: home Wi-Fi, claim and reset flags. `scripts/flash.py` writes an erased image there with the others. The README's "a reflash retains the previously saved household network" goes.
+- **30 seconds means start over.** The firmware keeps its reset request (`owner_reset`), clears the home Wi-Fi and restarts. After Wi-Fi setup it closes the old household and asks for a claim slip. This works whether the board is online or not. **5 seconds** stays "change Wi-Fi", and the printer keeps its household.
+- **The board's slips say so.**
+  - The setup slip reads "RECEIPTY WI-FI SETUP" (`scripts/welcome_receipt.py:16`).
+  - Both slips say "To change Wi-Fi, hold BOOT for 5 seconds. To start over, hold it for 30." Today the setup slip calls the 5-second hold "start over".
+- **The Wi-Fi form trims the network name** (`firmware/src/phone_setup.cpp:141`). Passwords stay as typed, because spaces are valid in them.
+- **Firmware v0.3** is built with `scripts/build_firmware.py` into `firmware/releases/v0.3`.
+- **`pnpm flash-printer` stops failing at stage 4.** It sends the key check and the registration to the new deployment's own address, which `vercel redeploy` prints. They no longer go to `receipty.sh` while the domain moves. Stage 6 no longer tells you to scan a slip that won't print.
+- **No old printers left behind.** The installer sends a hash of the board's chip ID with the registration. Registering a board retires its earlier registrations and closes their households. That needs one new column, which a migration adds.
+- **Docs:** the README, the flash-printer skill and `docs/design.md` describe the same three paths: reflash, 5 seconds and 30 seconds.
+- **Your check (about 15 minutes):**
+  1. `pnpm flash-printer`, then Wi-Fi slip → claim slip.
+  2. Hold BOOT for 30 seconds, then Wi-Fi slip → claim slip again.
+
+### Phase 2: claim and welcome (items 7–8, about 30 minutes)
+
+- **Claim and invite forms:** the label "Display name" becomes "Your name", with the hint "How you appear to people you share printers with" (`components/household/household-controls.tsx:126`). The account page uses the same words.
+- **Welcome page:** the "First slip" section goes (`components/household/printer-identity-form.tsx:207`). The welcome slip prints as a surprise after "Save and continue".
+
+### Phase 3: Eve gets the web and the to-do lists (items 9–10, about 3 hours)
+
+- **Web.**
+  - Add Eve's `web_fetch` and `web_search` (`eve add tool/web_fetch`, `eve add tool/web_search`; `node_modules/eve/docs/concepts/built-in-tools.md:195-343`).
+  - Search uses Parallel through AI Gateway, with no new key.
+  - Our wrapper charges each search to the printer's allowance at Gateway's listed price. Eve's `costUsd` covers model answers only (`agent-config.md:336`).
+  - `agent/instructions.md:11`, "You cannot browse the web", goes.
+  - One live check confirms search works with the agent's model chooser (`agent/agent.ts:14`) and costs under $0.10.
+- **To-dos, full control.**
+  - Today the agent can list lists, add tasks and check them off. New tools: create a list (personal or shared with a printer), rename a list, delete a list, edit a task, delete a task, restore a task, and print a list.
+  - Each goes through `/api/agent/*` and `apps/web/lib/household/todos.ts`, like the existing ones.
+  - Renaming and deleting a list are new in the app too, so the list page gets Rename and Delete. People can then remove what the agent made.
+
+### Phase 4: slip links (item 11, about 3 hours)
+
+- **A new slip element, "hidden".** The agent writes `{ type: "hidden", label: "Scan for the answer", message: "…" }`.
+  - When the slip prints, the print service stores the message and prints a QR code for `receipty.sh/s/{id}#{secret}`.
+  - The secret stays in the link's fragment, and only its hash is stored, as with keepsakes (`lib/booth/keepsakes.ts:127`).
+  - The page shows the message without sign-in. After 30 days it says the link has expired.
+- **The agent never repeats the hidden message in the chat,** and the chat preview shows the QR code, not the answer.
+- **Instructions:** a new section teaches the agent when to hide something: puzzle answers, riddles, surprises, a link to a long text.
+- **Photos reuse this page in phase 7.**
+
+### Phase 5: the chat (items 12–13, about 4 hours)
+
+**Are we following best practice?** Not yet:
+- AI Elements isn't installed: `components.json` lists no registries, even though `docs/design.md:271` says the thread uses it.
+- The chat spans the full width, replies stop at 72 characters, and desktop forces your own messages to the left (`app/globals.css:1011-1017, 1064, 2147-2152`).
+
+The fix:
+- **Install AI Elements** as its docs describe, and build the thread from:
+  - `Conversation`, `Message` and `MessageResponse`, so replies render markdown;
+  - `PromptInput` for the composer;
+  - `Tool` for print calls;
+  - `ConversationEmptyState` and `Suggestions` for the starters.
+- **One centred column,** as in the AI Elements examples. Your messages sit on the right, Eve's on the left, and the composer matches the column's width.
+- **The slip preview stays collapsed** inside the print call's `Tool` until you open it. The auto-open at `components/household/agent-chat.tsx:128-131` goes, and so does the desktop side panel.
+- **`docs/design.md:116, 215, 271, 280` are updated to match.**
+
+### Phase 6: a library of paper components (item 14, about a day)
+
+**Keep our format; borrow json-render's idea.** json-render (0.x, 39 releases since January) has a satori target. It would still need our own renderer:
+- it fixes the image height;
+- it drops our check for characters the printer can't print;
+- it silently skips unknown components;
+- it pins a satori version 44 releases older than ours.
+
+Our format is also a published contract (version 1, REST and MCP). So the slip format stays, and gains:
+- **Three styles of each kind:**
+  - **titles:** plain, boxed, inverted (white on black);
+  - **dividers:** dashed, solid, double;
+  - **notes:** plain, boxed, ruled;
+  - **lists:** bullet, numbered, checkbox `[ ]`;
+  - **emphasis:** a big number or word in three sizes.
+- **Alignment:** left or centre for every element.
+- **New elements:** the printer's pixel icon (`docs/design.md:142` asks for it), `hidden` (phase 4), a key–value table, and a date stamp.
+- **One catalog file** describes every element and style. It generates the tool's schema and the agent's paper instructions, which is the useful part of json-render.
+- **The agent gets an image preview,** so it can see a slip before printing.
+- **The app's own slips use the new styles:** messages, digests, to-do lists, booth strips and the welcome slip. Booth strips get their own square-photo theme, which is defined but never used (`app/globals.css:569`).
+- **Review:** a gallery of every style, printed on the real printer and rendered in the review sheet.
+
+### Phase 7: a real camera (items 15–16, about 5 hours)
+
+**The cause:**
+- The live view is a 4:3 landscape box cropped from the stream (`app/globals.css:989-1008`).
+- The shot is the whole frame, unmirrored (`components/household/camera-capture.tsx:125-131`).
+- Paper prints the whole frame, and the feed crops it back to 4:3.
+
+The fix:
+- **Full-height camera screen.** A portrait 3:4 viewfinder, a round shutter centred at the bottom, a switch for the front or back camera, and the print options beside the shutter. What you see is what's saved, printed and shown: one 3:4 crop, mirrored only on screen for the front camera.
+- **Full size kept.** The original goes to private Blob at up to 4096 px on the long side, for 30 days, beside today's 1280 px working copy.
+- **The camera slip carries a QR code** to the phase 4 page. It shows the photo with a Download button, without sign-in, for 30 days.
+
+### Phase 8: the booth in Receipty's design (item 17, about 3 hours)
+
+- **Remove the copied look:**
+  - Georgia;
+  - the raw hex colours and rust accents;
+  - the stars, tape and tilted cards;
+  - the shadows and gradients;
+  - the 4–6 px corners and off-scale spacing.
+- **Use the app's look instead:**
+  - the app's tokens, type roles and shadcn controls;
+  - the printer colour for primary actions;
+  - a 20 px square viewfinder;
+  - the same Print options disclosure as the camera.
+- **`docs/design.md:224`** ("follow the local Out of Character camera station") is rewritten.
