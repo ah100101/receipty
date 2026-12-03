@@ -1,0 +1,183 @@
+.about {
+  flex: 1;
+  display: grid;
+  gap: 72px;
+  width: 100%;
+  max-width: 57.5rem;
+  margin-inline: auto;
+  padding: 56px 24px 88px;
+  box-sizing: border-box;
+}
+
+.intro {
+  display: grid;
+  gap: 18px;
+  max-width: 42.5rem;
+}
+
+.intro h1 {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  font-size: 1.3125rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.section {
+  display: grid;
+  gap: 24px;
+}
+
+.section h2,
+.open h2 {
+  font-size: 1.625rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.section h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.narrow {
+  max-width: 42.5rem;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--slip);
+}
+
+.steps li > span {
+  font-family: var(--printer-family);
+  font-size: 1.375rem;
+  color: var(--ink-muted);
+}
+
+.steps p,
+.kinds p {
+  color: var(--ink-muted);
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  gap: 16px;
+}
+
+.kinds > article {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
+.sample :global(.slip) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.kinds > article:nth-child(odd) .sample {
+  transform: rotate(-1.4deg);
+}
+
+.kinds > article:nth-child(even) .sample {
+  transform: rotate(1.2deg);
+}
+
+/* A photo booth strip's shots, drawn as the printer's dither. */
+.photo {
+  display: block;
+  height: 34px;
+  background: repeating-linear-gradient(90deg, var(--ink-muted) 0 2px, var(--rule) 2px 4px);
+}
+
+.photo + .photo {
+  margin-top: 6px;
+  background: repeating-linear-gradient(0deg, var(--ink-muted) 0 2px, var(--rule) 2px 4px);
+}
+
+.open {
+  display: grid;
+  gap: 18px;
+  padding: 32px;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--slip);
+}
+
+.open p {
+  max-width: 56ch;
+  color: var(--paper-deep);
+}
+
+.openActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.github,
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
+.github {
+  border: 1px solid var(--slip);
+  color: var(--slip);
+}
+
+.github:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--white));
+}
+
+.signIn {
+  background: var(--slip);
+  color: var(--ink);
+}
+
+.signIn:hover {
+  background: var(--paper-deep);
+}
+
+@media (max-width: 46rem) {
+  .about {
+    gap: 56px;
+    padding: 32px 20px 64px;
+  }
+
+  .lede {
+    font-size: 1.1875rem;
+  }
+
+  .open {
+    padding: 24px;
+  }
+}

@@ -1,0 +1,43 @@
+import { redirect } from "next/navigation";
+import { ArrowUpRight } from "lucide-react";
+import { PasskeySignIn } from "@/components/household/household-controls";
+import { SitePage, projectRepositoryUrl } from "@/components/household/site-frame";
+import { signInDestination } from "@/lib/household/session";
+import styles from "./sign-in.module.css";
+
+// Someone already signed in goes on to their printers, before anything streams, as the homepage does.
+// See: https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant
+export const instant = false;
+
+export const metadata = { title: "Sign in" };
+
+export default async function SignIn() {
+  const destination = await signInDestination();
+  if (destination !== "/") redirect(destination);
+
+  return (
+    <SitePage current="sign-in">
+      <main className={styles.signIn}>
+        <section className={styles.passkey} aria-labelledby="sign-in-title">
+          <h1 id="sign-in-title">Sign in</h1>
+          <p>Use the passkey you made when you joined. Your phone or computer will ask for it.</p>
+          <PasskeySignIn />
+        </section>
+        <section className={styles.join} aria-labelledby="join-title">
+          <h2 id="join-title">New here?</h2>
+          <p>Joining this Receipty is by invitation only. You can join with:</p>
+          <ul>
+            <li>an invite slip or link from someone already here, or</li>
+            <li>the claim slip your new printer prints.</li>
+          </ul>
+          <p className={styles.own}>
+            Want your own?{" "}
+            <a href={projectRepositoryUrl}>
+              Host your own Receipty <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          </p>
+        </section>
+      </main>
+    </SitePage>
+  );
+}

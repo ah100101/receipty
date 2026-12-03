@@ -2,7 +2,7 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { householdSession, signInDestination } from "./session";
+import { householdSession, signInDestination, signInPath } from "./session";
 import { fullModeEnabled, printerHomePath, serviceOrigin } from "@/lib/environment";
 import { unprintableTextRefusal } from "@/lib/print/render";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
@@ -107,7 +107,7 @@ export async function finishWelcomeAction(printerId: string, identity: PrinterId
   )
     return printerNotSaved;
   const session = await householdSession();
-  if (!session) redirect("/");
+  if (!session) redirect(signInPath);
   const refusal = await finishWelcome({ userId: session.user.id }, printerId, identity);
   if (refusal) return refusal;
   refresh();

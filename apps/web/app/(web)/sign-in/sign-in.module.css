@@ -1,0 +1,80 @@
+.signIn {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  width: 100%;
+  max-width: 26.25rem;
+  margin-inline: auto;
+  padding: 72px 24px 96px;
+  box-sizing: border-box;
+}
+
+.passkey {
+  display: grid;
+  gap: 14px;
+}
+
+.passkey h1 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.passkey p {
+  color: var(--ink-muted);
+}
+
+.passkey [data-slot="button"] {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 8px;
+}
+
+.join {
+  display: grid;
+  gap: 10px;
+  padding: 22px;
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
+.join h2 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.join ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.own {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.own a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-slip);
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 46rem) {
+  .signIn {
+    padding: 36px 20px 32px;
+  }
+
+  .passkey h1 {
+    font-size: 2rem;
+  }
+}
