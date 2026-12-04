@@ -50,7 +50,7 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
       photoSize,
     );
     y += photoSize;
-    context.fillStyle = theme.getPropertyValue("--ink");
+    context.fillStyle = theme.getPropertyValue("--slip-ink");
     for (const line of captions[index]) {
       y += 34;
       context.fillText(line, 288, y);

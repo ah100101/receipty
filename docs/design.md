@@ -22,32 +22,38 @@ All colours are CSS custom properties. Tailwind and shadcn/ui read them; compone
 
 ### Surfaces and ink
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `--paper` | `#F1EDE4` | Page background |
-| `--paper-deep` | `#E7E2D7` | Hover fills and inactive controls |
-| `--slip` | `#FFFDF8` | Slips, the composer and dialogs |
-| `--ink` | `#1C1B18` | Body text, focus indicators and selected navigation |
-| `--ink-muted` | `#5F5B52` | Meta text, labels, placeholders (5.7:1 on paper) |
-| `--rule` | `#CFC8B9` | Dashed dividers between regions |
-| `--rule-slip` | `#B9B2A3` | Dashed rules inside slips |
-| `--line` | `#D6CFC0` | Borders on pills, inputs and secondary buttons |
-| `--deadline` | `#B3311B` | Reply deadlines and countdowns, errors and destructive actions |
+The web app supports light and dark modes (defaulting to the device's `prefers-color-scheme`, overridden with a cookie before the first paint). Physical thermal slips (`--slip`, `--slip-draft`, `--slip-ink`, `--rule-slip`) stay unchanged in both modes so slips on screen always match real paper.
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--paper` | `#F1EDE4` | `#151412` | Page background |
+| `--paper-deep` | `#E7E2D7` | `#1F1D1A` | Hover fills and inactive controls |
+| `--surface` | `#FFFDF8` | `#23211E` | Composer, inputs, dialogs and sheets |
+| `--slip` | `#FFFDF8` | `#FFFDF8` | Printable thermal slips (always real paper) |
+| `--slip-ink` | `#1C1B18` | `#1C1B18` | Text and rules inside thermal slips |
+| `--ink` | `#1C1B18` | `#EFECE5` | Body text, focus indicators and selected navigation |
+| `--ink-inverse` | `#FFFDF8` | `#151412` | Text and icons on `--ink` fills |
+| `--ink-muted` | `#5F5B52` | `#A8A295` | Meta text, labels, placeholders (5.7:1+ on paper) |
+| `--rule` | `#CFC8B9` | `#3A3731` | Dashed dividers between regions |
+| `--rule-slip` | `#B9B2A3` | `#B9B2A3` | Dashed rules inside slips |
+| `--line` | `#D6CFC0` | `#36332D` | Borders on pills, inputs and cards |
+| `--line-strong` | `#B9B2A3` | `#4D483F` | Secondary button borders and link underlines |
+| `--deadline` | `#B3311B` | `#EE6E57` | Reply deadlines, errors and invalid borders (`#C43820` destructive fill in dark) |
 
 ### Printer colours
 
-Each printer gets one colour when it is claimed. The owner can change it in printer settings. All eight pass 4.5:1 with white text and differ in lightness as well as hue.
+Each printer gets one colour when it is claimed. The owner can change it in printer settings. All eight pass 4.5:1 with white text and differ in lightness as well as hue. Dark mode gently lifts them so dashed offline tiles also stay legible on `#151412`.
 
-| Token | Hex | First assigned to |
-| --- | --- | --- |
-| `--printer-blue` | `#3451D1` | Pip |
-| `--printer-amber` | `#B45309` | Biscuit |
-| `--printer-green` | `#15803D` | Lantern |
-| `--printer-violet` | `#7E3AC2` | Fig |
-| `--printer-teal` | `#0E7490` | |
-| `--printer-rose` | `#BE185D` | |
-| `--printer-olive` | `#4D7C0F` | |
-| `--printer-slate` | `#4B5563` | |
+| Token | Light | Dark | First assigned to |
+| --- | --- | --- | --- |
+| `--printer-blue` | `#3451D1` | `#4361E6` | Pip |
+| `--printer-amber` | `#B45309` | `#B85C0B` | Biscuit |
+| `--printer-green` | `#15803D` | `#16843F` | Lantern |
+| `--printer-violet` | `#7E3AC2` | `#8A46CF` | Fig |
+| `--printer-teal` | `#0E7490` | `#0E7A96` | |
+| `--printer-rose` | `#BE185D` | `#C81E65` | |
+| `--printer-olive` | `#4D7C0F` | `#528211` | |
+| `--printer-slate` | `#4B5563` | `#5D6978` | |
 
 Rules:
 
@@ -277,13 +283,13 @@ Apart from that spinner and the homepage's printer, nothing pulses, bounces, loo
 
 ## Implementation with Next.js, Tailwind, shadcn/ui and AI Elements
 
-- Define the tokens as CSS variables in `app/globals.css` and map them in Tailwind's theme: `bg-paper`, `bg-slip`, `text-ink`, `text-ink-muted`, `border-line`, and `bg-printer-blue` through `bg-printer-slate`.
-- Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card` and `--popover` are `--slip`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, and `--radius` is 20 px. Remove shadcn's default shadows.
+- Define the tokens as CSS variables in `app/globals.css` and map them in Tailwind's theme: `bg-paper`, `bg-surface`, `bg-slip`, `text-ink`, `text-ink-muted`, `border-line`, and `bg-printer-blue` through `bg-printer-slate`.
+- Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card` and `--popover` are `--surface`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, and `--radius` is 20 px. Remove shadcn's default shadows.
 - Add the type roles as Tailwind utilities (`text-title`, `text-section`, `text-body`, `text-meta`, `font-printer`, `font-slip`). Do not use raw `text-sm` or `text-lg` in product code.
 - Controls come from shadcn/ui. The Eve thread uses shadcn AI Elements, which reads the same variables. [UI SDK](https://ui-sdk.dev) can replace individual controls later where its Agent Bridge is needed. Each control comes from exactly one library.
 - Build the Receipty components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`) on those primitives. Keep them in `components/household/`.
 - `Slip` should render from the same document JSON the print API accepts, so the on-screen preview and the paper match.
-- Light theme only for the gift release. Do not add a theme switcher.
+- Keep the theme toggle quiet and out of page headers: in the footer on signed-out pages, and in the bottom navigation footer (`.nav-footer`) of the desktop sidebar and mobile drawer in the app.
 
 ## Don't
 

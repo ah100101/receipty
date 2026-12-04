@@ -11,13 +11,13 @@ const buttonVariantStyles = cva(
         default:
           "bg-primary font-semibold text-primary-foreground hover:brightness-[0.93] disabled:bg-paper-deep disabled:text-ink-muted disabled:opacity-100 aria-disabled:bg-paper-deep aria-disabled:text-ink-muted aria-disabled:opacity-100",
         outline:
-          "border-[var(--rule-slip)] bg-transparent text-ink hover:bg-paper-deep aria-expanded:bg-paper-deep",
+          "border-[var(--line-strong)] bg-transparent text-ink hover:bg-paper-deep aria-expanded:bg-paper-deep",
         secondary:
           "bg-paper-deep text-ink hover:brightness-95 aria-expanded:bg-paper-deep",
         ghost:
           "bg-transparent text-ink hover:bg-paper-deep aria-expanded:bg-paper-deep",
         destructive:
-          "bg-destructive font-semibold text-white hover:brightness-[0.93]",
+          "bg-[var(--destructive-fill)] font-semibold text-white hover:brightness-[0.93]",
         link: "text-ink underline-offset-4 hover:underline",
       },
       size: {

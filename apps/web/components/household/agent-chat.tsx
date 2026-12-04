@@ -375,7 +375,7 @@ function Thread({
             direction="end"
             behavior="instant"
             aria-label="Scroll to latest message"
-            render={<Button size="icon" variant="outline" className="bg-slip" />}
+            render={<Button size="icon" variant="outline" className="bg-surface" />}
           >
             <ArrowDown aria-hidden="true" />
           </MessageScroller.Button>

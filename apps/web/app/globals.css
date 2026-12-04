@@ -1,18 +1,27 @@
 @import "tailwindcss";
 /* Streamdown renders Eve's replies with Tailwind classes, per its README. */
 @source "../node_modules/streamdown/dist/*.js";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
   color-scheme: light;
   --paper: #f1ede4;
   --paper-deep: #e7e2d7;
+  --surface: #fffdf8;
+  /* Physical thermal paper tokens stay constant across themes so slips and previews always read as real paper. */
   --slip: #fffdf8;
+  --slip-draft: #e7e2d7;
+  --slip-ink: #1c1b18;
   --ink: #1c1b18;
+  --ink-inverse: #fffdf8;
   --ink-muted: #5f5b52;
   --rule: #cfc8b9;
   --rule-slip: #b9b2a3;
   --line: #d6cfc0;
+  --line-strong: #b9b2a3;
   --deadline: #b3311b;
+  --destructive-fill: #b3311b;
+  --scrim: rgb(28 27 24 / 0.4);
   --white: #fff;
   --printer-blue: #3451d1;
   --printer-amber: #b45309;
@@ -27,8 +36,8 @@
   --radius-pill: 999px;
   --radius-card: 20px;
   --background: var(--paper);
-  --card: var(--slip);
-  --popover: var(--slip);
+  --card: var(--surface);
+  --popover: var(--surface);
   --foreground: var(--ink);
   --muted-foreground: var(--ink-muted);
   --border: var(--line);
@@ -37,21 +46,47 @@
   --destructive: var(--deadline);
   --ring: var(--ink);
 }
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #151412;
+  --paper-deep: #1f1d1a;
+  --surface: #23211e;
+  --ink: #efece5;
+  --ink-inverse: #151412;
+  --ink-muted: #a8a295;
+  --rule: #3a3731;
+  --line: #36332d;
+  --line-strong: #4d483f;
+  --deadline: #ee6e57;
+  --destructive-fill: #c43820;
+  --scrim: rgb(0 0 0 / 0.65);
+  --printer-blue: #4361e6;
+  --printer-amber: #b85c0b;
+  --printer-green: #16843f;
+  --printer-violet: #8a46cf;
+  --printer-teal: #0e7a96;
+  --printer-rose: #c81e65;
+  --printer-olive: #528211;
+  --printer-slate: #5d6978;
+}
 @theme inline {
   --color-paper: var(--paper);
   --color-paper-deep: var(--paper-deep);
+  --color-surface: var(--surface);
   --color-slip: var(--slip);
   --color-ink: var(--ink);
+  --color-ink-inverse: var(--ink-inverse);
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-background: var(--paper);
   --color-foreground: var(--ink);
   --color-primary: var(--accent);
-  --color-primary-foreground: var(--white);
+  --color-primary-foreground: var(--primary-foreground, var(--white));
   --color-secondary: var(--paper-deep);
   --color-secondary-foreground: var(--ink);
-  --color-card: var(--slip);
-  --color-popover: var(--slip);
+  --color-card: var(--surface);
+  --color-popover: var(--surface);
   --color-popover-foreground: var(--ink);
   --color-muted: var(--paper-deep);
   --color-muted-foreground: var(--ink-muted);
@@ -195,7 +230,7 @@ summary {
   top: -80px;
   z-index: 80;
   padding: 12px;
-  background: var(--slip);
+  background: var(--surface);
 }
 .skip:focus {
   top: 4px;
@@ -254,11 +289,44 @@ nav[aria-label="Workspace"] {
 }
 .nav-item[aria-current] {
   background: var(--ink);
-  color: var(--slip);
+  color: var(--ink-inverse);
 }
 .nav-footer {
   margin-top: auto;
   padding-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nav-footer > .nav-item {
+  flex: 1;
+  min-width: 0;
+}
+.theme-show-in-dark {
+  display: none;
+}
+html[data-theme="dark"] .theme-show-in-light {
+  display: none;
+}
+html[data-theme="dark"] .theme-show-in-dark {
+  display: inline;
+}
+.nav-theme-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-muted);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.nav-theme-toggle:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
 }
 .nav-children {
   display: grid;
@@ -277,7 +345,7 @@ nav[aria-label="Workspace"] {
   display: grid;
 }
 .nav-children .nav-item[aria-current] {
-  color: var(--slip);
+  color: var(--ink-inverse);
   background: var(--ink);
   font-weight: 600;
 }
@@ -435,7 +503,7 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   height: 34px;
   border-radius: 10px;
   background: var(--ink);
-  color: var(--slip);
+  color: var(--ink-inverse);
   flex: none;
 }
 .app-mark svg {
@@ -453,7 +521,7 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   border-radius: 12px;
 }
 .header-home:hover .app-mark {
-  background: color-mix(in srgb, var(--ink) 85%, var(--white));
+  background: color-mix(in srgb, var(--ink) 85%, var(--ink-inverse));
 }
 /* A fine rule sets the mark apart from the page's own title. */
 .header-home::after {
@@ -547,7 +615,7 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   max-width: 100%;
   padding: 16px 16px 28px;
   background: var(--slip);
-  color: var(--ink);
+  color: var(--slip-ink);
   font:
     400 0.8125rem/1.25rem var(--paper-family),
     monospace;
@@ -558,7 +626,7 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
       bottom/14px 7px repeat-x;
 }
 .slip[data-draft="true"] {
-  background: var(--paper-deep);
+  background: var(--slip-draft);
 }
 .slip header,
 .paper-row {
@@ -599,6 +667,9 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   color: var(--deadline);
   font-weight: 600;
 }
+.slip .deadline {
+  color: #b3311b;
+}
 .paper-caption,
 .paper-qr,
 .paper-tag {
@@ -632,16 +703,16 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
 .paper-heading[data-style="boxed"],
 .paper-text[data-style="boxed"] {
   padding: 4px 8px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--slip-ink);
 }
 .paper-heading[data-style="inverted"] {
   padding: 4px 8px;
-  background: var(--ink);
+  background: var(--slip-ink);
   color: var(--slip);
 }
 .paper-text[data-style="ruled"] {
   padding-left: 8px;
-  border-left: 3px solid var(--ink);
+  border-left: 3px solid var(--slip-ink);
 }
 .paper-emphasis {
   font-weight: 600;
@@ -679,7 +750,7 @@ ol.paper-list {
 .paper-date span {
   display: inline-block;
   padding: 1px 6px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--slip-ink);
   font-weight: 600;
   letter-spacing: 0.1em;
 }
@@ -885,7 +956,7 @@ code {
 }
 [data-slot="dialog-overlay"],
 [data-slot="sheet-overlay"] {
-  background: rgb(28 27 24 / 0.4);
+  background: var(--scrim);
   backdrop-filter: none;
 }
 .job-row,
@@ -981,7 +1052,7 @@ code {
   align-items: end;
   gap: 2px;
   padding: 5px;
-  background: var(--slip);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 27px;
 }
@@ -1219,7 +1290,7 @@ progress {
   padding: 5px 6px;
   border: 1px solid var(--line);
   border-radius: 22px;
-  background: var(--slip);
+  background: var(--surface);
 }
 .agent-input:focus-within {
   border-color: var(--ink-muted);
@@ -1714,7 +1785,7 @@ button.allowance-trigger[data-size] {
 }
 .photo-picker > span:last-child {
   text-decoration: underline;
-  text-decoration-color: var(--rule-slip);
+  text-decoration-color: var(--line-strong);
   text-underline-offset: 4px;
 }
 .photo-picker:hover > span:last-child {
@@ -1753,7 +1824,7 @@ button.allowance-trigger[data-size] {
   height: 22px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--slip);
+  color: var(--ink-inverse);
   border: 2px solid var(--paper);
 }
 .photo-camera svg {
@@ -2184,7 +2255,7 @@ button.allowance-trigger[data-size] {
     background: transparent;
   }
   .sidebar-heading button[data-sidebar="trigger"]:hover {
-    background: var(--slip);
+    background: var(--surface);
     color: var(--ink);
   }
   html[data-sidebar="collapsed"] .desktop-sidebar {
@@ -2220,7 +2291,22 @@ button.allowance-trigger[data-size] {
       margin: 0;
     }
     .nav-label a:hover {
-      background: var(--slip);
+      background: var(--surface);
+    }
+    .nav-footer {
+      flex-direction: column-reverse;
+      gap: 6px;
+    }
+    .nav-footer > .nav-item {
+      flex: none;
+    }
+    .nav-theme-toggle {
+      width: 44px;
+      height: 42px;
+      margin-inline: auto;
+    }
+    .nav-theme-toggle:hover {
+      background: var(--surface);
     }
   }
   .header-actions button.drawer-trigger[data-size],
@@ -2250,7 +2336,14 @@ button.allowance-trigger[data-size] {
   }
   .desktop-sidebar .nav-item[aria-current] {
     background: var(--ink);
-    color: var(--slip);
+    color: var(--ink-inverse);
+  }
+  .desktop-sidebar .nav-theme-toggle {
+    width: 38px;
+    height: 38px;
+  }
+  .desktop-sidebar .nav-theme-toggle:hover {
+    background: var(--surface);
   }
   .workspace {
     grid-column: 2;
@@ -2368,7 +2461,7 @@ button.allowance-trigger[data-size] {
   }
   .history-row:has(:checked),
   .history-row[data-selected] {
-    background: var(--slip);
+    background: var(--surface);
   }
   .history-row:has(:focus-visible) {
     outline: 2px solid var(--ink);

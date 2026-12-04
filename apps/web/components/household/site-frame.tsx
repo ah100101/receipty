@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { AppMark } from "./identity";
+import { ThemeToggle } from "./theme-toggle";
 import styles from "./site-frame.module.css";
 
 // The frame of the pages someone signed out reads: home, About and sign-in. Its header keeps the mark
@@ -42,6 +43,7 @@ export function SitePage({ current, children }: { current?: "about" | "sign-in";
             <a href={projectRepositoryUrl}>
               GitHub <ArrowUpRight size={14} aria-hidden="true" />
             </a>
+            <ThemeToggle variant="footer" className={styles.themeToggle} />
           </nav>
         </div>
       </footer>

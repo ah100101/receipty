@@ -12,6 +12,7 @@ import type { WorkspaceNavigationData } from "@/lib/household/navigation";
 import { rememberSidebarCollapsed, rememberViewerAccent, sidebarRemembersCollapsed } from "@/lib/household/shell-preferences";
 import { AppMark, Avatar, GroupMosaic, PrinterTile } from "./identity";
 import { IdentityPlaceholder, TextPlaceholder } from "./placeholders";
+import { ThemeToggle } from "./theme-toggle";
 
 // The workspace navigation. From 1024 px wide it is a sidebar that collapses to icons. Narrower, it is
 // a drawer that the menu button in every page header opens. Both show the same items.
@@ -283,6 +284,7 @@ export function Navigation({
       </div>
       <div className="nav-footer">
         {item("/account", personName, <Avatar name={personName} color={printers[0]?.color} photoMediaId={personPhotoMediaId} />)}
+        <ThemeToggle variant="nav" collapsed={collapsed} />
       </div>
     </NavigationFrame>
   );
@@ -290,15 +292,20 @@ export function Navigation({
 
 /** For someone signed out, who reached a page from paper. That page has its own sign-in, so this holds only the name. */
 export function GuestNavigation({ placement }: { placement: Placement }) {
+  const collapsed = useCollapsed(placement);
   return (
     <NavigationFrame placement={placement} heading={<span translate="no">Receipty</span>} signedOut>
       {placement === "sidebar" && <ViewerAccent color={null} />}
+      <div className="nav-footer">
+        <ThemeToggle variant="nav" collapsed={collapsed} />
+      </div>
     </NavigationFrame>
   );
 }
 
 /** The navigation while the session is read, laid out as a signed-in person's: docs/design.md, "Loading". */
 export function NavigationSkeleton({ placement, fullMode }: { placement: Placement; fullMode: boolean }) {
+  const collapsed = useCollapsed(placement);
   const row = (identity: ReactNode, width: string) => (
     <span className="nav-item">
       {identity}
@@ -344,8 +351,14 @@ export function NavigationSkeleton({ placement, fullMode }: { placement: Placeme
           </>
         )}
       </div>
-      <div className="nav-footer" inert>
-        {row(<IdentityPlaceholder kind="avatar" />, "4em")}
+      <div className="nav-footer">
+        <span className="nav-item" inert>
+          <IdentityPlaceholder kind="avatar" />
+          <span className="nav-text">
+            <TextPlaceholder width="4em" />
+          </span>
+        </span>
+        <ThemeToggle variant="nav" collapsed={collapsed} />
       </div>
     </NavigationFrame>
   );

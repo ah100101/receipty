@@ -19,7 +19,7 @@ function NativeSelect({ className, size = "default", ...props }: NativeSelectPro
       <select
         data-slot="native-select"
         data-size={size}
-        className="min-h-11 w-full min-w-0 appearance-none rounded-xl border border-line bg-slip py-2 pr-8 pl-3 text-base text-ink shadow-none transition-colors outline-none select-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-destructive data-[size=sm]:min-h-9 data-[size=sm]:py-1 md:text-body"
+        className="min-h-11 w-full min-w-0 appearance-none rounded-xl border border-line bg-surface py-2 pr-8 pl-3 text-base text-ink shadow-none transition-colors outline-none select-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-destructive data-[size=sm]:min-h-9 data-[size=sm]:py-1 md:text-body"
         {...props}
       />
       <ChevronDownIcon

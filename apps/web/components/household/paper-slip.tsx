@@ -89,7 +89,7 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
         return (
           <div key={index} className="paper-qr">
             {/* Every slip link is absolute, as the printer prints it. */}
-            <QRCodeSVG value={element.href} size={58} marginSize={2} aria-hidden="true" />
+            <QRCodeSVG value={element.href} size={58} marginSize={2} bgColor="transparent" fgColor="#1c1b18" aria-hidden="true" />
             <span>{element.label}</span>
           </div>
         );

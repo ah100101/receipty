@@ -64,7 +64,7 @@
   padding: 22px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: var(--slip);
+  background: var(--surface);
 }
 
 .steps li > span {
@@ -124,13 +124,13 @@
   gap: 18px;
   padding: 32px;
   border-radius: 24px;
-  background: var(--ink);
-  color: var(--slip);
+  background: #1c1b18;
+  color: #fffdf8;
 }
 
 .open p {
   max-width: 56ch;
-  color: var(--paper-deep);
+  color: #d6cfc0;
 }
 
 .github {
@@ -142,12 +142,31 @@
   padding-inline: 18px;
   border-radius: var(--radius-pill);
   font-weight: 600;
-  border: 1px solid var(--slip);
-  color: var(--slip);
+  border: 1px solid #fffdf8;
+  color: #fffdf8;
 }
 
 .github:hover {
-  background: color-mix(in srgb, var(--ink) 85%, var(--white));
+  background: rgb(255 255 255 / 0.14);
+}
+
+:global(html[data-theme="dark"]) .open {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+:global(html[data-theme="dark"]) .open p {
+  color: var(--ink-muted);
+}
+
+:global(html[data-theme="dark"]) .github {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+:global(html[data-theme="dark"]) .github:hover {
+  background: var(--paper-deep);
 }
 
 @media (max-width: 46rem) {

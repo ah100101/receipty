@@ -1,5 +1,6 @@
 .page {
   --accent: var(--ink);
+  --primary-foreground: var(--ink-inverse);
   display: flex;
   flex-direction: column;
   min-height: 100svh;
@@ -32,7 +33,7 @@
 }
 
 .home:hover :global(.app-mark) {
-  background: color-mix(in srgb, var(--ink) 85%, var(--white));
+  background: color-mix(in srgb, var(--ink) 85%, var(--ink-inverse));
 }
 
 .name {
@@ -99,12 +100,29 @@
   min-height: 44px;
   color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--rule-slip);
+  text-decoration-color: var(--line-strong);
   text-underline-offset: 4px;
 }
 
 .footerLinks a:hover {
   text-decoration-color: currentColor;
+}
+
+.themeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  transition: color 150ms ease;
+}
+
+.themeToggle:hover {
+  color: var(--ink);
 }
 
 @media (max-width: 46rem) {
