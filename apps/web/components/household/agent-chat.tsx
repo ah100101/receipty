@@ -292,7 +292,7 @@ function Thread({
                                 <TraceIcon>
                                   {part.name === "web_search" || part.name === "web_fetch" ? (
                                     <Globe />
-                                  ) : part.name.startsWith("schedule__slips__") ? (
+                                  ) : part.name.startsWith("schedule__tasks__") ? (
                                     <CalendarClock />
                                   ) : (
                                     <NotebookPen />
@@ -449,7 +449,7 @@ function activityLabel(call: ToolPart): string {
   if (call.name === "personal__remove_memory") return "Removed from memory";
   if (call.name === "household__save_memory") return "Saved to the household’s memory";
   if (call.name === "household__remove_memory") return "Removed from the household’s memory";
-  const scheduleOperation = /^schedule__slips__(\w+)$/.exec(call.name)?.[1];
+  const scheduleOperation = /^schedule__tasks__(\w+)$/.exec(call.name)?.[1];
   if (scheduleOperation && scheduleOperation in scheduleActivity)
     return scheduleActivity[scheduleOperation as keyof typeof scheduleActivity];
   if (call.name === "web_search") return call.state === "completed" ? "Searched the web" : "Searching the web";
@@ -467,16 +467,16 @@ function activityLabel(call: ToolPart): string {
   return call.label;
 }
 
-/** What each of eve's tools for scheduled slips (agent/schedules/slips.ts) did, as the chat says it. */
+/** What each of eve's tools for scheduled tasks (agent/schedules/tasks.ts) did, as the chat says it. */
 const scheduleActivity = {
-  create: "Scheduled a slip",
-  get: "Checked a scheduled slip",
-  list: "Checked scheduled slips",
-  update: "Changed a scheduled slip",
-  enable: "Resumed a scheduled slip",
-  disable: "Paused a scheduled slip",
-  invoke: "Ran a scheduled slip now",
-  delete: "Deleted a scheduled slip",
+  create: "Scheduled a task",
+  get: "Checked a scheduled task",
+  list: "Checked scheduled tasks",
+  update: "Changed a scheduled task",
+  enable: "Resumed a scheduled task",
+  disable: "Paused a scheduled task",
+  invoke: "Ran a scheduled task now",
+  delete: "Deleted a scheduled task",
 };
 
 /**

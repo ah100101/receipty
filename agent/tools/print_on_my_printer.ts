@@ -9,7 +9,7 @@ export default defineTool({
   inputSchema: z.object({ document: printDocumentSchema }),
   label: { start: () => "Print a slip" },
   // In a chat every print waits for the person, and the app answers for them when its countdown
-  // runs out. A scheduled slip has nobody watching, so it prints straight away.
+  // runs out. A scheduled task has nobody watching, so it prints straight away.
   approval: ({ session }) => (session.schedule ? "not-applicable" : "user-approval"),
   async execute({ document }, ctx) {
     // The call ID is the idempotency key, so a step that runs twice still prints one slip.

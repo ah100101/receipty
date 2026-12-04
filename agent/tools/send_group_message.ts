@@ -17,7 +17,7 @@ export default defineTool({
   // which nobody watches, may not send one.
   approval: ({ session }) =>
     session.schedule
-      ? { type: "denied", reason: "A scheduled slip cannot send to other people, because nobody is there to approve it." }
+      ? { type: "denied", reason: "A scheduled task cannot send to other people, because nobody is there to approve it." }
       : "user-approval",
   async execute(input, ctx) {
     // The call ID makes the message's ID, so a step that runs twice still sends one message.

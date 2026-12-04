@@ -5,15 +5,13 @@ import { actingMember, callPrintService, printServiceError } from "../lib/receip
 import printOnMyPrinter from "../tools/print_on_my_printer";
 
 // eve deletes a chat's transcript when its session ends, so the app keeps its own copy for the
-// person's chat history: what they wrote, Eve's reply and the slips Eve printed. Searches, previews
-// and other steps are not kept.
+// person's chat history: what they wrote (or the scheduled task), Eve's reply and any slips Eve
+// printed. Searches, previews and other steps are not kept.
 
-/** Saves each finished turn of a chat in the app. */
+/** Saves each finished turn of a chat or scheduled task run in the app. */
 export default defineHook({
   events: {
     async "turn.settled"(event, ctx) {
-      // A scheduled slip's run is not a chat. Its slip shows wherever the printer's slips do.
-      if (ctx.session.schedule) return;
       const turnId = event.data.turnId;
       const printJobIds = calls(ctx.view, { turnId, name: "print_on_my_printer" }).flatMap((observed) => {
         const printed = toolResultFrom(observed, printOnMyPrinter);
@@ -21,22 +19,31 @@ export default defineHook({
       });
       // Skip failed/cancelled turns unless a slip already printed during the turn.
       if (event.data.outcome !== "completed" && !printJobIds.length) return;
-      const personText = deliveries(ctx.view, { turnId })
-        .flatMap((delivery) => delivery.parts ?? [])
-        .flatMap((part) => (part.kind === "text" ? [part.text] : []))
-        .join("\n\n");
-      if (!personText) return;
       const replyMarkdown = reply(ctx.view, turnId)
         .filter((part) => part.kind === "text")
         .map((part) => (typeof part.value === "string" ? part.value : ""))
         .filter(Boolean)
         .join("\n\n");
+      const attributes = ctx.session.auth.initiator?.attributes;
+      const scheduleTitle =
+        ctx.session.schedule && typeof attributes?.scheduleTitle === "string" ? attributes.scheduleTitle : undefined;
+      const scheduleTask =
+        ctx.session.schedule && typeof attributes?.scheduleTask === "string" ? attributes.scheduleTask : undefined;
+      const personText =
+        scheduleTask ??
+        deliveries(ctx.view, { turnId })
+          .flatMap((delivery) => delivery.parts ?? [])
+          .flatMap((part) => (part.kind === "text" ? [part.text] : []))
+          .join("\n\n");
+      if (!personText) return;
+      if (ctx.session.schedule && !replyMarkdown && !printJobIds.length) return;
       const response = await callPrintService(
         "chat-turns",
         {
           ...actingMember(ctx.session),
           eveSessionId: ctx.session.id,
           eveTurnId: turnId,
+          ...(scheduleTitle ? { title: scheduleTitle } : {}),
           personText,
           replyMarkdown,
           printJobIds,
