@@ -6,6 +6,7 @@ import {
   agentServiceSecret,
 } from "@receipty/shared/agent-credentials";
 import { serviceOrigin } from "@/lib/environment";
+import { secretHash } from "@/lib/secrets";
 
 export { agentAccessTokenAudience };
 const accessTokenLifetime = "10 minutes";
@@ -48,7 +49,7 @@ export function signAgentAccessToken(claims: AgentAccessTokenClaims): Promise<st
 
 /** True when the request carries the agent service's secret. */
 export function fromAgentService(request: Request): boolean {
-  const presented = Buffer.from(/^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "");
-  const expected = Buffer.from(agentServiceSecret());
-  return presented.length === expected.length && timingSafeEqual(presented, expected);
+  const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!token) return false;
+  return timingSafeEqual(Buffer.from(secretHash(token)), Buffer.from(secretHash(agentServiceSecret())));
 }

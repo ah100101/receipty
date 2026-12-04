@@ -22,7 +22,7 @@ The operator selects the deployment mode. Each person selects their own client.
 ```text
   Every installation                      Full mode
   Script -> REST /api/v1                  Person -> group or direct print
-  Agent  -> remote MCP /mcp               Eve    -> print tool
+  Agent  -> remote MCP /mcp               Eve    -> print & job tools + offline sandbox
            |                                      |
            | single-printer grant                 | signed-in person
            +------------------+-------------------+
@@ -58,8 +58,8 @@ A reply window closes on the sender's printer's first poll after its deadline, w
 | --- | --- |
 | Person | A printed single-use claim or printer-member invitation and a passkey establish membership. A signed-in person can use the console remotely, manage their own connections and leave the printer. |
 | REST script | A revocable single-printer token, created on the Connect page and stored only as a hash. It works while it is not revoked, the ownership period is open and its creator is still a member. A status read is limited to jobs the same token created. |
-| External MCP client | Remote HTTP MCP with OAuth through Better Auth's `mcp()` plugin. The client identifies itself with a Client ID Metadata Document. Every connection asks the person which printer, and the choice is saved as a grant for that person and client. The same grant rules as REST apply to preview, printing and status. |
-| Built-in Eve | The app signs a short-lived token for the signed-in person's own chat, and Eve's service accepts nothing else. Eve's tools act as that person through internal routes that check their membership again. A print to the person's own printer starts after a 5-second countdown they can stop. A send to other people waits for that person's own approval. |
+| External MCP client | Remote HTTP MCP with OAuth through Better Auth's `mcp()` plugin. The client identifies itself with a Client ID Metadata Document. Every connection asks the person which printer, and the choice is saved as a grant for that person and client. It can preview, print, check printer status, and list, inspect or cancel pending jobs created by that grant. |
+| Built-in Eve | The app signs a short-lived token for the signed-in person's own chat, and Eve's service accepts nothing else. Eve's tools act as that person through internal `/api/agent/*` routes over the same `lib/print` service functions as REST and MCP, alongside an offline sandbox (`bash` capped at 30 s and metered against the monthly allowance, plus file tools). A print to the person's own printer starts after a 5-second countdown they can stop. Canceling a pending slip and sending to other people wait for that person's own approval. |
 | ESP32 | A single-use installer grant enrolls its board-generated key. A five-second BOOT hold clears Wi-Fi. The planned 30-second transfer closes the ownership period. Bytes already buffered in the printer can still emerge. |
 
 The household routes use Better Auth's passkey plugin. Passkeys and each board's signed identity bind to the service origin. Each preview branch is its own origin. [Ownership and recovery](product-scope.md#unboxing-ownership-and-starting-over)

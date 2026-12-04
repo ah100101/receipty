@@ -4,8 +4,20 @@ import { useEveAgent } from "eve/react";
 import { ClientError, SessionNotActiveError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { Streamdown } from "streamdown";
-import { ArrowDown, ArrowUp, CalendarClock, Globe, NotebookPen, Printer as PrinterIcon, Send, SquarePen } from "lucide-react";
-import { PrinterName, PrinterTile } from "./identity";
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
+  FileText,
+  Globe,
+  NotebookPen,
+  Printer as PrinterIcon,
+  Search,
+  Send,
+  SquarePen,
+  Terminal,
+} from "lucide-react";
+import { Avatar, PrinterName, PrinterTile } from "./identity";
 import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
@@ -43,12 +55,14 @@ export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renew
 export function AgentChat({
   printerId,
   printer,
+  person,
   eveSessionId,
   earlierTurns,
   allowance,
 }: {
   printerId: string;
   printer: { name: string; icon: string; color: string };
+  person: { name: string; photoMediaId: string | null };
   eveSessionId: string;
   earlierTurns: SavedChatTurn[];
   allowance: AgentChatAllowance;
@@ -62,6 +76,7 @@ export function AgentChat({
       key={sessionId}
       printerId={printerId}
       printer={printer}
+      person={person}
       sessionId={sessionId}
       earlierTurns={sessionId === eveSessionId ? earlierTurns : []}
       allowance={allowance}
@@ -77,6 +92,7 @@ export function AgentChat({
 function Thread({
   printerId,
   printer,
+  person,
   sessionId,
   earlierTurns,
   allowance,
@@ -84,6 +100,7 @@ function Thread({
 }: {
   printerId: string;
   printer: { name: string; icon: string; color: string };
+  person: { name: string; photoMediaId: string | null };
   sessionId: string;
   earlierTurns: SavedChatTurn[];
   allowance: AgentChatAllowance;
@@ -112,6 +129,7 @@ function Thread({
   const [prompt, setPrompt] = useState("");
   const promptField = useRef<HTMLTextAreaElement>(null);
   const [failure, setFailure] = useState("");
+  const [sendingSteering, setSendingSteering] = useState(false);
   const [startingNewChat, startNewChatTransition] = useTransition();
   const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
@@ -126,7 +144,7 @@ function Thread({
           message.parts
             .filter(
               (part): part is ToolPart =>
-                part.type === "tool" && part.name === "print_on_my_printer" && part.interaction?.status === "open",
+                part.type === "tool" && isPrintSlipTool(part.name) && part.interaction?.status === "open",
             )
             .map((part) => part.callId),
         ),
@@ -152,11 +170,15 @@ function Thread({
       setFailure(message);
     };
     if (!allowanceExhausted) {
-      agent.send(text).catch((error: unknown) => {
-        setPrompt((current) => current || text);
-        // useEveAgent already surfaces ClientError (such as 429 allowance exhaustion) via agent.error.
-        if (!ClientError.is(error)) setFailure(error instanceof Error ? error.message : "Could not send. Try again.");
-      });
+      setSendingSteering(true);
+      agent
+        .send(text)
+        .catch((error: unknown) => {
+          setPrompt((current) => current || text);
+          // useEveAgent already surfaces ClientError (such as 429 allowance exhaustion) via agent.error.
+          if (!ClientError.is(error)) setFailure(error instanceof Error ? error.message : "Could not send. Try again.");
+        })
+        .finally(() => setSendingSteering(false));
       return;
     }
     startOwnWordsPrint(async () => {
@@ -223,19 +245,25 @@ function Thread({
               {empty && (
                 <Empty className="agent-empty">
                   <EmptyHeader>
+                    <div className="agent-empty-icon">
+                      <PrinterTile printer={printer} size={40} />
+                    </div>
                     <EmptyTitle className="agent-greeting">
                       {allowanceExhausted
                         ? "Your allowance is used up. You can still print your words."
-                        : "What’s on your mind?"}
+                        : "What can I help with?"}
                     </EmptyTitle>
                   </EmptyHeader>
                   {!allowanceExhausted && (
                     <EmptyContent className="agent-starters">
-                      <Button variant="outline" size="sm" onClick={() => send("Help me draft a note")}>
-                        Draft a note
+                      <Button variant="outline" size="sm" onClick={() => send("Help me plan dinner tonight")}>
+                        Plan dinner tonight
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => send("Suggest a quick lunch")}>
-                        Suggest a quick lunch
+                      <Button variant="outline" size="sm" onClick={() => send("Help me think through an idea")}>
+                        Think through an idea
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => send("Print a quick checklist for today")}>
+                        Print a checklist
                       </Button>
                     </EmptyContent>
                   )}
@@ -243,99 +271,112 @@ function Thread({
               )}
               {earlierTurns.map((turn) => (
                 <MessageScroller.Item key={turn.id} messageId={turn.id} className="saved-turn">
-                  <SavedTurnMessages printerId={printerId} printerName={printerName} turn={turn} />
+                  <SavedTurnMessages printerId={printerId} printer={printer} person={person} turn={turn} />
                 </MessageScroller.Item>
               ))}
-              {messages.map((message) => (
-                <MessageScroller.Item key={message.id} messageId={message.id}>
-                  <Message align={message.role === "user" ? "end" : "start"}>
-                    <MessageContent>
-                      <span className="sr-only">{message.role === "user" ? "You" : printerName}</span>
-                      {message.parts.map((part, index) => {
-                        if (part.type === "text")
-                          return message.role === "user" ? (
-                            <Bubble key={part.id ?? index} align="end" variant="muted">
-                              <BubbleContent>{part.text}</BubbleContent>
-                            </Bubble>
-                          ) : (
-                            <Streamdown
-                              key={part.id ?? index}
-                              className="agent-answer"
-                              isAnimating={agent.status === "busy" && message === messages.at(-1)}
-                            >
-                              {part.text}
-                            </Streamdown>
-                          );
-                        if (part.type !== "tool" || part.hidden) return null;
-                        if (part.name === "ask_question")
+              {messages.map((message) => {
+                const visibleParts = message.parts.filter(
+                  (part) => part.type === "text" || isVisibleToolPart(part),
+                );
+                if (!visibleParts.length) return null;
+                return (
+                  <MessageScroller.Item key={message.id} messageId={message.id}>
+                    <Message align={message.role === "user" ? "end" : "start"}>
+                      {message.role === "user" ? (
+                        <Avatar name={person.name} color={printer.color} photoMediaId={person.photoMediaId} />
+                      ) : (
+                        <PrinterTile printer={printer} size={28} />
+                      )}
+                      <MessageContent>
+                        <span className="sr-only">{message.role === "user" ? "You" : printerName}</span>
+                        {visibleParts.map((part, index) => {
+                          if (part.type === "text")
+                            return message.role === "user" ? (
+                              <Bubble key={part.id ?? index} align="end" variant="muted">
+                                <BubbleContent>{part.text}</BubbleContent>
+                              </Bubble>
+                            ) : (
+                              <Streamdown
+                                key={part.id ?? index}
+                                className="agent-answer"
+                                isAnimating={agent.status === "busy" && message === messages.at(-1)}
+                              >
+                                {part.text}
+                              </Streamdown>
+                            );
+                          if (!isVisibleToolPart(part)) return null;
+                          if (part.name === "ask_question")
+                            return (
+                              <QuestionCall
+                                key={part.callId}
+                                call={part}
+                                disabled={resuming}
+                                onAnswer={(optionId) => decide(part, optionId)}
+                              />
+                            );
+                          if (part.name === "send_group_message")
+                            return (
+                              <GroupMessageCall
+                                key={part.callId}
+                                call={part}
+                                disabled={resuming}
+                                onDecide={(optionId) => decide(part, optionId)}
+                              />
+                            );
+                          if (part.name === "cancel_print_job" || part.name === "receipty__cancel_print_job")
+                            return (
+                              <CancelPrintJobCall
+                                key={part.callId}
+                                call={part}
+                                disabled={resuming}
+                                onDecide={(optionId) => decide(part, optionId)}
+                              />
+                            );
+                          if (!isPrintSlipTool(part.name))
+                            return (
+                              <Trace key={part.callId}>
+                                <TraceLine>
+                                  <TraceIcon>{activityIcon(part.name)}</TraceIcon>
+                                  <TraceTitle>{activityLabel(part)}</TraceTitle>
+                                </TraceLine>
+                              </Trace>
+                            );
+                          // The slip stays folded until the person opens it, so it is a surprise on paper.
+                          const document = slipDocument(part);
                           return (
-                            <QuestionCall
-                              key={part.callId}
-                              call={part}
-                              disabled={resuming}
-                              onAnswer={(optionId) => decide(part, optionId)}
-                            />
-                          );
-                        if (part.name === "send_group_message")
-                          return (
-                            <GroupMessageCall
-                              key={part.callId}
-                              call={part}
-                              disabled={resuming}
-                              onDecide={(optionId) => decide(part, optionId)}
-                            />
-                          );
-                        if (part.name !== "print_on_my_printer")
-                          return (
-                            <Trace key={part.callId}>
-                              <TraceLine>
-                                <TraceIcon>
-                                  {part.name === "web_search" || part.name === "web_fetch" ? (
-                                    <Globe />
-                                  ) : part.name.startsWith("schedule__tasks__") ? (
-                                    <CalendarClock />
-                                  ) : (
-                                    <NotebookPen />
-                                  )}
-                                </TraceIcon>
-                                <TraceTitle>{activityLabel(part)}</TraceTitle>
-                              </TraceLine>
+                            <Trace key={part.callId} className="print-tool">
+                              <TraceCollapsible>
+                                <TraceCollapsibleTrigger disabled={document === undefined}>
+                                  <TraceLine>
+                                    <TraceIcon>
+                                      <PrinterIcon />
+                                    </TraceIcon>
+                                    <TraceTitle>Print a slip</TraceTitle>
+                                  </TraceLine>
+                                </TraceCollapsibleTrigger>
+                                <TraceCollapsibleContent>
+                                  {document !== undefined && <SlipPreview printerId={printerId} document={document} />}
+                                </TraceCollapsibleContent>
+                              </TraceCollapsible>
+                              <PrintCallStatus
+                                call={part}
+                                printerId={printerId}
+                                countsDown={!waitingAtOpen?.has(part.callId) && !sendingSteering}
+                                disabled={resuming || sendingSteering}
+                                onDecide={(optionId) => decide(part, optionId)}
+                              />
                             </Trace>
                           );
-                        // The slip stays folded until the person opens it, so it is a surprise on paper.
-                        const document = slipDocument(part);
-                        return (
-                          <Trace key={part.callId} className="print-tool">
-                            <TraceCollapsible>
-                              <TraceCollapsibleTrigger disabled={document === undefined}>
-                                <TraceLine>
-                                  <TraceIcon>
-                                    <PrinterIcon />
-                                  </TraceIcon>
-                                  <TraceTitle>Print a slip</TraceTitle>
-                                </TraceLine>
-                              </TraceCollapsibleTrigger>
-                              <TraceCollapsibleContent>
-                                {document !== undefined && <SlipPreview printerId={printerId} document={document} />}
-                              </TraceCollapsibleContent>
-                            </TraceCollapsible>
-                            <PrintCallStatus
-                              call={part}
-                              printerId={printerId}
-                              countsDown={!waitingAtOpen?.has(part.callId)}
-                              disabled={resuming}
-                              onDecide={(optionId) => decide(part, optionId)}
-                            />
-                          </Trace>
-                        );
-                      })}
-                    </MessageContent>
-                  </Message>
-                </MessageScroller.Item>
-              ))}
+                        })}
+                      </MessageContent>
+                    </Message>
+                  </MessageScroller.Item>
+                );
+              })}
               {ownWordsPrints.map((print) => (
                 <MessageScroller.Item key={print.printJobId} messageId={print.printJobId}>
                   <Message align="end">
+                    <Avatar name={person.name} color={printer.color} photoMediaId={person.photoMediaId} />
                     <MessageContent>
                       <span className="sr-only">You</span>
                       <Bubble align="end" variant="muted">
@@ -424,24 +465,72 @@ function Thread({
   );
 }
 
-// eve checks each tool's input against the tool's schema, and the outputs come from this app's tools.
-// These read both back and fail at once if a tool changes shape, rather than somewhere far from the cause.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+/** Excludes hidden tools and framework control calls such as eve__task_wait / eve__task_cancel. */
+function isVisibleToolPart(part: EveMessagePart): part is ToolPart {
+  return part.type === "tool" && !part.hidden && part.kind !== "control";
+}
+
+function isPrintSlipTool(name: string): boolean {
+  return name === "print_on_my_printer" || name === "receipty__print_document";
+}
+
+function isTerminalError(state: ToolPart["state"]): boolean {
+  return state === "failed" || state === "cancelled" || state === "rejected";
+}
+
+function activityIcon(name: string) {
+  if (name === "web_search" || name === "web_fetch") return <Globe />;
+  if (name.startsWith("schedule__tasks__")) return <CalendarClock />;
+  if (
+    name === "preview_document" ||
+    name === "list_print_jobs" ||
+    name === "get_print_job" ||
+    name === "get_printer_status" ||
+    name === "cancel_print_job" ||
+    name.startsWith("receipty__")
+  )
+    return <PrinterIcon />;
+  if (name === "bash") return <Terminal />;
+  if (name === "read_file" || name === "write_file" || name === "edit_file" || name === "glob" || name === "grep")
+    return <FileText />;
+  if (name === "eve__search") return <Search />;
+  return <NotebookPen />;
 }
 
 /** The document a print call carries, once its input has arrived whole. The server checks it again to draw it. */
 function slipDocument(call: ToolPart): unknown {
   if (call.state === "streaming" || call.input === undefined) return undefined;
-  if (!isRecord(call.input) || !("document" in call.input)) throw new Error("A print_on_my_printer call has no document.");
+  if (!isRecord(call.input) || !("document" in call.input)) return undefined;
   return call.input.document;
 }
 
-/** The job a finished print call queued. */
-function printJobId(call: ToolPart): string {
-  if (!isRecord(call.output) || typeof call.output.id !== "string")
-    throw new Error("A print_on_my_printer call finished without a print job.");
+/** The job a finished print call queued, or null if the output had an unexpected shape. */
+function printJobId(call: ToolPart): string | null {
+  if (!isRecord(call.output) || typeof call.output.id !== "string") return null;
   return call.output.id;
+}
+
+function previewLengthMillimeters(output: unknown): number | null {
+  if (isRecord(output) && typeof output.lengthMillimeters === "number") return output.lengthMillimeters;
+  if (Array.isArray(output)) {
+    for (const block of output) {
+      if (isRecord(block) && block.type === "text" && typeof block.text === "string") {
+        const match = /(\d+)\s*mm long/.exec(block.text);
+        if (match) return Number(match[1]);
+      }
+    }
+  }
+  return null;
+}
+
+function phaseLabel(state: ToolPart["state"], labels: { running: string; completed: string; failed: string }): string {
+  if (state === "completed") return labels.completed;
+  if (isTerminalError(state)) return labels.failed;
+  return labels.running;
 }
 
 function activityLabel(call: ToolPart): string {
@@ -452,18 +541,58 @@ function activityLabel(call: ToolPart): string {
   const scheduleOperation = /^schedule__tasks__(\w+)$/.exec(call.name)?.[1];
   if (scheduleOperation && scheduleOperation in scheduleActivity)
     return scheduleActivity[scheduleOperation as keyof typeof scheduleActivity];
-  if (call.name === "web_search") return call.state === "completed" ? "Searched the web" : "Searching the web";
+  if (call.name === "web_search")
+    return phaseLabel(call.state, { running: "Searching the web", completed: "Searched the web", failed: "Web search failed" });
   if (call.name === "web_fetch") {
     const page = isRecord(call.input) && typeof call.input.url === "string" ? URL.parse(call.input.url) : null;
     const site = page ? page.hostname.replace(/^www\./, "") : "a page";
-    return (call.state === "completed" ? "Read " : "Reading ") + site;
+    return phaseLabel(call.state, {
+      running: `Reading ${site}`,
+      completed: `Read ${site}`,
+      failed: `Could not read ${site}`,
+    });
   }
-  if (call.name === "preview_document") {
-    if (call.state !== "completed") return "Checking a slip";
-    if (!isRecord(call.output) || typeof call.output.lengthMillimeters !== "number")
-      throw new Error("A preview_document call finished without a slip length.");
-    return `Checked a slip · ${call.output.lengthMillimeters} mm long`;
+  if (call.name === "preview_document" || call.name === "receipty__preview_document") {
+    if (call.state === "completed") {
+      const lengthMm = previewLengthMillimeters(call.output);
+      return lengthMm !== null ? `Checked a slip · ${lengthMm} mm long` : "Checked a slip";
+    }
+    return isTerminalError(call.state) ? "Could not check a slip" : "Checking a slip";
   }
+  if (call.name === "list_print_jobs" || call.name === "receipty__list_print_jobs")
+    return phaseLabel(call.state, {
+      running: "Checking print jobs",
+      completed: "Checked print jobs",
+      failed: "Could not check print jobs",
+    });
+  if (call.name === "get_print_job" || call.name === "receipty__get_print_job")
+    return phaseLabel(call.state, {
+      running: "Checking a print job",
+      completed: "Checked a print job",
+      failed: "Could not check a print job",
+    });
+  if (call.name === "get_printer_status" || call.name === "receipty__get_printer_status")
+    return phaseLabel(call.state, {
+      running: "Checking printer status",
+      completed: "Checked printer status",
+      failed: "Could not check printer status",
+    });
+  if (call.name === "eve__search")
+    return phaseLabel(call.state, {
+      running: "Checking available tools",
+      completed: "Checked available tools",
+      failed: "Could not check available tools",
+    });
+  if (call.name === "bash")
+    return phaseLabel(call.state, { running: "Running a command", completed: "Ran a command", failed: "Command failed" });
+  if (call.name === "read_file")
+    return phaseLabel(call.state, { running: "Reading a file", completed: "Read a file", failed: "Could not read a file" });
+  if (call.name === "write_file")
+    return phaseLabel(call.state, { running: "Writing a file", completed: "Wrote a file", failed: "Could not write a file" });
+  if (call.name === "edit_file")
+    return phaseLabel(call.state, { running: "Editing a file", completed: "Edited a file", failed: "Could not edit a file" });
+  if (call.name === "glob" || call.name === "grep")
+    return phaseLabel(call.state, { running: "Searching files", completed: "Searched files", failed: "File search failed" });
   return call.label;
 }
 
@@ -687,6 +816,65 @@ function GroupMessageCall({
   );
 }
 
+/** Confirmation card before Eve cancels one of the person's pending slips. */
+function CancelPrintJobCall({
+  call,
+  disabled,
+  onDecide,
+}: {
+  call: ToolPart;
+  disabled: boolean;
+  onDecide: (optionId: "approve" | "deny") => Promise<void>;
+}) {
+  const chosenOption = call.interaction?.answer?.optionId;
+  const approval = useOperation();
+  const denial = useOperation();
+  const approving = approval.pending || chosenOption === "approve";
+  const slipTitle = isRecord(call.input) && typeof call.input.title === "string" && call.input.title.trim() ? call.input.title.trim() : null;
+  return (
+    <Trace>
+      <TraceLine>
+        <TraceIcon>
+          <PrinterIcon />
+        </TraceIcon>
+        <TraceTitle>{slipTitle ? `Cancel “${slipTitle}”` : "Cancel a print job"}</TraceTitle>
+      </TraceLine>
+      {call.state === "completed" ? (
+        <span className="text-meta">Print canceled</span>
+      ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === "deny" ? (
+        <span className="text-meta">Kept in queue</span>
+      ) : call.state === "failed" ? (
+        <span className="error">{call.error?.message ?? "This print job could not be canceled."}</span>
+      ) : !call.interaction ? null : (
+        <div className="stack compact">
+          <div className="actions">
+            <Button
+              size="sm"
+              variant="destructive"
+              pending={approving}
+              disabled={disabled || denial.pending}
+              onClick={() => approval.run(() => onDecide("approve"))}
+            >
+              Cancel print
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              pending={denial.pending}
+              disabled={disabled || approving}
+              onClick={() => denial.run(() => onDecide("deny"))}
+            >
+              Keep it
+            </Button>
+          </div>
+          {approval.feedback}
+          {denial.feedback}
+        </div>
+      )}
+    </Trace>
+  );
+}
+
 /** Where one print call stands: counting down, on its way, printed, stopped or failed. */
 function PrintCallStatus({
   call,
@@ -702,7 +890,10 @@ function PrintCallStatus({
   onDecide: (optionId: "approve" | "deny") => Promise<void>;
 }) {
   const chosenOption = call.interaction?.answer?.optionId;
-  if (call.state === "completed") return <PrintJobStatus printerId={printerId} printJobId={printJobId(call)} />;
+  if (call.state === "completed") {
+    const id = printJobId(call);
+    return id ? <PrintJobStatus printerId={printerId} printJobId={id} /> : <span className="error">Print job ID missing.</span>;
+  }
   if (call.state === "rejected" || call.state === "cancelled" || chosenOption === "deny")
     return <span className="text-meta">Print stopped</span>;
   // The transcript is a log, which announces what is added to it.

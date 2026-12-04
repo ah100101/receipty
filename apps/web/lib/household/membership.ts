@@ -1,6 +1,11 @@
 import { cache } from "react";
 import { and, eq, isNull } from "drizzle-orm";
-import { householdUser as user, printerMember as membership, printerOwnership as period } from "@/db/schema";
+import {
+  deviceRegistration as device,
+  householdUser as user,
+  printerMember as membership,
+  printerOwnership as period,
+} from "@/db/schema";
 import { database } from "@/lib/database";
 
 /** The printers a person belongs to now. Pass a printer to ask about that one only. */
@@ -8,6 +13,7 @@ export function memberPrinters(userId: string, periodId?: string) {
   return database()
     .select({ id: period.id, name: period.name, icon: period.icon, color: period.color, voice: period.voice })
     .from(period)
+    .innerJoin(device, and(eq(device.deviceId, period.deviceId), isNull(device.revokedAt)))
     .innerJoin(membership, eq(membership.periodId, period.id))
     .where(
       and(
@@ -33,6 +39,7 @@ export async function listPrinterMembers(actor: { userId: string }, periodId: st
     .select({ id: user.id, name: user.name, photoMediaId: user.image })
     .from(membership)
     .innerJoin(period, and(eq(period.id, membership.periodId), isNull(period.closedAt)))
+    .innerJoin(device, and(eq(device.deviceId, period.deviceId), isNull(device.revokedAt)))
     .innerJoin(user, eq(user.id, membership.userId))
     .where(eq(membership.periodId, periodId))
     .orderBy(user.name);

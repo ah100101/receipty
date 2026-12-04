@@ -19,11 +19,11 @@ export const earlierChatPlace = cache(async (address: Promise<{ printerId: strin
   const chat = isUuid(printerId) && isUuid(chatId) ? await readChat(person, printerId, chatId) : null;
   if (!chat) notFound();
   const back: BackLinkTarget = { href: `/printers/${printerId}`, parent: chat.printer.name };
-  return { printerId, chatId, chat, back };
+  return { printerId, chatId, chat, person, back };
 });
 
 export async function EarlierChatContent({ address }: { address: Promise<{ printerId: string; chatId: string }> }) {
-  const { printerId, chatId, chat } = await earlierChatPlace(address);
+  const { printerId, chatId, chat, person } = await earlierChatPlace(address);
   return (
     <div className="agent-workspace">
       <div className="agent-transcript">
@@ -33,7 +33,13 @@ export async function EarlierChatContent({ address }: { address: Promise<{ print
               Last used <ClockTime instant={chat.lastActiveAt} form="feed" />
             </p>
             {chat.turns.map((turn) => (
-              <SavedTurnMessages key={turn.id} printerId={printerId} printerName={chat.printer.name} turn={turn} />
+              <SavedTurnMessages
+                key={turn.id}
+                printerId={printerId}
+                printer={chat.printer}
+                person={{ name: person.name, photoMediaId: person.photoMediaId }}
+                turn={turn}
+              />
             ))}
           </div>
         </div>

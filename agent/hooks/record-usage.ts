@@ -4,8 +4,9 @@ import { actingMember, callPrintService, printServiceError } from "../lib/receip
 
 // AI Gateway bills Parallel at $5 per 1,000 searches
 // (https://vercel.com/docs/ai-gateway/models-and-providers/web-search). The cost Eve reports with each
-// answer covers model tokens only, so each search is charged here.
+// answer covers model tokens only, so search and sandbox compute are charged here too.
 const webSearchCostUsd = 0.005;
+const bashRunCostUsd = 0.002;
 
 /**
  * Reports what the agent spent, so the print service can hold the printer to its monthly allowance.
@@ -28,6 +29,8 @@ export default defineHook({
     async "call.settled"(event, ctx) {
       const settled = call(ctx.view, event.data.callId);
       if (settled?.name === "web_search" && settled.state === "completed") await reportSpend(ctx, webSearchCostUsd);
+      if (settled?.name === "bash" && (settled.state === "completed" || settled.state === "failed"))
+        await reportSpend(ctx, bashRunCostUsd);
     },
   },
 });

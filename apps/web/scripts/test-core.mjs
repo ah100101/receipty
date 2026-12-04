@@ -19,6 +19,8 @@ import { renderPaper } from "../lib/virtual-printer/paper.ts";
 import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import { formatInstant } from "../lib/household/clock-time.ts";
+import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
+import { printMcpHandler } from "../lib/print/mcp.ts";
 
 test("Web Push endpoint allowlist accepts major push services and blocks SSRF targets", () => {
   for (const allowed of [
@@ -149,4 +151,114 @@ test("Printer identity, quiet hours, task parsing, and ClockTime formatting enfo
   assert.match(formatInstant(twoHoursAgo, "feed", now), /\d:\d\d/);
   assert.match(formatInstant(threeDaysAgo, "feed", now), /^[A-Z][a-z]+$/);
   assert.match(formatInstant(tenDaysAgo, "feed", now), /[A-Z][a-z]+ \d+/);
+});
+
+test("sanitizePrintDocumentForRead strips QR #secret fragments and redacts others' hidden messages", () => {
+  const doc = {
+    version: 1,
+    theme: "message",
+    elements: [
+      { type: "heading", text: "Photo strip" },
+      { type: "qr", href: "https://receipty.example/keepsake/123#super-secret-token", label: "Scan" },
+      { type: "hidden", label: "Scan for answer", message: "42", align: "center" },
+      {
+        type: "stack",
+        children: [
+          { type: "qr", href: "https://receipty.example/reply/456#reply-secret", label: "Reply" },
+          { type: "hidden", label: "Nested", message: "spoiler" },
+        ],
+      },
+    ],
+  };
+
+  const forOther = sanitizePrintDocumentForRead(doc, { canRevealHidden: false });
+  assert.equal(forOther.elements[1].href, "https://receipty.example/keepsake/123");
+  assert.deepEqual(forOther.elements[2], { type: "hidden", label: "Scan for answer", align: "center", redacted: true });
+  assert.equal(forOther.elements[3].children[0].href, "https://receipty.example/reply/456");
+  assert.deepEqual(forOther.elements[3].children[1], { type: "hidden", label: "Nested", redacted: true });
+
+  const forSubmitter = sanitizePrintDocumentForRead(doc, { canRevealHidden: true });
+  assert.equal(forSubmitter.elements[1].href, "https://receipty.example/keepsake/123");
+  assert.equal(forSubmitter.elements[2].message, "42");
+  assert.equal(forSubmitter.elements[3].children[1].message, "spoiler");
+});
+
+test("MCP server exposes all six print tools and previews documents with dimensions and PNG", async () => {
+  const authInfo = {
+    token: "test-token",
+    clientId: "https://client.example/meta.json",
+    scopes: ["print"],
+    extra: {
+      printCaller: {
+        userId: "user-1",
+        ownershipPeriodId: "00000000-0000-4000-8000-000000000001",
+        printerGrantId: "00000000-0000-4000-8000-000000000002",
+      },
+    },
+  };
+  async function rpc(method, params = {}) {
+    const response = await printMcpHandler.fetch(
+      new Request("https://receipty.example/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }),
+      { authInfo },
+    );
+    assert.equal(response.status, 200);
+    const contentType = response.headers.get("content-type") ?? "";
+    const text = await response.text();
+    const raw = contentType.includes("text/event-stream")
+      ? text
+          .split(/\r?\n/)
+          .find((line) => line.startsWith("data:"))
+          ?.slice(5)
+          .trim()
+      : text;
+    assert.ok(raw, `Expected JSON or SSE data in response: ${text}`);
+    const body = JSON.parse(raw);
+    assert.equal(body.error, undefined, JSON.stringify(body.error));
+    return body.result;
+  }
+
+  const listed = await rpc("tools/list");
+  assert.deepEqual(
+    listed.tools.map((tool) => tool.name).sort(),
+    ["cancel_print_job", "get_print_job", "get_printer_status", "list_print_jobs", "preview_document", "print_document"],
+  );
+
+  const preview = await rpc("tools/call", {
+    name: "preview_document",
+    arguments: {
+      document: {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "heading", text: "Hello MCP" }],
+      },
+    },
+  });
+  assert.notEqual(preview.isError, true);
+  assert.equal(preview.content.length, 2);
+  assert.equal(preview.content[0].type, "text");
+  assert.match(preview.content[0].text, /^The slip is 72 mm wide and \d+ mm long\.$/);
+  assert.equal(preview.content[1].type, "image");
+  assert.equal(preview.content[1].mimeType, "image/png");
+  assert.ok(Buffer.from(preview.content[1].data, "base64").length > 100);
+
+  const emojiRefusal = await rpc("tools/call", {
+    name: "preview_document",
+    arguments: {
+      document: {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "text", text: "Hi 🌻" }],
+      },
+    },
+  });
+  assert.equal(emojiRefusal.isError, true);
+  assert.match(emojiRefusal.content[0].text, /🌻/);
 });

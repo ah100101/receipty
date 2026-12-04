@@ -135,7 +135,7 @@ Any agent that speaks MCP over HTTP can print: Claude, Claude Code, ChatGPT and 
    ```
 
 3. The agent opens a browser. Sign in with your passkey, choose a printer and choose **Allow access**.
-4. Ask the agent to print something. It has three tools: `preview_document` returns the slip as an image, `print_document` prints it and `get_print_job` reads a job's state.
+4. Ask the agent to print something or check its jobs. It has six tools: `preview_document` returns the slip's length and image, `print_document` prints it, `list_print_jobs` lists recent jobs created by that connection, `get_print_job` inspects one job's status and sanitized document, `get_printer_status` checks online/offline/quiet-hours status and pending count, and `cancel_print_job` cancels a pending job before the printer downloads it.
 5. To stop it, choose **Disconnect** on the same page. Its next call is refused. Connecting again asks which printer again.
 
 An agent identifies itself with a Client ID Metadata Document, which is how Claude, Claude Code and ChatGPT sign in today. Dynamic Client Registration is off. The endpoint answers MCP revision 2026-07-28 and, without sessions, clients that still speak a 2025 revision.

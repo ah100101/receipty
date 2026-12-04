@@ -2,6 +2,7 @@ import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { printDocumentSchema } from "@receipty/shared/print-document";
 import { noStore, problem, renderProblem } from "@/lib/print/http";
+import { serializeJobView } from "@/lib/print/mcp";
 import { submitPrintJobAsMember, type SubmitPrintJobResult } from "@/lib/print/submit";
 
 const printRequestSchema = actingMemberSchema.extend({
@@ -23,5 +24,8 @@ export async function POST(request: Request) {
   if (!result) return notAMember();
   if (result.outcome === "idempotency_key_reused")
     return problem(409, "Conflict", { detail: "This idempotency key was already used with a different document." });
-  return Response.json(result.printJob, { status: result.outcome === "created" ? 201 : 200, headers: noStore });
+  return Response.json(serializeJobView(result.printJob), {
+    status: result.outcome === "created" ? 201 : 200,
+    headers: noStore,
+  });
 }

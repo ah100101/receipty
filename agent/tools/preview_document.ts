@@ -15,7 +15,11 @@ export default defineTool({
       ctx.abortSignal,
     );
     // The print head has 8 dots per millimeter.
-    return { widthMillimeters: slip.widthDots / 8, lengthMillimeters: Math.round(slip.heightDots / 8), pngBase64: slip.pngBase64 };
+    return {
+      widthMillimeters: slip.widthDots / 8,
+      lengthMillimeters: Math.round(slip.heightDots / 8),
+      pngBase64: slip.pngBase64,
+    };
   },
   toModelOutput(output) {
     return toolOutput.content([

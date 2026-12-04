@@ -5,10 +5,11 @@ import { defineDynamic } from "eve/models";
 const defaultModel = "anthropic/claude-sonnet-5.5";
 
 export default defineAgent({
-  // Eve talks, remembers, prints and looks things up. It gets no shell or file tools; web search and page
-  // fetching come from agent/tools. Monthly allowance is enforced before a turn starts in agent/channels/eve.ts
-  // and agent/schedules/tasks.ts so refusals never create failed turns.
-  defaultTools: false,
+  // Eve gets its default tools (bash wrapped in agent/tools/bash.ts, read_file, write_file,
+  // edit_file, web_fetch, and web_search overridden in agent/tools/web_search.ts) on the
+  // locked-down offline sandbox in agent/sandbox.ts, plus glob/grep, print tools backed by the
+  // same lib/print core as /mcp, memory, schedules, and household tools. The built-in root-copy
+  // `agent` tool stays off so turns stay single-session against the monthly allowance and chat history.
   tool: false,
   model: defineDynamic(() => process.env.RECEIPTY_AGENT_MODEL ?? defaultModel),
 });

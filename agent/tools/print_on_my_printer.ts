@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { printDocumentSchema } from "@receipty/shared/print-document";
@@ -12,11 +13,14 @@ export default defineTool({
   // runs out. A scheduled task has nobody watching, so it prints straight away.
   approval: ({ session }) => (session.schedule ? "not-applicable" : "user-approval"),
   async execute({ document }, ctx) {
-    // The call ID is the idempotency key, so a step that runs twice still prints one slip.
-    return printServiceJson<{ id: string; state: string; createdAt: string; expiresAt: string }>(
-      "print-jobs",
-      { ...actingMember(ctx.session), document, idempotencyKey: ctx.callId },
-      ctx.abortSignal,
-    );
+    // Combine session ID and call ID so retries within a step are idempotent without colliding across sessions.
+    const idempotencyKey = createHash("sha256").update(`${ctx.session.id}:${ctx.callId}`).digest("base64url");
+    return printServiceJson<{
+      id: string;
+      state: string;
+      createdAt: string;
+      expiresAt: string;
+      usbAcceptedAt: string | null;
+    }>("print-jobs", { ...actingMember(ctx.session), document, idempotencyKey }, ctx.abortSignal);
   },
 });

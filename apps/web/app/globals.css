@@ -1254,6 +1254,17 @@ progress {
 .agent-starters button[data-size] {
   min-height: 44px;
 }
+.agent-messages [data-slot="message"] {
+  align-items: flex-start;
+  gap: 10px;
+}
+.agent-messages [data-slot="message"] > :is(.avatar, .printer-tile) {
+  margin-block-start: 2px;
+}
+.agent-empty-icon {
+  margin-inline: auto;
+  margin-block-end: 8px;
+}
 .agent-answer {
   font-size: 1rem;
   line-height: 1.55;
@@ -1661,9 +1672,11 @@ progress {
   width: 36px;
   height: 36px;
 }
-/* Below 1024 px the mark leads the header, so a chat's printer goes by its name, which keeps the room. */
+/* Below 1024 px the mark leads the header, so keep the printer's custom tile compact beside its name. */
 .page-header > .printer-tile {
-  display: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
 }
 .page-header.detail-header {
   display: grid;
@@ -2314,7 +2327,9 @@ button.allowance-trigger[data-size] {
     display: none;
   }
   .page-header > .printer-tile {
-    display: inline-grid;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
   }
   /* The sidebar shows the way home, so the mark's column goes. */
   .page-header.detail-header {

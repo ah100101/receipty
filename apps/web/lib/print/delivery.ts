@@ -1,10 +1,16 @@
-import { and, desc, eq, exists, isNotNull } from "drizzle-orm";
-import { deviceRegistration, printJob, printerOwnership } from "@/db/schema";
+import { and, count, desc, eq, exists, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { deviceRegistration, keepsake, message, printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
 import { checkedInRecently } from "./check-in";
 import type { PrintDocument } from "@receipty/shared/print-document";
-import { visibleState, type PrintJobState } from "./jobs";
+import {
+  isCallerAuthorized,
+  sanitizePrintDocumentForRead,
+  visibleState,
+  type PrintCaller,
+  type PrintJobState,
+} from "./jobs";
 import { heldByQuietHours, quietHoursEndAt, quietNow } from "./quiet-hours";
 
 /**
@@ -87,7 +93,151 @@ function slipTitle(document: PrintDocument): string {
   return elements.some((element) => element.type === "photo") ? "Photo" : "Slip";
 }
 
-/** The printer's latest jobs and where each has got to, for its members. Claim and invitation slips are left out. */
+export type PrinterPrintJobSummary = {
+  id: string;
+  title: string;
+  state: PrintJobState;
+  delivery: Delivery;
+  createdAt: Date;
+  expiresAt: Date;
+  usbAcceptedAt: Date | null;
+};
+
+export type PrinterPrintJobDetail = PrinterPrintJobSummary & {
+  document: Record<string, unknown>;
+};
+
+export type ReadPrinterPrintJobResult =
+  | { outcome: "found"; job: PrinterPrintJobDetail }
+  | { outcome: "not_found" }
+  | { outcome: "unauthorized" };
+
+/**
+ * Which print jobs a caller may list or inspect:
+ * - External grants (OAuth MCP): only jobs created by that grant.
+ * - Household members (Eve): their own direct prints plus group slips on this printer they are allowed
+ *   to read (excluding housemates' private 1-on-1 DMs and private Eve/personal prints).
+ * Claim/invitation slips (`document IS NULL`) and deleted keepsakes are always excluded.
+ */
+function visibleJobsForCaller(caller: PrintCaller) {
+  const keepsakeNotDeleted = or(
+    isNull(printJob.keepsakeId),
+    exists(
+      database()
+        .select({ found: sql`1` })
+        .from(keepsake)
+        .where(and(eq(keepsake.id, printJob.keepsakeId), isNull(keepsake.deletedAt))),
+    ),
+  );
+  const callerScope = caller.printerGrantId
+    ? eq(printJob.printerGrantId, caller.printerGrantId)
+    : or(
+        and(isNull(printJob.messageId), eq(printJob.submittedByUserId, caller.userId)),
+        and(
+          isNotNull(printJob.messageId),
+          exists(
+            database()
+              .select({ found: sql`1` })
+              .from(message)
+              .where(
+                and(
+                  eq(message.id, printJob.messageId),
+                  or(
+                    ne(message.audience, "person"),
+                    eq(message.senderUserId, caller.userId),
+                    eq(message.addressedToUserId, caller.userId),
+                  ),
+                ),
+              ),
+          ),
+        ),
+      );
+  return and(
+    eq(printJob.ownershipPeriodId, caller.ownershipPeriodId),
+    isNotNull(printJob.document),
+    keepsakeNotDeleted,
+    callerScope,
+  );
+}
+
+/**
+ * Recent jobs visible to this caller, newest first, for MCP tools and the built-in agent.
+ * Null when the caller is no longer authorized for this printer.
+ */
+export async function listPrinterPrintJobs(
+  caller: PrintCaller,
+  options?: { limit?: number; state?: PrintJobState },
+): Promise<PrinterPrintJobSummary[] | null> {
+  const limit = Math.min(Math.max(options?.limit ?? 20, 1), 50);
+  return database().transaction(async (tx) => {
+    if (!(await isCallerAuthorized(tx, caller))) return null;
+    const jobs = await tx
+      .select({
+        id: printJob.id,
+        document: printJob.document,
+        createdAt: printJob.createdAt,
+        expiresAt: printJob.expiresAt,
+        ...deliveryColumns,
+      })
+      .from(printJob)
+      .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
+      .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
+      .where(and(visibleJobsForCaller(caller), options?.state ? eq(visibleState, options.state) : undefined))
+      .orderBy(desc(printJob.createdAt), desc(printJob.id))
+      .limit(limit);
+    return jobs.map((job) => {
+      if (!job.document) throw new Error(`Job ${job.id} has no document to title.`);
+      return {
+        id: job.id,
+        title: slipTitle(job.document),
+        state: job.state,
+        delivery: deliveryOf(job),
+        createdAt: job.createdAt,
+        expiresAt: job.expiresAt,
+        usbAcceptedAt: job.usbAcceptedAt,
+      };
+    });
+  });
+}
+
+/** One visible job with its delivery state and sanitized slip document (no `#secret` QR fragments or others' hidden text). */
+export async function readPrinterPrintJob(caller: PrintCaller, printJobId: string): Promise<ReadPrinterPrintJobResult> {
+  return database().transaction(async (tx) => {
+    if (!(await isCallerAuthorized(tx, caller))) return { outcome: "unauthorized" };
+    const [job] = await tx
+      .select({
+        id: printJob.id,
+        document: printJob.document,
+        submittedByUserId: printJob.submittedByUserId,
+        createdAt: printJob.createdAt,
+        expiresAt: printJob.expiresAt,
+        ...deliveryColumns,
+      })
+      .from(printJob)
+      .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
+      .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
+      .where(and(eq(printJob.id, printJobId), visibleJobsForCaller(caller)));
+    if (!job) return { outcome: "not_found" };
+    if (!job.document) throw new Error(`Job ${job.id} has no document.`);
+    return {
+      outcome: "found",
+      job: {
+        id: job.id,
+        title: slipTitle(job.document),
+        state: job.state,
+        delivery: deliveryOf(job),
+        createdAt: job.createdAt,
+        expiresAt: job.expiresAt,
+        usbAcceptedAt: job.usbAcceptedAt,
+        document: sanitizePrintDocumentForRead(job.document, {
+          canRevealHidden: job.submittedByUserId === caller.userId,
+        }),
+      },
+    };
+  });
+}
+
+/** The printer's latest jobs and where each has got to, for its members' console. Claim and invitation slips are left out. */
 export async function listRecentPrintJobs(actor: { userId: string }, ownershipPeriodId: string) {
   const jobs = await database()
     .select({ id: printJob.id, document: printJob.document, ...deliveryColumns })
@@ -112,7 +262,7 @@ export async function listRecentPrintJobs(actor: { userId: string }, ownershipPe
 /** The printer itself, for its console. Offline comes first, then napping, as for a slip. */
 export type PrinterStatus =
   | { state: "offline"; lastSeenAt: Date | null }
-  | { state: "napping"; quietEndsAt: Date }
+  | { state: "napping"; lastSeenAt: Date; quietEndsAt: Date }
   | { state: "online"; lastSeenAt: Date };
 
 /** The printer's status for one of its members. Null when the person is not a member of it. */
@@ -132,7 +282,45 @@ export async function readPrinterStatus(actor: { userId: string }, ownershipPeri
   if (!printer.online || !printer.lastSeenAt) return { state: "offline", lastSeenAt: printer.lastSeenAt };
   if (printer.quietNow) {
     if (!printer.quietEndsAt) throw new Error(`Printer ${ownershipPeriodId} is quiet without quiet hours.`);
-    return { state: "napping", quietEndsAt: printer.quietEndsAt };
+    return { state: "napping", lastSeenAt: printer.lastSeenAt, quietEndsAt: printer.quietEndsAt };
   }
   return { state: "online", lastSeenAt: printer.lastSeenAt };
+}
+
+/** The printer's status alongside how many caller-visible pending slips are waiting. Null when unauthorized. */
+export async function readPrinterQueueStatus(
+  caller: PrintCaller,
+): Promise<{ status: PrinterStatus; pendingJobCount: number } | null> {
+  return database().transaction(async (tx) => {
+    if (!(await isCallerAuthorized(tx, caller))) return null;
+    const [printer] = await tx
+      .select({
+        lastSeenAt: deviceRegistration.lastSeenAt,
+        online: checkedInRecently,
+        quietNow,
+        quietEndsAt: quietHoursEndAt,
+      })
+      .from(printerOwnership)
+      .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
+      .where(eq(printerOwnership.id, caller.ownershipPeriodId));
+    if (!printer) return null;
+    const status: PrinterStatus =
+      !printer.online || !printer.lastSeenAt
+        ? { state: "offline", lastSeenAt: printer.lastSeenAt }
+        : printer.quietNow
+          ? {
+              state: "napping",
+              lastSeenAt: printer.lastSeenAt,
+              quietEndsAt: (() => {
+                if (!printer.quietEndsAt) throw new Error(`Printer ${caller.ownershipPeriodId} is quiet without quiet hours.`);
+                return printer.quietEndsAt;
+              })(),
+            }
+          : { state: "online", lastSeenAt: printer.lastSeenAt };
+    const [pendingRow] = await tx
+      .select({ pendingJobCount: count() })
+      .from(printJob)
+      .where(and(visibleJobsForCaller(caller), eq(visibleState, "pending")));
+    return { status, pendingJobCount: pendingRow?.pendingJobCount ?? 0 };
+  });
 }

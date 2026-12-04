@@ -35,7 +35,7 @@ export async function requireFullModePerson() {
   if (!fullModeEnabled()) notFound();
   const session = await householdSession();
   if (!session) redirect(signInPath);
-  return { userId: session.user.id, name: session.user.name };
+  return { userId: session.user.id, name: session.user.name, photoMediaId: session.user.image ?? null };
 }
 
 /** Where a person lands after signing in: their printer when they have exactly one, else their account. Home when signed out. */

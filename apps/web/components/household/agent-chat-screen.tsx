@@ -20,6 +20,7 @@ export async function AgentChatScreen({ address }: { address: PrinterAddress }) 
     <AgentChat
       printerId={id}
       printer={thread.printer}
+      person={{ name: session.user.name, photoMediaId: session.user.image ?? null }}
       eveSessionId={thread.eveSessionId}
       earlierTurns={earlierTurns}
       allowance={{

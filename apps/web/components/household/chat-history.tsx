@@ -21,6 +21,7 @@ import type { EarlierChat, SavedChatTurn } from "@/lib/agent/chats";
 import { PrintJobStatus, SlipPreview } from "./chat-slips";
 import { ClockTime } from "./clock-time";
 import { Confirm } from "./common";
+import { Avatar, PrinterTile } from "./identity";
 import { TextPlaceholder } from "./placeholders";
 import { useOperation } from "./use-operation";
 
@@ -28,10 +29,21 @@ import { useOperation } from "./use-operation";
 // it was. lib/agent/chats.ts keeps them for 90 days after they were last used.
 
 /** One saved turn: the person's words, then the slips Eve printed and its reply. */
-export function SavedTurnMessages({ printerId, printerName, turn }: { printerId: string; printerName: string; turn: SavedChatTurn }) {
+export function SavedTurnMessages({
+  printerId,
+  printer,
+  person,
+  turn,
+}: {
+  printerId: string;
+  printer: { name: string; icon: string; color: string };
+  person: { name: string; photoMediaId: string | null };
+  turn: SavedChatTurn;
+}) {
   return (
     <>
       <Message align="end">
+        <Avatar name={person.name} color={printer.color} photoMediaId={person.photoMediaId} />
         <MessageContent>
           <span className="sr-only">You</span>
           <Bubble align="end" variant="muted">
@@ -41,8 +53,9 @@ export function SavedTurnMessages({ printerId, printerName, turn }: { printerId:
       </Message>
       {(turn.slips.length > 0 || turn.replyMarkdown) && (
         <Message align="start">
+          <PrinterTile printer={printer} size={28} />
           <MessageContent>
-            <span className="sr-only">{printerName}</span>
+            <span className="sr-only">{printer.name}</span>
             {turn.slips.map((slip) => (
               // Folded, as the open chat shows a slip.
               <Trace key={slip.printJobId} className="print-tool">

@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
-import { memberPrinters } from "@/lib/household/membership";
 import { linksToItsPage, type PrintDocument } from "@receipty/shared/print-document";
 import type { PrinterGrantAuthority } from "./grants";
-import { printJobView, type PrintJobView } from "./jobs";
+import { isCallerAuthorized, printJobView, type PrintCaller, type PrintJobView } from "./jobs";
 import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument, type PhotoRasterCache } from "./render";
 
 // Accepting a document is the only part of the print service that renders, so it lives apart
@@ -22,7 +21,7 @@ export type SubmitPrintJobResult =
   | { outcome: "idempotency_key_reused" };
 
 /** Who a job is accepted for. A script or MCP client submits through its grant. A member submits as themselves. */
-type Submitter = { userId: string; ownershipPeriodId: string; printerGrantId: string | null };
+type Submitter = PrintCaller;
 
 /** An idempotency key belongs to the grant that used it, or to the member and printer when there is no grant. */
 function sameSubmitterAndKey(submitter: Submitter, idempotencyKey: string) {
@@ -39,10 +38,11 @@ function sameSubmitterAndKey(submitter: Submitter, idempotencyKey: string) {
 }
 
 async function findEarlierSubmission(
+  runner: ReturnType<typeof database> | DatabaseTransaction,
   submitter: Submitter,
   submission: PrintJobSubmission,
 ): Promise<SubmitPrintJobResult | null> {
-  const [earlier] = await database()
+  const [earlier] = await runner
     .select({
       ...printJobView,
       sameDocument: sql<boolean>`${printJob.document} = ${JSON.stringify(submission.document)}::jsonb`,
@@ -54,49 +54,70 @@ async function findEarlierSubmission(
   return sameDocument ? { outcome: "replayed", printJob: earlierJob } : { outcome: "idempotency_key_reused" };
 }
 
-async function acceptPrintJob(submitter: Submitter, submission: MemberSubmission): Promise<SubmitPrintJobResult> {
-  const earlier = await findEarlierSubmission(submitter, submission);
+async function acceptPrintJob(
+  submitter: Submitter,
+  submission: MemberSubmission,
+): Promise<SubmitPrintJobResult | null> {
+  if (!(await isCallerAuthorized(database(), submitter))) return null;
+  const earlier = await findEarlierSubmission(database(), submitter, submission);
   if (earlier) return earlier;
   // The ID is chosen before rendering, so a hidden message's code can open this job's page.
   const printJobId = randomUUID();
   const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document, printJobId));
-  const [created] = await database()
-    .insert(printJob)
-    .values({
-      id: printJobId,
-      ownershipPeriodId: submitter.ownershipPeriodId,
-      submittedByUserId: submitter.userId,
-      printerGrantId: submitter.printerGrantId,
-      idempotencyKey: submission.idempotencyKey,
-      document: submission.document,
-      escposBytes,
-      expiresAt: sql`now() + interval '7 days'`,
-    })
-    .onConflictDoNothing(
-      submitter.printerGrantId
-        ? { target: [printJob.printerGrantId, printJob.idempotencyKey] }
-        : {
-            target: [printJob.ownershipPeriodId, printJob.submittedByUserId, printJob.idempotencyKey],
-            where: sql`${printJob.printerGrantId} IS NULL`,
-          },
-    )
-    .returning(printJobView);
-  if (created) return { outcome: "created", printJob: created };
-  // Another request with the same key won the insert between the lookup and here.
-  const winner = await findEarlierSubmission(submitter, submission);
-  if (!winner) throw new Error("A print job with this idempotency key was inserted and then could not be read");
-  return winner;
+  return database().transaction(async (tx) => {
+    // Re-check authorization atomically with a share lock on the ownership period so revocation,
+    // leaving the printer, or a 30-second reset during rendering cannot commit a post-revocation job.
+    if (!(await isCallerAuthorized(tx, submitter, { lockOwnership: true }))) return null;
+    const [created] = await tx
+      .insert(printJob)
+      .values({
+        id: printJobId,
+        ownershipPeriodId: submitter.ownershipPeriodId,
+        submittedByUserId: submitter.userId,
+        printerGrantId: submitter.printerGrantId,
+        idempotencyKey: submission.idempotencyKey,
+        document: submission.document,
+        escposBytes,
+        expiresAt: sql`now() + interval '7 days'`,
+      })
+      .onConflictDoNothing(
+        submitter.printerGrantId
+          ? { target: [printJob.printerGrantId, printJob.idempotencyKey] }
+          : {
+              target: [printJob.ownershipPeriodId, printJob.submittedByUserId, printJob.idempotencyKey],
+              where: sql`${printJob.printerGrantId} IS NULL`,
+            },
+      )
+      .returning(printJobView);
+    if (created) return { outcome: "created", printJob: created };
+    // Another request with the same key won the insert between the lookup and here.
+    const winner = await findEarlierSubmission(tx, submitter, submission);
+    if (!winner) throw new Error("A print job with this idempotency key was inserted and then could not be read");
+    return winner;
+  });
 }
 
 /**
  * Accepts a document for the grant's printer. The job is durable once this returns: the board
  * collects it on its next poll, within seven days. Repeating a key returns the first job.
+ * Null when the grant, device, membership, or ownership period was revoked before commit.
  */
 export function submitPrintJob(
   authority: PrinterGrantAuthority,
   submission: PrintJobSubmission,
-): Promise<SubmitPrintJobResult> {
+): Promise<SubmitPrintJobResult | null> {
   return acceptPrintJob(authority, submission);
+}
+
+/**
+ * Accepts a document for an MCP caller — either an external grant or a printer member directly.
+ * Null when the caller is no longer authorized for the printer.
+ */
+export function submitPrintJobForCaller(
+  caller: PrintCaller,
+  submission: PrintJobSubmission,
+): Promise<SubmitPrintJobResult | null> {
+  return acceptPrintJob(caller, submission);
 }
 
 /**
@@ -108,8 +129,6 @@ export async function submitPrintJobAsMember(
   ownershipPeriodId: string,
   submission: MemberSubmission,
 ): Promise<SubmitPrintJobResult | null> {
-  const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
-  if (!printer) return null;
   return acceptPrintJob({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, submission);
 }
 

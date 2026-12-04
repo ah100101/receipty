@@ -15,12 +15,17 @@ export async function POST(request: Request) {
     });
   const document = await readPrintDocument(request);
   if (document instanceof Response) return document;
-  let result: SubmitPrintJobResult;
+  let result: SubmitPrintJobResult | null;
   try {
     result = await submitPrintJob(authority, { document, idempotencyKey });
   } catch (error) {
     return renderProblem(error);
   }
+  if (!result)
+    return problem(401, "Unauthorized", {
+      detail: "This script token is no longer active.",
+      headers: { "WWW-Authenticate": "Bearer" },
+    });
   if (result.outcome === "idempotency_key_reused")
     return problem(409, "Conflict", {
       detail: "This Idempotency-Key was already used with a different document.",

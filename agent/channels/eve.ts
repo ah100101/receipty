@@ -27,7 +27,7 @@ const receiptyMember: AuthFn<Request> = async (request) => {
 
 export default eveChannel({
   auth: [receiptyMember],
-  // The chat sends text only. Refusing attachments also means no sandbox ever starts.
+  // The chat composer sends text only; Eve's sandbox starts on demand when shell or file tools run.
   uploadPolicy: "disabled",
   // Checks monthly allowance before admitting a turn (avoiding TurnFailedError noise) and injects
   // current local date/time per turn via ephemeral clientContext so the system prompt prefix stays cached.
