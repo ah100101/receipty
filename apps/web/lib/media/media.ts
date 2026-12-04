@@ -16,8 +16,15 @@ import type { PhotoElement } from "@receipty/shared/print-document";
 // has no expiry, in the database or in Blob, until it is replaced.
 
 export const mediaLifetimeDays = 30;
+/** Agent-printed slip images live as long as the chat history that references them. */
+export const agentImageLifetimeDays = 90;
 /** Photos arrive already shrunk by the browser, well under the 1 MB limit of a server action. */
 export const maximumUploadBytes = 900_000;
+/** Maximum raw bytes of one image attached to an agent slip, and total across all images on one slip. */
+export const maximumAgentImageBytes = 2_000_000;
+export const maximumAgentUploadTotalBytes = 2_500_000;
+/** Pixel count cap on untrusted raster images (4096×4096) to prevent decompression bombs. */
+export const maximumImageInputPixels = 16_777_216;
 const maximumPhotoSide = 1280;
 /** A full-size original arrives in one request, under Vercel's 4.5 MB limit for a request body. */
 export const maximumOriginalBytes = 4_000_000;
@@ -73,6 +80,90 @@ export async function savePhoto(actor: { userId: string }, upload: Blob, kind: P
       expiresAt: sql`now() + make_interval(days => ${mediaLifetimeDays})`,
     });
   return mediaId;
+}
+
+const allowedAgentImageFormats = new Set(["png", "jpeg", "webp", "gif"]);
+
+export type NormalizedAgentImage =
+  | { ok: true; png: Buffer; width: number; height: number }
+  | { ok: false; reason: string };
+
+/**
+ * Validates and normalizes an image attached to an agent slip into a stripped, white-flattened PNG.
+ * Accepts PNG, JPEG, WebP, and GIF only (rejects SVG and malformed or oversized images cleanly).
+ */
+export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgentImage> {
+  if (!bytes.length) return { ok: false, reason: "The image file is empty." };
+  if (bytes.length > maximumAgentImageBytes)
+    return { ok: false, reason: `Each slip image must be at most ${Math.round(maximumAgentImageBytes / 1_000_000)} MB.` };
+  let format: string | undefined;
+  try {
+    const metadata = await sharp(bytes, { limitInputPixels: maximumImageInputPixels }).metadata();
+    format = metadata.format;
+  } catch {
+    return { ok: false, reason: "The image could not be decoded. Save it as a valid PNG, JPEG, or WebP file." };
+  }
+  if (format === "svg")
+    return { ok: false, reason: "Slip images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first." };
+  if (!format || !allowedAgentImageFormats.has(format))
+    return { ok: false, reason: `Unsupported image format (${format ?? "unknown"}). Save it as a PNG, JPEG, or WebP file.` };
+  try {
+    const { data, info } = await sharp(bytes, { limitInputPixels: maximumImageInputPixels })
+      .rotate()
+      .flatten({ background: "#ffffff" })
+      .resize({ width: maximumPhotoSide, height: maximumPhotoSide, fit: "inside", withoutEnlargement: true })
+      .png({ compressionLevel: 9 })
+      .toBuffer({ resolveWithObject: true });
+    return { ok: true, png: data, width: info.width, height: info.height };
+  } catch {
+    return { ok: false, reason: "The image could not be decoded. Save it as a valid PNG, JPEG, or WebP file." };
+  }
+}
+
+export type SavedAgentImage =
+  | { ok: true; mediaId: string; width: number; height: number }
+  | { ok: false; reason: string };
+
+/** Stores an agent slip image as a lossless white-flattened PNG in private Blob storage for 90 days. */
+export async function saveAgentImage(actor: { userId: string }, bytes: Buffer): Promise<SavedAgentImage> {
+  const normalized = await normalizeAgentImage(bytes);
+  if (!normalized.ok) return normalized;
+  const mediaId = randomUUID();
+  await put(mediaPathname(mediaId), normalized.png, {
+    access: "private",
+    contentType: "image/png",
+    addRandomSuffix: false,
+    ttlDays: agentImageLifetimeDays + 1,
+  });
+  await database()
+    .insert(media)
+    .values({
+      id: mediaId,
+      ownerUserId: actor.userId,
+      kind: "agent",
+      contentType: "image/png",
+      byteSize: normalized.png.length,
+      expiresAt: sql`now() + make_interval(days => ${agentImageLifetimeDays})`,
+    });
+  return { ok: true, mediaId, width: normalized.width, height: normalized.height };
+}
+
+/** Whether every listed media ID exists, has not expired, belongs to this person, and is printable (`agent` or `photo`). */
+export async function ownsAllPrintableMedia(actor: { userId: string }, mediaIds: readonly string[]): Promise<boolean> {
+  const uniqueIds = [...new Set(mediaIds)];
+  if (!uniqueIds.length) return true;
+  const found = await database()
+    .select({ id: media.id })
+    .from(media)
+    .where(
+      and(
+        inArray(media.id, uniqueIds),
+        eq(media.ownerUserId, actor.userId),
+        inArray(media.kind, ["agent", "photo"]),
+        mediaKept,
+      ),
+    );
+  return found.length === uniqueIds.length;
 }
 
 /** Browsers record clips as WebM, or as MP4 on Safari. Neither carries sound here. */

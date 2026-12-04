@@ -5,9 +5,16 @@ import QRCode from "qrcode";
 import satori from "satori";
 import sharp from "sharp";
 import { serviceOrigin } from "@/lib/environment";
-import { readMediaBytes } from "@/lib/media/media";
+import { maximumImageInputPixels, ownsAllPrintableMedia, readMediaBytes } from "@/lib/media/media";
 import { printerIconPaths } from "@receipty/shared/printer-identity";
-import { printedTextsOf, stampedDate, type PhotoElement, type PrintDocument, type PrintElement } from "@receipty/shared/print-document";
+import {
+  printedTextsOf,
+  stampedDate,
+  type ImageElement,
+  type PhotoElement,
+  type PrintDocument,
+  type PrintElement,
+} from "@receipty/shared/print-document";
 
 // Turns a print document into the exact dots a 576-dot thermal head prints. Layout runs in
 // satori with font files from this repo, so a slip looks the same on every machine.
@@ -25,6 +32,8 @@ const blackBelowLuminance = 160;
 
 // A photo spans the slip's content width and is at most this tall.
 const maximumPhotoHeightDots = 720;
+// An agent-drawn image or diagram can be slightly taller (100 mm) so multi-step illustrations stay legible.
+const maximumImageHeightDots = 800;
 
 const targetQrWidthDots = 240;
 const minimumQrModuleDots = 4;
@@ -182,7 +191,9 @@ function dividerBox(style: "dashed" | "solid" | "double" | undefined): ReactElem
 }
 
 /** `slipId` names the print job, whose page at /s/{slipId} a hidden message's code opens. */
-function elementBox(element: Exclude<PrintElement, PhotoElement>, slipId: string): ReactElement {
+type DrawnElement = Exclude<PrintElement, PhotoElement | ImageElement>;
+
+function elementBox(element: DrawnElement, slipId: string): ReactElement {
   switch (element.type) {
     case "heading": {
       const heading: CSSProperties = { fontSize: 36, fontWeight: 600, lineHeight: 1.25 };
@@ -288,7 +299,7 @@ export async function slipFontPrints(text: string): Promise<boolean> {
 }
 
 /** Lays out text, codes and rules with satori and turns them into black and white dots. */
-async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[], slipId: string): Promise<SlipRaster> {
+async function drawnRaster(elements: DrawnElement[], slipId: string): Promise<SlipRaster> {
   const slip = box(
     {
       display: "flex",
@@ -326,6 +337,38 @@ async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[], slip
   return { widthDots: info.width, heightDots: info.height, dots: data };
 }
 
+function ditherGreyscale(data: Buffer, width: number, height: number): SlipRaster {
+  const levels = Float32Array.from(data);
+  const dots = Buffer.alloc(paperWidthDots * height, 255);
+  const left = Math.floor((paperWidthDots - width) / 2);
+  for (let row = 0; row < height; row++) {
+    for (let column = 0; column < width; column++) {
+      const index = row * width + column;
+      const dot = levels[index] < 128 ? 0 : 255;
+      const error = levels[index] - dot;
+      dots[row * paperWidthDots + left + column] = dot;
+      if (column + 1 < width) levels[index + 1] += (error * 7) / 16;
+      if (row + 1 < height) {
+        if (column > 0) levels[index + width - 1] += (error * 3) / 16;
+        levels[index + width] += (error * 5) / 16;
+        if (column + 1 < width) levels[index + width + 1] += error / 16;
+      }
+    }
+  }
+  return { widthDots: paperWidthDots, heightDots: height, dots };
+}
+
+function thresholdGreyscale(data: Buffer, width: number, height: number): SlipRaster {
+  const dots = Buffer.alloc(paperWidthDots * height, 255);
+  const left = Math.floor((paperWidthDots - width) / 2);
+  for (let row = 0; row < height; row++) {
+    for (let column = 0; column < width; column++) {
+      dots[row * paperWidthDots + left + column] = data[row * width + column] < blackBelowLuminance ? 0 : 255;
+    }
+  }
+  return { widthDots: paperWidthDots, heightDots: height, dots };
+}
+
 /**
  * A photo across the slip in black and white dots. Floyd–Steinberg error diffusion keeps its
  * greys as patterns of dots, which a threshold would turn into flat black and white.
@@ -338,24 +381,63 @@ async function photoRaster(photo: PhotoElement): Promise<SlipRaster> {
     .normalise()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  const levels = Float32Array.from(data);
-  const dots = Buffer.alloc(paperWidthDots * info.height, 255);
-  const left = Math.floor((paperWidthDots - info.width) / 2);
-  for (let row = 0; row < info.height; row++) {
-    for (let column = 0; column < info.width; column++) {
-      const index = row * info.width + column;
-      const dot = levels[index] < 128 ? 0 : 255;
-      const error = levels[index] - dot;
-      dots[row * paperWidthDots + left + column] = dot;
-      if (column + 1 < info.width) levels[index + 1] += (error * 7) / 16;
-      if (row + 1 < info.height) {
-        if (column > 0) levels[index + info.width - 1] += (error * 3) / 16;
-        levels[index + info.width] += (error * 5) / 16;
-        if (column + 1 < info.width) levels[index + info.width + 1] += error / 16;
-      }
-    }
+  return ditherGreyscale(data, info.width, info.height);
+}
+
+/**
+ * An arbitrary image across the slip in black and white dots. Automatically uses crisp 1-bit
+ * thresholding for line art/diagrams (sparse mid-tones) and Floyd–Steinberg dithering for shaded
+ * artwork or photos.
+ */
+async function imageRaster(
+  image: ImageElement,
+  readImageBytes: (mediaId: string) => Promise<Buffer> = readMediaBytes,
+): Promise<SlipRaster> {
+  let bytes: Buffer;
+  try {
+    bytes = await readImageBytes(image.mediaId);
+  } catch {
+    throw new PrintDocumentRenderError("One of the images on this slip is unavailable or has expired.");
   }
-  return { widthDots: paperWidthDots, heightDots: info.height, dots };
+  let raw: Buffer;
+  let width: number;
+  let height: number;
+  try {
+    const pipeline = sharp(bytes, { limitInputPixels: maximumImageInputPixels });
+    const meta = await pipeline.metadata();
+    if (meta.format === "svg")
+      throw new PrintDocumentRenderError("Slip images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first.");
+    const rendered = await sharp(bytes, { limitInputPixels: maximumImageInputPixels })
+      .rotate()
+      .flatten({ background: "#ffffff" })
+      .resize({ width: contentWidthDots, height: maximumImageHeightDots, fit: "inside" })
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    raw = rendered.data;
+    width = rendered.info.width;
+    height = rendered.info.height;
+  } catch (error) {
+    if (error instanceof PrintDocumentRenderError) throw error;
+    throw new PrintDocumentRenderError("One of the images on this slip could not be rendered.");
+  }
+  let midTones = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] >= 45 && raw[i] <= 210) midTones++;
+  }
+  if (raw.length > 0 && midTones / raw.length < 0.15) {
+    return thresholdGreyscale(raw, width, height);
+  }
+  const normalized = await sharp(raw, { raw: { width, height, channels: 1 } }).normalise().raw().toBuffer();
+  return ditherGreyscale(normalized, width, height);
+}
+
+/** Verifies that every `image` element on a slip belongs to the caller and has not expired. */
+export async function assertPrintableMediaOwnedBy(actor: { userId: string }, document: PrintDocument): Promise<void> {
+  const imageIds = document.elements.flatMap((element) => (element.type === "image" ? [element.mediaId] : []));
+  if (!imageIds.length) return;
+  if (!(await ownsAllPrintableMedia(actor, imageIds)))
+    throw new PrintDocumentRenderError("One of the images on this slip is unavailable or has expired.");
 }
 
 function slipTooLong(heightDots: number) {
@@ -390,23 +472,30 @@ export async function renderPrintDocument(
   document: PrintDocument,
   slipId = "00000000-0000-0000-0000-000000000000",
   photoRasterCache?: PhotoRasterCache,
+  readImageBytes?: (mediaId: string) => Promise<Buffer>,
 ): Promise<SlipRaster> {
-  // Photos are dithered on their own, so their dots line up with the print head. The elements
-  // between them are drawn together.
-  const runs: (Exclude<PrintElement, PhotoElement>[] | PhotoElement)[] = [];
+  // Photos and images are rasterized on their own, so their dots line up with the print head.
+  // The text/layout elements between them are drawn together.
+  const runs: (DrawnElement[] | PhotoElement | ImageElement)[] = [];
   for (const element of document.elements) {
     const lastRun = runs.at(-1);
     if (element.type === "photo") {
       runs.push(element);
       if (element.fullSizeLink)
         runs.push([{ type: "qr", href: slipPageUrl(slipId), label: "Scan for the full-size photo", align: "center" }]);
+    } else if (element.type === "image") {
+      runs.push(element);
     } else if (Array.isArray(lastRun)) lastRun.push(element);
     else runs.push([element]);
   }
   let parts: SlipRaster[];
   try {
     parts = await Promise.all(
-      runs.map((run) => (Array.isArray(run) ? drawnRaster(run, slipId) : cachedPhotoRaster(run, photoRasterCache))),
+      runs.map((run) => {
+        if (Array.isArray(run)) return drawnRaster(run, slipId);
+        if (run.type === "image") return imageRaster(run, readImageBytes);
+        return cachedPhotoRaster(run, photoRasterCache);
+      }),
     );
   } catch (error) {
     if (error instanceof UnprintableCharactersError) throw unprintableIn(document, error.characters);

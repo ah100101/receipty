@@ -4,7 +4,7 @@ import { householdSession } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { printDocumentSchema } from "@receipty/shared/print-document";
 import { noStore } from "@/lib/print/http";
-import { encodePng, PrintDocumentRenderError, renderPrintDocument } from "@/lib/print/render";
+import { assertPrintableMediaOwnedBy, encodePng, PrintDocumentRenderError, renderPrintDocument } from "@/lib/print/render";
 
 /** Renders a chat slip preview for a signed-in member of this printer. Nothing is stored or printed. */
 export async function POST(request: Request, { params }: RouteContext<"/api/printers/[printerId]/print-previews">) {
@@ -25,6 +25,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/prin
   if (!parsed.success)
     return Response.json({ outcome: "refused", reason: "This slip cannot be shown." }, { status: 422, headers: noStore });
   try {
+    await assertPrintableMediaOwnedBy({ userId: session.user.id }, parsed.data);
     const png = await encodePng(await renderPrintDocument(parsed.data));
     return Response.json(
       { outcome: "rendered", pngDataUrl: "data:image/png;base64," + png.toString("base64") },

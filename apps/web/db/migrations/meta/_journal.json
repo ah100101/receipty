@@ -183,6 +183,13 @@
       "when": 1796350645844,
       "tag": "0025_hardening-indexes-and-idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796426035892,
+      "tag": "0026_agent-media-kind",
+      "breakpoints": true
     }
   ]
 }

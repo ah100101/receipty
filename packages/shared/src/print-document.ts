@@ -17,6 +17,8 @@ export const printDocumentLimits = {
   maximumCharactersPerEmphasis: 40,
   maximumItemsPerList: 40,
   maximumRowsPerTable: 30,
+  maximumImagesPerDocument: 4,
+  maximumCharactersPerImageAlt: 200,
 } as const;
 
 const printedText = z
@@ -172,12 +174,64 @@ const groupElementSchema = z
   })
   .describe("row: children side by side, spread across the paper. stack: children close together.");
 
-export const printElementSchema = z.discriminatedUnion("type", [...singleElementSchemas, groupElementSchema]);
+const imageElementSchema = z
+  .strictObject({
+    type: z.literal("image"),
+    mediaId: z.uuid().describe("The media ID of a stored image or photo."),
+    alt: z
+      .string()
+      .trim()
+      .min(1)
+      .max(printDocumentLimits.maximumCharactersPerImageAlt)
+      .describe("Short description of the image."),
+  })
+  .describe("An image printed across the slip in black and white.");
+
+const agentImageElementSchema = z
+  .strictObject({
+    type: z.literal("image"),
+    path: z
+      .string()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe("Path to a PNG, JPEG, or WebP image file in /workspace."),
+    mediaId: z
+      .uuid()
+      .optional()
+      .describe("The mediaId of an already-stored image or photo (for example from get_print_job)."),
+    alt: z
+      .string()
+      .trim()
+      .min(1)
+      .max(printDocumentLimits.maximumCharactersPerImageAlt)
+      .describe("Short description of the image."),
+  })
+  .describe(
+    "An image printed across the slip in black and white. Provide either path (a PNG, JPEG, or WebP file in /workspace) or mediaId.",
+  );
+
+const uploadedImageElementSchema = z
+  .strictObject({
+    type: z.literal("image"),
+    uploadIndex: z.number().int().min(0).max(printDocumentLimits.maximumImagesPerDocument - 1).optional(),
+    mediaId: z.uuid().optional(),
+    alt: z.string().trim().min(1).max(printDocumentLimits.maximumCharactersPerImageAlt),
+  });
+
+export const printElementSchema = z.discriminatedUnion("type", [
+  ...singleElementSchemas,
+  groupElementSchema,
+  imageElementSchema,
+]);
+export type ImageElement = z.infer<typeof imageElementSchema>;
 type CatalogElement = z.infer<typeof printElementSchema>;
 export type ListItem = z.infer<typeof listItem>;
 
 /** The words an element puts on paper, so they can be counted and checked against the slip font. */
-export function printedTextsOf(element: CatalogElement | PhotoElement): string[] {
+export function printedTextsOf(
+  element: CatalogElement | PhotoElement | { type: "image" },
+): string[] {
   switch (element.type) {
     case "row":
     case "stack":
@@ -193,6 +247,7 @@ export function printedTextsOf(element: CatalogElement | PhotoElement): string[]
     case "icon":
     case "divider":
     case "photo":
+    case "image":
       return [];
     default:
       return [element.text];
@@ -218,36 +273,82 @@ export function stampedDate(isoDate: string): string {
   return `${weekdays[day.getUTCDay()]} ${day.getUTCDate()} ${months[day.getUTCMonth()]} ${day.getUTCFullYear()}`;
 }
 
-function elementCount(elements: readonly CatalogElement[]): number {
+function elementCount(elements: readonly { type: string }[]): number {
   return elements.reduce(
-    (count, element) => count + 1 + ("children" in element ? element.children.length : 0),
+    (count, element) =>
+      count + 1 + ("children" in element && Array.isArray(element.children) ? element.children.length : 0),
     0,
   );
 }
 
-export const printDocumentSchema = z
-  .strictObject({
-    version: z.literal(1),
-    theme: z.literal("message").describe("The visual style of the slip."),
-    elements: z.array(printElementSchema).min(1).max(printDocumentLimits.maximumElementCount),
-  })
-  .refine((document) => elementCount(document.elements) <= printDocumentLimits.maximumElementCount, {
-    path: ["elements"],
-    error: `A document holds at most ${printDocumentLimits.maximumElementCount} elements, counting children.`,
-  })
-  .refine(
-    (document) =>
-      document.elements.flatMap(printedTextsOf).reduce((total, text) => total + text.length, 0) <=
-      printDocumentLimits.maximumCharactersPerDocument,
-    {
+function imageCount(elements: readonly { type: string }[]): number {
+  return elements.reduce((count, element) => count + (element.type === "image" ? 1 : 0), 0);
+}
+
+function withDocumentLimits<ElementSchema extends z.ZodType<{ type: string }>>(elementSchema: ElementSchema) {
+  return z
+    .strictObject({
+      version: z.literal(1),
+      theme: z.literal("message").describe("The visual style of the slip."),
+      elements: z.array(elementSchema).min(1).max(printDocumentLimits.maximumElementCount),
+    })
+    .refine((document) => elementCount(document.elements) <= printDocumentLimits.maximumElementCount, {
       path: ["elements"],
-      error: `A document prints at most ${printDocumentLimits.maximumCharactersPerDocument} characters in total.`,
-    },
-  );
+      error: `A document holds at most ${printDocumentLimits.maximumElementCount} elements, counting children.`,
+    })
+    .refine((document) => imageCount(document.elements) <= printDocumentLimits.maximumImagesPerDocument, {
+      path: ["elements"],
+      error: `A document holds at most ${printDocumentLimits.maximumImagesPerDocument} images.`,
+    })
+    .refine(
+      (document) =>
+        document.elements
+          .flatMap((element) => printedTextsOf(element as CatalogElement | PhotoElement | { type: "image" }))
+          .reduce((total, text) => total + text.length, 0) <= printDocumentLimits.maximumCharactersPerDocument,
+      {
+        path: ["elements"],
+        error: `A document prints at most ${printDocumentLimits.maximumCharactersPerDocument} characters in total.`,
+      },
+    );
+}
+
+export const printDocumentSchema = withDocumentLimits(printElementSchema);
+
+/** Slip schema for the built-in agent, where an `image` element can point to a `/workspace` file path or a stored `mediaId`. */
+export const agentPrintDocumentSchema = withDocumentLimits(
+  z.discriminatedUnion("type", [...singleElementSchemas, groupElementSchema, agentImageElementSchema]),
+).refine(
+  (document) =>
+    document.elements.every(
+      (element) => element.type !== "image" || Boolean(element.path) !== Boolean(element.mediaId),
+    ),
+  {
+    path: ["elements"],
+    error: "Each image element must provide either path (a file in /workspace) or mediaId, not both.",
+  },
+);
+export type AgentPrintDocument = z.infer<typeof agentPrintDocumentSchema>;
+
+/** Internal wire schema between Eve and the web service when uploading inline sandbox images with a slip. */
+export const uploadedPrintDocumentSchema = withDocumentLimits(
+  z.discriminatedUnion("type", [...singleElementSchemas, groupElementSchema, uploadedImageElementSchema]),
+).refine(
+  (document) =>
+    document.elements.every(
+      (element) =>
+        element.type !== "image" ||
+        (element.uploadIndex !== undefined) !== (element.mediaId !== undefined),
+    ),
+  {
+    path: ["elements"],
+    error: "Each image element must specify either uploadIndex or mediaId, not both.",
+  },
+);
+export type UploadedPrintDocument = z.infer<typeof uploadedPrintDocumentSchema>;
 
 /**
  * A photo the app stored, which prints dithered across the slip. Only documents the app composes
- * carry photos. The REST and MCP schema above does not accept them yet.
+ * carry `photo` elements (with clips or full-size download links). Callers use `type: "image"` instead.
  */
 export type PhotoElement = {
   type: "photo";

@@ -11,7 +11,7 @@ import {
   type PrinterStatus,
 } from "./delivery";
 import { cancelPrinterPrintJob, type PrintCaller, type PrintJobView } from "./jobs";
-import { encodePng, PrintDocumentRenderError, renderPrintDocument } from "./render";
+import { assertPrintableMediaOwnedBy, encodePng, PrintDocumentRenderError, renderPrintDocument } from "./render";
 import { submitPrintJobForCaller } from "./submit";
 
 // The MCP face of the print service, over the same lib/print functions that REST and Eve call.
@@ -145,6 +145,7 @@ export function createPrintServer(caller: PrintCaller): McpServer {
     },
     async ({ document }) => {
       try {
+        await assertPrintableMediaOwnedBy({ userId: caller.userId }, document);
         const slip = await renderPrintDocument(document);
         const png = await encodePng(slip);
         // The print head has 8 dots per millimeter.
@@ -227,7 +228,7 @@ export function createPrintServer(caller: PrintCaller): McpServer {
     {
       title: "Get a print job",
       description:
-        "Returns the current state, delivery status, timestamps, and slip document of a print job created by this connection. Photo and booth slips cannot be reprinted with print_document.",
+        "Returns the current state, delivery status, timestamps, and slip document of a print job created by this connection.",
       inputSchema: z.object({ printJobId: z.uuid().describe("The print job's UUID.") }),
       outputSchema: printJobDetailOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },

@@ -584,8 +584,8 @@ export const media = pgTable(
     ownerUserId: text("owner_user_id")
       .notNull()
       .references(() => householdUser.id, { onDelete: "cascade" }),
-    // A `profile` or `group` photo is a person's or a group's picture rather than something taken to send.
-    kind: text("kind", { enum: ["photo", "clip", "profile", "group"] }).notNull(),
+    // A `profile` or `group` photo is a person's or a group's picture; `agent` is an image on an agent-printed slip.
+    kind: text("kind", { enum: ["photo", "clip", "profile", "group", "agent"] }).notNull(),
     // A clip is the moment around a photo. Whoever may see the photo may see its clip.
     clipOfMediaId: uuid("clip_of_media_id").references((): AnyPgColumn => media.id),
     contentType: text("content_type").notNull(),
@@ -601,7 +601,7 @@ export const media = pgTable(
     uniqueIndex("media_clip_of")
       .on(table.clipOfMediaId)
       .where(sql`${table.clipOfMediaId} IS NOT NULL`),
-    check("media_kind", sql`${table.kind} IN ('photo', 'clip', 'profile', 'group')`),
+    check("media_kind", sql`${table.kind} IN ('photo', 'clip', 'profile', 'group', 'agent')`),
     check("media_clip_of_a_photo", sql`(${table.kind} = 'clip') = (${table.clipOfMediaId} IS NOT NULL)`),
   ],
 );

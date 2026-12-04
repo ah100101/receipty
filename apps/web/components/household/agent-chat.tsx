@@ -501,8 +501,11 @@ function activityIcon(name: string) {
   return <NotebookPen />;
 }
 
-/** The document a print call carries, once its input has arrived whole. The server checks it again to draw it. */
+/** The document a print call carries, preferring the resolved output document (with uploaded mediaIds) once completed. */
 function slipDocument(call: ToolPart): unknown {
+  if (call.state === "completed" && isRecord(call.output) && "document" in call.output) {
+    return call.output.document;
+  }
   if (call.state === "streaming" || call.input === undefined) return undefined;
   if (!isRecord(call.input) || !("document" in call.input)) return undefined;
   return call.input.document;

@@ -90,11 +90,21 @@ export function PrintJobStatus({ printerId, printJobId }: { printerId: string; p
   );
 }
 
+function hasPendingWorkspaceImage(document: unknown): boolean {
+  if (!isRecord(document) || !Array.isArray(document.elements)) return false;
+  return document.elements.some(
+    (element) =>
+      isRecord(element) && element.type === "image" && typeof element.path === "string" && typeof element.mediaId !== "string",
+  );
+}
+
 /** The slip exactly as the printer will print it. */
 export function SlipPreview({ printerId, document }: { printerId: string; document: unknown }) {
+  const pendingWorkspaceImage = hasPendingWorkspaceImage(document);
   const [slip, setSlip] = useState<{ pngDataUrl?: string; problem?: string }>({});
   const serialized = JSON.stringify(document);
   useEffect(() => {
+    if (pendingWorkspaceImage) return;
     const request = new AbortController();
     fetch(`/api/printers/${printerId}/print-previews`, {
       method: "POST",
@@ -122,7 +132,8 @@ export function SlipPreview({ printerId, document }: { printerId: string; docume
     return () => {
       request.abort();
     };
-  }, [printerId, serialized]);
+  }, [pendingWorkspaceImage, printerId, serialized]);
+  if (pendingWorkspaceImage) return <p className="text-meta">Preview will appear once this slip prints.</p>;
   if (slip.problem) return <p className="error">{slip.problem}</p>;
   if (!slip.pngDataUrl) return <span className="placeholder slip-raster-placeholder" />;
   return (

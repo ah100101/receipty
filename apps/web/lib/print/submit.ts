@@ -5,7 +5,13 @@ import { database, type DatabaseTransaction } from "@/lib/database";
 import { linksToItsPage, type PrintDocument } from "@receipty/shared/print-document";
 import type { PrinterGrantAuthority } from "./grants";
 import { isCallerAuthorized, printJobView, type PrintCaller, type PrintJobView } from "./jobs";
-import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument, type PhotoRasterCache } from "./render";
+import {
+  assertPrintableMediaOwnedBy,
+  encodeEscpos,
+  PrintDocumentTooLongError,
+  renderPrintDocument,
+  type PhotoRasterCache,
+} from "./render";
 
 // Accepting a document is the only part of the print service that renders, so it lives apart
 // from the reads that pages use.
@@ -61,6 +67,7 @@ async function acceptPrintJob(
   if (!(await isCallerAuthorized(database(), submitter))) return null;
   const earlier = await findEarlierSubmission(database(), submitter, submission);
   if (earlier) return earlier;
+  await assertPrintableMediaOwnedBy({ userId: submitter.userId }, submission.document);
   // The ID is chosen before rendering, so a hidden message's code can open this job's page.
   const printJobId = randomUUID();
   const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document, printJobId));
@@ -118,6 +125,18 @@ export function submitPrintJobForCaller(
   submission: PrintJobSubmission,
 ): Promise<SubmitPrintJobResult | null> {
   return acceptPrintJob(caller, submission);
+}
+
+export async function findMemberPrintJobByKey(
+  actor: { userId: string },
+  ownershipPeriodId: string,
+  idempotencyKey: string,
+): Promise<(PrintJobView & { document: PrintDocument | null }) | null> {
+  const [earlier] = await database()
+    .select({ ...printJobView, document: printJob.document })
+    .from(printJob)
+    .where(sameSubmitterAndKey({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, idempotencyKey));
+  return earlier ?? null;
 }
 
 /**

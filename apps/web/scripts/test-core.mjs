@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import test from "node:test";
+import sharp from "sharp";
+import { z } from "zod";
+import {
+  agentPrintDocumentSchema,
+  printDocumentSchema,
+} from "@receipty/shared/print-document";
+import { prepareAgentSlipForUpload } from "../../../agent/lib/slip-images.ts";
+import { normalizeAgentImage } from "../lib/media/media.ts";
 import {
   encryptWebPushPayload,
   isAllowedPushEndpoint,
@@ -261,4 +269,199 @@ test("MCP server exposes all six print tools and previews documents with dimensi
   });
   assert.equal(emojiRefusal.isError, true);
   assert.match(emojiRefusal.content[0].text, /🌻/);
+});
+
+test("Print document schemas validate image elements and limits cleanly", () => {
+  const validId = "00000000-0000-4000-8000-000000000010";
+  assert.equal(
+    printDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", mediaId: validId, alt: "Maple syrup heist" }],
+    }).success,
+    true,
+  );
+  // Rejects more than 4 images on one slip.
+  assert.equal(
+    printDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: Array.from({ length: 5 }, (_, i) => ({ type: "image", mediaId: validId, alt: `Img ${i}` })),
+    }).success,
+    false,
+  );
+  // Rejects nesting an image inside a row.
+  assert.equal(
+    printDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "row", children: [{ type: "image", mediaId: validId, alt: "Nested" }] }],
+    }).success,
+    false,
+  );
+  // JSON Schema export stays valid for /api/v1/print-document-schema.
+  const jsonSchema = z.toJSONSchema(printDocumentSchema);
+  assert.equal(typeof jsonSchema, "object");
+
+  // Agent schema requires path XOR mediaId.
+  assert.equal(
+    agentPrintDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", path: "heist.png", alt: "Heist drawing" }],
+    }).success,
+    true,
+  );
+  assert.equal(
+    agentPrintDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", mediaId: validId, alt: "Reprinted" }],
+    }).success,
+    true,
+  );
+  assert.equal(
+    agentPrintDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", path: "heist.png", mediaId: validId, alt: "Both" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    agentPrintDocumentSchema.safeParse({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", alt: "Neither" }],
+    }).success,
+    false,
+  );
+});
+
+test("normalizeAgentImage flattens transparency, encodes PNG, and rejects SVG or empty files", async () => {
+  const transparentPng = await sharp({
+    create: { width: 40, height: 20, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .png()
+    .toBuffer();
+  const normalized = await normalizeAgentImage(transparentPng);
+  assert.equal(normalized.ok, true);
+  if (normalized.ok) {
+    assert.equal(normalized.width, 40);
+    assert.equal(normalized.height, 20);
+    // Transparent canvas flattened to white (255, 255, 255), not black.
+    const { data } = await sharp(normalized.png).raw().toBuffer({ resolveWithObject: true });
+    assert.equal(data[0], 255);
+    assert.equal(data[1], 255);
+    assert.equal(data[2], 255);
+  }
+
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
+  const svgResult = await normalizeAgentImage(svg);
+  assert.equal(svgResult.ok, false);
+  if (!svgResult.ok) assert.match(svgResult.reason, /SVG/i);
+
+  const emptyResult = await normalizeAgentImage(Buffer.alloc(0));
+  assert.equal(emptyResult.ok, false);
+});
+
+test("renderPrintDocument renders line-art and shaded image elements into 576-dot ESC/POS", async () => {
+  // Crisp black-and-white line art: white 200x100 PNG with a solid black horizontal stripe in the middle.
+  const lineArtRaw = Buffer.alloc(200 * 100, 255);
+  for (let y = 40; y < 60; y++) {
+    for (let x = 20; x < 180; x++) lineArtRaw[y * 200 + x] = 0;
+  }
+  const lineArtPng = await sharp(lineArtRaw, { raw: { width: 200, height: 100, channels: 1 } }).png().toBuffer();
+
+  // Shaded gradient artwork (heavy mid-tones -> triggers Floyd-Steinberg dithering).
+  const gradientRaw = Buffer.alloc(200 * 100);
+  for (let y = 0; y < 100; y++) {
+    for (let x = 0; x < 200; x++) gradientRaw[y * 200 + x] = Math.round((x / 199) * 255);
+  }
+  const gradientPng = await sharp(gradientRaw, { raw: { width: 200, height: 100, channels: 1 } }).png().toBuffer();
+
+  const images = new Map([
+    ["00000000-0000-4000-8000-000000000021", lineArtPng],
+    ["00000000-0000-4000-8000-000000000022", gradientPng],
+  ]);
+
+  const slip = await renderPrintDocument(
+    {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "Heist diagram" },
+        { type: "image", mediaId: "00000000-0000-4000-8000-000000000021", alt: "Line drawing" },
+        { type: "image", mediaId: "00000000-0000-4000-8000-000000000022", alt: "Shaded illustration" },
+      ],
+    },
+    undefined,
+    undefined,
+    async (id) => {
+      const buf = images.get(id);
+      if (!buf) throw new Error("missing");
+      return buf;
+    },
+  );
+
+  assert.equal(slip.widthDots, paperWidthDots);
+  assert.ok(slip.heightDots > 250);
+  const escpos = encodeEscpos(slip);
+  const paper = await renderPaper(escpos);
+  assert.equal(paper.cuts.length, 1);
+  assert.ok(paper.height >= slip.heightDots);
+  assert.ok(paper.png.length > 500);
+});
+
+test("prepareAgentSlipForUpload confines paths to /workspace, deduplicates uploads, and stays lazy on text slips", async () => {
+  let sandboxOpened = false;
+  const textOnly = await prepareAgentSlipForUpload(
+    { version: 1, theme: "message", elements: [{ type: "text", text: "Just text" }] },
+    async () => {
+      sandboxOpened = true;
+      throw new Error("should not open sandbox");
+    },
+  );
+  assert.equal(sandboxOpened, false);
+  assert.equal(textOnly.uploads.length, 0);
+
+  const sampleBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+  const fakeSandbox = {
+    resolvePath: (p) => (p === "." ? "/workspace" : `/workspace/${p}`),
+    readBinaryFile: async ({ path }) => (path === "/workspace/drawings/heist.png" ? sampleBytes : null),
+  };
+
+  const prepared = await prepareAgentSlipForUpload(
+    {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "image", path: "drawings/heist.png", alt: "First" },
+        { type: "image", path: "/workspace/drawings/heist.png", alt: "Duplicate" },
+      ],
+    },
+    async () => fakeSandbox,
+  );
+  assert.equal(prepared.uploads.length, 1);
+  assert.equal(prepared.document.elements[0].type, "image");
+  assert.equal(prepared.document.elements[0].uploadIndex, 0);
+  assert.equal(prepared.document.elements[1].uploadIndex, 0);
+
+  await assert.rejects(
+    () =>
+      prepareAgentSlipForUpload(
+        { version: 1, theme: "message", elements: [{ type: "image", path: "../etc/passwd", alt: "Escape" }] },
+        async () => fakeSandbox,
+      ),
+    /must stay inside \/workspace/,
+  );
+
+  await assert.rejects(
+    () =>
+      prepareAgentSlipForUpload(
+        { version: 1, theme: "message", elements: [{ type: "image", path: "missing.png", alt: "Missing" }] },
+        async () => fakeSandbox,
+      ),
+    /not found/,
+  );
 });

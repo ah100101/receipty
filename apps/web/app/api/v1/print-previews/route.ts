@@ -1,5 +1,5 @@
 import { authorizeRequest, noStore, readPrintDocument, renderProblem } from "@/lib/print/http";
-import { encodePng, renderPrintDocument } from "@/lib/print/render";
+import { assertPrintableMediaOwnedBy, encodePng, renderPrintDocument } from "@/lib/print/render";
 
 /** Renders a document exactly as it would print and returns the image. Nothing is stored or printed. */
 export async function POST(request: Request) {
@@ -9,6 +9,7 @@ export async function POST(request: Request) {
   if (document instanceof Response) return document;
   let png: Buffer;
   try {
+    await assertPrintableMediaOwnedBy({ userId: authority.userId }, document);
     png = await encodePng(await renderPrintDocument(document));
   } catch (error) {
     return renderProblem(error);

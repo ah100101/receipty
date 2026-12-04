@@ -66,6 +66,18 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
             <Elements elements={element.children} strip={strip} />
           </div>
         );
+      case "image":
+        return (
+          <img
+            key={index}
+            className="paper-photo"
+            src={`/media/${element.mediaId}`}
+            width={480}
+            height={640}
+            loading="lazy"
+            alt={element.alt}
+          />
+        );
       case "photo":
         return element.clipMediaId ? (
           <MotionPhoto

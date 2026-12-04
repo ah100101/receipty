@@ -1,17 +1,19 @@
 import { defineTool, toolOutput, toolOutputPart } from "eve/tools";
 import { z } from "zod";
-import { printDocumentSchema } from "@receipty/shared/print-document";
+import { agentPrintDocumentSchema } from "@receipty/shared/print-document";
 import { actingMember, printServiceJson } from "../lib/receipty";
+import { prepareAgentSlipForUpload } from "../lib/slip-images";
 
 export default defineTool({
   description:
     "Checks that a slip can print, reports its length and shows you a picture of it exactly as it will print. Nothing is printed. Use it when the layout matters, then fix what looks wrong before printing.",
-  inputSchema: z.object({ document: printDocumentSchema }),
+  inputSchema: z.object({ document: agentPrintDocumentSchema }),
   label: { start: () => "Check a slip" },
   async execute({ document }, ctx) {
+    const prepared = await prepareAgentSlipForUpload(document, () => ctx.getSandbox(), ctx.abortSignal);
     const slip = await printServiceJson<{ widthDots: number; heightDots: number; pngBase64: string }>(
       "print-previews",
-      { ...actingMember(ctx.session), document },
+      { ...actingMember(ctx.session), document: prepared.document, uploads: prepared.uploads },
       ctx.abortSignal,
     );
     // The print head has 8 dots per millimeter.
