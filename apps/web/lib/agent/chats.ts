@@ -49,6 +49,7 @@ export async function saveChatTurn(turn: {
   ownershipPeriodId: string;
   eveSessionId: string;
   eveTurnId: string;
+  title?: string;
   personText: string;
   replyMarkdown: string;
   printJobIds: string[];
@@ -62,7 +63,7 @@ export async function saveChatTurn(turn: {
         userId: turn.userId,
         ownershipPeriodId: turn.ownershipPeriodId,
         eveSessionId: turn.eveSessionId,
-        title: titleOf(turn.personText),
+        title: titleOf(turn.title ?? turn.personText),
       })
       .onConflictDoUpdate({ target: agentChat.eveSessionId, set: { lastActiveAt: sql`now()` } })
       .returning({ id: agentChat.id, userId: agentChat.userId, ownershipPeriodId: agentChat.ownershipPeriodId });

@@ -3,7 +3,7 @@ import { defineDynamic, defineInstructions } from "eve/instructions";
 /**
  * The printer lends its name and voice to the agent, and the agent knows who it is talking with.
  * Current local time is passed per turn via clientContext (in channels/eve.ts) or the scheduled
- * run prompt (in schedules/slips.ts), keeping this system instruction stable for prompt caching.
+ * run prompt (in schedules/tasks.ts), keeping this system instruction stable for prompt caching.
  */
 export default defineDynamic((ctx) => {
   // Prefer `current` so printer renames, voice edits, and display name updates take effect mid-session.

@@ -5,6 +5,7 @@ import { saveChatTurn } from "@/lib/agent/chats";
 const chatTurnSchema = actingMemberSchema.extend({
   eveSessionId: z.string().min(1).max(200),
   eveTurnId: z.string().min(1).max(200),
+  title: z.string().min(1).max(200).optional(),
   personText: z.string().min(1),
   replyMarkdown: z.string(),
   printJobIds: z.array(z.uuid()),
