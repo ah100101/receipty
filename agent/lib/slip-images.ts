@@ -2,8 +2,8 @@ import { posix } from "node:path";
 import type { AgentPrintDocument, UploadedPrintDocument } from "@receipty/shared/print-document";
 
 // Kept in sync with apps/web/lib/media/media.ts so oversized files fail fast before HTTP upload.
-const maximumImageBytes = 2_000_000;
-const maximumTotalUploadBytes = 2_500_000;
+const maximumImageBytes = 3_000_000;
+const maximumTotalUploadBytes = 3_200_000;
 
 export type SandboxBinaryReader = {
   resolvePath(path: string): string;
@@ -65,7 +65,7 @@ export async function prepareAgentSlipForUpload(
       }
       totalBytes += bytes.byteLength;
       if (totalBytes > maximumTotalUploadBytes) {
-        throw new Error("The images on this slip exceed the total upload size limit (2.5 MB).");
+        throw new Error("The images on this slip exceed the total upload size limit (3.2 MB).");
       }
       uploadIndex = uploads.length;
       uploadIndexByPath.set(resolvedPath, uploadIndex);
@@ -75,7 +75,12 @@ export async function prepareAgentSlipForUpload(
   }
 
   return {
-    document: { version: document.version, theme: document.theme, elements },
+    document: {
+      version: document.version,
+      theme: document.theme,
+      ...(document.frame ? { frame: document.frame } : {}),
+      elements,
+    },
     uploads,
   };
 }

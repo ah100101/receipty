@@ -16,7 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { printerColors, printerIcons } from "@receipty/shared/printer-identity";
+import { defaultPrinterVoice, printerColors, printerIcons } from "@receipty/shared/printer-identity";
 import type { PrintDocument } from "@receipty/shared/print-document";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -304,8 +304,8 @@ export const printerOwnership = pgTable(
     // The enums type these columns in TypeScript only. The database stores any text, so reads check the value.
     icon: text("icon", { enum: printerIcons }).default("pip").notNull(),
     color: text("color", { enum: printerColors }).default("blue").notNull(),
-    // How the built-in agent speaks as this printer. Empty leaves its default voice.
-    voice: text("voice").default("").notNull(),
+    // How the built-in agent speaks as this printer. New printers start with defaultPrinterVoice.
+    voice: text("voice").default(defaultPrinterVoice).notNull(),
     // A daily range, in the printer's own time zone, during which slips wait. An end before the start is the next day.
     quietStart: time("quiet_start"),
     quietEnd: time("quiet_end"),

@@ -2,13 +2,13 @@ import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { resolvePreviewSlip } from "@/lib/agent/slip-uploads";
 import { memberPrinters } from "@/lib/household/membership";
-import { printDocumentLimits, uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
+import { uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
 import { noStore, renderProblem } from "@/lib/print/http";
 import { encodePng, paperWidthDots, renderPrintDocument } from "@/lib/print/render";
 
 const previewRequestSchema = actingMemberSchema.extend({
   document: uploadedPrintDocumentSchema,
-  uploads: z.array(z.string().min(1)).max(printDocumentLimits.maximumImagesPerDocument).default([]),
+  uploads: z.array(z.string().min(1)).default([]),
 });
 
 /** Lays a document out as it would print, and returns its size and a picture of it. Nothing is stored or printed. */

@@ -7,7 +7,7 @@ import { PrintDocumentRenderError } from "./render";
 export const noStore = { "Cache-Control": "no-store" };
 
 // A text-only document at every limit is well under this.
-const maximumRequestCharacters = 64 * 1024;
+const maximumRequestCharacters = 128 * 1024;
 
 type ProblemExtras = {
   detail?: string;

@@ -1,0 +1,1 @@
+ALTER TABLE "printer_ownership" ALTER COLUMN "voice" SET DEFAULT 'Thoughtful, nice, but very sarcastic.';

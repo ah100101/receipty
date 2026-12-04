@@ -10,7 +10,7 @@ import {
 } from "@/lib/agent/slip-uploads";
 import { database } from "@/lib/database";
 import { deleteMediaFiles, normalizeAgentImage, saveAgentImage } from "@/lib/media/media";
-import { printDocumentLimits, uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
+import { uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
 import { noStore, problem, renderProblem } from "@/lib/print/http";
 import { isCallerAuthorized } from "@/lib/print/jobs";
 import { serializeJobView } from "@/lib/print/mcp";
@@ -19,7 +19,7 @@ import { findMemberPrintJobByKey, submitPrintJobAsMember, type SubmitPrintJobRes
 
 const printRequestSchema = actingMemberSchema.extend({
   document: uploadedPrintDocumentSchema,
-  uploads: z.array(z.string().min(1)).max(printDocumentLimits.maximumImagesPerDocument).default([]),
+  uploads: z.array(z.string().min(1)).default([]),
   idempotencyKey: z.string().regex(/^[\x21-\x7e]{1,255}$/),
 });
 

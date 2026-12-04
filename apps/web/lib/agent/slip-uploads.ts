@@ -56,7 +56,12 @@ export function resolveUploadedDocument(document: UploadedPrintDocument, resolve
     const mediaId = element.mediaId ?? resolvedIds[element.uploadIndex!];
     return { type: "image", mediaId, alt: element.alt };
   });
-  return { version: document.version, theme: document.theme, elements };
+  return {
+    version: document.version,
+    theme: document.theme,
+    ...(document.frame ? { frame: document.frame } : {}),
+    elements,
+  };
 }
 
 /**
@@ -90,6 +95,7 @@ export function sameUploadedSlipStructure(existing: PrintDocument, incoming: Upl
   if (
     existing.version !== incoming.version ||
     existing.theme !== incoming.theme ||
+    (existing.frame ?? "none") !== (incoming.frame ?? "none") ||
     existing.elements.length !== incoming.elements.length
   )
     return false;

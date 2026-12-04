@@ -6,14 +6,16 @@ import satori from "satori";
 import sharp from "sharp";
 import { serviceOrigin } from "@/lib/environment";
 import { maximumImageInputPixels, ownsAllPrintableMedia, readMediaBytes } from "@/lib/media/media";
-import { printerIconPaths } from "@receipty/shared/printer-identity";
 import {
   printedTextsOf,
+  slipIconPaths,
   stampedDate,
   type ImageElement,
   type PhotoElement,
   type PrintDocument,
   type PrintElement,
+  type SlipFrame,
+  type SlipIcon,
 } from "@receipty/shared/print-document";
 
 // Turns a print document into the exact dots a 576-dot thermal head prints. Layout runs in
@@ -21,19 +23,17 @@ import {
 
 export const paperWidthDots = 576;
 const dotsPerMillimeter = 8;
-export const maximumSlipHeightDots = 4000;
+export const maximumSlipHeightDots = 6000;
 
-const sidePaddingDots = 16;
-const contentWidthDots = paperWidthDots - 2 * sidePaddingDots;
+const defaultSidePaddingDots = 16;
+const framedSidePaddingDots = 28;
 const gapBetweenElementsDots = 14;
 const ruleThicknessDots = 3;
 // Grey edge pixels darker than this print as black. A higher value thickens thin strokes.
 const blackBelowLuminance = 160;
 
-// A photo spans the slip's content width and is at most this tall.
+// A camera/booth photo spans the slip's content width and is at most this tall.
 const maximumPhotoHeightDots = 720;
-// An agent-drawn image or diagram can be slightly taller (100 mm) so multi-step illustrations stay legible.
-const maximumImageHeightDots = 800;
 
 const targetQrWidthDots = 240;
 const minimumQrModuleDots = 4;
@@ -104,7 +104,12 @@ function box(style: CSSProperties, children?: ReactNode): ReactElement {
 
 const wrappedText: CSSProperties = { whiteSpace: "pre-wrap", wordBreak: "break-word" };
 
-function qrCode(href: string): { image: ReactElement; widthDots: number } {
+function svgImage(svg: string, width: number, height: number): ReactElement {
+  const source = "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
+  return { type: "img", key: null, props: { src: source, width, height } };
+}
+
+function qrCode(href: string, contentWidthDots: number): { image: ReactElement; widthDots: number } {
   const { modules } = QRCode.create(href, { errorCorrectionLevel: "M" });
   const moduleDots = Math.max(minimumQrModuleDots, Math.floor(targetQrWidthDots / modules.size));
   const widthDots = modules.size * moduleDots;
@@ -120,17 +125,18 @@ function qrCode(href: string): { image: ReactElement; widthDots: number } {
     }
   }
   const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${widthDots}" height="${widthDots}" shape-rendering="crispEdges">${darkModules}</svg>`;
-  const source = "data:image/svg+xml;base64," + Buffer.from(drawing).toString("base64");
-  return { image: { type: "img", key: null, props: { src: source, width: widthDots, height: widthDots } }, widthDots };
+  return { image: svgImage(drawing, widthDots, widthDots), widthDots };
 }
 
 const bodyFontSizeDots = 26;
 const bodyLineHeight = 1.35;
 const smallFontSizeDots = 21;
+const headingFontSizeDots = { small: 28, medium: 36, large: 48 } as const;
 const emphasisFontSizeDots = { medium: 52, large: 78, huge: 104 } as const;
 // A monospace character is 0.6 of the font size wide.
 const bodyCharacterWidthDots = bodyFontSizeDots * 0.6;
-const iconSizeDots = 96;
+const iconSizesDots = { small: 48, medium: 96, large: 136 } as const;
+const spacerSizesDots = { small: 12, medium: 28, large: 52 } as const;
 
 type Alignment = "left" | "center" | undefined;
 
@@ -144,10 +150,10 @@ function textBox(style: CSSProperties, alignment: Alignment, text: string): Reac
   return box({ ...wrappedText, ...style, textAlign: alignment === "center" ? "center" : "left" }, text);
 }
 
-function pixelIcon(icon: keyof typeof printerIconPaths): ReactElement {
-  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="${iconSizeDots}" height="${iconSizeDots}" shape-rendering="crispEdges"><path d="${printerIconPaths[icon]}" fill="black" fill-rule="evenodd"/></svg>`;
-  const source = "data:image/svg+xml;base64," + Buffer.from(drawing).toString("base64");
-  return { type: "img", key: null, props: { src: source, width: iconSizeDots, height: iconSizeDots } };
+function pixelIcon(icon: SlipIcon, size: "small" | "medium" | "large" = "medium"): ReactElement {
+  const dots = iconSizesDots[size];
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="${dots}" height="${dots}" shape-rendering="crispEdges"><path d="${slipIconPaths[icon]}" fill="black" fill-rule="evenodd"/></svg>`;
+  return svgImage(drawing, dots, dots);
 }
 
 function listBox(element: Extract<PrintElement, { type: "list" }>): ReactElement {
@@ -168,18 +174,43 @@ function listBox(element: Extract<PrintElement, { type: "list" }>): ReactElement
 }
 
 function tableBox(element: Extract<PrintElement, { type: "table" }>): ReactElement {
-  return box(
-    { display: "flex", flexDirection: "column", gap: 6 },
-    element.rows.map((row) =>
-      box({ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }, [
+  const style = element.style ?? "plain";
+  const rows = element.rows.map((row, index) => {
+    const isLast = index === element.rows.length - 1;
+    const rowStyle: CSSProperties = {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: style === "dotted" ? "flex-end" : "flex-start",
+      gap: style === "dotted" ? 10 : 16,
+      ...(style === "ruled" || style === "boxed"
+        ? {
+            padding: style === "boxed" ? "8px 12px" : "4px 0 8px",
+            ...(!isLast ? { borderBottom: "2px solid black" } : {}),
+          }
+        : {}),
+    };
+    if (style === "dotted") {
+      return box(rowStyle, [
         box({ ...wrappedText, flexShrink: 1 }, row.label),
-        box({ ...wrappedText, flexShrink: 1, fontWeight: 600, textAlign: "right" }, row.value),
-      ]),
-    ),
-  );
+        box({ flexGrow: 1, minWidth: 16, borderBottom: "3px dotted black", marginBottom: 7 }),
+        box({ ...wrappedText, flexShrink: 0, fontWeight: 600, textAlign: "right" }, row.value),
+      ]);
+    }
+    return box(rowStyle, [
+      box({ ...wrappedText, flexShrink: 1 }, row.label),
+      box({ ...wrappedText, flexShrink: 1, fontWeight: 600, textAlign: "right" }, row.value),
+    ]);
+  });
+  if (style === "boxed") {
+    return box({ display: "flex", flexDirection: "column", border: `${ruleThicknessDots}px solid black` }, rows);
+  }
+  return box({ display: "flex", flexDirection: "column", gap: style === "ruled" ? 4 : 6 }, rows);
 }
 
-function dividerBox(style: "dashed" | "solid" | "double" | undefined): ReactElement {
+function dividerBox(
+  style: Extract<PrintElement, { type: "divider" }>["style"],
+  contentWidthDots: number,
+): ReactElement {
   if (style === "double")
     return box({
       flexGrow: 1,
@@ -187,56 +218,281 @@ function dividerBox(style: "dashed" | "solid" | "double" | undefined): ReactElem
       borderTop: `${ruleThicknessDots}px solid black`,
       borderBottom: `${ruleThicknessDots}px solid black`,
     });
+  if (style === "thick") {
+    return box({ flexGrow: 1, height: 8, backgroundColor: "black" });
+  }
+  if (style === "dotted") {
+    const step = 12;
+    const count = Math.floor(contentWidthDots / step);
+    let dots = "";
+    for (let i = 0; i < count; i++) {
+      dots += `<rect x="${i * step + 2}" y="0" width="4" height="4" fill="black"/>`;
+    }
+    return svgImage(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${contentWidthDots}" height="4" shape-rendering="crispEdges">${dots}</svg>`,
+      contentWidthDots,
+      4,
+    );
+  }
+  if (style === "stars") {
+    return box({ display: "flex", alignItems: "center", gap: 14 }, [
+      box({ flexGrow: 1, borderTop: "2px solid black" }),
+      box({ fontSize: smallFontSizeDots, fontWeight: 600, letterSpacing: 6 }, "* * *"),
+      box({ flexGrow: 1, borderTop: "2px solid black" }),
+    ]);
+  }
+  if (style === "wave") {
+    const period = 24;
+    const height = 12;
+    let points = "";
+    for (let x = 0; x <= contentWidthDots + period; x += period / 2) {
+      const y = (x / (period / 2)) % 2 === 0 ? 2 : height - 2;
+      points += `${x},${y} `;
+    }
+    return svgImage(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${contentWidthDots}" height="${height}"><polyline points="${points.trim()}" fill="none" stroke="black" stroke-width="3" stroke-linejoin="miter"/></svg>`,
+      contentWidthDots,
+      height,
+    );
+  }
+  if (style === "checker") {
+    const cell = 8;
+    const cols = Math.floor(contentWidthDots / cell);
+    let rects = "";
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < cols; col++) {
+        if ((row + col) % 2 === 0) {
+          rects += `<rect x="${col * cell}" y="${row * cell}" width="${cell}" height="${cell}" fill="black"/>`;
+        }
+      }
+    }
+    return svgImage(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${contentWidthDots}" height="${cell * 2}" shape-rendering="crispEdges">${rects}</svg>`,
+      contentWidthDots,
+      cell * 2,
+    );
+  }
   return box({ flexGrow: 1, borderTop: `${ruleThicknessDots}px ${style === "solid" ? "solid" : "dashed"} black` });
+}
+
+function starSvg(kind: "full" | "half" | "empty", size: number): ReactElement {
+  const starPoints = "12,1 15.2,8.2 23,9 17.2,14.3 18.8,22 12,18.1 5.2,22 6.8,14.3 1,9 8.8,8.2";
+  const body =
+    kind === "full"
+      ? `<polygon points="${starPoints}" fill="black" stroke="black" stroke-width="1.8" stroke-linejoin="miter"/>`
+      : kind === "half"
+        ? `<defs><clipPath id="h"><rect x="0" y="0" width="12" height="24"/></clipPath></defs><polygon points="${starPoints}" fill="black" clip-path="url(#h)"/><polygon points="${starPoints}" fill="none" stroke="black" stroke-width="2" stroke-linejoin="miter"/>`
+        : `<polygon points="${starPoints}" fill="none" stroke="black" stroke-width="2" stroke-linejoin="miter"/>`;
+  return svgImage(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}">${body}</svg>`, size, size);
+}
+
+function meterBox(element: Extract<PrintElement, { type: "meter" }>): ReactElement {
+  const clamped = Math.max(0, Math.min(element.max, element.value));
+  const ratio = element.max > 0 ? clamped / element.max : 0;
+  const style = element.style ?? "bar";
+  const header =
+    element.label || element.valueLabel
+      ? box({ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }, [
+          box({ ...wrappedText, fontSize: smallFontSizeDots, fontWeight: 600, flexShrink: 1 }, element.label ?? ""),
+          box({ ...wrappedText, fontSize: smallFontSizeDots, fontWeight: 600, textAlign: "right" }, element.valueLabel ?? ""),
+        ])
+      : null;
+
+  let graphic: ReactElement;
+  if (style === "stars") {
+    const count = Number.isInteger(element.max) && element.max >= 1 && element.max <= 10 ? element.max : 5;
+    const filled = ratio * count;
+    const starSize = count > 6 ? 28 : 34;
+    graphic = box(
+      { display: "flex", alignItems: "center", gap: 6 },
+      Array.from({ length: count }, (_, i) => {
+        const diff = filled - i;
+        const kind = diff >= 0.75 ? "full" : diff >= 0.25 ? "half" : "empty";
+        return starSvg(kind, starSize);
+      }),
+    );
+  } else if (style === "blocks") {
+    const count = Number.isInteger(element.max) && element.max >= 2 && element.max <= 12 ? element.max : 10;
+    const filledCount = Math.round(ratio * count);
+    graphic = box(
+      { display: "flex", alignItems: "center", gap: 6 },
+      Array.from({ length: count }, (_, i) =>
+        box({
+          flexGrow: 1,
+          height: 22,
+          border: `${ruleThicknessDots}px solid black`,
+          backgroundColor: i < filledCount ? "black" : "white",
+        }),
+      ),
+    );
+  } else {
+    const fillPercent = Math.round(ratio * 100);
+    graphic = box(
+      {
+        display: "flex",
+        width: "100%",
+        height: 24,
+        border: `${ruleThicknessDots}px solid black`,
+        padding: 3,
+      },
+      fillPercent > 0 ? box({ width: `${fillPercent}%`, height: "100%", backgroundColor: "black" }) : undefined,
+    );
+  }
+
+  return box({ display: "flex", flexDirection: "column", gap: 6 }, header ? [header, graphic] : [graphic]);
+}
+
+function wrapContainerStyle(
+  style: "plain" | "boxed" | "dashed" | "double" | "ruled" | undefined,
+  inner: ReactElement,
+): ReactElement {
+  if (!style || style === "plain") return inner;
+  if (style === "double") {
+    return box(
+      { display: "flex", flexDirection: "column", border: `${ruleThicknessDots}px solid black`, padding: 4 },
+      box({ display: "flex", flexDirection: "column", border: "2px solid black", padding: "10px 12px" }, inner),
+    );
+  }
+  if (style === "ruled") {
+    return box({ display: "flex", flexDirection: "column", borderLeft: `${2 * ruleThicknessDots}px solid black`, paddingLeft: 16 }, inner);
+  }
+  return box(
+    {
+      display: "flex",
+      flexDirection: "column",
+      border: `${ruleThicknessDots}px ${style === "dashed" ? "dashed" : "solid"} black`,
+      padding: "12px 14px",
+    },
+    inner,
+  );
 }
 
 /** `slipId` names the print job, whose page at /s/{slipId} a hidden message's code opens. */
 type DrawnElement = Exclude<PrintElement, PhotoElement | ImageElement>;
 
-function elementBox(element: DrawnElement, slipId: string): ReactElement {
+function elementBox(element: DrawnElement, slipId: string, contentWidthDots: number): ReactElement {
   switch (element.type) {
     case "heading": {
-      const heading: CSSProperties = { fontSize: 36, fontWeight: 600, lineHeight: 1.25 };
+      const fontSize = headingFontSizeDots[element.size ?? "medium"];
+      const heading: CSSProperties = { fontSize, fontWeight: 600, lineHeight: 1.2 };
       if (element.style === "boxed")
         return textBox({ ...heading, border: `${ruleThicknessDots}px solid black`, padding: "8px 14px" }, element.align, element.text);
       if (element.style === "inverted")
         return textBox({ ...heading, backgroundColor: "black", color: "white", padding: "8px 14px" }, element.align, element.text);
+      if (element.style === "banner")
+        return box(
+          {
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            borderTop: `${ruleThicknessDots}px solid black`,
+            borderBottom: `${ruleThicknessDots}px solid black`,
+            padding: "8px 0",
+          },
+          [
+            box({ borderTop: "2px solid black" }),
+            textBox(heading, element.align ?? "center", element.text),
+            box({ borderBottom: "2px solid black" }),
+          ],
+        );
+      if (element.style === "underlined")
+        return textBox(
+          { ...heading, borderBottom: `${2 * ruleThicknessDots}px solid black`, paddingBottom: 6 },
+          element.align,
+          element.text,
+        );
+      if (element.style === "ribbon")
+        return box(
+          { display: "flex", flexDirection: "column", backgroundColor: "black", padding: 5 },
+          textBox(
+            { ...heading, color: "white", border: "2px solid white", padding: "6px 12px" },
+            element.align ?? "center",
+            element.text,
+          ),
+        );
       return textBox(heading, element.align, element.text);
     }
     case "text":
       if (element.style === "boxed")
         return textBox({ border: `${ruleThicknessDots}px solid black`, padding: "10px 14px" }, element.align, element.text);
+      if (element.style === "dashed")
+        return textBox({ border: `${ruleThicknessDots}px dashed black`, padding: "10px 14px" }, element.align, element.text);
+      if (element.style === "double")
+        return box(
+          { display: "flex", flexDirection: "column", border: `${ruleThicknessDots}px solid black`, padding: 4 },
+          textBox({ border: "2px solid black", padding: "8px 12px" }, element.align, element.text),
+        );
+      if (element.style === "inverted")
+        return textBox({ backgroundColor: "black", color: "white", padding: "10px 14px" }, element.align, element.text);
+      if (element.style === "quote")
+        return box(
+          { display: "flex", gap: 12, padding: "4px 6px" },
+          [
+            box({
+              width: 9,
+              flexShrink: 0,
+              borderLeft: "4px solid black",
+              borderRight: "2px solid black",
+            }),
+            textBox({ flexGrow: 1, lineHeight: 1.45 }, element.align, element.text),
+          ],
+        );
       if (element.style === "ruled")
         return textBox({ borderLeft: `${2 * ruleThicknessDots}px solid black`, paddingLeft: 16 }, element.align, element.text);
       return textBox({}, element.align, element.text);
     case "caption":
       return textBox({ fontSize: smallFontSizeDots }, element.align, element.text);
-    case "tag":
-      return aligned(
-        element.align,
-        box({ ...wrappedText, fontSize: smallFontSizeDots, padding: "2px 10px", border: `${ruleThicknessDots}px solid black` }, element.text),
-      );
-    case "emphasis":
-      return textBox({ fontSize: emphasisFontSizeDots[element.size], fontWeight: 600, lineHeight: 1.1 }, element.align, element.text);
+    case "tag": {
+      const tagStyle: CSSProperties =
+        element.style === "solid"
+          ? { ...wrappedText, fontSize: smallFontSizeDots, fontWeight: 600, padding: "3px 12px", backgroundColor: "black", color: "white" }
+          : {
+              ...wrappedText,
+              fontSize: smallFontSizeDots,
+              padding: "2px 10px",
+              border: `${ruleThicknessDots}px ${element.style === "dashed" ? "dashed" : "solid"} black`,
+            };
+      return aligned(element.align, box(tagStyle, element.text));
+    }
+    case "emphasis": {
+      const base: CSSProperties = { fontSize: emphasisFontSizeDots[element.size], fontWeight: 600, lineHeight: 1.1 };
+      if (element.style === "boxed")
+        return textBox({ ...base, border: "4px solid black", padding: "8px 14px" }, element.align, element.text);
+      if (element.style === "inverted")
+        return textBox({ ...base, backgroundColor: "black", color: "white", padding: "8px 14px" }, element.align, element.text);
+      return textBox(base, element.align, element.text);
+    }
     case "list":
       return listBox(element);
     case "table":
       return tableBox(element);
-    case "date":
+    case "date": {
+      const formatted = stampedDate(element.date);
+      if (element.style === "plain") {
+        return aligned(element.align, box({ fontWeight: 600, letterSpacing: 3 }, formatted));
+      }
+      if (element.style === "inverted") {
+        return aligned(
+          element.align,
+          box({ fontWeight: 600, letterSpacing: 3, padding: "4px 14px", backgroundColor: "black", color: "white" }, formatted),
+        );
+      }
       return aligned(
         element.align,
-        box(
-          { fontWeight: 600, letterSpacing: 3, padding: "4px 14px", border: `${ruleThicknessDots}px solid black` },
-          stampedDate(element.date),
-        ),
+        box({ fontWeight: 600, letterSpacing: 3, padding: "4px 14px", border: `${ruleThicknessDots}px solid black` }, formatted),
       );
+    }
     case "icon":
-      return aligned(element.align, pixelIcon(element.icon));
+      return aligned(element.align, pixelIcon(element.icon, element.size));
+    case "meter":
+      return meterBox(element);
+    case "spacer":
+      return box({ height: spacerSizesDots[element.size ?? "medium"] });
     case "divider":
-      return dividerBox(element.style);
+      return dividerBox(element.style, contentWidthDots);
     case "qr":
     case "hidden": {
-      const code = qrCode(element.type === "qr" ? element.href : slipPageUrl(slipId));
+      const code = qrCode(element.type === "qr" ? element.href : slipPageUrl(slipId), contentWidthDots);
       const centered = element.align === "center";
       const label = box({ ...wrappedText, fontSize: smallFontSizeDots, flexShrink: 1, textAlign: centered ? "center" : "left" }, element.label);
       // A centred code, or one too wide to leave room beside it, has its label underneath.
@@ -245,14 +501,22 @@ function elementBox(element: DrawnElement, slipId: string): ReactElement {
         : box({ display: "flex", alignItems: "center", gap: 16 }, [code.image, label]);
     }
     case "row":
-      return box(
-        { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 },
-        element.children.map((child) => box({ display: "flex", flexDirection: "column", flexShrink: 1 }, elementBox(child, slipId))),
+      return wrapContainerStyle(
+        element.style,
+        box(
+          { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 },
+          element.children.map((child) =>
+            box({ display: "flex", flexDirection: "column", flexShrink: 1 }, elementBox(child, slipId, contentWidthDots)),
+          ),
+        ),
       );
     case "stack":
-      return box(
-        { display: "flex", flexDirection: "column", gap: 4 },
-        element.children.map((child) => elementBox(child, slipId)),
+      return wrapContainerStyle(
+        element.style,
+        box(
+          { display: "flex", flexDirection: "column", gap: element.style && element.style !== "plain" ? 8 : 4 },
+          element.children.map((child) => elementBox(child, slipId, contentWidthDots)),
+        ),
       );
   }
 }
@@ -278,7 +542,7 @@ const printableAsciiPattern = /^[\x20-\x7e\r\n\t]*$/;
 /** The characters of the text that the slip font lacks, such as an emoji. Empty when every one prints. */
 async function unprintableCharacters(text: string): Promise<string[]> {
   if (printableAsciiPattern.test(text)) return [];
-  const { unprintableText } = await layOut(box({ ...wrappedText, width: contentWidthDots }, text));
+  const { unprintableText } = await layOut(box({ ...wrappedText, width: paperWidthDots - 2 * defaultSidePaddingDots }, text));
   return [...new Set(unprintableText)];
 }
 
@@ -299,7 +563,8 @@ export async function slipFontPrints(text: string): Promise<boolean> {
 }
 
 /** Lays out text, codes and rules with satori and turns them into black and white dots. */
-async function drawnRaster(elements: DrawnElement[], slipId: string): Promise<SlipRaster> {
+async function drawnRaster(elements: DrawnElement[], slipId: string, sidePaddingDots: number): Promise<SlipRaster> {
+  const contentWidthDots = paperWidthDots - 2 * sidePaddingDots;
   const slip = box(
     {
       display: "flex",
@@ -309,25 +574,17 @@ async function drawnRaster(elements: DrawnElement[], slipId: string): Promise<Sl
       fontFamily: "IBM Plex Mono",
       fontSize: bodyFontSizeDots,
       lineHeight: bodyLineHeight,
+      padding: `0 ${sidePaddingDots}px`,
+      flexDirection: "column",
+      gap: gapBetweenElementsDots,
     },
-    box(
-      {
-        display: "flex",
-        flexDirection: "column",
-        gap: gapBetweenElementsDots,
-        width: contentWidthDots,
-        marginLeft: sidePaddingDots,
-      },
-      elements.map((element) => elementBox(element, slipId)),
-    ),
+    elements.map((element) => elementBox(element, slipId, contentWidthDots)),
   );
   const { drawing, unprintableText } = await layOut(slip);
   if (unprintableText.length) throw new UnprintableCharactersError([...new Set(unprintableText)]);
-  const heightDots = Number(/<svg\b[^>]*\bheight="(\d+)"/.exec(drawing)?.[1]);
-  if (!Number.isInteger(heightDots)) throw new Error("The slip drawing has no height");
-  if (heightDots > maximumSlipHeightDots) throw slipTooLong(heightDots);
+  const heightMatch = /\bheight="(\d+(?:\.\d+)?)"/.exec(drawing);
+  if (heightMatch && Number(heightMatch[1]) > maximumSlipHeightDots) throw slipTooLong(Math.ceil(Number(heightMatch[1])));
   const { data, info } = await sharp(Buffer.from(drawing))
-    .flatten({ background: "white" })
     .greyscale()
     .threshold(blackBelowLuminance)
     .raw()
@@ -373,7 +630,7 @@ function thresholdGreyscale(data: Buffer, width: number, height: number): SlipRa
  * A photo across the slip in black and white dots. Floyd–Steinberg error diffusion keeps its
  * greys as patterns of dots, which a threshold would turn into flat black and white.
  */
-async function photoRaster(photo: PhotoElement): Promise<SlipRaster> {
+async function photoRaster(photo: PhotoElement, contentWidthDots: number): Promise<SlipRaster> {
   const { data, info } = await sharp(await readMediaBytes(photo.mediaId))
     .rotate()
     .resize({ width: contentWidthDots, height: maximumPhotoHeightDots, fit: "inside" })
@@ -385,12 +642,13 @@ async function photoRaster(photo: PhotoElement): Promise<SlipRaster> {
 }
 
 /**
- * An arbitrary image across the slip in black and white dots. Automatically uses crisp 1-bit
- * thresholding for line art/diagrams (sparse mid-tones) and Floyd–Steinberg dithering for shaded
- * artwork or photos.
+ * An arbitrary image across the slip in black and white dots. Scales to full content width without
+ * an artificial per-image height ceiling (overall slip height governs length), automatically using
+ * crisp 1-bit thresholding for line art/diagrams and Floyd–Steinberg dithering for shaded artwork.
  */
 async function imageRaster(
   image: ImageElement,
+  contentWidthDots: number,
   readImageBytes: (mediaId: string) => Promise<Buffer> = readMediaBytes,
 ): Promise<SlipRaster> {
   let bytes: Buffer;
@@ -410,7 +668,7 @@ async function imageRaster(
     const rendered = await sharp(bytes, { limitInputPixels: maximumImageInputPixels })
       .rotate()
       .flatten({ background: "#ffffff" })
-      .resize({ width: contentWidthDots, height: maximumImageHeightDots, fit: "inside" })
+      .resize({ width: contentWidthDots, height: maximumSlipHeightDots, fit: "inside" })
       .greyscale()
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -430,6 +688,71 @@ async function imageRaster(
   }
   const normalized = await sharp(raw, { raw: { width, height, channels: 1 } }).normalise().raw().toBuffer();
   return ditherGreyscale(normalized, width, height);
+}
+
+/** Draws an outer frame directly onto the 1-bit raster so text and image slips frame seamlessly. */
+function drawFrame(dots: Buffer, heightDots: number, frame: SlipFrame) {
+  const fillRect = (x0: number, y0: number, x1: number, y1: number, value = 0) => {
+    const left = Math.max(0, Math.min(paperWidthDots - 1, x0));
+    const right = Math.max(0, Math.min(paperWidthDots - 1, x1));
+    const top = Math.max(0, Math.min(heightDots - 1, y0));
+    const bottom = Math.max(0, Math.min(heightDots - 1, y1));
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) dots[y * paperWidthDots + x] = value;
+    }
+  };
+  const strokeRect = (inset: number, thickness: number) => {
+    const r = paperWidthDots - 1 - inset;
+    const b = heightDots - 1 - inset;
+    fillRect(inset, inset, r, inset + thickness - 1);
+    fillRect(inset, b - thickness + 1, r, b);
+    fillRect(inset, inset, inset + thickness - 1, b);
+    fillRect(r - thickness + 1, inset, r, b);
+  };
+
+  if (frame === "solid") {
+    strokeRect(6, 3);
+  } else if (frame === "double") {
+    strokeRect(6, 3);
+    strokeRect(13, 2);
+  } else if (frame === "ticket") {
+    const inset = 6;
+    const notch = 16;
+    const r = paperWidthDots - 1 - inset;
+    const b = heightDots - 1 - inset;
+    // Outer frame with stepped notched corners.
+    fillRect(inset + notch, inset, r - notch, inset + 2);
+    fillRect(inset + notch, b - 2, r - notch, b);
+    fillRect(inset, inset + notch, inset + 2, b - notch);
+    fillRect(r - 2, inset + notch, r, b - notch);
+    // Corner notch step lines.
+    fillRect(inset, inset + notch, inset + notch, inset + notch + 2);
+    fillRect(inset + notch, inset, inset + notch + 2, inset + notch);
+    fillRect(r - notch, inset + notch, r, inset + notch + 2);
+    fillRect(r - notch - 2, inset, r - notch, inset + notch);
+    fillRect(inset, b - notch - 2, inset + notch, b - notch);
+    fillRect(inset + notch, b - notch, inset + notch + 2, b);
+    fillRect(r - notch, b - notch - 2, r, b - notch);
+    fillRect(r - notch - 2, b - notch, r - notch, b);
+  } else if (frame === "corner-marks") {
+    const inset = 6;
+    const arm = 28;
+    const t = 3;
+    const r = paperWidthDots - 1 - inset;
+    const b = heightDots - 1 - inset;
+    // Top-left
+    fillRect(inset, inset, inset + arm, inset + t - 1);
+    fillRect(inset, inset, inset + t - 1, inset + arm);
+    // Top-right
+    fillRect(r - arm, inset, r, inset + t - 1);
+    fillRect(r - t + 1, inset, r, inset + arm);
+    // Bottom-left
+    fillRect(inset, b - t + 1, inset + arm, b);
+    fillRect(inset, b - arm, inset + t - 1, b);
+    // Bottom-right
+    fillRect(r - arm, b - t + 1, r, b);
+    fillRect(r - t + 1, b - arm, r, b);
+  }
 }
 
 /** Verifies that every `image` element on a slip belongs to the caller and has not expired. */
@@ -454,12 +777,13 @@ const slipPageUrl = (slipId: string) => `${serviceOrigin()}/s/${slipId}`;
 /** Request-scoped cache so multi-copy renders fetch and dither each photo once. */
 export type PhotoRasterCache = Map<string, Promise<SlipRaster>>;
 
-function cachedPhotoRaster(photo: PhotoElement, cache?: PhotoRasterCache): Promise<SlipRaster> {
-  if (!cache) return photoRaster(photo);
-  let pending = cache.get(photo.mediaId);
+function cachedPhotoRaster(photo: PhotoElement, contentWidthDots: number, cache?: PhotoRasterCache): Promise<SlipRaster> {
+  if (!cache) return photoRaster(photo, contentWidthDots);
+  const key = `${photo.mediaId}:${contentWidthDots}`;
+  let pending = cache.get(key);
   if (!pending) {
-    pending = photoRaster(photo);
-    cache.set(photo.mediaId, pending);
+    pending = photoRaster(photo, contentWidthDots);
+    cache.set(key, pending);
   }
   return pending;
 }
@@ -474,6 +798,11 @@ export async function renderPrintDocument(
   photoRasterCache?: PhotoRasterCache,
   readImageBytes?: (mediaId: string) => Promise<Buffer>,
 ): Promise<SlipRaster> {
+  const frame: SlipFrame = document.frame ?? "none";
+  const framed = frame !== "none";
+  const sidePaddingDots = framed ? framedSidePaddingDots : defaultSidePaddingDots;
+  const contentWidthDots = paperWidthDots - 2 * sidePaddingDots;
+
   // Photos and images are rasterized on their own, so their dots line up with the print head.
   // The text/layout elements between them are drawn together.
   const runs: (DrawnElement[] | PhotoElement | ImageElement)[] = [];
@@ -492,17 +821,17 @@ export async function renderPrintDocument(
   try {
     parts = await Promise.all(
       runs.map((run) => {
-        if (Array.isArray(run)) return drawnRaster(run, slipId);
-        if (run.type === "image") return imageRaster(run, readImageBytes);
-        return cachedPhotoRaster(run, photoRasterCache);
+        if (Array.isArray(run)) return drawnRaster(run, slipId, sidePaddingDots);
+        if (run.type === "image") return imageRaster(run, contentWidthDots, readImageBytes);
+        return cachedPhotoRaster(run, contentWidthDots, photoRasterCache);
       }),
     );
   } catch (error) {
     if (error instanceof UnprintableCharactersError) throw unprintableIn(document, error.characters);
     throw error;
   }
-  const topDots = 16;
-  const bottomDots = 8;
+  const topDots = framed ? 30 : 16;
+  const bottomDots = framed ? 26 : 8;
   const heightDots =
     topDots + bottomDots + parts.reduce((total, part) => total + part.heightDots, 0) + gapBetweenElementsDots * (parts.length - 1);
   if (heightDots > maximumSlipHeightDots) throw slipTooLong(heightDots);
@@ -512,6 +841,7 @@ export async function renderPrintDocument(
     part.dots.copy(dots, top * paperWidthDots);
     top += part.heightDots + gapBetweenElementsDots;
   }
+  if (framed) drawFrame(dots, heightDots, frame);
   return { widthDots: paperWidthDots, heightDots, dots };
 }
 

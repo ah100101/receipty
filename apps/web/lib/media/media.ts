@@ -21,8 +21,8 @@ export const agentImageLifetimeDays = 90;
 /** Photos arrive already shrunk by the browser, well under the 1 MB limit of a server action. */
 export const maximumUploadBytes = 900_000;
 /** Maximum raw bytes of one image attached to an agent slip, and total across all images on one slip. */
-export const maximumAgentImageBytes = 2_000_000;
-export const maximumAgentUploadTotalBytes = 2_500_000;
+export const maximumAgentImageBytes = 3_000_000;
+export const maximumAgentUploadTotalBytes = 3_200_000;
 /** Pixel count cap on untrusted raster images (4096×4096) to prevent decompression bombs. */
 export const maximumImageInputPixels = 16_777_216;
 const maximumPhotoSide = 1280;

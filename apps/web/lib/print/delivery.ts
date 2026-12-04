@@ -90,6 +90,8 @@ function slipTitle(document: PrintDocument): string {
   for (const element of elements) if (element.type === "heading") return firstLine(element.text);
   for (const element of elements)
     if (element.type === "text" || element.type === "caption" || element.type === "tag") return firstLine(element.text);
+  const firstMeter = elements.find((element) => element.type === "meter" && element.label);
+  if (firstMeter && firstMeter.type === "meter" && firstMeter.label) return firstLine(firstMeter.label);
   const firstImage = elements.find((element) => element.type === "image");
   if (firstImage) return firstLine(firstImage.alt);
   return elements.some((element) => element.type === "photo") ? "Photo" : "Slip";

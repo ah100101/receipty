@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { finishWelcomeAction, savePrinterIdentityAction } from "@/lib/household/actions";
 import {
+  defaultPrinterVoice,
   maximumPrinterNameCharacters,
   maximumVoiceCharacters,
   printerColors,
@@ -176,7 +177,7 @@ export function PrinterIdentityForm({
               name="persona"
               autoComplete="off"
               maxLength={maximumVoiceCharacters}
-              placeholder="Thoughtful, with a soft spot for recipes…"
+              placeholder={defaultPrinterVoice}
               value={voice}
               onChange={(event) => setVoice(event.target.value)}
             />

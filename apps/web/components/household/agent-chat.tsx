@@ -212,7 +212,30 @@ function Thread({
   }
   const reportFailure = (error: unknown) => setFailure(error instanceof Error ? error.message : "Something went wrong. Try again.");
 
-  const empty = !resuming && !earlierTurns.length && !messages.length && !ownWordsPrints.length;
+  const visibleMessages = messages
+    .map((message) => ({
+      message,
+      visibleParts: message.parts.filter((part) => part.type === "text" || isVisibleToolPart(part)),
+    }))
+    .filter((entry) => entry.visibleParts.length > 0);
+  const agentBusy = !allowanceExhausted && (sendingSteering || agent.status === "busy");
+  const hasOpenInteraction = messages.some((message) =>
+    message.parts.some((part) => part.type === "tool" && part.interaction?.status === "open"),
+  );
+  const lastEntry = visibleMessages.at(-1);
+  const lastPart = lastEntry?.visibleParts.at(-1);
+  const tailToolRunning =
+    lastPart?.type === "tool" && (lastPart.state === "running" || lastPart.state === "streaming");
+  const tailStreamingText =
+    lastEntry?.message.role === "assistant" && lastPart?.type === "text" && lastPart.text.trim().length > 0;
+  // Immediate visual acknowledgment the moment a message is sent, and between tool calls while thinking.
+  const showPendingAssistantRow =
+    agentBusy && !hasOpenInteraction && (!lastEntry || lastEntry.message.role === "user");
+  const showInlineThinking =
+    agentBusy && !hasOpenInteraction && lastEntry?.message.role === "assistant" && !tailToolRunning && !tailStreamingText;
+
+  const empty =
+    !resuming && !sendingSteering && !earlierTurns.length && !visibleMessages.length && !ownWordsPrints.length;
 
   return (
     <>
@@ -241,7 +264,7 @@ function Thread({
       <MessageScroller.Provider autoScroll defaultScrollPosition="end">
         <MessageScroller.Root className="agent-transcript">
           <MessageScroller.Viewport className="agent-viewport" aria-label="Private conversation" tabIndex={0}>
-            <MessageScroller.Content className="agent-messages" aria-busy={resuming}>
+            <MessageScroller.Content className="agent-messages" aria-busy={resuming || agentBusy}>
               {empty && (
                 <Empty className="agent-empty">
                   <EmptyHeader>
@@ -274,18 +297,18 @@ function Thread({
                   <SavedTurnMessages printerId={printerId} printer={printer} person={person} turn={turn} />
                 </MessageScroller.Item>
               ))}
-              {messages.map((message) => {
-                const visibleParts = message.parts.filter(
-                  (part) => part.type === "text" || isVisibleToolPart(part),
-                );
-                if (!visibleParts.length) return null;
+              {visibleMessages.map(({ message, visibleParts }, messageIndex) => {
+                const isTailAssistant = messageIndex === visibleMessages.length - 1 && message.role === "assistant";
+                const tileActive = isTailAssistant && agentBusy && !hasOpenInteraction;
                 return (
                   <MessageScroller.Item key={message.id} messageId={message.id}>
                     <Message align={message.role === "user" ? "end" : "start"}>
                       {message.role === "user" ? (
                         <Avatar name={person.name} color={printer.color} photoMediaId={person.photoMediaId} />
                       ) : (
-                        <PrinterTile printer={printer} size={28} />
+                        <span className="agent-avatar-wrap" data-active={tileActive || undefined}>
+                          <PrinterTile printer={printer} size={28} />
+                        </span>
                       )}
                       <MessageContent>
                         <span className="sr-only">{message.role === "user" ? "You" : printerName}</span>
@@ -334,7 +357,11 @@ function Thread({
                             );
                           if (!isPrintSlipTool(part.name))
                             return (
-                              <Trace key={part.callId}>
+                              <Trace
+                                key={part.callId}
+                                className="agent-trace"
+                                data-active={part.state === "running" || part.state === "streaming" || undefined}
+                              >
                                 <TraceLine>
                                   <TraceIcon>{activityIcon(part.name)}</TraceIcon>
                                   <TraceTitle>{activityLabel(part)}</TraceTitle>
@@ -368,11 +395,35 @@ function Thread({
                             </Trace>
                           );
                         })}
+                        {isTailAssistant && showInlineThinking && (
+                          <div className="agent-thinking" role="status" aria-live="polite" aria-label={`${printerName} is thinking`}>
+                            <span aria-hidden="true" />
+                            <span aria-hidden="true" />
+                            <span aria-hidden="true" />
+                          </div>
+                        )}
                       </MessageContent>
                     </Message>
                   </MessageScroller.Item>
                 );
               })}
+              {showPendingAssistantRow && (
+                <MessageScroller.Item key="agent-thinking-pending" messageId="agent-thinking-pending">
+                  <Message align="start">
+                    <span className="agent-avatar-wrap" data-active="true">
+                      <PrinterTile printer={printer} size={28} />
+                    </span>
+                    <MessageContent>
+                      <span className="sr-only">{printerName}</span>
+                      <div className="agent-thinking" role="status" aria-live="polite" aria-label={`${printerName} is thinking`}>
+                        <span aria-hidden="true" />
+                        <span aria-hidden="true" />
+                        <span aria-hidden="true" />
+                      </div>
+                    </MessageContent>
+                  </Message>
+                </MessageScroller.Item>
+              )}
               {ownWordsPrints.map((print) => (
                 <MessageScroller.Item key={print.printJobId} messageId={print.printJobId}>
                   <Message align="end">

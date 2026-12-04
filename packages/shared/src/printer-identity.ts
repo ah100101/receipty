@@ -16,6 +16,7 @@ export const printerIconPaths: Record<(typeof printerIcons)[number], string> = {
 };
 export const maximumPrinterNameCharacters = 48;
 export const maximumVoiceCharacters = 280;
+export const defaultPrinterVoice = "Thoughtful, nice, but very sarcastic.";
 
 /** Names Shuffle suggests, and that a new printer starts with. All lowercase, like saved names. */
 export const printerNameIdeas = [

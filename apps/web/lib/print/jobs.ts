@@ -111,6 +111,7 @@ export function sanitizePrintDocumentForRead(
   return {
     version: document.version,
     theme: document.theme,
+    ...(document.frame ? { frame: document.frame } : {}),
     elements: document.elements.map((element) => sanitizeElement(element, options.canRevealHidden)),
   };
 }

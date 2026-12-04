@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { printJob, printerOwnership } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
-import { printerColors, printerIcons, printerNameIdeas } from "@receipty/shared/printer-identity";
+import { defaultPrinterVoice, printerColors, printerIcons, printerNameIdeas } from "@receipty/shared/printer-identity";
 
 const randomChoice = <Choice>(choices: readonly Choice[]) => choices[Math.floor(Math.random() * choices.length)];
 
@@ -24,7 +24,13 @@ export async function openOwnershipPeriod(transaction: DatabaseTransaction, devi
   }
   const [period] = await transaction
     .insert(printerOwnership)
-    .values({ deviceId, name, icon: randomChoice(printerIcons), color: randomChoice(printerColors) })
+    .values({
+      deviceId,
+      name,
+      icon: randomChoice(printerIcons),
+      color: randomChoice(printerColors),
+      voice: defaultPrinterVoice,
+    })
     .returning();
   return period;
 }

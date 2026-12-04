@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { bash } from "eve/tools/bash";
 import { z } from "zod";
 
-const maximumTimeoutSeconds = 30;
+const maximumTimeoutSeconds = 60;
 
 export default defineTool({
   ...bash,

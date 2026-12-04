@@ -24,7 +24,7 @@ import {
   unprintableTextRefusal,
 } from "../lib/print/render.ts";
 import { renderPaper } from "../lib/virtual-printer/paper.ts";
-import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
+import { defaultPrinterVoice, normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import { formatInstant } from "../lib/household/clock-time.ts";
 import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
@@ -281,15 +281,16 @@ test("Print document schemas validate image elements and limits cleanly", () => 
     }).success,
     true,
   );
-  // Rejects more than 4 images on one slip.
+  // Allows many images on one slip without an artificial image-count cap.
   assert.equal(
     printDocumentSchema.safeParse({
       version: 1,
       theme: "message",
-      elements: Array.from({ length: 5 }, (_, i) => ({ type: "image", mediaId: validId, alt: `Img ${i}` })),
+      elements: Array.from({ length: 8 }, (_, i) => ({ type: "image", mediaId: validId, alt: `Panel ${i + 1}` })),
     }).success,
-    false,
+    true,
   );
+  assert.equal(defaultPrinterVoice, "Thoughtful, nice, but very sarcastic.");
   // Rejects nesting an image inside a row.
   assert.equal(
     printDocumentSchema.safeParse({
@@ -464,4 +465,54 @@ test("prepareAgentSlipForUpload confines paths to /workspace, deduplicates uploa
       ),
     /not found/,
   );
+});
+
+test("Expanded slip frames, styles, meters, spacers, and pixel icons render cleanly to ESC/POS", async () => {
+  for (const frame of ["solid", "double", "ticket", "corner-marks"]) {
+    const doc = printDocumentSchema.parse({
+      version: 1,
+      theme: "message",
+      frame,
+      elements: [
+        { type: "heading", text: "SPECIAL EDITION", style: "ribbon", size: "large", align: "center" },
+        { type: "heading", text: "Subhead", style: "banner", size: "small" },
+        { type: "heading", text: "Steps", style: "underlined" },
+        { type: "tag", text: "VERDICT", style: "solid", align: "center" },
+        { type: "tag", text: "COUPON", style: "dashed" },
+        { type: "text", text: "Pull quote example", style: "quote" },
+        { type: "text", text: "Inverted callout", style: "inverted" },
+        { type: "text", text: "Dashed coupon", style: "dashed" },
+        { type: "text", text: "Vintage plaque", style: "double" },
+        { type: "emphasis", text: "98%", size: "medium", style: "inverted", align: "center" },
+        { type: "divider", style: "thick" },
+        { type: "divider", style: "dotted" },
+        { type: "divider", style: "stars" },
+        { type: "divider", style: "wave" },
+        { type: "divider", style: "checker" },
+        { type: "table", style: "dotted", rows: [{ label: "Espresso", value: "$4.00" }] },
+        { type: "table", style: "boxed", rows: [{ label: "Score", value: "10/10" }, { label: "Rank", value: "#1" }] },
+        { type: "meter", label: "Spice", value: 4, max: 5, style: "blocks", valueLabel: "4/5" },
+        { type: "meter", label: "Rating", value: 4.5, max: 5, style: "stars", valueLabel: "4.5" },
+        { type: "meter", label: "Progress", value: 72, max: 100, style: "bar", valueLabel: "72%" },
+        { type: "date", date: "2026-12-04", style: "inverted", align: "center" },
+        { type: "icon", icon: "coffee", size: "small", align: "center" },
+        { type: "icon", icon: "trophy", size: "large", align: "center" },
+        { type: "spacer", size: "medium" },
+        {
+          type: "stack",
+          style: "double",
+          children: [
+            { type: "tag", text: "CARD", style: "solid" },
+            { type: "text", text: "Inside a framed stack" },
+          ],
+        },
+      ],
+    });
+    const slip = await renderPrintDocument(doc);
+    assert.equal(slip.widthDots, paperWidthDots);
+    assert.ok(slip.heightDots > 600);
+    const rendered = await renderPaper(encodeEscpos(slip));
+    assert.equal(rendered.cuts.length, 1);
+    assert.ok(rendered.png.length > 500);
+  }
 });
