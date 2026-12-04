@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
+#include <vector>
 
 extern String deviceServiceUrl, deviceTransportUrl, deviceRootPem, deviceBenchBypass, deviceId, hotspotName, hotspotKey;
-extern uint8_t setupReceipt[24576];
-extern size_t setupReceiptLength;
 void loadDeviceConfig();
+bool readSetupReceipt(std::vector<uint8_t> &out);

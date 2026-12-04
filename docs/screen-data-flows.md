@@ -1,6 +1,6 @@
 # From each screen to stored data
 
-Use this as the route checklist when converting the reviewed UI. The inventory covers the 26 App Router pages. Twenty-four household pages serve real data, alongside the public entry and the virtual printer station. The [build plan](build-plan.md) records the designed pages that were cut.
+This inventory covers the App Router pages: the household app routes, the public entry pages, and the virtual printer station.
 
 ## Rules shared by these screens
 

@@ -1,7 +1,7 @@
 import { defineTool, toolOutput, toolOutputPart } from "eve/tools";
 import { z } from "zod";
-import { printDocumentSchema } from "../../apps/web/lib/print/document";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { printDocumentSchema } from "@receipty/shared/print-document";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -9,9 +9,11 @@ export default defineTool({
   inputSchema: z.object({ document: printDocumentSchema }),
   label: { start: () => "Check a slip" },
   async execute({ document }, ctx) {
-    const response = await callPrintService("print-previews", { ...actingMember(ctx.session), document }, ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    const slip = (await response.json()) as { widthDots: number; heightDots: number; pngBase64: string };
+    const slip = await printServiceJson<{ widthDots: number; heightDots: number; pngBase64: string }>(
+      "print-previews",
+      { ...actingMember(ctx.session), document },
+      ctx.abortSignal,
+    );
     // The print head has 8 dots per millimeter.
     return { widthMillimeters: slip.widthDots / 8, lengthMillimeters: Math.round(slip.heightDots / 8), pngBase64: slip.pngBase64 };
   },

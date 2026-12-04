@@ -16,8 +16,8 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { printerColors, printerIcons } from "../lib/household/printer-identity.ts";
-import type { PrintDocument } from "../lib/print/document.ts";
+import { printerColors, printerIcons } from "@receipty/shared/printer-identity";
+import type { PrintDocument } from "@receipty/shared/print-document";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 const timestamps = () => ({
@@ -43,16 +43,24 @@ export const deviceRegistration = pgTable("device_registration", {
   chipIdHash: text("chip_id_hash"),
 }, (table) => [index("device_registration_chip").on(table.chipIdHash)]);
 
-export const householdUser = pgTable("household_user", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").default(false).notNull(),
-  // The person's profile photo: the ID of their `profile` media. Only the save-profile action writes it.
-  image: text("image"),
-  admittedAt: instant("admitted_at"),
-  ...timestamps(),
-});
+export const householdUser = pgTable(
+  "household_user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    // The person's profile photo: the ID of their `profile` media. Only the save-profile action writes it.
+    image: text("image"),
+    admittedAt: instant("admitted_at"),
+    ...timestamps(),
+  },
+  (table) => [
+    index("household_user_unadmitted")
+      .on(table.createdAt)
+      .where(sql`${table.admittedAt} IS NULL`),
+  ],
+);
 
 const householdUserReference = () =>
   text("user_id")
@@ -401,9 +409,9 @@ export const printJob = pgTable(
     index("print_job_keepsake").on(table.keepsakeId),
     uniqueIndex("print_job_lease_token").on(table.leaseTokenHash),
     uniqueIndex("print_job_idempotency").on(table.printerGrantId, table.idempotencyKey),
-    // A job a member submits without a grant, such as one Eve prints for them, is keyed to that person.
+    // A job a member submits without a grant, such as one Eve prints for them, is keyed to that person and printer.
     uniqueIndex("print_job_member_idempotency")
-      .on(table.submittedByUserId, table.idempotencyKey)
+      .on(table.ownershipPeriodId, table.submittedByUserId, table.idempotencyKey)
       .where(sql`${table.printerGrantId} IS NULL`),
     check("print_job_state", sql`${table.state} IN ('pending', 'usb_accepted', 'canceled')`),
   ],
@@ -433,15 +441,19 @@ export const printerClaim = pgTable(
   ],
 );
 
-export const claimSignupAttempt = pgTable("claim_signup_attempt", {
-  cookieDigest: text("cookie_digest").primaryKey(),
-  claimId: uuid("claim_id")
-    .notNull()
-    .references(() => printerClaim.id),
-  userId: uuid("user_id").defaultRandom().notNull().unique(),
-  displayName: text("display_name").notNull(),
-  expiresAt: instant("expires_at").notNull(),
-});
+export const claimSignupAttempt = pgTable(
+  "claim_signup_attempt",
+  {
+    cookieDigest: text("cookie_digest").primaryKey(),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => printerClaim.id),
+    userId: uuid("user_id").defaultRandom().notNull().unique(),
+    displayName: text("display_name").notNull(),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (table) => [index("claim_signup_attempt_expires").on(table.expiresAt)],
+);
 
 /** The chat a person has open with a printer's agent: the eve session the chat page resumes. */
 export const agentThread = pgTable(
@@ -586,6 +598,9 @@ export const media = pgTable(
   },
   (table) => [
     index("media_owner").on(table.ownerUserId, table.createdAt),
+    uniqueIndex("media_clip_of")
+      .on(table.clipOfMediaId)
+      .where(sql`${table.clipOfMediaId} IS NOT NULL`),
     check("media_kind", sql`${table.kind} IN ('photo', 'clip', 'profile', 'group')`),
     check("media_clip_of_a_photo", sql`(${table.kind} = 'clip') = (${table.clipOfMediaId} IS NOT NULL)`),
   ],
@@ -618,6 +633,8 @@ export const message = pgTable(
     digestOwnershipPeriodId: uuid("digest_ownership_period_id").references(() => printerOwnership.id),
     // Set once, when the sender's printer first asks for paper after the deadline.
     repliesClosedAt: instant("replies_closed_at"),
+    // Set once the digest is either queued or confirmed unneeded (zero replies / destination gone).
+    digestSettledAt: instant("digest_settled_at"),
     // The hash of the secret in the digest slip's code. Null when the window closed without replies.
     digestSecretHash: text("digest_secret_hash"),
     // Set on the message that shares another message's reply digest with the group.
@@ -626,12 +643,13 @@ export const message = pgTable(
     }),
   },
   (table) => [
-    index("message_group_feed").on(table.groupId, table.createdAt),
+    index("message_group_feed").on(table.groupId, table.createdAt, table.id),
+    index("message_sender").on(table.senderUserId),
     // Who may see a photo looks it up by its media ID.
     index("message_photo").on(table.photoMediaId),
     index("message_open_reply_window")
       .on(table.digestOwnershipPeriodId, table.replyDeadline)
-      .where(sql`${table.repliesClosedAt} IS NULL AND ${table.replyDeadline} IS NOT NULL`),
+      .where(sql`${table.digestSettledAt} IS NULL AND ${table.replyDeadline} IS NOT NULL`),
     // A digest is shared at most once.
     uniqueIndex("message_shared_digest").on(table.sharesDigestOfMessageId),
     check(

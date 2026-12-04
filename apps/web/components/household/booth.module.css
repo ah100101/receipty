@@ -44,11 +44,11 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 8px;
   border-radius: var(--radius-pill);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 .segment button svg {
   width: 14px;

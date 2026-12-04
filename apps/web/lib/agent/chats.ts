@@ -1,8 +1,9 @@
+import { after } from "next/server";
 import { and, asc, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { agentChat, agentChatTurn, agentThread, printJob } from "@/db/schema";
 import { database } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
-import type { PrintDocument } from "@/lib/print/document";
+import type { PrintDocument } from "@receipty/shared/print-document";
 import { endEveSession, findThread, startContinuedEveSession, type ChatHistoryEntry } from "./threads";
 
 // A person's chats with a printer's agent, kept so they can read one again or continue it.
@@ -41,7 +42,7 @@ function ownChat(actor: { userId: string }, printerId: string, chatId: string) {
 
 /**
  * Saves one finished turn, and starts the chat on its first. A turn saved twice is kept once.
- * Also deletes every chat left unused for 90 days. False when the person has left the printer.
+ * Old chats for this person are pruned after the response. False when the person has left the printer.
  */
 export async function saveChatTurn(turn: {
   userId: string;
@@ -55,7 +56,6 @@ export async function saveChatTurn(turn: {
   const [printer] = await memberPrinters(turn.userId, turn.ownershipPeriodId);
   if (!printer) return false;
   await database().transaction(async (tx) => {
-    await tx.delete(agentChat).where(lt(agentChat.lastActiveAt, sql`now() - ${keptFor}`));
     const [chat] = await tx
       .insert(agentChat)
       .values({
@@ -80,6 +80,11 @@ export async function saveChatTurn(turn: {
       })
       .onConflictDoNothing({ target: [agentChatTurn.eveSessionId, agentChatTurn.eveTurnId] });
   });
+  after(async () => {
+    await database()
+      .delete(agentChat)
+      .where(and(eq(agentChat.userId, turn.userId), lt(agentChat.lastActiveAt, sql`now() - ${keptFor}`)));
+  });
   return true;
 }
 
@@ -99,7 +104,7 @@ async function savedTurns(chatId: string, printerId: string, exceptEveSessionId?
         exceptEveSessionId ? ne(agentChatTurn.eveSessionId, exceptEveSessionId) : undefined,
       ),
     )
-    .orderBy(asc(agentChatTurn.settledAt));
+    .orderBy(asc(agentChatTurn.settledAt), asc(agentChatTurn.id));
   const printJobIds = turns.flatMap((turn) => turn.printJobIds);
   const jobs = printJobIds.length
     ? await database()
@@ -110,10 +115,9 @@ async function savedTurns(chatId: string, printerId: string, exceptEveSessionId?
   const documents = new Map(jobs.map((job) => [job.id, job.document]));
   return turns.map(({ printJobIds, ...turn }) => ({
     ...turn,
-    slips: printJobIds.map((printJobId) => {
+    slips: printJobIds.flatMap((printJobId) => {
       const document = documents.get(printJobId);
-      if (!document) throw new Error(`Chat turn ${turn.id} printed slip ${printJobId}, which this printer has no document for.`);
-      return { printJobId, document };
+      return document ? [{ printJobId, document }] : [];
     }),
   }));
 }
@@ -157,22 +161,37 @@ export async function earlierTurnsOfOpenChat(actor: { userId: string }, printerI
   const [chat] = await database()
     .select({ id: agentChat.id })
     .from(agentChat)
-    .where(and(eq(agentChat.eveSessionId, eveSessionId), eq(agentChat.userId, actor.userId)));
+    .where(
+      and(
+        eq(agentChat.eveSessionId, eveSessionId),
+        eq(agentChat.userId, actor.userId),
+        eq(agentChat.ownershipPeriodId, printerId),
+        gt(agentChat.lastActiveAt, sql`now() - ${keptFor}`),
+      ),
+    );
   return chat ? savedTurns(chat.id, printerId, eveSessionId) : [];
 }
 
-/** Deletes one of the person's chats. False when it is not theirs or already gone. */
+/** Deletes one of the person's earlier chats (never the active open thread). False when not found or active. */
 export async function deleteChat(actor: { userId: string }, printerId: string, chatId: string): Promise<boolean> {
   const [printer] = await memberPrinters(actor.userId, printerId);
   if (!printer) return false;
-  const deleted = await database().delete(agentChat).where(ownChat(actor, printerId, chatId)).returning({ id: agentChat.id });
+  const [thread] = await findThread(actor.userId, printerId);
+  const deleted = await database()
+    .delete(agentChat)
+    .where(
+      and(
+        ownChat(actor, printerId, chatId),
+        thread ? ne(agentChat.eveSessionId, thread.eveSessionId) : undefined,
+      ),
+    )
+    .returning({ id: agentChat.id });
   return deleted.length > 0;
 }
 
 /**
- * Makes an earlier chat the open one. The chat open now ends, as New chat ends it, and eve starts a
- * session that holds the earlier chat's last 40 turns, with the slips Eve printed in them. False when the chat is not theirs or no
- * longer kept.
+ * Makes an earlier chat the open one. Starts the replacement session before ending the prior one
+ * so a failure never leaves the open thread pointing at an ended session.
  */
 export async function continueChat(actor: { userId: string; name: string }, printerId: string, chatId: string): Promise<boolean> {
   const [printer] = await memberPrinters(actor.userId, printerId);
@@ -195,19 +214,26 @@ export async function continueChat(actor: { userId: string; name: string }, prin
       })),
       ...(turn.replyMarkdown ? [{ type: "text" as const, text: turn.replyMarkdown }] : []),
     ];
+    if (!turn.personText) return [];
     return [
       { id: turn.id + ":person", role: "user" as const, text: turn.personText },
       ...(replyParts.length ? [{ id: turn.id + ":reply", role: "assistant" as const, parts: replyParts }] : []),
     ];
   });
-  if (thread) await endEveSession(actor, printer, thread.eveSessionId);
+  if (!history.length) return false;
   const eveSessionId = await startContinuedEveSession(actor, printer, history);
-  await database().transaction(async (tx) => {
-    await tx
-      .insert(agentThread)
-      .values({ userId: actor.userId, ownershipPeriodId: printerId, eveSessionId })
-      .onConflictDoUpdate({ target: [agentThread.userId, agentThread.ownershipPeriodId], set: { eveSessionId } });
-    await tx.update(agentChat).set({ eveSessionId, lastActiveAt: sql`now()` }).where(eq(agentChat.id, chatId));
-  });
+  try {
+    await database().transaction(async (tx) => {
+      await tx
+        .insert(agentThread)
+        .values({ userId: actor.userId, ownershipPeriodId: printerId, eveSessionId })
+        .onConflictDoUpdate({ target: [agentThread.userId, agentThread.ownershipPeriodId], set: { eveSessionId } });
+      await tx.update(agentChat).set({ eveSessionId, lastActiveAt: sql`now()` }).where(eq(agentChat.id, chatId));
+    });
+  } catch (error) {
+    await endEveSession(actor, printer, eveSessionId).catch(() => undefined);
+    throw error;
+  }
+  if (thread) await endEveSession(actor, printer, thread.eveSessionId).catch(() => undefined);
   return true;
 }

@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { householdUser, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
+import { fullModeEnabled } from "@/lib/environment";
 import { problem } from "@/lib/print/http";
 import { fromAgentService } from "./credentials";
 
@@ -19,9 +20,12 @@ export const actingMemberSchema = z.object({
 export async function readAgentServiceRequest<Schema extends z.ZodType>(
   request: Request,
   schema: Schema,
+  options?: { allowServiceMode?: boolean },
 ): Promise<z.infer<Schema> | Response> {
   if (!fromAgentService(request))
     return problem(401, "Unauthorized", { detail: "Only the agent service may call this route." });
+  if (!options?.allowServiceMode && !fullModeEnabled())
+    return problem(503, "Service Unavailable", { detail: "This installation runs in service mode, which has no built-in agent." });
   let json: unknown;
   try {
     json = await request.json();
@@ -57,4 +61,17 @@ export async function actingPerson(member: z.infer<typeof actingMemberSchema>): 
     .innerJoin(printerOwnership, and(eq(printerOwnership.id, printerMember.periodId), isNull(printerOwnership.closedAt)))
     .where(and(eq(printerMember.userId, member.userId), eq(printerMember.periodId, member.ownershipPeriodId)));
   return person ?? null;
+}
+
+/** Authenticates an agent request, validates its body, resolves the acting printer member, and runs `handle`. */
+export async function withAgentMember<Schema extends z.ZodType<z.infer<typeof actingMemberSchema>>>(
+  request: Request,
+  schema: Schema,
+  handle: (data: z.infer<Schema>, person: { userId: string; name: string }) => Promise<Response>,
+): Promise<Response> {
+  const data = await readAgentServiceRequest(request, schema);
+  if (data instanceof Response) return data;
+  const person = await actingPerson(data);
+  if (!person) return notAMember();
+  return handle(data, person);
 }

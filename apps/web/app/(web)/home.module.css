@@ -22,7 +22,7 @@
 .headline {
   max-width: 14ch;
   font-size: clamp(2.5rem, 5vw, 3.5rem);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.08;
   letter-spacing: -0.025em;
   text-wrap: balance;

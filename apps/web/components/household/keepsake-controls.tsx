@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { claimKeepsakeAccessAction, deleteKeepsakeAction } from "@/lib/booth/booth-actions";
-import { KeepsakeSkeleton } from "./booth-keepsake";
+import { KeepsakeSkeleton } from "./skeletons";
+import { Confirm } from "./common";
 import { useOperation } from "./use-operation";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 
@@ -48,32 +48,25 @@ export function KeepsakeGuestGate({ keepsakeId, otherwise }: { keepsakeId: strin
 
 /** Lets the person who took the photos delete them for everyone, after one confirmation. */
 export function DeleteKeepsakeButton({ keepsakeId }: { keepsakeId: string }) {
-  const [confirming, setConfirming] = useState(false);
   const { pending, run, feedback } = useOperation();
-  if (!confirming)
-    return (
-      <Button variant="ghost" onClick={() => setConfirming(true)}>
-        Delete these photos
-      </Button>
-    );
   return (
     <div className="stack compact">
-      <p>Delete the photos and clips for everyone? Strips already printed stay on paper. This cannot be undone.</p>
-      <div className="actions">
-        <Button
-          variant="destructive"
+      <div>
+        <Confirm
+          trigger="Delete these photos"
+          triggerVariant="ghost"
+          title="Delete these photos?"
+          description="Delete the photos and clips for everyone? Strips already printed stay on paper. This cannot be undone."
+          confirm="Delete photos"
+          cancel="Keep them"
           pending={pending}
-          onClick={() =>
+          onConfirm={() =>
             run(async () => {
-              if (!(await deleteKeepsakeAction(keepsakeId))) throw new Error("These photos are already deleted, or you were signed out. Reload the page.");
+              if (!(await deleteKeepsakeAction(keepsakeId)))
+                throw new Error("These photos are already deleted, or you were signed out. Reload the page.");
             })
           }
-        >
-          Delete photos
-        </Button>
-        <Button variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>
-          Keep them
-        </Button>
+        />
       </div>
       {feedback}
     </div>

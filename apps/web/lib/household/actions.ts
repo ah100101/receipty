@@ -8,7 +8,7 @@ import { unprintableTextRefusal } from "@/lib/print/render";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { issueMemberInvitation } from "./claim-paper";
 import { cleanDisplayName } from "./display-name";
-import type { PrinterIdentity, QuietHours } from "./printer-identity";
+import type { PrinterIdentity, QuietHours } from "@receipty/shared/printer-identity";
 import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
 import { expiredPictureRefusal } from "@/lib/media/media";
 import { saveProfile } from "./profile";

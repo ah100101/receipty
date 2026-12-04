@@ -4,7 +4,7 @@ import { cache } from "react";
 import { Settings } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "./disclosure";
-import { Avatar, GroupMosaic, PrinterTile } from "./identity";
+import { Avatar, GroupMosaic, PrinterName, PrinterTile } from "./identity";
 import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import {
   groupInviteDocument,
@@ -15,7 +15,7 @@ import {
   type GroupPrinter,
 } from "@/lib/household/groups";
 import { groupInviteLifetimeDays } from "@/lib/household/group-limits";
-import { memberPrinters } from "@/lib/household/membership";
+import { cachedMemberPrinters } from "@/lib/household/membership";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
@@ -52,7 +52,7 @@ export async function backToGroup(address: GroupAddress): Promise<BackLinkTarget
 
 export async function GroupEntryContent() {
   const person = await requireFullModePerson();
-  const printers = await memberPrinters(person.userId);
+  const printers = await cachedMemberPrinters(person.userId);
   if (!printers.length)
     return (
       <div className="content">
@@ -111,8 +111,10 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
             {/* A time, not a countdown, stays true while the page stays open: docs/design.md, "Slip". */}
             {entry.replyWindow.open ? (
               <>
-                Replies until <ClockTime instant={entry.replyWindow.closesAt} form="deadline" />. People reply from the paper
-                slip.
+                <span className="deadline">
+                  Replies until <ClockTime instant={entry.replyWindow.closesAt} form="deadline" />
+                </span>
+                . People reply from the paper slip.
               </>
             ) : (
               `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`
@@ -132,7 +134,7 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
                   size={20}
                   held={delivery.state === "napping" || delivery.state === "offline"}
                 />
-                <span className="font-printer" translate="no">{printer.name}</span>
+                <PrinterName name={printer.name} />
                 <span className="text-meta">
                   <DeliveryWords delivery={delivery} />
                 </span>

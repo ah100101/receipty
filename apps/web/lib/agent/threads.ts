@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { agentThread } from "@/db/schema";
 import { database } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
-import type { PrintDocument } from "@/lib/print/document";
+import type { PrintDocument } from "@receipty/shared/print-document";
 import { signAgentAccessToken } from "./credentials";
 
 // A person has one chat open with each of their printers. eve keeps the open conversation, and
@@ -74,6 +74,7 @@ export async function startContinuedEveSession(
     },
     body: JSON.stringify({ history }),
     redirect: "error",
+    signal: AbortSignal.timeout(30_000),
   });
   if (response.status !== 201)
     throw new Error(`The agent service would not continue the chat. It answered HTTP ${response.status}: ${await response.text()}`);
@@ -109,15 +110,16 @@ export async function openAgentThread(
     .insert(agentThread)
     .values({ userId: actor.userId, ownershipPeriodId, eveSessionId })
     .onConflictDoNothing({ target: [agentThread.userId, agentThread.ownershipPeriodId] });
-  // Two tabs can open the chat at once. Both use the row that was saved first.
+  // Two tabs can open the chat at once. Both use the row that was saved first, and the loser ends its unused session.
   const [saved] = await findThread(actor.userId, ownershipPeriodId);
   if (!saved) throw new Error("An agent thread was saved and then could not be read");
+  if (saved.eveSessionId !== eveSessionId) await endEveSession(actor, printer, eveSessionId).catch(() => undefined);
   return { eveSessionId: saved.eveSessionId, printer };
 }
 
 /**
- * Replaces a chat whose eve session has ended, which eve does after 30 idle days, with a new empty one.
- * Null when the person is not a member of the printer.
+ * Replaces a chat whose eve session has ended (or on New chat) with a new empty one, ending the
+ * prior session if it is still open. Null when the person is not a member of the printer.
  */
 export async function restartAgentThread(
   actor: { userId: string; name: string },
@@ -125,11 +127,14 @@ export async function restartAgentThread(
 ): Promise<AgentThread | null> {
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   if (!printer) return null;
+  const [previous] = await findThread(actor.userId, ownershipPeriodId);
   const eveSessionId = await startEveSession(actor, printer);
   await database()
     .insert(agentThread)
     .values({ userId: actor.userId, ownershipPeriodId, eveSessionId })
     .onConflictDoUpdate({ target: [agentThread.userId, agentThread.ownershipPeriodId], set: { eveSessionId } });
+  if (previous && previous.eveSessionId !== eveSessionId)
+    await endEveSession(actor, printer, previous.eveSessionId).catch(() => undefined);
   return { eveSessionId, printer };
 }
 

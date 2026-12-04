@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { printDocumentSchema } from "../../apps/web/lib/print/document";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { printDocumentSchema } from "@receipty/shared/print-document";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -13,12 +13,10 @@ export default defineTool({
   approval: ({ session }) => (session.schedule ? "not-applicable" : "user-approval"),
   async execute({ document }, ctx) {
     // The call ID is the idempotency key, so a step that runs twice still prints one slip.
-    const response = await callPrintService(
+    return printServiceJson<{ id: string; state: string; createdAt: string; expiresAt: string }>(
       "print-jobs",
       { ...actingMember(ctx.session), document, idempotencyKey: ctx.callId },
       ctx.abortSignal,
     );
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as { id: string; state: string; createdAt: string; expiresAt: string };
   },
 });

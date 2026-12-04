@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import { previewSlipAction } from "@/lib/agent/actions";
 import type { Delivery } from "@/lib/print/delivery";
 import { DeliveryWords } from "./delivery-words";
 import { TextPlaceholder } from "./placeholders";
@@ -96,16 +95,32 @@ export function SlipPreview({ printerId, document }: { printerId: string; docume
   const [slip, setSlip] = useState<{ pngDataUrl?: string; problem?: string }>({});
   const serialized = JSON.stringify(document);
   useEffect(() => {
-    let current = true;
-    previewSlipAction(printerId, JSON.parse(serialized))
-      .then((result) => {
-        if (current) setSlip(result.outcome === "rendered" ? { pngDataUrl: result.pngDataUrl } : { problem: result.reason });
+    const request = new AbortController();
+    fetch(`/api/printers/${printerId}/print-previews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: serialized,
+      signal: request.signal,
+    })
+      .then(async (response) => {
+        const result: unknown = await response.json().catch(() => null);
+        if (request.signal.aborted) return;
+        if (isRecord(result) && result.outcome === "rendered" && typeof result.pngDataUrl === "string") {
+          setSlip({ pngDataUrl: result.pngDataUrl });
+          return;
+        }
+        if (isRecord(result) && typeof result.reason === "string") {
+          setSlip({ problem: result.reason });
+          return;
+        }
+        throw new Error("This slip could not be drawn. Try again.");
       })
       .catch((error: unknown) => {
-        if (current) setSlip({ problem: error instanceof Error ? error.message : "This slip could not be drawn. Try again." });
+        if (request.signal.aborted) return;
+        setSlip({ problem: error instanceof Error ? error.message : "This slip could not be drawn. Try again." });
       });
     return () => {
-      current = false;
+      request.abort();
     };
   }, [printerId, serialized]);
   if (slip.problem) return <p className="error">{slip.problem}</p>;

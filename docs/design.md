@@ -2,8 +2,6 @@
 
 This is the source of truth for how the Receipty web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [slip section](#slip).
 
-The approved reference is the **07 Paper Route** row on the [design canvas](https://claude.ai/artifact/Srw7hEBXUXA8ZhmuDHvEVq). The app screens built from this document live on the canvas's **App** page.
-
 ## The idea in one paragraph
 
 Receipty is a paper route: slips delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal slip. Every printer is a small character with its own colour and pixel icon, and that colour is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
@@ -89,7 +87,7 @@ Rules:
 
 - Sentence case everywhere, on paper too. No all-caps labels or eyebrows.
 - Body text is never bold except a person's name at the start of a feed line.
-- Use 15 px for inputs so iOS does not zoom. Phone screens use the same scale as desktop.
+- Use 16 px for inputs on narrow screens so iOS does not zoom. Phone screens otherwise use the same scale as desktop.
 - A person's name is Figtree 600. A printer's name is Silkscreen. That difference is how people tell a person from a printer.
 - Use tabular numbers (`font-variant-numeric: tabular-nums`) in countdowns and timestamps that align.
 - Write times as "4:00 PM", with a space and capitals, in the viewer's locale. Do not use 24-hour time unless the locale does.
@@ -251,9 +249,9 @@ Show the three photographs together during the print countdown. Reveal captions 
 
 ## Loading
 
-Never show a loading message. Show the frame, fixed page titles ("Printer settings"), section headings and fixed copy at once. The navigation, back links, titles that are names and every data region stream in behind their own boundaries, because they need the session or the address.
+Never show a loading message. Show the frame, fixed page titles ("Printer settings"), section headings, fixed copy and static controls at once. The navigation, back links, titles that are names and every data region stream in behind their own boundaries, because they need the session or the address.
 
-While they stream, show placeholders: plain `--paper-deep` blocks sized like what replaces them. Never make them slip-shaped, so nothing looks like a draft, and never shimmer, pulse or fade them.
+Static buttons, icon buttons and empty-by-default composers render immediately as real disabled controls (for example, a disabled **New chat** button or **Save changes** button) rather than blank blocks. Reserve plain `--paper-deep` placeholders strictly for unknown dynamic data — names, counts, saved input values, identities and slips. Never make placeholders slip-shaped, so nothing looks like a draft, and never shimmer, pulse or fade them.
 
 Each page's skeleton mirrors that page box for box: the same sections, headings, fields and button rows, at the same sizes and positions, so nothing moves when the data arrives. A skeleton that cannot know a count, such as the number of slips, shows a typical one.
 

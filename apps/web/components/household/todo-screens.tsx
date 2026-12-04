@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { PrinterTile } from "./identity";
-import { memberPrinters } from "@/lib/household/membership";
+import { PrinterName, PrinterTile } from "./identity";
+import { cachedMemberPrinters } from "@/lib/household/membership";
 import { requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { listTodoLists, readTodoList, type TodoListSummary } from "@/lib/household/todos";
@@ -46,13 +46,13 @@ function ListLink({ list, showsPrinter }: { list: TodoListSummary; showsPrinter:
         {showsPrinter && list.printer && (
           <small className="list-printer">
             <PrinterTile printer={list.printer} size={20} />
-            <span className="font-printer" translate="no">{list.printer.name}</span>
+            <PrinterName name={list.printer.name} />
           </small>
         )}
       </span>
       <span className="open-count">
         {list.openTaskCount}
-        <span className="sr-only"> open tasks</span>
+        <span className="sr-only">{list.openTaskCount === 1 ? " open task" : " open tasks"}</span>
       </span>
       <ChevronRight aria-hidden="true" />
     </Link>
@@ -61,7 +61,7 @@ function ListLink({ list, showsPrinter }: { list: TodoListSummary; showsPrinter:
 
 export async function TodoIndexContent() {
   const person = await requireFullModePerson();
-  const [lists, printers] = await Promise.all([listTodoLists(person), memberPrinters(person.userId)]);
+  const [lists, printers] = await Promise.all([listTodoLists(person), cachedMemberPrinters(person.userId)]);
   const sections = [
     { title: "Personal", lists: lists.filter((list) => !list.printer) },
     { title: "Shared", lists: lists.filter((list) => list.printer) },

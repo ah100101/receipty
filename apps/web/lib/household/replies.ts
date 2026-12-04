@@ -12,13 +12,13 @@ import {
 } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import type { PrintDocument, PrintElement } from "@receipty/shared/print-document";
 import { slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { queueSlips, renderLongestSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup } from "./groups";
-import { maximumReplyCharacters } from "./message-limits";
-import { timeZoneLabel } from "./printer-identity";
+import { maximumReplyCharacters } from "@receipty/shared/message-limits";
+import { timeZoneLabel } from "@receipty/shared/printer-identity";
 import { notifySlipRecipients } from "./push-notifications";
 
 // Paper replies. A message can take replies until a deadline. Each person at a printer it went to
@@ -208,6 +208,7 @@ function digestDocument(
   closing: PrintElement[],
 ): PrintDocument {
   const omitted = replyLines.length - printedCount;
+  const originalExcerpt = original.trim() ? excerpt(original) : "Photo";
   return {
     version: 1,
     theme: "message",
@@ -215,7 +216,7 @@ function digestDocument(
       { type: "heading", text: `Replies from ${groupName}` },
       { type: "caption", text: caption },
       { type: "divider" },
-      { type: "text", text: excerpt(original) },
+      { type: "text", text: originalExcerpt },
       { type: "divider" },
       ...replyLines.slice(0, printedCount).map((text): PrintElement => ({ type: "text", text })),
       ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
@@ -226,7 +227,8 @@ function digestDocument(
 
 /**
  * Closes each reply window that has passed for messages whose digest prints on this board, and
- * queues the digests. The mailbox calls this after each poll.
+ * queues the digests (including crash-recovery for closed windows whose digest was not yet queued).
+ * The mailbox calls this after each poll.
  */
 export async function queueDueReplyDigests(deviceId: string) {
   const due = await database()
@@ -237,7 +239,8 @@ export async function queueDueReplyDigests(deviceId: string) {
       and(
         eq(printerOwnership.deviceId, deviceId),
         isNull(printerOwnership.closedAt),
-        isNull(message.repliesClosedAt),
+        isNull(message.digestSettledAt),
+        isNotNull(message.replyDeadline),
         lte(message.replyDeadline, sql`now()`),
       ),
     );
@@ -245,9 +248,10 @@ export async function queueDueReplyDigests(deviceId: string) {
 }
 
 async function closeReplyWindow(messageId: string) {
-  await database().transaction(async (transaction) => {
-    // Waits for replies still committing, then closes the window exactly once.
-    const [closed] = await transaction
+  // Step 1 (short tx): wait for committing replies and close the window once, or load an already-closed
+  // window whose digest was interrupted before committing.
+  const closed = await database().transaction(async (transaction) => {
+    const [newlyClosed] = await transaction
       .update(message)
       .set({ repliesClosedAt: sql`now()` })
       .where(and(eq(message.id, messageId), isNull(message.repliesClosedAt), lte(message.replyDeadline, sql`now()`)))
@@ -257,31 +261,58 @@ async function closeReplyWindow(messageId: string) {
         body: message.body,
         digestOwnershipPeriodId: message.digestOwnershipPeriodId,
       });
-    if (!closed) return;
-    if (!closed.digestOwnershipPeriodId) throw new Error(`Message ${messageId} has a reply window but no digest printer.`);
-    const replies = await readReplies(transaction, messageId);
-    if (!replies.length) return;
-    // The digest carries the group's replies, so it prints only while the sender is still at
-    // that printer and the printer is still in the group.
-    const [destination] = await transaction
+    if (newlyClosed) return newlyClosed;
+    const [pendingDigest] = await transaction
+      .select({
+        groupId: message.groupId,
+        senderUserId: message.senderUserId,
+        body: message.body,
+        digestOwnershipPeriodId: message.digestOwnershipPeriodId,
+      })
+      .from(message)
+      .where(and(eq(message.id, messageId), isNotNull(message.repliesClosedAt), isNull(message.digestSettledAt)));
+    return pendingDigest ?? null;
+  });
+  if (!closed) return;
+  if (!closed.digestOwnershipPeriodId) throw new Error(`Message ${messageId} has a reply window but no digest printer.`);
+
+  // Step 2 (outside DB tx): read replies, verify destination, and render the digest slip.
+  const [replies, [destination]] = await Promise.all([
+    readReplies(database(), messageId),
+    database()
       .select({ groupName: printerGroup.name })
       .from(groupPrinter)
       .innerJoin(printerGroup, eq(printerGroup.id, groupPrinter.groupId))
       .innerJoin(printerOwnership, and(eq(printerOwnership.id, groupPrinter.ownershipPeriodId), isNull(printerOwnership.closedAt)))
       .innerJoin(printerMember, and(eq(printerMember.periodId, groupPrinter.ownershipPeriodId), eq(printerMember.userId, closed.senderUserId)))
-      .where(and(eq(groupPrinter.groupId, closed.groupId), eq(groupPrinter.ownershipPeriodId, closed.digestOwnershipPeriodId)));
-    if (!destination) return;
-    const digestSecret = randomSecret();
-    const count = `${replyCount(replies.length)} to your slip`;
-    const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
-    // This runs after every poll, so nothing here may fail on words saved before they were checked.
-    const [groupName, replyLines] = await Promise.all([printableGroupName(destination.groupName), printableReplyLines(replies)]);
-    const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
-      digestDocument(groupName, count, closed.body, replyLines, printedCount, [code]),
-    );
-    await transaction.update(message).set({ digestSecretHash: secretHash(digestSecret) }).where(eq(message.id, messageId));
+      .where(and(eq(groupPrinter.groupId, closed.groupId), eq(groupPrinter.ownershipPeriodId, closed.digestOwnershipPeriodId))),
+  ]);
+  if (!replies.length || !destination) {
+    await database()
+      .update(message)
+      .set({ digestSettledAt: sql`now()` })
+      .where(and(eq(message.id, messageId), isNull(message.digestSettledAt)));
+    return;
+  }
+  const digestSecret = randomSecret();
+  const count = `${replyCount(replies.length)} to your slip`;
+  const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
+  // This runs after every poll, so nothing here may fail on words saved before they were checked.
+  const [groupName, replyLines] = await Promise.all([printableGroupName(destination.groupName), printableReplyLines(replies)]);
+  const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
+    digestDocument(groupName, count, closed.body, replyLines, printedCount, [code]),
+  );
+
+  // Step 3 (short tx): settle the digest slot once and queue the rendered slip atomically.
+  await database().transaction(async (transaction) => {
+    const [claimed] = await transaction
+      .update(message)
+      .set({ digestSecretHash: secretHash(digestSecret), digestSettledAt: sql`now()` })
+      .where(and(eq(message.id, messageId), isNull(message.digestSettledAt)))
+      .returning({ id: message.id });
+    if (!claimed) return;
     await queueSlips(transaction, [
-      { slip, ownershipPeriodId: closed.digestOwnershipPeriodId, submittedByUserId: closed.senderUserId, keptInHistory: true },
+      { slip, ownershipPeriodId: closed.digestOwnershipPeriodId!, submittedByUserId: closed.senderUserId, keptInHistory: true },
     ]);
   });
 }
@@ -376,7 +407,7 @@ export async function shareReplyDigest(
         groupId: found.groupId,
         senderUserId: actor.userId,
         audience: "everyone",
-        body: `Replies to: ${excerpt(found.body)}`,
+        body: found.body.trim() ? `Replies to: ${excerpt(found.body)}` : "Replies to a photo",
         sharesDigestOfMessageId: messageId,
       })
       .onConflictDoNothing()

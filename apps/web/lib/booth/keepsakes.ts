@@ -1,16 +1,17 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, notExists, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { keepsake, keepsakeShot, media, message, printJob, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import { readAiAllowance, recordAiUsage } from "@/lib/agent/usage";
 import { readGroup } from "@/lib/household/groups";
-import type { MessageAudience } from "@/lib/household/message-audience";
+import type { MessageAudience } from "@receipty/shared/message-audience";
 import { messageReadableBy, resolveAudience } from "@/lib/household/messages";
 import { memberPrinters } from "@/lib/household/membership";
 import { deleteMediaFiles, ownUnexpiredPhoto, photoElement, readMediaBytes, type PhotoChoice } from "@/lib/media/media";
-import type { PrintDocument, PrintElement } from "@/lib/print/document";
-import { slipFontPrints } from "@/lib/print/render";
+import type { PrintDocument, PrintElement } from "@receipty/shared/print-document";
+import { slipFontPrints, type PhotoRasterCache } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { writeBoothWords, type BoothTone, type BoothWords } from "./captions";
@@ -129,59 +130,80 @@ export async function printBoothStrip(
   const link = `${serviceOrigin()}/keepsake/${keepsakeId}` + (secret ? `#${secret}` : "");
   const mood = words && tone ? `${tone} mode` : "Photo strip";
   const captions = words?.captions ?? null;
-  const strip = await renderSlip(stripDocument("Photo Booth", mood, shots, captions, link));
+  const photoRasterCache: PhotoRasterCache = new Map();
   const partyStrips: RenderedSlip[] = [];
-  for (const title of words?.people ?? [])
-    if (partyPrinter) partyStrips.push(await renderSlip(stripDocument(`For ${title}`, mood, shots, captions, link)));
+  if (partyPrinter) {
+    for (const title of words?.people ?? [])
+      partyStrips.push(
+        await renderSlip(stripDocument(`For ${title}`, mood, shots, captions, link), undefined, photoRasterCache),
+      );
+  }
+  const needsBaseStrip = !partyStrips.length || destinations.some((printer) => printer.id !== partyPrinter?.id);
+  const baseStrip = needsBaseStrip
+    ? await renderSlip(stripDocument("Photo Booth", mood, shots, captions, link), undefined, photoRasterCache)
+    : null;
   const deliveries = destinations.flatMap((printer) =>
     printer.id === partyPrinter?.id && partyStrips.length
       ? partyStrips.map((slip) => ({ ownershipPeriodId: printer.id, slip }))
-      : [{ ownershipPeriodId: printer.id, slip: strip }],
+      : [{ ownershipPeriodId: printer.id, slip: baseStrip! }],
   );
 
-  await database().transaction(async (transaction) => {
-    const messageId = sharedWithGroup ? randomUUID() : undefined;
-    if (sharedWithGroup && messageId)
-      await transaction.insert(message).values({
-        id: messageId,
-        groupId: sharedWithGroup.groupId,
-        senderUserId: actor.userId,
-        audience: sharedWithGroup.audience.kind,
-        addressedToUserId: sharedWithGroup.addressedToUserId,
-        body: "Photo Booth",
-      });
-    await transaction.insert(keepsake).values({
-      id: keepsakeId,
-      ownerUserId: actor.userId,
-      ownershipPeriodId: startingPrinterId,
-      messageId,
-      secretHash: secret ? secretHash(secret) : null,
-      tone: words ? tone : null,
-      notice,
-      guestAccessUntil: sql`now() + make_interval(hours => ${keepsakeGuestHours})`,
-      expiresAt: sql`now() + make_interval(days => ${keepsakeLifetimeDays})`,
-    });
-    await transaction.insert(keepsakeShot).values(
-      shots.map((shot, position) => ({
-        keepsakeId,
-        position,
-        photoMediaId: shot.mediaId,
-        clipMediaId: shot.clipMediaId,
-        caption: captions?.[position] ?? null,
-      })),
-    );
-    await queueSlips(
-      transaction,
-      deliveries.map(({ ownershipPeriodId, slip }) => ({
-        slip,
-        ownershipPeriodId,
-        submittedByUserId: actor.userId,
-        keptInHistory: true,
+  try {
+    await database().transaction(async (transaction) => {
+      const messageId = sharedWithGroup ? randomUUID() : undefined;
+      if (sharedWithGroup && messageId)
+        await transaction.insert(message).values({
+          id: messageId,
+          groupId: sharedWithGroup.groupId,
+          senderUserId: actor.userId,
+          audience: sharedWithGroup.audience.kind,
+          addressedToUserId: sharedWithGroup.addressedToUserId,
+          body: "Photo Booth",
+        });
+      await transaction.insert(keepsake).values({
+        id: keepsakeId,
+        ownerUserId: actor.userId,
+        ownershipPeriodId: startingPrinterId,
         messageId,
-        keepsakeId,
-      })),
-    );
-  });
+        secretHash: secret ? secretHash(secret) : null,
+        tone: words ? tone : null,
+        notice,
+        guestAccessUntil: sql`now() + make_interval(hours => ${keepsakeGuestHours})`,
+        expiresAt: sql`now() + make_interval(days => ${keepsakeLifetimeDays})`,
+      });
+      await transaction.insert(keepsakeShot).values(
+        shots.map((shot, position) => ({
+          keepsakeId,
+          position,
+          photoMediaId: shot.mediaId,
+          clipMediaId: shot.clipMediaId,
+          caption: captions?.[position] ?? null,
+        })),
+      );
+      await queueSlips(
+        transaction,
+        deliveries.map(({ ownershipPeriodId, slip }) => ({
+          slip,
+          ownershipPeriodId,
+          submittedByUserId: actor.userId,
+          keptInHistory: true,
+          messageId,
+          keepsakeId,
+        })),
+      );
+    });
+  } catch (error) {
+    // A concurrent retry with the same keepsakeId rolls back its message & keepsake cleanly.
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (cause instanceof Error && "code" in cause && cause.code === "23505") {
+      const [winner] = await database()
+        .select({ ownerUserId: keepsake.ownerUserId })
+        .from(keepsake)
+        .where(eq(keepsake.id, keepsakeId));
+      if (winner) return winner.ownerUserId === actor.userId ? { outcome: "printed", keepsakeId } : refused("This strip could not be printed.");
+    }
+    throw error;
+  }
   if (sharedWithGroup)
     notifySlipRecipients({
       senderUserId: actor.userId,
@@ -343,9 +365,39 @@ export async function deleteKeepsake(actor: { userId: string }, keepsakeId: stri
       .delete(keepsakeShot)
       .where(eq(keepsakeShot.keepsakeId, keepsakeId))
       .returning({ photoMediaId: keepsakeShot.photoMediaId, clipMediaId: keepsakeShot.clipMediaId });
-    const ids = shots.flatMap((shot) => (shot.clipMediaId ? [shot.photoMediaId, shot.clipMediaId] : [shot.photoMediaId]));
-    await transaction.delete(media).where(inArray(media.id, ids));
-    return ids;
+    const clipIds = shots.flatMap((shot) => (shot.clipMediaId ? [shot.clipMediaId] : []));
+    const photoIds = shots.map((shot) => shot.photoMediaId);
+    const deletedIds: string[] = [];
+    // Delete clips before photos (clipOfMediaId FK) and skip media still referenced elsewhere.
+    if (clipIds.length) {
+      const deletedClips = await transaction
+        .delete(media)
+        .where(
+          and(
+            inArray(media.id, clipIds),
+            notExists(transaction.select({ found: sql`1` }).from(keepsakeShot).where(eq(keepsakeShot.clipMediaId, media.id))),
+            notExists(transaction.select({ found: sql`1` }).from(message).where(eq(message.photoMediaId, media.clipOfMediaId))),
+          ),
+        )
+        .returning({ id: media.id });
+      deletedIds.push(...deletedClips.map((row) => row.id));
+    }
+    if (photoIds.length) {
+      const remainingClip = alias(media, "remaining_clip");
+      const deletedPhotos = await transaction
+        .delete(media)
+        .where(
+          and(
+            inArray(media.id, photoIds),
+            notExists(transaction.select({ found: sql`1` }).from(keepsakeShot).where(eq(keepsakeShot.photoMediaId, media.id))),
+            notExists(transaction.select({ found: sql`1` }).from(message).where(eq(message.photoMediaId, media.id))),
+            notExists(transaction.select({ found: sql`1` }).from(remainingClip).where(eq(remainingClip.clipOfMediaId, media.id))),
+          ),
+        )
+        .returning({ id: media.id });
+      deletedIds.push(...deletedPhotos.map((row) => row.id));
+    }
+    return deletedIds;
   });
   if (!mediaIds) return false;
   await deleteMediaFiles(mediaIds);

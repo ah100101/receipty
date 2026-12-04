@@ -20,8 +20,11 @@ export type AssignedFace = {
 
 // Anonymous, short-lived geometry only. Never recognizes a person or stores a face.
 export class FacePropAssignments {
+  readonly order: HeadProp[];
   private slots: FaceSlot[] = [];
-  constructor(readonly order: HeadProp[]) {}
+  constructor(order: HeadProp[]) {
+    this.order = order;
+  }
 
   update(faces: NormalizedLandmark[][], now: number, cycleProp: HeadProp): AssignedFace[] {
     this.slots = this.slots.filter((slot) => now - slot.lastSeen < 2000);

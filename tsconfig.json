@@ -9,7 +9,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "isolatedModules": true
   },
-  "include": ["agent", "vercel.ts"]
+  "include": ["agent", "packages/shared", "vercel.ts"]
 }

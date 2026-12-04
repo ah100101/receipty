@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, pushSubscription } from "@/db/schema";
 import { database } from "@/lib/database";
 import { pushNotificationKeys } from "@/lib/environment";
@@ -11,17 +11,39 @@ import { PushServiceRefusal, sendWebPush } from "@/lib/web-push";
 
 /** Push services may contact the sender here about its notifications. It is the project's public page. */
 const pushContact = "https://github.com/ah100101/receipty";
+const maxSubscriptionsPerUser = 20;
 
 /** What a browser gives when a person turns on notifications. */
 export type BrowserPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
-/** Remembers a browser where this person turned on notifications. */
+/** Remembers a browser where this person turned on notifications, keeping up to 20 most recent per person. */
 export async function savePushSubscription(userId: string, subscription: BrowserPushSubscription) {
   const { endpoint, keys } = subscription;
-  await database()
-    .insert(pushSubscription)
-    .values({ endpoint, userId, p256dh: keys.p256dh, auth: keys.auth })
-    .onConflictDoUpdate({ target: pushSubscription.endpoint, set: { userId, p256dh: keys.p256dh, auth: keys.auth } });
+  await database().transaction(async (transaction) => {
+    await transaction
+      .insert(pushSubscription)
+      .values({ endpoint, userId, p256dh: keys.p256dh, auth: keys.auth })
+      .onConflictDoUpdate({
+        target: pushSubscription.endpoint,
+        set: { userId, p256dh: keys.p256dh, auth: keys.auth, createdAt: sql`now()` },
+      });
+    const kept = await transaction
+      .select({ endpoint: pushSubscription.endpoint })
+      .from(pushSubscription)
+      .where(eq(pushSubscription.userId, userId))
+      .orderBy(desc(pushSubscription.createdAt), desc(pushSubscription.endpoint))
+      .limit(maxSubscriptionsPerUser);
+    if (kept.length === maxSubscriptionsPerUser) {
+      await transaction
+        .delete(pushSubscription)
+        .where(
+          and(
+            eq(pushSubscription.userId, userId),
+            notInArray(pushSubscription.endpoint, kept.map((row) => row.endpoint)),
+          ),
+        );
+    }
+  });
 }
 
 /** Forgets a browser where this person turned notifications off. */

@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { maximumListNameCharacters } from "../../apps/web/lib/household/todo-limits";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { maximumListNameCharacters } from "@receipty/shared/todo-limits";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -15,8 +15,6 @@ export default defineTool({
     complete: ({ name }) => `Started the list ${name}`,
   },
   async execute(input, ctx) {
-    const response = await callPrintService("todo-list-creations", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as { listId: string };
+    return printServiceJson<{ listId: string }>("todo-list-creations", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
   },
 });

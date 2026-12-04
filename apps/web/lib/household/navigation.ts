@@ -4,7 +4,7 @@ import { groupPrinter, householdUser, printerMember, printerOwnership } from "@/
 import { database } from "@/lib/database";
 import { fullModeEnabled } from "@/lib/environment";
 import { memberGroups } from "./groups";
-import { memberPrinters } from "./membership";
+import { cachedMemberPrinters } from "./membership";
 
 export type NavigationPrinter = { id: string; name: string; icon: string; color: string };
 /** `printerColors` lists the colours of the group's printers, ordered by printer name, for its mosaic. */
@@ -25,7 +25,7 @@ export type WorkspaceNavigationData = {
  */
 export const readWorkspaceNavigation = cache(async (userId: string): Promise<WorkspaceNavigationData> => {
   // Service mode has no groups, so it does not read them.
-  const [ownPrinters, memberships] = await Promise.all([memberPrinters(userId), fullModeEnabled() ? memberGroups(userId) : null]);
+  const [ownPrinters, memberships] = await Promise.all([cachedMemberPrinters(userId), fullModeEnabled() ? memberGroups(userId) : null]);
   const printers = ownPrinters.map(({ id, name, icon, color }) => ({ id, name, icon, color }));
   if (!memberships) return { printers, groups: null, people: null };
   const groupIds = memberships.map((group) => group.id);

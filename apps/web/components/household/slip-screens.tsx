@@ -5,6 +5,7 @@ import { readSlipPage } from "@/lib/household/slip-pages";
 import { householdSession } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { ClockTime } from "./clock-time";
+import { PrinterName } from "./identity";
 import { PasskeySignIn } from "./household-controls";
 
 /** What a slip's code opens: its hidden messages and full-size photos, for people who can see the slip. */
@@ -30,16 +31,12 @@ export async function SlipPageContent({ address }: { address: Promise<{ slipId: 
   return (
     <div className="content stack">
       <p className="text-meta">
-        Printed on{" "}
-        <span className="font-printer" translate="no">
-          {slip.printerName}
-        </span>{" "}
-        · <ClockTime instant={slip.printedAt} form="feed" />
+        Printed on <PrinterName name={slip.printerName} /> · <ClockTime instant={slip.printedAt} form="feed" />
       </p>
       {slip.photos.map((photo) =>
         photo.kept ? (
           <section key={photo.mediaId} className="stack slip-photo">
-            <img src={`/s/${slipId}/photos/${photo.mediaId}`} alt={photo.description} />
+            <img src={`/s/${slipId}/photos/${photo.mediaId}`} width={576} height={768} alt={photo.description} />
             <a
               className={buttonVariants({ variant: "default" })}
               href={`/s/${slipId}/photos/${photo.mediaId}`}

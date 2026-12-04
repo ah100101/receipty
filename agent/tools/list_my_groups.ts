@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 type Groups = {
   groups: {
@@ -19,8 +19,6 @@ export default defineTool({
     complete: (_input, output: Groups) => `Looked up ${output.groups.length} ${output.groups.length === 1 ? "group" : "groups"}`,
   },
   async execute(_input, ctx) {
-    const response = await callPrintService("groups", actingMember(ctx.session), ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as Groups;
+    return printServiceJson<Groups>("groups", actingMember(ctx.session), ctx.abortSignal);
   },
 });

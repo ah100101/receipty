@@ -1,44 +1,53 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { LoaderCircle } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20   [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+const buttonVariantStyles = cva(
+  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding text-body font-normal whitespace-nowrap transition-[background-color,color,filter] duration-150 outline-none select-none shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default:
+          "bg-primary font-semibold text-primary-foreground hover:brightness-[0.93] disabled:bg-paper-deep disabled:text-ink-muted disabled:opacity-100 aria-disabled:bg-paper-deep aria-disabled:text-ink-muted aria-disabled:opacity-100",
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground   ",
+          "border-[var(--rule-slip)] bg-transparent text-ink hover:bg-paper-deep aria-expanded:bg-paper-deep",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-paper-deep text-ink hover:brightness-95 aria-expanded:bg-paper-deep",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground ",
+          "bg-transparent text-ink hover:bg-paper-deep aria-expanded:bg-paper-deep",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20   ",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-destructive font-semibold text-white hover:brightness-[0.93]",
+        link: "text-ink underline-offset-4 hover:underline",
       },
       size: {
-        default:
-          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        icon: "size-8",
-        "icon-xs":
-          "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm":
-          "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
-        "icon-lg": "size-9",
+        default: "min-h-11 px-3.5",
+        xs: "min-h-8 gap-1 px-2.5 text-[0.8125rem]/4.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "min-h-9 gap-1.5 px-3 text-[0.8125rem]/4.5 [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "min-h-11 px-4",
+        icon: "size-11 p-0",
+        "icon-xs": "size-8 p-0 [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm": "size-9 p-0",
+        "icon-lg": "size-11 p-0",
       },
     },
+    compoundVariants: [
+      { variant: "link", class: "min-h-0 px-0" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
     },
   },
 );
+
+function buttonVariants({
+  variant,
+  size,
+  className,
+}: VariantProps<typeof buttonVariantStyles> & { className?: string } = {}) {
+  return cn(buttonVariantStyles({ variant, size }), className);
+}
 
 /**
  * `pending` is for the work a press started. The button is disabled but keeps focus, its label stays
@@ -52,7 +61,7 @@ function Button({
   disabled,
   children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { pending?: boolean }) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariantStyles> & { pending?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
@@ -60,7 +69,11 @@ function Button({
       data-variant={variant}
       data-pending={pending || undefined}
       aria-busy={pending || undefined}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={
+        typeof className === "function"
+          ? (state) => buttonVariants({ variant, size, className: className(state) })
+          : buttonVariants({ variant, size, className })
+      }
       {...props}
       disabled={pending || disabled}
       focusableWhenDisabled={pending}

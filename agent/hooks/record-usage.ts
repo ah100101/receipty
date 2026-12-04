@@ -7,13 +7,22 @@ import { actingMember, callPrintService, printServiceError } from "../lib/receip
 // answer covers model tokens only, so each search is charged here.
 const webSearchCostUsd = 0.005;
 
-/** Reports what the agent spent, so the print service can hold the printer to its monthly allowance. */
+/**
+ * Reports what the agent spent, so the print service can hold the printer to its monthly allowance.
+ * Usage reporting retries once and logs rather than throwing, so a transient billing hiccup never
+ * crashes the user's running turn.
+ */
 export default defineHook({
   events: {
     async "usage.recorded"(event, ctx) {
       const costUsd = event.data.usage.costUsd;
-      if (costUsd === undefined)
-        throw new Error("The model provider reported no cost for an answer, so this printer's spend cannot be tracked");
+      if (costUsd === undefined) {
+        console.warn("Model provider reported no costUsd for usage event", {
+          sessionId: ctx.session.id,
+          idempotencyKey: ctx.occurrence.idempotencyKey,
+        });
+        return;
+      }
       await reportSpend(ctx, costUsd);
     },
     async "call.settled"(event, ctx) {
@@ -24,13 +33,32 @@ export default defineHook({
 });
 
 async function reportSpend(
-  ctx: { occurrence: { idempotencyKey: string }; session: Parameters<typeof actingMember>[0] },
+  ctx: {
+    occurrence: { idempotencyKey: string; abortSignal?: AbortSignal };
+    session: Parameters<typeof actingMember>[0];
+  },
   costUsd: number,
 ) {
-  const response = await callPrintService("usage-events", {
+  const payload = {
     eventIdempotencyKey: ctx.occurrence.idempotencyKey,
     ownershipPeriodId: actingMember(ctx.session).ownershipPeriodId,
     costUsd,
-  });
-  if (!response.ok) throw await printServiceError(response);
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await callPrintService("usage-events", payload, ctx.occurrence.abortSignal);
+      if (response.ok) return;
+      const error = await printServiceError(response);
+      if (response.status < 500 || attempt === 1) {
+        console.error("Failed to record agent usage", { status: response.status, message: error.message });
+        return;
+      }
+    } catch (error) {
+      if (attempt === 1) {
+        console.error("Failed to record agent usage", error);
+        return;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
 }

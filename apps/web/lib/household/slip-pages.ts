@@ -2,7 +2,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { message, printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { keptOriginals } from "@/lib/media/media";
-import type { PrintElement } from "@/lib/print/document";
+import type { PrintElement } from "@receipty/shared/print-document";
 import { memberPrinters } from "./membership";
 import { messageReadableBy } from "./messages";
 

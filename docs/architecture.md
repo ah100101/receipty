@@ -1,6 +1,6 @@
 # Receipty architecture
 
-Receipty is one self-hostable print service in a Next.js app, with one Vercel project, one HTTPS origin and one Neon Postgres database per installation. The conversation-first web app is an optional client of this service. A person can use their own agent for the lifetime of the printer. The [build plan](build-plan.md) lists what is built and what comes next.
+Receipty is one self-hostable print service in a Next.js app, with one Vercel project, one HTTPS origin and one Neon Postgres database per installation. The conversation-first web app is an optional client of this service. A person can use their own agent for the lifetime of the printer.
 
 ## Who chooses what
 
@@ -78,4 +78,4 @@ See the [product scope](product-scope.md) for invitations, retention, themes and
 
 ## Where things stand
 
-The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, paper replies with digests, to-do lists, Eve's tools for groups and lists, photos in messages, the Camera, the Photo Booth with its keepsakes, and ownership transfer are built. The physical USB path has bench evidence, and local virtual printers exercise the same device routes. The public prebuilt installer still ships the local-only profile. The board's firmware for the 30-second ownership reset is compiled but not yet tried on paper. [Build plan](build-plan.md) · [Bench results](bench.md) · [Virtual printers](virtual-printers.md)
+The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, paper replies with digests, to-do lists, Eve's tools for groups and lists, photos in messages, the Camera, the Photo Booth with its keepsakes, Web Push notifications, and ownership transfer are built. The checked-in `v0.4` firmware bundle ships the signed device protocol, embedded Mozilla TLS root bundle, and 30-second ownership reset, and local virtual printers exercise the same device routes. [Virtual printers](virtual-printers.md)

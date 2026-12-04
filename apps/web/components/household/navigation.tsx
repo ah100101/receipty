@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { Sidebar, SidebarMenuButton, SidebarTrigger } from "@/components/ui/sidebar";
 import type { WorkspaceNavigationData } from "@/lib/household/navigation";
 import { rememberSidebarCollapsed, rememberViewerAccent, sidebarRemembersCollapsed } from "@/lib/household/shell-preferences";
-import { Avatar, GroupMosaic, PrinterTile } from "./identity";
+import { AppMark, Avatar, GroupMosaic, PrinterTile } from "./identity";
 import { IdentityPlaceholder, TextPlaceholder } from "./placeholders";
 
 // The workspace navigation. From 1024 px wide it is a sidebar that collapses to icons. Narrower, it is
@@ -133,13 +133,13 @@ function NavigationFrame({
     >
       {placement === "drawer" && (
         <div className="brand">
-          <PrinterIcon size={25} strokeWidth={2.25} aria-hidden="true" />
-          Receipty
+          <AppMark />
+          <span translate="no">Receipty</span>
         </div>
       )}
       {placement === "sidebar" && (
         <div className="sidebar-heading" data-slot="sidebar-header">
-          <h2 className="nav-text">{heading}</h2>
+          <p className="nav-heading nav-text">{heading}</p>
           <SidebarTrigger expanded={!collapsed} aria-controls="desktop-navigation" onClick={toggleSidebar} />
         </div>
       )}
@@ -207,7 +207,7 @@ export function Navigation({
       {placement === "sidebar" && <ViewerAccent color={printers[0]?.color ?? "blue"} />}
       <div className="nav-body">
         <section>
-          {placement === "drawer" && <h2>{printerHeading}</h2>}
+          {placement === "drawer" && <p className="nav-heading">{printerHeading}</p>}
           {printers.map((printer) => {
             const printerPath = "/printers/" + printer.id;
             const settingsPath = printerPath + "/settings";
@@ -242,7 +242,7 @@ export function Navigation({
         {groups && (
           <section>
             <div className="nav-label">
-              <h2>Groups</h2>
+              <p className="nav-heading">Groups</p>
               <SidebarMenuButton
                 tooltip={collapsed ? "Create or join a group" : undefined}
                 render={
@@ -268,7 +268,7 @@ export function Navigation({
         )}
         {people && people.length > 0 && (
           <section>
-            <h2>People</h2>
+            <p className="nav-heading">People</p>
             {people.map((person) => {
               // A person's slips live in each group you share. Keep the one open now, or else open the first.
               const groupId =
@@ -312,7 +312,7 @@ export function NavigationSkeleton({ placement, fullMode }: { placement: Placeme
     <NavigationFrame placement={placement} heading={heading}>
       <div className="nav-body" inert>
         <section>
-          {placement === "drawer" && <h2>{heading}</h2>}
+          {placement === "drawer" && <p className="nav-heading">{heading}</p>}
           {row(<IdentityPlaceholder kind="printer-tile" />, "4.5em")}
           {/* Shown only on a printer's pages, where the printer opens these rows: globals.css. */}
           <div className="nav-children printer-rows-placeholder">
@@ -334,10 +334,10 @@ export function NavigationSkeleton({ placement, fullMode }: { placement: Placeme
             </span>
             <section>
               <div className="nav-label">
-                <h2>Groups</h2>
-                <a>
+                <p className="nav-heading">Groups</p>
+                <span className="nav-add-placeholder" aria-hidden="true">
                   <Plus size={16} aria-hidden="true" />
-                </a>
+                </span>
               </div>
               {row(<IdentityPlaceholder kind="mosaic" />, "6em")}
             </section>

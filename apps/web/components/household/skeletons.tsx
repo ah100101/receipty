@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   Ellipsis,
   Flame,
   Heart,
@@ -20,31 +21,30 @@ import {
   SlidersHorizontal,
   SquarePen,
 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { fullModeEnabled } from "@/lib/environment";
-import { printerColors, printerIcons } from "@/lib/household/printer-identity";
+import { printerColors, printerIcons } from "@receipty/shared/printer-identity";
 import { PageHeader } from "./page-frame";
 import { IdentityPlaceholder, TextPlaceholder } from "./placeholders";
 import boothStyles from "./booth.module.css";
 
-// Each page's skeleton: the page's own containers, headings and fixed words, with plain blocks where
-// its data and controls go, so the page fills in without moving: docs/design.md, "Loading". A control
-// is the control itself, blank and inert, so its block is exactly its size. Content is inert, so
-// nothing in it takes focus or reads aloud before the page arrives.
+// Each page's skeleton: the page's own containers, headings, fixed labels and disabled controls,
+// with plain --paper-deep blocks strictly for unknown dynamic data (names, counts, saved field
+// values, identities and slips) so the page fills in without moving: docs/design.md, "Loading".
+// Content is inert, so nothing in it takes focus or reads aloud before the page arrives.
 
-const blankControl = { disabled: true, inert: true, "data-skeleton": "" } as const;
+const blankField = { disabled: true, "data-skeleton": "" } as const;
 
 /** `option` is hidden text as wide as the choice usually shown, so the block is the select's width. */
 function SelectBlock({ label, option }: { label: string; option: string }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <NativeSelect {...blankControl}>
+      <NativeSelect {...blankField}>
         <option>{option}</option>
       </NativeSelect>
     </label>
@@ -87,16 +87,16 @@ function ComposerBlock() {
   return (
     <div className="composer-dock" inert>
       <div>
-        <div className="composer" data-skeleton="">
-          <Button variant="ghost" size="icon" {...blankControl}>
-            <Plus />
+        <div className="composer">
+          <Button variant="ghost" size="icon" disabled aria-label="Add">
+            <Plus aria-hidden="true" />
           </Button>
-          <Textarea rows={1} {...blankControl} />
-          <Button variant="ghost" size="icon" {...blankControl}>
-            <SlidersHorizontal />
+          <Textarea rows={1} disabled placeholder="Write a slip…" />
+          <Button variant="ghost" size="icon" disabled aria-label="Slip options">
+            <SlidersHorizontal aria-hidden="true" />
           </Button>
-          <Button size="icon" {...blankControl}>
-            <PrinterIcon />
+          <Button size="icon" disabled aria-label="Print">
+            <PrinterIcon aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -104,7 +104,7 @@ function ComposerBlock() {
   );
 }
 
-/** A printer's chat: its tile and name, the allowance, New chat and the prompt. */
+/** A printer's chat: its tile and name, the allowance, Chats, New chat and the prompt. */
 export function PrinterChatSkeleton() {
   return (
     <>
@@ -117,17 +117,19 @@ export function PrinterChatSkeleton() {
         }
         action={
           <>
-            <Button variant="ghost" className="allowance-trigger" {...blankControl}>
+            <Button variant="ghost" className="allowance-trigger" disabled aria-label="Monthly allowance">
               <span className="token-amount">
-                <svg width="16" height="16" aria-hidden="true" />
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6" stroke="var(--rule)" strokeWidth="2.5" />
+                </svg>
                 <TextPlaceholder width="2.5em" />
               </span>
             </Button>
-            <Button variant="ghost" size="icon" {...blankControl}>
-              <History />
+            <Button variant="ghost" size="icon" disabled aria-label="Chats">
+              <History aria-hidden="true" />
             </Button>
-            <Button variant="ghost" size="icon" {...blankControl}>
-              <SquarePen />
+            <Button variant="ghost" size="icon" disabled aria-label="New chat">
+              <SquarePen aria-hidden="true" />
             </Button>
           </>
         }
@@ -135,14 +137,14 @@ export function PrinterChatSkeleton() {
       <div className="agent-workspace" inert>
         <div className="agent-transcript" />
         <div className="agent-composer">
-          <InputGroup className="agent-input" data-skeleton="">
-            <InputGroupTextarea rows={1} {...blankControl} />
+          <InputGroup className="agent-input">
+            <InputGroupTextarea rows={1} disabled />
             <div className="agent-input-actions">
-              <Button variant="ghost" size="icon" {...blankControl}>
-                <Plus />
+              <Button variant="ghost" size="icon" disabled aria-label="Add">
+                <Plus aria-hidden="true" />
               </Button>
-              <Button size="icon" {...blankControl}>
-                <ArrowUp />
+              <Button size="icon" disabled aria-label="Send">
+                <ArrowUp aria-hidden="true" />
               </Button>
             </div>
           </InputGroup>
@@ -161,14 +163,10 @@ export function FeedSkeleton({ of }: { of: "group" | "person" }) {
         title={<TextPlaceholder width="7em" />}
         action={
           of === "group" && (
-            <span
-              className={buttonVariants({ variant: "ghost", className: "group-settings-link" })}
-              data-skeleton=""
-              aria-hidden="true"
-            >
-              <Settings />
+            <Button variant="ghost" className="group-settings-link" disabled>
+              <Settings aria-hidden="true" />
               <span>Group settings</span>
-            </span>
+            </Button>
           )
         }
       />
@@ -242,8 +240,8 @@ export function TodoIndexSkeleton() {
           </span>
         ))}
       </section>
-      <Button className="new-list-button" {...blankControl}>
-        <Plus />
+      <Button className="new-list-button" disabled>
+        <Plus aria-hidden="true" />
         New list
       </Button>
     </div>
@@ -258,8 +256,8 @@ export function TodoListSkeleton() {
         title={<TextPlaceholder width="7em" />}
         back={{ display: "label", to: { href: "/todo", parent: "To-do" } }}
         action={
-          <Button variant="ghost" size="icon" {...blankControl}>
-            <Ellipsis />
+          <Button variant="ghost" size="icon" disabled aria-label="List options">
+            <Ellipsis aria-hidden="true" />
           </Button>
         }
       />
@@ -268,8 +266,8 @@ export function TodoListSkeleton() {
           <span className="list-scope">
             <TextPlaceholder width="6em" />
           </span>
-          <Button variant="outline" {...blankControl}>
-            <PrinterIcon />
+          <Button variant="outline" disabled>
+            <PrinterIcon aria-hidden="true" />
             Print list
           </Button>
         </div>
@@ -296,10 +294,10 @@ export function TodoListSkeleton() {
         </section>
       </div>
       <div className="composer-dock task-dock" inert>
-        <div className="composer task-composer" data-skeleton="">
-          <Textarea rows={1} {...blankControl} />
-          <Button size="icon" {...blankControl}>
-            <ArrowUp />
+        <div className="composer task-composer">
+          <Textarea rows={1} disabled placeholder="Add a task…" />
+          <Button size="icon" disabled aria-label="Add task">
+            <ArrowUp aria-hidden="true" />
           </Button>
         </div>
         <p className="capture-hint">One task per line · #tag optional</p>
@@ -309,7 +307,7 @@ export function TodoListSkeleton() {
 }
 
 /** The name, colour, icon and voice form that printer settings and the welcome step share. */
-function IdentityFormBlock({ welcome }: { welcome: boolean }) {
+function IdentityFormBlock({ welcome, fullMode }: { welcome: boolean; fullMode: boolean }) {
   return (
     <div className={welcome ? "identity-form printer-accent" : "identity-form"}>
       {welcome && (
@@ -323,11 +321,11 @@ function IdentityFormBlock({ welcome }: { welcome: boolean }) {
       <div className="identity-editor">
         {!welcome && <IdentityPlaceholder kind="printer-tile" size={40} />}
         <div className="identity-name">
-          <label>{fullModeEnabled() ? "Printer and agent name" : "Printer name"}</label>
+          <label>{fullMode ? "Printer and agent name" : "Printer name"}</label>
           <div className="name-input">
-            <Input {...blankControl} />
-            <Button variant="ghost" className="shuffle-name" {...blankControl}>
-              <Shuffle />
+            <Input {...blankField} />
+            <Button variant="ghost" className="shuffle-name" disabled>
+              <Shuffle aria-hidden="true" />
               Shuffle
             </Button>
           </div>
@@ -339,7 +337,7 @@ function IdentityFormBlock({ welcome }: { welcome: boolean }) {
           <div className="palette">
             {printerColors.map((color) => (
               <label key={color}>
-                <span className="color-swatch placeholder" />
+                <span className="color-swatch" data-color={color} />
               </label>
             ))}
           </div>
@@ -354,17 +352,17 @@ function IdentityFormBlock({ welcome }: { welcome: boolean }) {
             ))}
           </div>
         </fieldset>
-        {fullModeEnabled() && (
+        {fullMode && (
           <label className="field">
             Agent voice
-            <Textarea {...blankControl} />
+            <Textarea {...blankField} />
           </label>
         )}
       </div>
       <div className="actions">
-        <Button {...blankControl}>{welcome ? "Save and continue" : "Save changes"}</Button>
+        <Button disabled>{welcome ? "Save and continue" : "Save changes"}</Button>
         {welcome && (
-          <Button variant="link" {...blankControl}>
+          <Button variant="link" disabled>
             Skip for now
           </Button>
         )}
@@ -373,10 +371,10 @@ function IdentityFormBlock({ welcome }: { welcome: boolean }) {
   );
 }
 
-export function PrinterSettingsSkeleton() {
+export function PrinterSettingsSkeleton({ fullMode }: { fullMode: boolean }) {
   return (
     <div className="content settings-content" inert>
-      <IdentityFormBlock welcome={false} />
+      <IdentityFormBlock welcome={false} fullMode={fullMode} />
       <div className="printer-preferences workspace-aside">
         <DisclosureBlock
           title={
@@ -403,10 +401,10 @@ export function PrinterSettingsSkeleton() {
   );
 }
 
-export function PrinterWelcomeSkeleton() {
+export function PrinterWelcomeSkeleton({ fullMode }: { fullMode: boolean }) {
   return (
     <div className="content welcome-content" inert>
-      <IdentityFormBlock welcome />
+      <IdentityFormBlock welcome fullMode={fullMode} />
     </div>
   );
 }
@@ -421,7 +419,7 @@ export function PrinterConsoleSkeleton() {
         · <TextPlaceholder width="4em" />
       </p>
       <section className="console-jobs">
-        <h2>Recent jobs</h2>
+        <h2>Recent slips</h2>
         <ul>
           {["9em", "12em", "7em"].map((width) => (
             <li className="job-row" key={width}>
@@ -456,12 +454,12 @@ export function ConnectSkeleton() {
         <h2>Connect with MCP</h2>
         {/* The command shows at once. A build outside Vercel has no service address, so a block as wide as
             the production address holds its place, and the command wraps where it will. */}
-        <code>
+        <code translate="no">
           claude mcp add --transport http receipty <TextPlaceholder width="23ch" />
         </code>
         <div className="actions">
-          <Button variant="outline" {...blankControl}>
-            <Copy />
+          <Button variant="outline" disabled>
+            <Copy aria-hidden="true" />
             Copy
           </Button>
         </div>
@@ -478,11 +476,11 @@ export function ConnectSkeleton() {
         <h2>Script token</h2>
         <label className="field">
           Token name
-          <Input {...blankControl} />
+          <Input disabled />
         </label>
         <div>
-          <Button {...blankControl}>
-            <KeyRound />
+          <Button disabled>
+            <KeyRound aria-hidden="true" />
             Create token
           </Button>
         </div>
@@ -492,18 +490,24 @@ export function ConnectSkeleton() {
   );
 }
 
-export function AccountSkeleton() {
+export function AccountSkeleton({
+  fullMode,
+  notificationsEnabled,
+}: {
+  fullMode: boolean;
+  notificationsEnabled: boolean;
+}) {
   return (
     <div className="content account-content" inert>
       <div className="profile-form">
-        {fullModeEnabled() && (
+        {fullMode && (
           <PhotoPickerBlock label="Change profile photo" photo={<IdentityPlaceholder kind="avatar" />} />
         )}
         <label className="field">
           Your name
-          <Input {...blankControl} />
+          <Input {...blankField} />
         </label>
-        <Button {...blankControl}>Save profile</Button>
+        <Button disabled>Save profile</Button>
       </div>
       <div className="workspace-aside settings-sections">
         <section className="account-section">
@@ -515,12 +519,18 @@ export function AccountSkeleton() {
             </span>
           </div>
           <div>
-            <Button variant="outline" {...blankControl}>
-              <Plus />
+            <Button variant="outline" disabled>
+              <Plus aria-hidden="true" />
               Add passkey
             </Button>
           </div>
         </section>
+        {notificationsEnabled && (
+          <section className="account-section">
+            <h2>Notifications</h2>
+            <p>Get a notification on this device when someone sends you a slip.</p>
+          </section>
+        )}
         <section className="account-section">
           <h2>Your printers</h2>
           <span className="settings-link">
@@ -533,8 +543,8 @@ export function AccountSkeleton() {
         </section>
       </div>
       <div className="account-exit">
-        <Button variant="outline" {...blankControl}>
-          <LogOut />
+        <Button variant="outline" disabled>
+          <LogOut aria-hidden="true" />
           Sign out
         </Button>
       </div>
@@ -549,9 +559,9 @@ export function GroupSettingsSkeleton() {
         <PhotoPickerBlock label="Change group photo" photo={<IdentityPlaceholder kind="mosaic" />} />
         <label className="field">
           Group name
-          <Input {...blankControl} />
+          <Input {...blankField} />
         </label>
-        <Button variant="outline" {...blankControl}>
+        <Button variant="outline" disabled>
           Save changes
         </Button>
       </div>
@@ -571,7 +581,7 @@ export function GroupSettingsSkeleton() {
                     <TextPlaceholder width={nameWidth} />
                   </span>
                 </span>
-                <Button variant="outline" {...blankControl}>
+                <Button variant="outline" disabled>
                   Remove <TextPlaceholder width={buttonNameWidth} />
                 </Button>
               </div>
@@ -582,7 +592,7 @@ export function GroupSettingsSkeleton() {
           <h2>Group invitation</h2>
           <div className="stack">
             <SelectBlock label="Invite lifetime" option="60 days" />
-            <Button {...blankControl}>Print invite</Button>
+            <Button disabled>Print invite</Button>
             <DisclosureBlock title="Preview group invite" />
           </div>
         </section>
@@ -605,7 +615,7 @@ export function GroupEntrySkeleton() {
             <PhotoPickerBlock label="Add group photo" photo={<ImagePlus aria-hidden="true" />} />
             <label className="field">
               Group name
-              <Input {...blankControl} />
+              <Input disabled />
             </label>
             <p className="starting-printer">
               Starting printer{" "}
@@ -616,7 +626,7 @@ export function GroupEntrySkeleton() {
                 </span>
               </span>
             </p>
-            <Button {...blankControl}>Create group</Button>
+            <Button disabled>Create group</Button>
           </div>
         </TabsContent>
       </Tabs>
@@ -631,7 +641,7 @@ export function EarlierChatSkeleton() {
       <div className="agent-transcript" />
       <div className="agent-composer">
         <div className="earlier-chat-actions">
-          <Button {...blankControl}>Continue this chat</Button>
+          <Button disabled>Continue this chat</Button>
         </div>
       </div>
     </div>
@@ -650,10 +660,16 @@ export function CameraSkeleton({ of }: { of: "group" | "printer" }) {
         </div>
         <div className="camera-bar">
           <div />
-          <Button size="lg" {...blankControl}>
+          <Button size="lg" disabled>
             Enable camera
           </Button>
-          <div>{of === "group" && <Button variant="outline" size="icon-lg" {...blankControl} />}</div>
+          <div>
+            {of === "group" && (
+              <Button variant="outline" size="icon-lg" disabled aria-label="Print options">
+                <SlidersHorizontal aria-hidden="true" />
+              </Button>
+            )}
+          </div>
         </div>
         <p className="text-meta camera-destination">
           <TextPlaceholder width="9em" />
@@ -671,19 +687,21 @@ export function BoothSkeleton() {
         <div className={boothStyles.choices}>
           <fieldset className={boothStyles.segment}>
             <legend className="sr-only">Caption mood</legend>
-            <button type="button" {...blankControl}>
-              <Flame />
+            <button type="button" disabled>
+              <Flame aria-hidden="true" />
               Roast
             </button>
-            <button type="button" {...blankControl}>
-              <Heart />
+            <button type="button" disabled>
+              <Heart aria-hidden="true" />
               Compliment
             </button>
           </fieldset>
           <fieldset className={boothStyles.segment}>
             <legend className="sr-only">Photo style</legend>
-            <button type="button" {...blankControl}>Nice</button>
-            <button type="button" {...blankControl}>
+            <button type="button" disabled>
+              Nice
+            </button>
+            <button type="button" disabled>
               Silly
             </button>
           </fieldset>
@@ -695,7 +713,7 @@ export function BoothSkeleton() {
               <p>Come as you are.</p>
               <span>Allow your camera to join.</span>
               <div className={boothStyles.recovery}>
-                <Button variant="ghost" {...blankControl}>
+                <Button variant="ghost" disabled>
                   Use sample frames
                 </Button>
               </div>
@@ -704,10 +722,10 @@ export function BoothSkeleton() {
         </div>
         <div className={boothStyles.controls}>
           <div />
-          <button type="button" className="shutter" {...blankControl} />
+          <button type="button" className="shutter" disabled aria-label="Start photo booth" />
           <div>
-            <Button variant="outline" size="icon-lg" {...blankControl}>
-              <SlidersHorizontal />
+            <Button variant="outline" size="icon-lg" disabled aria-label="Print options">
+              <SlidersHorizontal aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -719,7 +737,36 @@ export function BoothSkeleton() {
   );
 }
 
-/** A slip that takes replies: where it came from, the original, and the reply form. */
+/** The keepsake while it opens: the download, the captioned strip with its photos as blocks, and its note. */
+export function KeepsakeSkeleton() {
+  return (
+    <div className={boothStyles.keepsake} inert>
+      <div className={boothStyles.tools}>
+        <Button variant="outline" disabled>
+          <Download aria-hidden="true" />
+          Download photos
+        </Button>
+      </div>
+      <div className={boothStyles.keepsakeStrip}>
+        {["8em", "6em", "9em"].map((width) => (
+          <figure key={width}>
+            <div className={boothStyles.moment}>
+              <span className="placeholder" />
+            </div>
+            <figcaption>
+              <TextPlaceholder width={width} />
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <p className="text-meta">
+        <TextPlaceholder width="14em" />
+      </p>
+    </div>
+  );
+}
+
+/** A printed slip's web page: its printer and time, and the full-size photo or secret it carries. */
 export function SlipPageSkeleton() {
   return (
     <div className="content stack" inert>
@@ -748,13 +795,13 @@ export function ReplySkeleton() {
       <div className="stack">
         <label className="field">
           Your reply
-          <Textarea {...blankControl} />
+          <Textarea disabled />
         </label>
         <p className="text-meta">
           You can reply once. Your reply prints with your name on <TextPlaceholder width="4em" />’s printer when
           replies close, and <TextPlaceholder width="4em" /> may share it with <TextPlaceholder width="6em" />.
         </p>
-        <Button {...blankControl}>Send reply</Button>
+        <Button disabled>Send reply</Button>
       </div>
     </div>
   );
@@ -768,7 +815,7 @@ export function DigestSkeleton() {
         <p className="text-meta">
           Sharing prints one copy at each printer in <TextPlaceholder width="6em" />.
         </p>
-        <Button {...blankControl}>
+        <Button disabled>
           Share with <TextPlaceholder width="6em" />
         </Button>
       </div>
@@ -810,14 +857,14 @@ export function ClaimSkeleton({ invitation }: { invitation: boolean }) {
       <div className="stack">
         <label className="field">
           Your name
-          <Input {...blankControl} />
+          <Input disabled />
           <span>How you appear to people you share printers with</span>
         </label>
-        <Button {...blankControl}>
-          <KeyRound />
+        <Button disabled>
+          <KeyRound aria-hidden="true" />
           {invitation ? "Create passkey and join" : "Create passkey and claim"}
         </Button>
-        <Button variant="link" {...blankControl}>
+        <Button variant="link" disabled>
           Use an existing account
         </Button>
       </div>
@@ -836,7 +883,7 @@ export function GroupInviteSkeleton() {
           <p>
             <TextPlaceholder width="16em" />
           </p>
-          <Button {...blankControl}>
+          <Button disabled>
             Join <TextPlaceholder width="5em" />
           </Button>
         </div>
@@ -862,8 +909,8 @@ export function ConsentSkeleton() {
             <TextPlaceholder width="35%" />
           </p>
           <div className="actions">
-            <Button {...blankControl}>Allow access</Button>
-            <Button variant="outline" {...blankControl}>
+            <Button disabled>Allow access</Button>
+            <Button variant="outline" disabled>
               Deny
             </Button>
           </div>

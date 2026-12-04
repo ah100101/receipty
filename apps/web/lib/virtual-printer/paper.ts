@@ -73,7 +73,7 @@ export async function renderPaper(bytes: Buffer) {
       advance(rows);
       const pixels = Buffer.alloc(size * 8);
       for (let i = 0; i < pixels.length; i++) pixels[i] = bytes[offset + (i >> 3)] & (128 >> (i % 8)) ? 0 : 255;
-      layers.push({ top, left: 0, input: await sharp(pixels, { raw: { width: stride * 8, height: rows, channels: 1 } }).png().toBuffer() });
+      layers.push({ top, left: 0, input: pixels, raw: { width: stride * 8, height: rows, channels: 1 } });
       offset += size;
     } else {
       throw new Error(`Unsupported ESC/POS command at byte ${start}`);

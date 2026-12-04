@@ -11,26 +11,28 @@
     "build": "pnpm --filter @receipty/web build",
     "start": "pnpm --filter @receipty/web start",
     "typecheck": "pnpm --filter @receipty/web typecheck && tsc --noEmit",
-    "lint": "pnpm --filter @receipty/web lint",
+    "lint": "pnpm --filter @receipty/web lint && eslint .",
+    "test": "pnpm --filter @receipty/web test",
+    "test:printers": "pnpm --filter @receipty/web test:printers",
     "flash": "uv run scripts/flash.py",
     "flash-printer": "node scripts/flash-printer.mjs",
     "verify:device-auth": "pnpm --filter @receipty/web verify:device-auth",
-    "bench:device": "pnpm --filter @receipty/web bench:device",
     "db:generate": "pnpm --filter @receipty/web db:generate",
-    "db:migrate": "pnpm --filter @receipty/web db:migrate",
-    "verify:device-auth:hosted": "pnpm --filter @receipty/web verify:device-auth:hosted",
-    "bench:hosted-relay": "pnpm --filter @receipty/web bench:hosted-relay",
-    "test:printers": "pnpm --filter @receipty/web test:printers"
+    "db:migrate": "pnpm --filter @receipty/web db:migrate"
   },
   "dependencies": {
-    "@vercel/oidc": "4.0.9",
-    "ai": "^7.0.185",
-    "eve": "1.6.0",
-    "zod": "^4.6.7"
+    "@receipty/shared": "workspace:*",
+    "@vercel/oidc": "catalog:",
+    "ai": "catalog:",
+    "eve": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "typescript": "5.9.3",
+    "@eslint/js": "9.39.5",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "8.74.0",
     "vercel": "68.0.0"
   }
 }

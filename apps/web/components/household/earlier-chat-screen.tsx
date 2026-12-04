@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { readChat } from "@/lib/agent/chats";
 import { requireFullModePerson } from "@/lib/household/session";
@@ -9,20 +10,20 @@ import type { BackLinkTarget } from "./page-frame";
 // An earlier chat with a printer's agent, as it was, with Continue. Only the person who had it sees it.
 
 /**
- * The chat an earlier-chat page shows. The way back leads to the printer's open chat. A page calls
- * this once and hands the promise to its header and its content.
+ * The chat an earlier-chat page shows. The way back leads to the printer's open chat.
+ * Cached per request so header and content share one read.
  */
-export async function earlierChatPlace(address: Promise<{ printerId: string; chatId: string }>) {
+export const earlierChatPlace = cache(async (address: Promise<{ printerId: string; chatId: string }>) => {
   const { printerId, chatId } = await address;
   const person = await requireFullModePerson();
   const chat = isUuid(printerId) && isUuid(chatId) ? await readChat(person, printerId, chatId) : null;
   if (!chat) notFound();
   const back: BackLinkTarget = { href: `/printers/${printerId}`, parent: chat.printer.name };
   return { printerId, chatId, chat, back };
-}
+});
 
-export async function EarlierChatContent({ place }: { place: ReturnType<typeof earlierChatPlace> }) {
-  const { printerId, chatId, chat } = await place;
+export async function EarlierChatContent({ address }: { address: Promise<{ printerId: string; chatId: string }> }) {
+  const { printerId, chatId, chat } = await earlierChatPlace(address);
   return (
     <div className="agent-workspace">
       <div className="agent-transcript">

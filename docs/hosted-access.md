@@ -4,7 +4,7 @@ This is the proposed design for Receipty on Vercel. The Next.js app implements e
 
 ## Hosted testing and production access
 
-Every request to a hosted Receipty test deployment includes the Vercel automation bypass, including health checks, operator submissions and negative device-authentication tests. Keep Deployment Protection enabled for all test URLs. The Mac relay attaches the bypass on forwarded requests. For direct hardware tests the explicit test flash provisions a dedicated bypass for one HTTPS destination. The board can restart unattended, and the HTTP client refuses redirects. The normal installer omits the bypass. The shared application binary contains no bypass value. [Desk-board installer](workflows.md#flash-the-desk-board-for-protected-vercel-tests)
+Every request to a protected preview deployment includes the Vercel automation bypass. Keep Deployment Protection enabled for preview URLs. For direct hardware tests against a protected preview, the explicit test flash provisions a dedicated bypass for one HTTPS destination. The board can restart unattended, and the HTTP client refuses redirects. The normal installer omits the bypass. The shared application binary contains no bypass value. [Desk-board installer](workflows.md#flash-the-desk-board-for-protected-vercel-tests)
 
 Removing the bypass dependency is a **production rollout step**. During testing, keep the existing project and protected URLs. At production rollout, the device API must accept the printer’s own enrollment and session credentials. Household and group access to submit jobs remains an application-level permission check.
 

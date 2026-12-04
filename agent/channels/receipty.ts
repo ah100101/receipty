@@ -8,6 +8,7 @@ import { memberAuth, verifiedAccessToken } from "../lib/receipty";
 // opens the session like any other, with a token for it alone. eve's docs say never to take history
 // from a client: only the app's server signs tokens that may start a session, so no browser can call this.
 
+const noStore = { "cache-control": "no-store" } as const;
 const entryId = z.string().min(1).max(100);
 const continuedChatSchema = z.strictObject({
   history: z
@@ -40,6 +41,7 @@ const continuedChatSchema = z.strictObject({
 });
 
 export default defineChannel<undefined, void, { occurrenceId: string }>({
+  audience: () => "private",
   // A scheduled slip's run (agent/schedules/slips.ts) starts its own session, one per occurrence,
   // so a retried occurrence reaches the session its first attempt started.
   async receive({ message, target, ...send }, { from }) {
@@ -50,18 +52,24 @@ export default defineChannel<undefined, void, { occurrenceId: string }>({
   routes: [
     POST("/eve/v1/receipty/continued-chats", async (request, { from }) => {
       const claims = await verifiedAccessToken(request);
-      if (!claims) return Response.json({ detail: "Sign in again." }, { status: 401 });
+      if (!claims) return Response.json({ detail: "Sign in again." }, { status: 401, headers: noStore });
       if (claims.may_start_session !== true)
-        return Response.json({ detail: "This sign-in cannot start a chat." }, { status: 403 });
-      const body = continuedChatSchema.safeParse(await request.json());
-      if (!body.success) return Response.json({ detail: z.prettifyError(body.error) }, { status: 422 });
+        return Response.json({ detail: "This sign-in cannot start a chat." }, { status: 403, headers: noStore });
+      let json: unknown;
+      try {
+        json = await request.json();
+      } catch {
+        return Response.json({ detail: "The request body is not valid JSON." }, { status: 400, headers: noStore });
+      }
+      const body = continuedChatSchema.safeParse(json);
+      if (!body.success) return Response.json({ detail: z.prettifyError(body.error) }, { status: 422, headers: noStore });
       // Each continuation is a new conversation, so it gets an address no session has used.
       const { created, session } = await from("continued-chat:" + randomUUID()).create({
         auth: memberAuth(claims),
         history: body.data.history,
       });
       if (!created) throw new Error("A new continued-chat address already had a session.");
-      return Response.json({ eveSessionId: session.id }, { status: 201 });
+      return Response.json({ eveSessionId: session.id }, { status: 201, headers: noStore });
     }),
   ],
 });

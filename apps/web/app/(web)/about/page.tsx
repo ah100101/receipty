@@ -16,7 +16,7 @@ export default function About() {
   const fullMode = fullModeEnabled();
   return (
     <SitePage current="about">
-      <main className={styles.about}>
+      <main id="main" tabIndex={-1} className={styles.about}>
         <section className={styles.intro} aria-labelledby="about-title">
           <h1 id="about-title">What is Receipty?</h1>
           <p className={styles.lede}>
@@ -98,7 +98,7 @@ export default function About() {
                 <div className={styles.sample} aria-hidden="true">
                   {/* The booth's own sample photo, as the strip prints it: black and white. */}
                   <div className="slip">
-                    <img className={styles.photo} src="/booth/lemons-2-silly.webp" width="640" height="640" alt="" />
+                    <img className={styles.photo} src="/booth/lemons-2-silly.webp" width="640" height="640" loading="lazy" alt="" />
                     <p className={styles.photoCaption}>Cool Lemon · 1 of 3</p>
                   </div>
                 </div>

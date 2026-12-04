@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { maximumTagCharacters, maximumTaskCharacters, tagPattern } from "../../apps/web/lib/household/todo-limits";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { maximumTagCharacters, maximumTaskCharacters, tagPattern } from "@receipty/shared/todo-limits";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -16,8 +16,6 @@ export default defineTool({
     complete: () => "Edited a task",
   },
   async execute(input, ctx) {
-    const response = await callPrintService("todo-task-edits", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as { taskId: string };
+    return printServiceJson<{ taskId: string }>("todo-task-edits", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
   },
 });

@@ -7,7 +7,7 @@ import { householdSession } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { BoothCapture } from "./booth-capture";
 import { BoothKeepsake } from "./booth-keepsake";
-import type { groupCapturePlace, printerCapturePlace } from "./camera-screens";
+import { groupCapturePlace, printerCapturePlace } from "./camera-screens";
 import { PasskeySignIn } from "./household-controls";
 import { ClockTime } from "./clock-time";
 import { DeleteKeepsakeButton, KeepsakeGuestGate } from "./keepsake-controls";
@@ -15,8 +15,14 @@ import { DeleteKeepsakeButton, KeepsakeGuestGate } from "./keepsake-controls";
 // The Photo Booth prints a strip of three photos for a group, someone in it, or the person's own
 // printer, and keeps the colour photos as a keepsake the strip's code opens.
 
-export async function GroupBoothContent({ place }: { place: ReturnType<typeof groupCapturePlace> }) {
-  const { person, group, people, initialPersonId, back } = await place;
+export async function GroupBoothContent({
+  address,
+  search,
+}: {
+  address: Promise<{ groupId: string }>;
+  search: Promise<{ to?: string | string[] }>;
+}) {
+  const { person, group, people, initialPersonId, back } = await groupCapturePlace(address, search);
   const ownPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === person.userId));
   if (!ownPrinter) throw new Error(`${person.userId} reads group ${group.id} without a printer in it.`);
   return (
@@ -41,8 +47,8 @@ export async function GroupBoothContent({ place }: { place: ReturnType<typeof gr
   );
 }
 
-export async function PrinterBoothContent({ place }: { place: ReturnType<typeof printerCapturePlace> }) {
-  const { printer, back } = await place;
+export async function PrinterBoothContent({ address }: { address: Promise<{ printerId: string }> }) {
+  const { printer, back } = await printerCapturePlace(address);
   return (
     <div className="content stack">
       <BoothCapture

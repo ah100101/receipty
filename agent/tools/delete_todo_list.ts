@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -11,8 +11,6 @@ export default defineTool({
     complete: () => "Deleted a list",
   },
   async execute(input, ctx) {
-    const response = await callPrintService("todo-list-deletions", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as { listId: string; deleted: true };
+    return printServiceJson<{ listId: string; deleted: true }>("todo-list-deletions", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
   },
 });

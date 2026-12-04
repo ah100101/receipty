@@ -1,4 +1,4 @@
-import { printDocumentSchema, type PrintDocument } from "./document";
+import { printDocumentSchema, type PrintDocument } from "@receipty/shared/print-document";
 import { authorizeScriptToken, type PrinterGrantAuthority } from "./grants";
 import { PrintDocumentRenderError } from "./render";
 

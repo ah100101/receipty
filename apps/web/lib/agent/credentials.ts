@@ -1,21 +1,13 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { SignJWT } from "jose";
+import {
+  agentAccessTokenAudience,
+  agentAccessTokenSecret,
+  agentServiceSecret,
+} from "@receipty/shared/agent-credentials";
 import { serviceOrigin } from "@/lib/environment";
 
-// Eve runs as its own service. Two credentials connect it to this app, and both come from the
-// auth secret, so an installation has nothing extra to configure:
-// - a person's browser shows the agent a short-lived access token that this app signs, and
-// - the agent shows this app a service secret when it calls the internal routes under /api/agent.
-// agent/lib/receipty.ts derives the same two values. Change the labels there too.
-
-function derivedSecret(purpose: string): string {
-  const authSecret = process.env.BETTER_AUTH_SECRET;
-  if (!authSecret || authSecret.length < 32)
-    throw new Error("Set BETTER_AUTH_SECRET to a random secret of at least 32 characters.");
-  return createHmac("sha256", authSecret).update(purpose).digest("base64url");
-}
-
-export const agentAccessTokenAudience = "receipty-agent";
+export { agentAccessTokenAudience };
 const accessTokenLifetime = "10 minutes";
 
 export type AgentAccessTokenClaims = {
@@ -51,12 +43,12 @@ export function signAgentAccessToken(claims: AgentAccessTokenClaims): Promise<st
     .setSubject(claims.userId)
     .setIssuedAt()
     .setExpirationTime(accessTokenLifetime)
-    .sign(new TextEncoder().encode(derivedSecret("receipty agent access tokens")));
+    .sign(new TextEncoder().encode(agentAccessTokenSecret()));
 }
 
 /** True when the request carries the agent service's secret. */
 export function fromAgentService(request: Request): boolean {
   const presented = Buffer.from(/^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "");
-  const expected = Buffer.from(derivedSecret("receipty agent service"));
+  const expected = Buffer.from(agentServiceSecret());
   return presented.length === expected.length && timingSafeEqual(presented, expected);
 }

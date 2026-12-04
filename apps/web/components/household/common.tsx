@@ -27,24 +27,28 @@ export function StatusLine({ message }: { message: string }) {
 export function Confirm({
   trigger,
   triggerLabel,
+  triggerVariant = "outline",
   title,
   description,
   confirm,
+  cancel = "Cancel",
   pending,
   onConfirm,
 }: {
   trigger: string;
   triggerLabel?: string;
+  triggerVariant?: "outline" | "ghost";
   title: string;
   description: string;
   confirm: string;
+  cancel?: string;
   /** The dialog closes on confirm, so the trigger shows the work it started. */
   pending: boolean;
   onConfirm: () => void;
 }) {
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" aria-label={triggerLabel} pending={pending} />}>
+      <DialogTrigger render={<Button variant={triggerVariant} aria-label={triggerLabel} pending={pending} />}>
         {trigger}
       </DialogTrigger>
       <DialogContent showCloseButton={false}>
@@ -53,7 +57,7 @@ export function Confirm({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <DialogClose render={<Button variant="outline" />}>{cancel}</DialogClose>
           <DialogClose render={<Button variant="destructive" onClick={onConfirm} />}>
             {confirm}
           </DialogClose>
@@ -64,11 +68,13 @@ export function Confirm({
 }
 export function Choice({
   label,
+  name,
   value,
   onChange,
   children,
 }: {
   label: string;
+  name?: string;
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
@@ -77,6 +83,7 @@ export function Choice({
     <label className="field">
       <span>{label}</span>
       <NativeSelect
+        name={name ?? label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}

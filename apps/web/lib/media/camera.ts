@@ -1,4 +1,4 @@
-import type { PrintDocument } from "@/lib/print/document";
+import type { PrintDocument } from "@receipty/shared/print-document";
 import { submitPrintJobAsMember } from "@/lib/print/submit";
 import { ownUnexpiredPhoto, photoElement, type PhotoChoice } from "./media";
 

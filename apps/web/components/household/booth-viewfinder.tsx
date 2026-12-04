@@ -20,7 +20,7 @@ export function CaptionMood({
     <fieldset className={styles.segment}>
       <legend className="sr-only">Caption mood</legend>
       <button type="button" aria-pressed={tone === "Roast"} onClick={() => onChange("Roast")}>
-        <Flame />
+        <Flame aria-hidden="true" />
         Roast
       </button>
       <button
@@ -28,7 +28,7 @@ export function CaptionMood({
         aria-pressed={tone === "Compliment"}
         onClick={() => onChange("Compliment")}
       >
-        <Heart />
+        <Heart aria-hidden="true" />
         Compliment
       </button>
     </fieldset>
@@ -382,6 +382,7 @@ export function BoothViewfinder({
                   <Zap
                     key={index}
                     size={15}
+                    aria-hidden="true"
                     data-complete={shooting && (index < pose || (flash && index === pose))}
                     fill="currentColor"
                   />

@@ -11,7 +11,7 @@ import { database } from "@/lib/database";
 import { mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { activeAttempt, attemptCookie } from "./store";
 
-// This file imports nothing from Next.js, so the agent service can load the same auth instance.
+// This file keeps Better Auth configuration independent of Next.js request APIs.
 // Helpers that read a Next.js request live in ./session.
 
 /** The one permission an MCP client asks for: preview and print on the chosen printer, and read its own jobs. */

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
-import { printDocumentSchema } from "@/lib/print/document";
+import { printDocumentSchema } from "@receipty/shared/print-document";
 import { noStore, problem, renderProblem } from "@/lib/print/http";
 import { submitPrintJobAsMember, type SubmitPrintJobResult } from "@/lib/print/submit";
 

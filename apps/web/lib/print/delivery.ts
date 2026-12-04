@@ -3,13 +3,13 @@ import { deviceRegistration, printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
 import { checkedInRecently } from "./check-in";
-import type { PrintDocument } from "./document";
+import type { PrintDocument } from "@receipty/shared/print-document";
 import { visibleState, type PrintJobState } from "./jobs";
 import { heldByQuietHours, quietHoursEndAt, quietNow } from "./quiet-hours";
 
 /**
  * Where one slip has got to on one printer, for the feed's delivery lines and the console's jobs. The
- * first rule that matches wins: docs/design-integration-plan.md, "Delivery states".
+ * first rule that matches wins: docs/design.md, "Delivery line".
  */
 export type Delivery =
   | { state: "printed"; printedAt: Date }

@@ -1,6 +1,6 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { printDocumentSchema } from "./document";
+import { printDocumentSchema } from "@receipty/shared/print-document";
 import type { PrinterGrantAuthority } from "./grants";
 import { readPrintJob, type PrintJobView } from "./jobs";
 import { encodePng, PrintDocumentRenderError, renderPrintDocument } from "./render";

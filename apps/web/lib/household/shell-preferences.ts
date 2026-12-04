@@ -1,4 +1,4 @@
-import { printerColors } from "./printer-identity";
+import { printerColors } from "@receipty/shared/printer-identity";
 
 // The accent colour and the collapsed sidebar are remembered in cookies, so a full load paints them
 // before the navigation arrives. Nothing on the server reads them, so pages stay prerendered. Next's

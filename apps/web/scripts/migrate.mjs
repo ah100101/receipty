@@ -12,6 +12,9 @@ if (!url)
 
 const client = postgres(url, { max: 1 });
 try {
+  // Bound lock/statement waits so a hung build cannot stall migrations indefinitely.
+  await client`SET lock_timeout = '30s'`;
+  await client`SET statement_timeout = '120s'`;
   // Serialize builds targeting the same database. Closing this session releases the lock.
   await client`SELECT pg_advisory_lock(hashtextextended('receipty:drizzle:migrations', 0))`;
   await migrate(drizzle(client), {
