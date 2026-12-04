@@ -13,15 +13,15 @@ import {
   printerOwnership,
 } from "@/db/schema";
 import { database } from "@/lib/database";
-import type { PrintDocument, PrintElement } from "@/lib/print/document";
+import type { PrintDocument, PrintElement } from "@receipty/shared/print-document";
 import { deliveryColumns, deliveryOf, type Delivery } from "@/lib/print/delivery";
-import { PrintDocumentRenderError } from "@/lib/print/render";
+import { PrintDocumentRenderError, type PhotoRasterCache } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { ownUnexpiredPhoto, photoElement, type PhotoChoice } from "@/lib/media/media";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup, type GroupWithPrinters } from "./groups";
-import type { MessageAudience } from "./message-audience";
-import { maximumMessageCharacters, type replyWindowHours } from "./message-limits";
+import type { MessageAudience } from "@receipty/shared/message-audience";
+import { maximumMessageCharacters, type replyWindowHours } from "@receipty/shared/message-limits";
 import { notifySlipRecipients } from "./push-notifications";
 import { replyElements, replyWindowOpen } from "./replies";
 
@@ -126,6 +126,7 @@ export async function sendMessage(
   // A deadline prints in each printer's own time zone, so printers in different zones get different slips.
   // A full-size photo's code opens the page of the slip it is on, so each printer's copy is its own.
   const ownPagePerCopy = Boolean(photoOnSlip?.fullSizeLink);
+  const photoRasterCache: PhotoRasterCache = new Map();
   const renderedByTimeZone = new Map<string, RenderedSlip>();
   const deliveries: { ownershipPeriodId: string; slip: RenderedSlip }[] = [];
   try {
@@ -135,8 +136,8 @@ export async function sendMessage(
       if (!slip) {
         const closing = replies ? replyElements(messageId, replies.secret, replies.deadline, timeZone) : [];
         const document = messageDocument(actor.name, audienceLabel, words, photoOnSlip, Boolean(addressedTo), closing);
-        slip = await renderSlip(document, ownPagePerCopy ? randomUUID() : undefined);
-        renderedByTimeZone.set(timeZone, slip);
+        slip = await renderSlip(document, ownPagePerCopy ? randomUUID() : undefined, photoRasterCache);
+        if (!ownPagePerCopy) renderedByTimeZone.set(timeZone, slip);
       }
       deliveries.push({ ownershipPeriodId: printer.id, slip });
     }
@@ -345,20 +346,20 @@ export async function listFeed(
             icon: printerOwnership.icon,
             color: printerOwnership.color,
             ...deliveryColumns,
-            document: printJob.document,
+            document: sql<PrintDocument | null>`CASE WHEN row_number() OVER (PARTITION BY ${printJob.messageId} ORDER BY ${printerOwnership.name}, ${printerOwnership.id}, ${printJob.id}) = 1 THEN ${printJob.document} END`,
           })
           .from(printJob)
           .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
           .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
           .where(inArray(printJob.messageId, messages.map((entry) => entry.id)))
-          .orderBy(printerOwnership.name, printerOwnership.id)
+          .orderBy(printerOwnership.name, printerOwnership.id, printJob.id)
       : [],
   ]);
   const events = joined.flatMap(({ joinedAt, ...event }): FeedEvent[] => (joinedAt ? [{ ...event, joinedAt }] : []));
   const people = new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member.name]));
   const feed = messages.map((entry): FeedMessage => {
     const ownJobs = jobs.filter((job) => job.messageId === entry.id);
-    const document = ownJobs[0]?.document;
+    const document = ownJobs.find((job) => job.document)?.document;
     if (!document) throw new Error(`Message ${entry.id} has no print job that carries its slip.`);
     const senderPrinter = group.printers.find((printer) =>
       printer.members.some((member) => member.userId === entry.senderUserId),

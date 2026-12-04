@@ -1,13 +1,13 @@
 import { PrinterTile } from "./identity";
-import { printerIconPaths } from "@/lib/household/printer-identity";
+import { printerIconPaths } from "@receipty/shared/printer-identity";
 import { QRCodeSVG } from "qrcode.react";
-import { stampedDate, type PrintDocument, type PrintElement } from "@/lib/print/document";
+import { stampedDate, type PrintDocument, type PrintElement } from "@receipty/shared/print-document";
 import { MotionPhoto } from "./motion-photo";
 
 // A print document drawn as paper on screen, for feeds. It follows the slip's content, not its
 // exact dots. The chat's preview pane shows the exact raster before a print.
 
-function Elements({ elements }: { elements: readonly PrintElement[] }) {
+function Elements({ elements, strip }: { elements: readonly PrintElement[]; strip: boolean }) {
   return elements.map((element, index) => {
     switch (element.type) {
       case "divider":
@@ -63,7 +63,7 @@ function Elements({ elements }: { elements: readonly PrintElement[] }) {
       case "stack":
         return (
           <div key={index} className={"paper-" + element.type}>
-            <Elements elements={element.children} />
+            <Elements elements={element.children} strip={strip} />
           </div>
         );
       case "photo":
@@ -79,8 +79,8 @@ function Elements({ elements }: { elements: readonly PrintElement[] }) {
             key={index}
             className="paper-photo"
             src={`/media/${element.mediaId}`}
-            width="320"
-            height="240"
+            width={strip ? 528 : 480}
+            height={strip ? 528 : 640}
             loading="lazy"
             alt={element.description}
           />
@@ -96,12 +96,19 @@ function Elements({ elements }: { elements: readonly PrintElement[] }) {
       case "hidden":
         // Feeds show slips the app writes, which hide nothing. A hidden message opens only on its slip's page.
         throw new Error("A slip with a hidden message cannot be shown in a feed");
-      default:
+      default: {
+        const isDeadline = element.type === "tag" && element.text.startsWith("Replies until ");
         return (
-          <p key={index} className={"paper-" + element.type} data-style={"style" in element ? element.style : undefined} data-align={element.align}>
+          <p
+            key={index}
+            className={isDeadline ? "paper-tag deadline" : "paper-" + element.type}
+            data-style={"style" in element ? element.style : undefined}
+            data-align={element.align}
+          >
             {element.text}
           </p>
         );
+      }
     }
   });
 }
@@ -124,7 +131,7 @@ export function PaperSlip({
           {printer && <PrinterTile printer={printer} size={20} />}
         </header>
       )}
-      <Elements elements={named ? rest : document.elements} />
+      <Elements elements={named ? rest : document.elements} strip={document.theme === "strip"} />
     </article>
   );
 }

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import styles from "./booth.module.css";
-import { TextPlaceholder } from "./placeholders";
 
 /** One of a keepsake's photos, with the clip around it and its caption. */
 export type Moment = { photoSrc: string; clipSrc: string | null; description: string; caption: string | null };
@@ -124,7 +123,7 @@ export function BoothKeepsake({
         </Button>
         {hasMotion && (
           <Button variant="ghost" aria-pressed={animate} onClick={() => setAnimate(!animate)}>
-            {animate ? <Pause /> : <Play />} Motion
+            {animate ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />} Motion
           </Button>
         )}
       </div>
@@ -132,7 +131,13 @@ export function BoothKeepsake({
         {moments.map((moment, index) => (
           <figure key={moment.photoSrc}>
             <div className={styles.moment}>
-              <img src={moment.photoSrc} alt={moment.description} width="528" height="528" />
+              <img
+                src={moment.photoSrc}
+                alt={moment.description}
+                width="528"
+                height="528"
+                loading={index > 0 ? "lazy" : undefined}
+              />
               {animate && moment.clipSrc && !unplayable.includes(moment.clipSrc) && (
                 <video
                   src={moment.clipSrc}
@@ -160,35 +165,6 @@ export function BoothKeepsake({
       )}
       <p className="text-meta">{access}</p>
       {deleteControl && <div className="actions">{deleteControl}</div>}
-    </div>
-  );
-}
-
-/** The keepsake while it opens: the download, the captioned strip with its photos as blocks, and its note. */
-export function KeepsakeSkeleton() {
-  return (
-    <div className={styles.keepsake} inert>
-      <div className={styles.tools}>
-        <Button variant="outline" disabled data-skeleton="">
-          <Download />
-          Download photos
-        </Button>
-      </div>
-      <div className={styles.keepsakeStrip}>
-        {["8em", "6em", "9em"].map((width) => (
-          <figure key={width}>
-            <div className={styles.moment}>
-              <span className="placeholder" />
-            </div>
-            <figcaption>
-              <TextPlaceholder width={width} />
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-      <p className="text-meta">
-        <TextPlaceholder width="14em" />
-      </p>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { DesktopSidebar, NavigationDrawer, NavigationSkeleton } from "@/componen
 import { WorkspaceNavigation } from "@/components/household/workspace-navigation";
 import { fullModeEnabled } from "@/lib/environment";
 import { printerAppIconVariant } from "@/lib/household/installed-app";
-import { memberPrinters } from "@/lib/household/membership";
+import { cachedMemberPrinters } from "@/lib/household/membership";
 import { householdSession, signInDestination } from "@/lib/household/session";
 
 /**
@@ -15,7 +15,7 @@ import { householdSession, signInDestination } from "@/lib/household/session";
  */
 export async function generateMetadata(): Promise<Metadata> {
   const session = await householdSession();
-  const printers = session ? await memberPrinters(session.user.id) : [];
+  const printers = session ? await cachedMemberPrinters(session.user.id) : [];
   if (printers.length !== 1) return {};
   const variant = printerAppIconVariant(printers[0]);
   return { manifest: `/app-manifests/${variant}`, icons: { apple: `/app-icons/${variant}/180` } };

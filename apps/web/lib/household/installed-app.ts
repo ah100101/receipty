@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import sharp from "sharp";
-import { appMarkPath, printerColors, printerIconPaths, printerIcons } from "./printer-identity";
+import { appMarkPath, printerColors, printerIconPaths, printerIcons } from "@receipty/shared/printer-identity";
 
 // What a phone or computer shows when someone installs Receipty from the browser: the web app
 // manifest and the home-screen icon. A person with one printer gets that printer's tile as the

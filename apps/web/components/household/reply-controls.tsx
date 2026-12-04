@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { replyToMessageAction, shareReplyDigestAction } from "@/lib/household/message-actions";
-import { maximumReplyCharacters } from "@/lib/household/message-limits";
+import { maximumReplyCharacters } from "@receipty/shared/message-limits";
 import { useOperation } from "./use-operation";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 
@@ -16,8 +16,9 @@ function paperSecret(whatItIsFor: string) {
 
 /** A person's one reply to a slip. */
 export function ReplyForm({ messageId, senderName, groupName }: { messageId: string; senderName: string; groupName: string }) {
+  const replyField = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState("");
-  const { pending, run, feedback } = useOperation();
+  const { pending, error, errorId, run, feedback } = useOperation(replyField);
   return (
     <form
       className="stack"
@@ -34,8 +35,11 @@ export function ReplyForm({ messageId, senderName, groupName }: { messageId: str
       <label className="field">
         Your reply
         <Textarea
+          ref={replyField}
           name="reply"
           required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           maxLength={maximumReplyCharacters}
           value={body}
           onChange={(event) => setBody(event.target.value)}

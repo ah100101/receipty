@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { actingMemberSchema, actingPerson, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
-import { maximumListNameCharacters } from "@/lib/household/todo-limits";
+import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
+import { maximumListNameCharacters } from "@receipty/shared/todo-limits";
 import { createTodoList } from "@/lib/household/todos";
 import { noStore, problem } from "@/lib/print/http";
 
@@ -11,11 +11,9 @@ const creationRequestSchema = actingMemberSchema.extend({
 
 /** Starts a list: the person's own, or one shared with everyone at the printer they are chatting with. */
 export async function POST(request: Request) {
-  const creation = await readAgentServiceRequest(request, creationRequestSchema);
-  if (creation instanceof Response) return creation;
-  const person = await actingPerson(creation);
-  if (!person) return notAMember();
-  const created = await createTodoList(person, creation.name, creation.sharedWithThisPrinter ? creation.ownershipPeriodId : null);
-  if ("reason" in created) return problem(422, "Unprocessable Content", { detail: created.reason });
-  return Response.json(created, { status: 201, headers: noStore });
+  return withAgentMember(request, creationRequestSchema, async (creation, person) => {
+    const created = await createTodoList(person, creation.name, creation.sharedWithThisPrinter ? creation.ownershipPeriodId : null);
+    if ("reason" in created) return problem(422, "Unprocessable Content", { detail: created.reason });
+    return Response.json(created, { status: 201, headers: noStore });
+  });
 }

@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 type TodoLists = {
   lists: {
@@ -22,8 +22,6 @@ export default defineTool({
     complete: (_input, output: TodoLists) => `Read ${output.lists.length} to-do ${output.lists.length === 1 ? "list" : "lists"}`,
   },
   async execute(_input, ctx) {
-    const response = await callPrintService("todo-lists", actingMember(ctx.session), ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as TodoLists;
+    return printServiceJson<TodoLists>("todo-lists", actingMember(ctx.session), ctx.abortSignal);
   },
 });

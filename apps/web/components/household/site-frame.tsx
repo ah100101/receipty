@@ -12,6 +12,9 @@ export const projectRepositoryUrl = "https://github.com/ah100101/receipty";
 export function SitePage({ current, children }: { current?: "about" | "sign-in"; children: ReactNode }) {
   return (
     <div className={styles.page}>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header className={styles.header}>
         <Link className={styles.home} href="/" aria-label="Receipty home">
           <AppMark />

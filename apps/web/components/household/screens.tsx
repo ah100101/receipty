@@ -3,12 +3,13 @@ import { headers } from "next/headers";
 import { cache, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { Cable, ChevronRight, KeyRound } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { ClockTime } from "./clock-time";
-import { Avatar, PrinterHero, PrinterTile } from "./identity";
+import { Avatar, PrinterHero, PrinterName, PrinterTile } from "./identity";
 import { householdSession, signInPath } from "@/lib/household/session";
 import { fullModeEnabled, mcpEndpoint, printerHomePath, pushNotificationKeys, serviceOrigin } from "@/lib/environment";
 import { NotificationsSetting } from "./notifications-setting";
-import { listPrinterMembers, memberPrinters } from "@/lib/household/membership";
+import { cachedMemberPrinter, cachedMemberPrinters, listPrinterMembers } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
 import { listOwnPasskeys } from "@/lib/household/profile";
 import { lookupClaim } from "@/lib/household/store";
@@ -59,9 +60,9 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
     notFound();
   const invitation = !!row.claim.invitedBy;
   const printer = row.period;
-  const member = !!session && (await memberPrinters(session.user.id, printer.id)).length > 0;
+  const member = !!session && Boolean(await cachedMemberPrinter(session.user.id, printer.id));
   const openPrinter = (
-    <Link className="button" href={printerHomePath(printer.id)}>
+    <Link className={buttonVariants({ variant: "outline" })} href={printerHomePath(printer.id)}>
       Open printer
     </Link>
   );
@@ -95,7 +96,9 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
     <div className="content stack claim-content printer-accent" data-color={printer.color}>
       {invitation ? (
         <>
-          <h2>Join {printer.name}?</h2>
+          <h2>
+            Join <PrinterName name={printer.name} />?
+          </h2>
           <p>{whatMembersShare}</p>
         </>
       ) : (
@@ -103,7 +106,7 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
           <PrinterHero printer={printer} />
           <div className="stack compact">
             <p>
-              {printer.name}{" "}
+              <PrinterName name={printer.name} />{" "}
               {fullModeEnabled()
                 ? "prints notes from your people, your lists and your agent."
                 : "prints what your agents and scripts send."}
@@ -174,10 +177,10 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
   return (
     <div className="content console-content">
       <p className="text-meta">
-        <span className="font-printer" translate="no">{printer.name}</span> · <PrinterStatusWords status={status} />
+        <PrinterName name={printer.name} /> · <PrinterStatusWords status={status} />
       </p>
       <section className="console-jobs">
-        <h2>Recent jobs</h2>
+        <h2>Recent slips</h2>
         {recentJobs.length ? (
           <ul>
             {recentJobs.map((job) => (
@@ -218,7 +221,7 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
 
 /** The person's other printers, so a suggested name is not one they already use. */
 async function otherPrinterNames(userId: string, exceptPrinterId: string) {
-  return (await memberPrinters(userId)).filter((printer) => printer.id !== exceptPrinterId).map((printer) => printer.name);
+  return (await cachedMemberPrinters(userId)).filter((printer) => printer.id !== exceptPrinterId).map((printer) => printer.name);
 }
 
 export async function PrinterSettingsContent({ address }: { address: PrinterAddress }) {
@@ -281,7 +284,7 @@ export async function PrinterSettingsContent({ address }: { address: PrinterAddr
 
 export async function ConnectContent({ address }: { address: PrinterAddress }) {
   const { id, session } = await signedInPrinterAddress(address);
-  const [[printer], connections] = await Promise.all([memberPrinters(session.user.id, id), printerConnections(session.user.id, id)]);
+  const [printer, connections] = await Promise.all([cachedMemberPrinter(session.user.id, id), printerConnections(session.user.id, id)]);
   if (!printer) notFound();
   const addCommand = `claude mcp add --transport http receipty ${mcpEndpoint()}`;
   const exampleRequest = [
@@ -295,7 +298,7 @@ export async function ConnectContent({ address }: { address: PrinterAddress }) {
     <div className="content detail-content connection-settings">
       <section className="stack">
         <h2>Connect with MCP</h2>
-        <code>{addCommand}</code>
+        <code translate="no">{addCommand}</code>
         <div className="actions">
           <CopyButton value={addCommand} />
         </div>
@@ -312,7 +315,9 @@ export async function ConnectContent({ address }: { address: PrinterAddress }) {
         printerId={id}
         howToPrint={
           <div className="stack compact">
-            <pre className="script-token">{exampleRequest}</pre>
+            <pre className="script-token" translate="no">
+              {exampleRequest}
+            </pre>
             <p className="text-meta">
               Reuse the same Idempotency-Key when you retry a request, and it returns the first job instead of
               printing twice.
@@ -342,7 +347,7 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
   if (!session) redirect("/connect/sign-in?" + signedOAuthQuery);
   const [request, printers] = await Promise.all([
     readMcpConnectionRequest(signedOAuthQuery, await headers()),
-    memberPrinters(session.user.id),
+    cachedMemberPrinters(session.user.id),
   ]);
   if (!request)
     return (
@@ -379,7 +384,7 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
 export async function AccountContent() {
   const session = await householdSession();
   if (!session) redirect(signInPath);
-  const [printers, passkeys] = await Promise.all([memberPrinters(session.user.id), listOwnPasskeys({ userId: session.user.id })]);
+  const [printers, passkeys] = await Promise.all([cachedMemberPrinters(session.user.id), listOwnPasskeys({ userId: session.user.id })]);
   const pushKeys = pushNotificationKeys();
   return (
     <div className="content account-content">
@@ -413,7 +418,7 @@ export async function AccountContent() {
           {printers.map((printer) => (
             <Link key={printer.id} className="settings-link" href={`/printers/${printer.id}/settings`}>
               <PrinterTile printer={printer} />
-              <span className="font-printer" translate="no">{printer.name}</span>
+              <PrinterName name={printer.name} />
               <ChevronRight aria-hidden="true" />
             </Link>
           ))}

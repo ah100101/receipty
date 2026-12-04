@@ -1,14 +1,19 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition, type RefObject } from "react";
 import { unstable_rethrow } from "next/navigation";
 
 /**
  * Runs one action at a time for a control and shows its failure message. Pass `pending` to the
- * control's Button, which then shows its spinner.
+ * control's Button, which then shows its spinner. Pass `focusOnError` to move focus to a field
+ * after React commits `aria-invalid` and the error message.
  */
-export function useOperation() {
+export function useOperation(focusOnError?: RefObject<HTMLElement | null>) {
+  const errorId = useId();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (error) focusOnError?.current?.focus();
+  }, [error, focusOnError]);
   function run(action: () => Promise<void>) {
     setError("");
     start(async () => {
@@ -23,9 +28,11 @@ export function useOperation() {
   }
   return {
     pending,
+    error,
+    errorId,
     run,
     feedback: error && (
-      <p className="error" role="alert">
+      <p id={errorId} className="error" role="alert">
         {error}
       </p>
     ),

@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description: "Checks a task off, or opens it again, on one of this person's to-do lists.",
@@ -13,8 +13,6 @@ export default defineTool({
     complete: ({ completed }) => (completed ? "Checked off a task" : "Reopened a task"),
   },
   async execute(input, ctx) {
-    const response = await callPrintService("todo-task-completions", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as { taskId: string; completed: boolean };
+    return printServiceJson<{ taskId: string; completed: boolean }>("todo-task-completions", { ...actingMember(ctx.session), ...input }, ctx.abortSignal);
   },
 });

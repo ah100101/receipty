@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { fullModeEnabled, printerHomePath } from "@/lib/environment";
 import { householdAuth } from "./auth";
-import { memberPrinters } from "./membership";
+import { cachedMemberPrinters } from "./membership";
 
 /** OAuth discovery documents live at fixed addresses outside /api/auth. Their routes hand the request to Better Auth. */
 export async function serveOAuthMetadata(request: Request): Promise<Response> {
@@ -42,7 +42,7 @@ export async function requireFullModePerson() {
 export async function signInDestination() {
   const session = await householdSession();
   if (!session) return "/";
-  const printers = await memberPrinters(session.user.id);
+  const printers = await cachedMemberPrinters(session.user.id);
   if (printers.length !== 1) return "/account";
   return printerHomePath(printers[0].id);
 }

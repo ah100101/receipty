@@ -29,7 +29,7 @@ export function ComposerMenu({
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="icon" type="button" aria-label="Add media" title="Add media" />}
       >
-        <Plus />
+        <Plus aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="media-menu">
         {onAttachPhoto && (

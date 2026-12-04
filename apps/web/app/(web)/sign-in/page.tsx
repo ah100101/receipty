@@ -17,7 +17,7 @@ export default async function SignIn() {
 
   return (
     <SitePage current="sign-in">
-      <main className={styles.signIn}>
+      <main id="main" tabIndex={-1} className={styles.signIn}>
         <section className={styles.passkey} aria-labelledby="sign-in-title">
           <h1 id="sign-in-title">Sign in</h1>
           <p>Use the passkey you made when you joined. Your phone or computer will ask for it.</p>

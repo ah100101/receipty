@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useRef, useState, type ReactNode } from "react";
+import { startTransition, useEffect, useRef, useState, type ReactNode } from "react";
 import { createAuthClient } from "better-auth/client";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { passkeyClient } from "@better-auth/passkey/client";
@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Copy, KeyRound, LogOut, Plus, Printer } from "lucide-react";
 import { Choice, Confirm, StatusLine } from "./common";
 import { Disclosure } from "./disclosure";
-import { Avatar } from "./identity";
+import { Avatar, PrinterName } from "./identity";
 import { useOperation } from "./use-operation";
 import { uploadPhoto } from "./photo-file";
 import { PhotoPicker } from "./photo-picker";
@@ -77,7 +77,8 @@ export function ClaimForm({
   currentName?: string;
   invitation: boolean;
 }) {
-  const { pending, run, feedback } = useOperation();
+  const nameField = useRef<HTMLInputElement>(null);
+  const { pending, error, errorId, run, feedback } = useOperation(nameField);
   const [name, setName] = useState("");
   const [existing, setExisting] = useState(false);
   const [authenticated, setAuthenticated] = useState(!!currentName);
@@ -125,9 +126,11 @@ export function ClaimForm({
         <label className="field">
           Your name
           <Input
+            ref={nameField}
             name="name"
             autoComplete="nickname"
-            aria-describedby="your-name-hint"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `your-name-hint ${errorId}` : "your-name-hint"}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={maximumDisplayNameCharacters}
@@ -234,7 +237,8 @@ export function ProfileForm({
   photosAllowed: boolean;
 }) {
   const photoUpload = useOperation();
-  const save = useOperation();
+  const nameField = useRef<HTMLInputElement>(null);
+  const save = useOperation(nameField);
   const [draftName, setDraftName] = useState(name);
   const [chosenPhotoMediaId, setChosenPhotoMediaId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -271,9 +275,12 @@ export function ProfileForm({
       <label className="field">
         Your name
         <Input
+          ref={nameField}
           name="displayName"
           autoComplete="nickname"
           required
+          aria-invalid={save.error ? true : undefined}
+          aria-describedby={save.error ? save.errorId : undefined}
           maxLength={maximumDisplayNameCharacters}
           value={draftName}
           onChange={(event) => setDraftName(event.target.value)}
@@ -346,6 +353,11 @@ export function SignOutButton() {
 /** Copies a command or token. It says so in place, since the app shows no toasts. */
 export function CopyButton({ value }: { value: string }) {
   const [outcome, setOutcome] = useState<"copied" | "blocked" | null>(null);
+  useEffect(() => {
+    if (outcome !== "copied") return;
+    const timer = window.setTimeout(() => setOutcome(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [outcome]);
   return (
     <>
       <Button
@@ -364,9 +376,12 @@ export function CopyButton({ value }: { value: string }) {
           }
         }}
       >
-        <Copy aria-hidden />
+        <Copy aria-hidden="true" />
         {outcome === "copied" ? "Copied" : "Copy"}
       </Button>
+      <span className="sr-only" role="status">
+        {outcome === "copied" ? "Copied to clipboard" : ""}
+      </span>
       {outcome === "blocked" && (
         <p className="error" role="alert">
           Select the text and copy it manually.
@@ -378,7 +393,8 @@ export function CopyButton({ value }: { value: string }) {
 
 /** Makes a token a script prints with. The token shows once, here. `howToPrint` explains using it. */
 export function ScriptTokenControls({ printerId, howToPrint }: { printerId: string; howToPrint: ReactNode }) {
-  const { pending, run, feedback } = useOperation();
+  const labelField = useRef<HTMLInputElement>(null);
+  const { pending, error, errorId, run, feedback } = useOperation(labelField);
   const [label, setLabel] = useState("");
   const [newToken, setNewToken] = useState<string | null>(null);
   return (
@@ -399,8 +415,13 @@ export function ScriptTokenControls({ printerId, howToPrint }: { printerId: stri
       <label className="field">
         Token name
         <Input
+          ref={labelField}
           name="tokenLabel"
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           value={label}
           onChange={(event) => setLabel(event.target.value)}
           placeholder="Morning weather…"
@@ -410,14 +431,14 @@ export function ScriptTokenControls({ printerId, howToPrint }: { printerId: stri
       </label>
       <div>
         <Button type="submit" pending={pending}>
-          <KeyRound aria-hidden />
+          <KeyRound aria-hidden="true" />
           Create token
         </Button>
       </div>
       <StatusLine message={newToken ? "Copy this token now. It is shown once." : ""} />
       {newToken && (
         <div className="stack compact">
-          <code>{newToken}</code>
+          <code translate="no">{newToken}</code>
           <div>
             <CopyButton value={newToken} />
           </div>
@@ -468,7 +489,7 @@ export function McpConnectionConsentForm({
       </Choice>
       <p>
         {clientName} can preview slips, print and read the status of its own prints at{" "}
-        <span className="font-printer" translate="no">{printer.name}</span>.
+        <PrinterName name={printer.name} />.
       </p>
       <div className="actions">
         <Button

@@ -6,6 +6,7 @@
 #include <DNSServer.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <esp_task_wdt.h>
 #include <nvs.h>
 
 struct HomeNetwork {
@@ -80,28 +81,38 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_STA)) return ESP_FAIL;
     nvs_handle_t storage;
-    ESP_ERROR_CHECK(nvs_open("receipty", NVS_READWRITE, &storage));
+    esp_err_t openResult = nvs_open("receipty", NVS_READWRITE, &storage);
+    if (openResult != ESP_OK) return openResult;
     HomeNetwork home = {};
     size_t length = sizeof(home);
     esp_err_t result = nvs_get_blob(storage, "home", &home, &length);
     if (result == ESP_OK) {
         if (length != sizeof(home) || !home.ssid[0] || home.ssid[32] || home.password[64]) {
-            nvs_close(storage);
-            return ESP_ERR_INVALID_STATE;
+            // Corrupt saved network record: erase it and fall through to phone setup.
+            nvs_erase_key(storage, "home");
+            nvs_commit(storage);
+            Serial.println("Saved Wi-Fi record was corrupt; opening setup.");
+        } else {
+            // Retry saved Wi-Fi indefinitely so a slow router boot after a power outage never strands
+            // the board in SoftAP setup. Holding BOOT for 5 seconds clears saved Wi-Fi on demand.
+            Serial.println("Connecting with saved Wi-Fi.");
+            for (;;) {
+                WiFi.disconnect();
+                beginConnection(home);
+                uint32_t start = millis();
+                while (!connected() && millis() - start < 30000) {
+                    esp_task_wdt_reset();
+                    applyRequestedReset();
+                    delay(100);
+                }
+                if (connected()) {
+                    nvs_close(storage);
+                    Serial.println("Saved Wi-Fi reconnected.");
+                    return ESP_OK;
+                }
+                Serial.println("Saved Wi-Fi not yet reachable; retrying (hold BOOT 5s to change Wi-Fi).");
+            }
         }
-        Serial.println("Connecting with saved Wi-Fi.");
-        beginConnection(home);
-        uint32_t start = millis();
-        while (!connected() && millis() - start < 30000) {
-            applyRequestedReset();
-            delay(100);
-        }
-        if (connected()) {
-            nvs_close(storage);
-            Serial.println("Saved Wi-Fi reconnected.");
-            return ESP_OK;
-        }
-        Serial.println("Saved Wi-Fi unreachable; opening setup.");
     } else if (result != ESP_ERR_NVS_NOT_FOUND) {
         nvs_close(storage);
         return result;
@@ -170,11 +181,15 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     if (result == ESP_OK) {
         Serial.printf("Setup hotspot ready: %s at %s\n", setupNetwork, portalAddress.toString().c_str());
         for (;;) {
+            esp_task_wdt_reset();
             applyRequestedReset();
             dns.processNextRequest();
             portal.handleClient();
             if (joining && connected()) {
                 result = nvs_set_blob(storage, "home", &home, sizeof(home));
+                // Request a claim slip after first Wi-Fi setup. If this printer already belongs to a
+                // household (e.g., after a 5-second Wi-Fi change), the service answers 409 and clears it.
+                if (result == ESP_OK && !deviceId.isEmpty()) result = nvs_set_u8(storage, "claim_due", 1);
                 if (result == ESP_OK) result = nvs_commit(storage);
                 break;
             }

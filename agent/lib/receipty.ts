@@ -1,56 +1,33 @@
-import { getVercelOidcToken } from "@vercel/oidc";
-import { createHmac } from "node:crypto";
 import { extractBearerToken, verifyJwtHmac } from "eve/channels/auth";
+import { fileMemory, inMemory } from "eve/memory/file";
+import {
+  agentAccessTokenAudience,
+  agentAccessTokenSecret,
+  agentServiceSecret,
+} from "@receipty/shared/agent-credentials";
+import { ownDeploymentHeaders, serviceOrigin } from "@receipty/shared/deployment";
+import { z } from "zod";
 
 // How the agent reaches the Receipty app, which signs people in and owns the print service.
-// apps/web/lib/agent/credentials.ts derives the same two secrets. Change the labels there too.
-
-function derivedSecret(purpose: string): string {
-  const authSecret = process.env.BETTER_AUTH_SECRET;
-  if (!authSecret || authSecret.length < 32)
-    throw new Error("Set BETTER_AUTH_SECRET to a random secret of at least 32 characters.");
-  return createHmac("sha256", authSecret).update(purpose).digest("base64url");
-}
 
 /** Verifies the access tokens the app signs for signed-in members. */
-export const accessTokenSecret = () => derivedSecret("receipty agent access tokens");
-export const accessTokenAudience = "receipty-agent";
+export const accessTokenSecret = agentAccessTokenSecret;
+export const accessTokenAudience = agentAccessTokenAudience;
 
-/** The app's origin, worked out the same way as the app's own serviceOrigin(). It issues this agent's access tokens and serves the print service. */
-export function serviceOrigin(): string {
-  switch (process.env.VERCEL_ENV) {
-    case "production":
-      return "https://" + vercelHost("VERCEL_PROJECT_PRODUCTION_URL");
-    case "preview":
-      return "https://" + vercelHost("VERCEL_BRANCH_URL");
-    case "development":
-      return "http://" + vercelHost("VERCEL_URL");
-  }
-  const configuredOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
-  if (!configuredOrigin)
-    throw new Error("Outside Vercel, set RECEIPTY_SERVICE_ORIGIN to the app's origin, for example http://localhost:3000");
-  return configuredOrigin;
-}
-
-function vercelHost(name: string): string {
-  const host = process.env[name];
-  if (!host)
-    throw new Error(name + " is missing. Turn on system environment variables in the Vercel project, and deploy previews from a Git branch.");
-  return host;
-}
+const accessTokenClaimsSchema = z.object({
+  sub: z.string().min(1),
+  printer: z.uuid(),
+  printer_name: z.string().min(1),
+  printer_voice: z.string(),
+  person_name: z.string().min(1),
+  /** The IANA time zone of the person's browser. Only tokens sent to a browser carry it. */
+  time_zone: z.string().min(1).optional(),
+  eve_session: z.string().min(1).optional(),
+  may_start_session: z.boolean().optional(),
+});
 
 /** What the app signs into a member's access token. apps/web/lib/agent/credentials.ts writes them. */
-export type AccessTokenClaims = {
-  sub: string;
-  printer: string;
-  printer_name: string;
-  printer_voice: string;
-  person_name: string;
-  /** The IANA time zone of the person's browser. Only tokens sent to a browser carry it. */
-  time_zone?: string;
-  eve_session?: string;
-  may_start_session?: boolean;
-};
+export type AccessTokenClaims = z.infer<typeof accessTokenClaimsSchema>;
 
 /** The claims of a valid access token the app signed, or null when the request carries none. */
 export async function verifiedAccessToken(request: Request): Promise<AccessTokenClaims | null> {
@@ -63,7 +40,13 @@ export async function verifiedAccessToken(request: Request): Promise<AccessToken
     secret: accessTokenSecret(),
   });
   if (!verified.ok) return null;
-  return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")) as AccessTokenClaims;
+  try {
+    const raw: unknown = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    const parsed = accessTokenClaimsSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Who a session acts for, as eve records it. Tools and hooks read it back with actingMember(). */
@@ -71,7 +54,7 @@ export function memberAuth(claims: AccessTokenClaims) {
   return {
     authenticator: "receipty",
     principalId: claims.sub,
-    principalType: "user",
+    principalType: "user" as const,
     attributes: {
       ownershipPeriodId: claims.printer,
       printerName: claims.printer_name,
@@ -100,27 +83,55 @@ export function actingMember(session: { readonly auth: { readonly initiator?: Se
   return { userId: initiator.principalId, ownershipPeriodId };
 }
 
+/** Formats the current date and time in an IANA time zone. Null if the zone is unrecognized. */
+export function formatLocalNow(timeZone: unknown): string | null {
+  if (typeof timeZone !== "string" || !timeZone) return null;
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(new Date());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shared memory provider for personal and household memories. Production and preview deployments
+ * require the dedicated EVE_MEMORY_BLOB store; only local development uses volatile in-memory storage.
+ */
+export function receiptyMemoryProvider() {
+  const localDev =
+    process.env.VERCEL_ENV === "development" ||
+    (!process.env.VERCEL_ENV && process.env.NODE_ENV !== "production");
+  if (localDev) return fileMemory({ backend: inMemory() });
+  if (!process.env.EVE_MEMORY_BLOB_STORE_ID && !process.env.EVE_MEMORY_BLOB_READ_WRITE_TOKEN)
+    throw new Error("Eve's memory store is not connected. Run `pnpm exec eve integration setup file-memory`.");
+  return fileMemory({});
+}
+
+const requestTimeoutMs = 30_000;
+
 /** Calls one of the app's internal routes under /api/agent. */
 export async function callPrintService(route: string, body: unknown, abortSignal?: AbortSignal): Promise<Response> {
+  const timeout = AbortSignal.timeout(requestTimeoutMs);
+  const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout;
   const headers: Record<string, string> = {
-    authorization: "Bearer " + derivedSecret("receipty agent service"),
+    ...(await ownDeploymentHeaders()),
+    authorization: "Bearer " + agentServiceSecret(),
     "content-type": "application/json",
   };
-  // Eve cannot reach the app over a Vercel Services binding, so it calls the app's public address.
-  // A project may always call its own deployments in the same environment with its OIDC token
-  // (Trusted Sources), which passes Vercel's login without a shared secret.
-  if (process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production") {
-    const token = await getVercelOidcToken();
-    if (!token) throw new Error("This deployment has no Vercel OIDC token, so the agent cannot reach the app");
-    headers["x-vercel-trusted-oidc-idp-token"] = token;
-  }
   return fetch(serviceOrigin() + "/api/agent/" + route, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
     redirect: "error",
-    signal: abortSignal,
+    signal,
   });
+}
+
+/** Calls one of the app's internal routes and returns its parsed JSON body, throwing a model-readable error on failure. */
+export async function printServiceJson<T>(route: string, body: unknown, abortSignal?: AbortSignal): Promise<T> {
+  const response = await callPrintService(route, body, abortSignal);
+  if (!response.ok) throw await printServiceError(response);
+  return (await response.json()) as T;
 }
 
 /** Turns a refusal from the print service into an error the model can read and act on. */

@@ -4,7 +4,7 @@ Receipty connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The p
 
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
-The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md), [design language](docs/design.md) and [build plan](docs/build-plan.md) for planned work.
+The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md) and [design language](docs/design.md).
 
 ## How a receipt reaches the printer
 
@@ -17,23 +17,6 @@ The ESP32 starts every connection. Each receipt waits as a print job in Postgres
 5. **Deliver the bytes and report the outcome.** The ESP32 streams the bytes over USB. The Rongta prints the raster and cuts the paper if the job includes a cut command. Once USB accepts the full transfer, the board reports delivery to the API, which records that USB accepted the job. If the printer cuts the receipt and the acknowledgment is lost, the lease can expire and the same receipt may print again. Expired jobs are never offered.
 
 The device token is a short-lived bearer credential. Anyone holding a copy could act as that printer until expiry or revocation. The board’s private signing key is what lets it obtain the next token. [Device protocol and household access design](docs/hosted-access.md)
-
-## Bench evidence
-
-Rows that mention Vercel Queues used the earlier delivery path. Jobs now wait in Postgres, and the board's protocol is unchanged.
-
-| Path tested | What we observed |
-| --- | --- |
-| **Claim slip → passkey → printer console** | On November 28, the operator claimed the desk printer from its paper QR code using their phone. The protected preview recorded one member for that printer. The same phone also signed back in with a passkey while the virtual printer was paused. [Physical claim test](docs/bench.md#physical-printer-claim) |
-| **Vercel Queues → ESP32 → paper** | A protected staged deployment queued a marked receipt before the board enrolled. The Freenove signed in, streamed it to the Rongta and acknowledged it. The operator confirmed one matching slip and cut. After a reset the board signed in again and its queue was empty. A second software printer could neither fetch the job nor acknowledge its lease. [Hosted queue bench](docs/bench.md#hosted-queue-to-paper) |
-| **Hosted API → authenticated ESP32 poll** | The Freenove enrolled against the production Next.js API and Neon through a temporary HTTPS relay on the Mac. The Mac supplied the Vercel Deployment Protection credential. The ESP32 proved its own identity to Receipty. After reboot it rejoined Wi-Fi and received an authenticated `204` in 7.8 seconds. It renewed after natural session expiry, and revocation denied its next poll and challenge. The hosted queue was empty throughout. [Hardware bench](docs/bench.md#physical-esp32-against-protected-vercel-through-the-mac) |
-| **Two devices using the hosted API** | Two simulated printers enrolled independently. Reused grants and challenges were rejected. Revoking one printer stopped its polls while the other continued to receive `204`. [Hosted auth bench](docs/bench.md#hosted-software-printer-authentication) |
-| **ESP32 Wi-Fi → protected Vercel → USB** | With the Mac relay off, the board authenticated directly, fetched the queued bytes and received an empty poll after acknowledgment. The operator confirmed the marked slip and cut. The bypass was loaded into RAM over UART for this bench run. [Direct hardware bench](docs/bench.md#direct-esp32-to-protected-vercel) |
-| **Printer power-cycle recovery** | With the ESP32 running, the Rongta was switched off and back on. The board found it again and delivered the original queued receipt once. [Hardware bench](docs/bench.md#printer-power-cycle-with-the-esp32-running) |
-| **Hosted retry and full-width raster** | With the first acknowledgment deliberately dropped, the board printed the same marker twice and acknowledged the retry. A separate 84,748-byte image-and-QR receipt reached the same printer and cut cleanly. [Hardware evidence](docs/bench.md#lost-acknowledgment-and-full-width-hosted-raster) |
-| **Queued bytes → ESP32 → paper** | A separate Python test service queued a fixed raster receipt. Using the earlier bearer-secret firmware, the ESP32 polled, downloaded the bytes, streamed them to the Rongta over USB, and acknowledged delivery. We saw the receipt and cut on paper, and the next poll was empty. [USB print bench](docs/bench.md#6-test-the-direct-printer-cable-and-ota) |
-
-For repeatable direct Wi-Fi tests, the [test flash](docs/workflows.md#flash-the-desk-board-for-protected-vercel-tests) stores a dedicated Vercel bypass in the desk board’s provisioning partition so it can reboot unattended. Every hosted test uses the Vercel bypass, including device-auth denial checks. Production rollout is where devices switch to their own credentials alone. The checked-in v0.2 release signs in with the board's own key.
 
 ## Develop with a virtual printer
 
@@ -53,7 +36,7 @@ The same page shows the installation's MCP address. Add it to Claude, ChatGPT or
 
 ## Groups, photos and lists
 
-In full mode, printers join groups through printed invites. Members send a slip to a whole group, some of its printers or one person, and people reply on paper from the slip's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the colour photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Decisions](docs/build-plan.md#household-and-social)
+In full mode, printers join groups through printed invites. Members send a slip to a whole group, some of its printers or one person, and people reply on paper from the slip's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the colour photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
 
 ## Bring your own hardware
 
@@ -73,7 +56,7 @@ From the repository root with Python package manager `uv` installed, run:
 uv run scripts/flash.py
 ```
 
-Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.3 images, and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. The latter occupies the beginning of the spike layout's former SPIFFS area. Every install also erases what the board saved for its household, including the home Wi-Fi, so a reinstalled board always starts from its Wi-Fi setup slip.
+Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.4 images (which embed the standard Mozilla TLS root bundle), and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. Every install also erases what the board saved for its household, including the home Wi-Fi, so a reinstalled board always starts from its Wi-Fi setup slip.
 
 The firmware application is shared across devices. The installer reads the chip MAC, generates the setup password and pre-renders the matching paper instructions. Each board gets its own provisioning data. A Wi-Fi reset removes the saved home network and preserves that provisioning data.
 
@@ -104,15 +87,13 @@ With a board connected by USB-C and the repository linked to your Vercel project
 pnpm flash-printer
 ```
 
-It creates a fresh printer enrollment key, saves it to your Vercel project and redeploys, registers the board, installs the firmware, and waits while you set up Wi-Fi from your phone. The printer then prints **Make this printer yours**. Nothing secret is saved on your computer, and running it again leaves boards that are already set up working. Add `--preview` to connect the board to this branch's preview. In Claude Code, the `flash-printer` skill runs this and answers questions about how it works.
+If `RECEIPTY_PRINTER_ENROLLMENT_KEY` is set in your shell and accepted by the deployment, it reuses that key without redeploying. Otherwise (or with `--rotate-key`), it generates a fresh enrollment key, saves it as a sensitive Vercel environment variable, and redeploys. It then registers the board, installs the firmware, and waits while you set up Wi-Fi from your phone so the printer prints **Make this printer yours**. Add `--preview` to connect the board to this branch's preview, or `--origin https://...` for a non-Vercel host. In Claude Code, the `flash-printer` skill runs this and answers questions about how it works.
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the start page with passkey sign-in, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm verify:device-auth` to exercise the service locally with two software printers. The firmware uses these Next.js routes. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally) The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. [Bench evidence](docs/bench.md) · [Friction log](docs/bench.md#friction-log)
+The Next.js app in `apps/web` serves the start page with passkey sign-in, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm test` for fast offline unit tests (virtual printer, slip renderer, Web Push crypto, validation) and `pnpm verify:device-auth` to exercise the device routes locally over HTTPS with two software printers. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally)
 
-To run the signed device enrollment and empty-poll test with a real ESP32 and your Mac, follow the [LAN hardware bench procedure](docs/workflows.md#test-one-esp32-against-a-mac-on-the-lan).
-
-The hosted security model is in the [device and household access design](docs/hosted-access.md). The build order is in the [build plan](docs/build-plan.md), and the unattended hardware tests are in the [bench record](docs/bench.md#unattended-test-plan).
+The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. The hosted security model is in the [device and household access design](docs/hosted-access.md).
 
 ## License
 

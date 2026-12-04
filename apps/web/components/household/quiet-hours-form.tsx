@@ -4,7 +4,7 @@ import { Disclosure } from "./disclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveQuietHoursAction } from "@/lib/household/actions";
-import { clockTimeLabel, timeZoneLabel, type QuietHours } from "@/lib/household/printer-identity";
+import { clockTimeLabel, timeZoneLabel, type QuietHours } from "@receipty/shared/printer-identity";
 import { useOperation } from "./use-operation";
 import { StatusLine } from "./common";
 

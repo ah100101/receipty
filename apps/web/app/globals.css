@@ -50,8 +50,6 @@
   --color-primary-foreground: var(--white);
   --color-secondary: var(--paper-deep);
   --color-secondary-foreground: var(--ink);
-  --color-accent: var(--paper-deep);
-  --color-accent-foreground: var(--ink);
   --color-card: var(--slip);
   --color-popover: var(--slip);
   --color-popover-foreground: var(--ink);
@@ -161,9 +159,12 @@ h1 {
   @apply text-title;
   text-wrap: balance;
 }
-h2,
-.brand {
+h2 {
   @apply text-section;
+  text-wrap: balance;
+}
+h3 {
+  text-wrap: balance;
 }
 h3,
 strong,
@@ -223,7 +224,10 @@ nav[aria-label="Workspace"] {
   gap: 10px;
 }
 .brand {
-  letter-spacing: -0.02em;
+  font-family: var(--printer-family);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 400;
   padding: 0 8px;
 }
 .nav-body {
@@ -231,8 +235,8 @@ nav[aria-label="Workspace"] {
   align-content: start;
   gap: 24px;
 }
-.nav-body h2,
-.nav-label h2 {
+.nav-body .nav-heading,
+.nav-label .nav-heading {
   font-size: 0.8125rem;
   color: var(--ink-muted);
   font-weight: 600;
@@ -248,7 +252,7 @@ nav[aria-label="Workspace"] {
 .text-link:hover {
   background: var(--paper-deep);
 }
-.nav-item[aria-current="page"] {
+.nav-item[aria-current] {
   background: var(--ink);
   color: var(--slip);
 }
@@ -283,10 +287,11 @@ nav[aria-label="Workspace"] {
 .nav-label {
   justify-content: space-between;
 }
-.nav-label a {
+.nav-label a,
+.nav-label .nav-add-placeholder {
   padding: 8px;
 }
-.nav-body p {
+.nav-body p:not(.nav-heading) {
   margin-inline: 10px;
 }
 /* Placeholders stand in for what streams in. They stay still and are never slip-shaped: docs/design.md, "Loading". */
@@ -503,9 +508,6 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   width: 18px;
   height: 18px;
 }
-.content {
-  padding-block: 20px 32px;
-}
 .content,
 .stack {
   display: flex;
@@ -515,6 +517,7 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
 .content {
   flex: 1;
   gap: 28px;
+  padding-block: 20px 32px;
 }
 .stack.compact {
   gap: 8px;
@@ -534,6 +537,10 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   align-items: center;
   justify-content: space-between;
   padding: 12px 0;
+}
+.list-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .slip {
   width: 200px;
@@ -587,7 +594,8 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   font-size: 1rem;
   line-height: 1.55;
 }
-.error {
+.error,
+.deadline {
   color: var(--deadline);
   font-weight: 600;
 }
@@ -717,7 +725,7 @@ ol.paper-list {
   list-style: none;
   cursor: pointer;
   color: var(--ink);
-  font-weight: 500;
+  font-weight: 600;
   border-radius: 5px;
 }
 .disclosure > summary::-webkit-details-marker {
@@ -772,55 +780,6 @@ ol.paper-list {
 .delivery-details .delivery-list {
   gap: 12px;
 }
-button[data-variant][data-size],
-.button {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  border-radius: var(--radius-pill);
-  font: inherit;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-  box-shadow: none;
-  min-height: 44px;
-  padding-inline: 14px;
-}
-button[data-size][data-variant="default"],
-.button.primary {
-  background: var(--accent);
-  color: var(--white);
-  min-height: 44px;
-  font-weight: 600;
-}
-.button {
-  border: 1px solid var(--line);
-}
-.button:hover {
-  background: var(--paper-deep);
-}
-/* Menus and tabs also carry data-variant, so these rules name the button. */
-[data-slot="button"][data-variant="outline"] {
-  background: transparent;
-  border: 1px solid var(--rule-slip);
-}
-[data-slot="button"][data-variant="outline"]:hover {
-  background: var(--paper-deep);
-}
-[data-slot="input"],
-[data-slot="native-select"] {
-  min-height: 44px;
-}
-.primary:hover,
-[data-slot="button"][data-variant="default"]:hover {
-  filter: brightness(0.93);
-}
-button[data-size^="icon"] {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-}
 /* A pending button's spinner sits on its left, in place of a leading icon, so the label stays put. */
 .pending-spinner {
   animation: pending-spinner-turn 0.8s linear infinite;
@@ -832,27 +791,6 @@ button[data-size^="icon"] {
   to {
     transform: rotate(360deg);
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pending-spinner {
-    animation-duration: 2.4s;
-  }
-}
-[data-slot="input"],
-[data-slot="textarea"],
-[data-slot="native-select"] {
-  font: inherit;
-  /* Both colours are explicit, so a select's options stay legible under Windows' dark mode. */
-  color: var(--ink);
-  background: var(--slip);
-  box-shadow: none;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-[data-slot="dialog-content"],
-[data-slot="sheet-content"] {
-  background: var(--slip);
-  box-shadow: none;
 }
 [data-slot="dialog-content"] {
   max-height: calc(100dvh - 32px);
@@ -893,21 +831,20 @@ button[data-size^="icon"] {
     min-height: 44px;
     padding-inline: 12px;
   }
-  .nav-label a {
+  .nav-label a,
+  .nav-label .nav-add-placeholder {
     width: 44px;
     height: 44px;
     display: grid;
     place-content: center;
   }
-  button[data-variant][data-size],
-  .button,
+  [data-slot="button"]:not([data-variant="link"]),
   .nav-item {
     min-height: 44px;
   }
-  [data-slot="input"],
-  [data-slot="textarea"],
-  [data-slot="native-select"] {
-    font-size: 1rem;
+  [data-slot="button"][data-size^="icon"] {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 .changing-words {
@@ -917,12 +854,15 @@ button[data-size^="icon"] {
   grid-area: 1 / 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.pending-spinner),
   *::before,
   *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  .pending-spinner {
+    animation-duration: 2.4s;
   }
 }
 .delivery {
@@ -943,10 +883,6 @@ code {
   border: 1px dashed var(--rule);
   padding: 12px;
 }
-[data-slot="button"][data-variant="destructive"] {
-  background: var(--deadline);
-  color: var(--white);
-}
 [data-slot="dialog-overlay"],
 [data-slot="sheet-overlay"] {
   background: rgb(28 27 24 / 0.4);
@@ -960,11 +896,17 @@ code {
   gap: 12px;
   min-width: 0;
 }
+.job-row > span,
+.connection-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .job-row {
   justify-content: space-between;
   padding-block: 12px;
 }
 .job-row > :last-child {
+  flex: none;
   text-align: end;
 }
 .job-row + .job-row {
@@ -996,7 +938,7 @@ code {
   width: fit-content;
   gap: 4px;
   margin-block-start: 6px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .manage-connections:hover {
   text-decoration: underline;
@@ -1045,6 +987,10 @@ code {
 }
 .composer:focus-within {
   border-color: var(--ink-muted);
+}
+.composer:has([data-slot="textarea"]:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .composer [data-slot="textarea"] {
   align-self: center;
@@ -1256,7 +1202,6 @@ progress {
   left: 50%;
   bottom: 8px;
   translate: -50% 0;
-  background: var(--slip);
 }
 .agent-composer {
   grid-area: 2 / 1;
@@ -1280,6 +1225,10 @@ progress {
   border-color: var(--ink-muted);
   box-shadow: none;
 }
+.agent-input:has([data-slot="input-group-control"]:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 .agent-input [data-slot="input-group-control"] {
   min-height: 44px;
   max-height: min(24dvh, 180px);
@@ -1301,7 +1250,7 @@ progress {
 .agent-input-actions button[data-size="icon"] {
   border-radius: 100%;
 }
-.agent-input-actions button:is(:disabled, [aria-disabled="true"]) {
+.agent-input-actions button[type="submit"]:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
   color: var(--ink-muted);
   background: var(--paper-deep);
@@ -1434,8 +1383,8 @@ progress {
 .group-form .field,
 .identity-name > label,
 .identity-choices legend {
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 .group-form [data-slot="input"] {
   min-height: 48px;
@@ -1696,8 +1645,8 @@ button.allowance-trigger[data-size] {
   gap: 6px;
   padding-inline: 8px;
   font-variant-numeric: tabular-nums;
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 .allowance-dialog [data-slot="dialog-title"] {
   padding-inline-end: 32px;
@@ -1735,8 +1684,7 @@ button.allowance-trigger[data-size] {
   color: var(--ink);
 }
 .identity-fields,
-.profile-form,
-.account-section {
+.profile-form {
   display: grid;
   gap: 16px;
 }
@@ -1749,8 +1697,8 @@ button.allowance-trigger[data-size] {
 .identity-fields .field,
 .profile-form .field,
 .form-dialog .field {
-  font-weight: 500;
-  font-size: 0.875rem;
+  font-weight: 600;
+  font-size: 0.8125rem;
 }
 .identity-fields textarea {
   resize: vertical;
@@ -1762,7 +1710,7 @@ button.allowance-trigger[data-size] {
   gap: 16px;
   border-radius: 8px;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
 }
 .photo-picker > span:last-child {
   text-decoration: underline;
@@ -1813,6 +1761,7 @@ button.allowance-trigger[data-size] {
   height: 12px;
 }
 .account-section {
+  display: grid;
   gap: 10px;
 }
 .account-exit {
@@ -1858,11 +1807,6 @@ button.allowance-trigger[data-size] {
 .connection-settings .list-row + .list-row {
   border: 0;
 }
-button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
-  background: var(--paper-deep);
-  color: var(--ink-muted);
-  opacity: 1;
-}
 .print-options-dialog,
 .form-dialog {
   gap: 20px;
@@ -1894,8 +1838,8 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
 }
 .print-settings-fields .field > span,
 .fixed-recipient > span {
-  font-weight: 500;
-  font-size: 0.875rem;
+  font-weight: 600;
+  font-size: 0.8125rem;
   color: var(--ink);
 }
 .fixed-recipient {
@@ -2046,7 +1990,7 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
 .tag-filter [data-slot="native-select"] {
   padding-left: 5px;
   max-width: 14rem;
-  background: transparent;
+  background: var(--paper);
   border: 0;
   font-size: 0.8125rem;
 }
@@ -2227,7 +2171,7 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
     padding-inline-start: 10px;
     background: var(--workspace-paper);
   }
-  .sidebar-heading h2 {
+  .sidebar-heading .nav-heading {
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--ink-muted);
@@ -2245,7 +2189,7 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
   }
   html[data-sidebar="collapsed"] .desktop-sidebar {
     .nav-text,
-    .nav-body h2 {
+    .nav-body .nav-heading {
       display: none;
     }
     nav {
@@ -2260,7 +2204,8 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
       gap: 14px;
     }
     .nav-item,
-    .nav-label a {
+    .nav-label a,
+    .nav-label .nav-add-placeholder {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -2300,12 +2245,12 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
     min-height: 38px;
     overflow-wrap: anywhere;
   }
-  .desktop-sidebar .nav-body h2 {
+  .desktop-sidebar .nav-body .nav-heading {
     margin-block-end: 6px;
   }
   .desktop-sidebar .nav-item[aria-current] {
-    background: var(--slip);
-    color: var(--ink);
+    background: var(--ink);
+    color: var(--slip);
   }
   .workspace {
     grid-column: 2;
@@ -2399,8 +2344,6 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
     font-weight: 600;
     color: var(--ink-muted);
     line-height: 1.5;
-  }
-  .history-index h2 {
     margin: 0 12px 14px;
   }
   .history-index fieldset {
@@ -2583,10 +2526,10 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
 .own-photos { display: flex; flex-wrap: wrap; gap: 8px; }
 .own-photos img { display: block; width: 72px; height: 96px; object-fit: cover; border-radius: 8px; }
 
-/* Skeletons stand in for a page while it streams in: docs/design.md, "Loading". A control in one is the
-   control itself, blank, so its --paper-deep block is exactly its size. */
+/* Skeletons stand in for a page while it streams in: docs/design.md, "Loading". Static controls
+   render as disabled real controls; only fields holding unknown dynamic values use [data-skeleton]. */
 :root [data-skeleton],
-:root :is(button, input, textarea, select)[data-skeleton]:disabled {
+:root :is(input, textarea, select)[data-skeleton]:disabled {
   color: transparent;
   background: var(--paper-deep);
   border-color: transparent;
@@ -2604,6 +2547,9 @@ button[data-variant="default"]:is(:disabled, [aria-disabled="true"]) {
 }
 .placeholder:is(.printer-tile, .avatar, .mosaic, .color-swatch) {
   background: var(--paper-deep);
+}
+[data-slot="button"][data-variant="default"]:disabled .placeholder {
+  background: var(--rule);
 }
 /* As wide as the slip it stands in for, and as tall as a short one. */
 .slip-placeholder {

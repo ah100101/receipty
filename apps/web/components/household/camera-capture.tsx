@@ -7,7 +7,7 @@ import { Choice, StatusLine } from "./common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { sendMessageAction } from "@/lib/household/message-actions";
-import type { MessageAudience } from "@/lib/household/message-audience";
+import type { MessageAudience } from "@receipty/shared/message-audience";
 import { printPhotoAction } from "@/lib/media/media-actions";
 import type { PhotoChoice } from "@/lib/media/media";
 import { portraitPhoto, uploadClip, uploadOriginal, uploadPhoto } from "./photo-file";
@@ -236,7 +236,7 @@ export function CameraCapture({
     <div className="camera">
       <div className="camera-frame" data-mirrored={stage === "capture" && camera === "live" && facing === "user"}>
         {stage !== "capture" && shot ? (
-          <img src={shot.previewUrl} alt="The photo you took" />
+          <img src={shot.previewUrl} width={576} height={768} alt="The photo you took" />
         ) : camera === "live" ? (
           <video key={facing} ref={video} autoPlay muted playsInline aria-label="Live camera preview" />
         ) : (

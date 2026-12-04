@@ -2,11 +2,11 @@ import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, todoList, todoTask } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import { printDocumentLimits, type PrintDocument } from "@/lib/print/document";
+import { printDocumentLimits, type PrintDocument } from "@receipty/shared/print-document";
 import { PrintDocumentRenderError, PrintDocumentTooLongError, slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { submitPrintJobAsMember, renderLongestSlip, type RenderedSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
 import { memberPrinters } from "./membership";
-import { maximumListNameCharacters, maximumTagCharacters, maximumTaskCharacters, tagPattern } from "./todo-limits";
+import { maximumListNameCharacters, maximumTagCharacters, maximumTaskCharacters, tagPattern } from "@receipty/shared/todo-limits";
 
 // To-do lists. A personal list belongs to one person and stays theirs when they leave a printer.
 // A shared list belongs to a printer, and whoever is at that printer now can read and change it.
@@ -267,13 +267,19 @@ export async function deleteTodoTask(actor: { userId: string }, taskId: string) 
   return deleted.length === 1;
 }
 
+function isValidPreciseInstant(value: string): boolean {
+  if (!preciseInstantPattern.test(value)) return false;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
 /**
  * Puts a deleted task back where it was, for Undo. Its words come from the browser again, so their
- * shape is checked as when added. Printing is not checked: the task was on the list, and a list that
- * cannot print names the task in its refusal.
+ * shape, timestamp and printability are checked as when added.
  */
 export async function restoreTodoTask(actor: { userId: string }, listId: string, task: TodoTask): Promise<boolean> {
-  if (!validTask(task) || !preciseInstantPattern.test(task.createdAt)) return false;
+  if (!validTask(task) || !isValidPreciseInstant(task.createdAt)) return false;
+  if (await unprintableTextRefusal(`${task.text} ${task.tag}`, "this task")) return false;
   const [list] = await database()
     .select({ id: todoList.id })
     .from(todoList)

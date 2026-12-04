@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { Choice, StatusLine } from "./common";
+import { PrinterName } from "./identity";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,7 +48,7 @@ import {
   maximumTagCharacters,
   maximumTaskCharacters,
   parseTaskLine,
-} from "@/lib/household/todo-limits";
+} from "@receipty/shared/todo-limits";
 import type { TodoListDetail, TodoTask } from "@/lib/household/todos";
 import { useOperation } from "./use-operation";
 import { PageHeader } from "./page-frame";
@@ -120,7 +121,7 @@ function TodoListMenu({ list }: { list: TodoListDetail }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="List options" title="List options" />}>
-          <Ellipsis />
+          <Ellipsis aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
@@ -392,7 +393,7 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
               <span className="list-scope">
                 {list.printer ? (
                   <>
-                    <Users aria-hidden="true" /> Shared · <span className="font-printer" translate="no">{list.printer.name}</span>
+                    <Users aria-hidden="true" /> Shared · <PrinterName name={list.printer.name} />
                   </>
                 ) : (
                   <>
@@ -429,7 +430,7 @@ export function TodoListEditor({ list }: { list: TodoListDetail }) {
                 {tags.length > 0 && (
                   <label className="tag-filter">
                     <ListFilter aria-hidden="true" />
-                    <NativeSelect aria-label="Filter by tag" value={filter} onChange={(event) => setSelectedTag(event.target.value)}>
+                    <NativeSelect name="tagFilter" aria-label="Filter by tag" value={filter} onChange={(event) => setSelectedTag(event.target.value)}>
                       <option value="">All tags</option>
                       {tags.map((tag) => (
                         <option key={tag}>{tag}</option>

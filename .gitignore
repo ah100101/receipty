@@ -1,19 +1,17 @@
 __pycache__/
 *.pyc
-.env
-.env.local
 .DS_Store
 node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
 /dist/
-
 .vercel/
-
 /apps/web/public/booth/runtime/
 
 # eve build output
 /.eve/
 /.output/
+
 .env*
+!.env.example

@@ -12,8 +12,14 @@ import {
 } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import { deleteMediaFiles, expiredPictureRefusal, keepPicture, lockUploadedPicture } from "@/lib/media/media";
-import type { PrintDocument } from "@/lib/print/document";
+import {
+  clearPictureTtl,
+  deleteMediaFiles,
+  expiredPictureRefusal,
+  lockUploadedPicture,
+  markPictureKept,
+} from "@/lib/media/media";
+import type { PrintDocument } from "@receipty/shared/print-document";
 import { unprintableTextRefusal } from "@/lib/print/render";
 import { queueSlips, renderSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
@@ -126,10 +132,12 @@ export async function createGroup(
       .values({ name: groupName, imageMediaId: photoMediaId })
       .returning({ id: printerGroup.id });
     await transaction.insert(groupPrinter).values({ groupId: group.id, ownershipPeriodId, joinedAt: sql`now()` });
-    if (photoMediaId) await keepPicture(transaction, photoMediaId);
+    if (photoMediaId) await markPictureKept(transaction, photoMediaId);
     return group.id;
   });
-  return groupId ? { groupId } : expiredPictureRefusal;
+  if (!groupId) return expiredPictureRefusal;
+  if (photoMediaId) await clearPictureTtl(photoMediaId);
+  return { groupId };
 }
 
 /**
@@ -157,18 +165,18 @@ export async function saveGroupNameAndPhoto(
     if (!group) return { reason: "You are no longer in this group. Reload the page to see your groups." };
     if (!photoMediaId || photoMediaId === group.imageMediaId) {
       await transaction.update(printerGroup).set({ name: groupName }).where(eq(printerGroup.id, groupId));
-      return { replacedMediaId: null };
+      return { keptPhotoId: null as string | null, replacedMediaId: null as string | null };
     }
     if (!(await lockUploadedPicture(transaction, actor, photoMediaId, "group"))) return expiredPictureRefusal;
     await transaction.update(printerGroup).set({ name: groupName, imageMediaId: photoMediaId }).where(eq(printerGroup.id, groupId));
     if (group.imageMediaId) await transaction.delete(media).where(eq(media.id, group.imageMediaId));
-    await keepPicture(transaction, photoMediaId);
-    return { replacedMediaId: group.imageMediaId };
+    await markPictureKept(transaction, photoMediaId);
+    return { keptPhotoId: photoMediaId, replacedMediaId: group.imageMediaId };
   });
   if ("reason" in saved) return saved;
-  const { replacedMediaId } = saved;
+  if (saved.keptPhotoId) await clearPictureTtl(saved.keptPhotoId);
   // The old photo's row went with the transaction, so no one can open it. Its file goes after the response.
-  if (replacedMediaId) after(() => deleteMediaFiles([replacedMediaId]));
+  if (saved.replacedMediaId) after(() => deleteMediaFiles([saved.replacedMediaId!]));
   return null;
 }
 

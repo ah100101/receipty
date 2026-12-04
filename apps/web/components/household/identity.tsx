@@ -1,4 +1,4 @@
-import { appMarkPath, printerIconPaths } from "@/lib/household/printer-identity";
+import { appMarkPath, printerIconPaths } from "@receipty/shared/printer-identity";
 
 /** Receipty's mark: a slip drawn in the printer tiles' pixels. */
 export function AppMark() {
@@ -33,12 +33,21 @@ export function PrinterTile({
     </span>
   );
 }
+/** A printer's name in Silkscreen lowercase, untranslated: docs/design.md, "Type". */
+export function PrinterName({ name }: { name: string }) {
+  return (
+    <span className="font-printer" translate="no">
+      {name}
+    </span>
+  );
+}
+
 /** A printer introduced at full size, with its name in the printer font, as claiming and welcoming show it. */
 export function PrinterHero({ printer }: { printer: { name: string; color: string; icon: string } }) {
   return (
     <div className="printer-hero">
       <PrinterTile printer={printer} size={96} />
-      <span className="font-printer" translate="no">{printer.name}</span>
+      <PrinterName name={printer.name} />
     </div>
   );
 }

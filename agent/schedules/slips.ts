@@ -1,7 +1,7 @@
 import { defineDynamicSchedules, type ScheduleScopeContext } from "eve/schedules";
 import { z } from "zod";
 import receiptyChannel from "../channels/receipty";
-import { callPrintService, printServiceError } from "../lib/receipty";
+import { callPrintService, formatLocalNow, printServiceError, printServiceJson } from "../lib/receipty";
 
 // Slips a person asks for later or on repeat: "every weekday at 7, print my day". Each run is one
 // turn of the agent, as the person who set it up, in a new session nobody watches. It prints
@@ -23,7 +23,7 @@ export default defineDynamicSchedules({
   // The stored schedules belong to this name, so it stays fixed if the file moves.
   id: "slips",
   description:
-    "Slips this person wants on this printer later or on repeat. When one runs, you do its task again with fresh information and print the result. Use the person's time zone from your instructions.",
+    "Slips this person wants on this printer later or on repeat. When one runs, you do its task again with fresh information and print the result. Use the person's time zone from the turn context.",
   inputSchema: z
     .object({
       task: z
@@ -57,7 +57,9 @@ export default defineDynamicSchedules({
       userId: principal.principalId,
       ownershipPeriodId: payload.ownershipPeriodId,
     });
-    // The person left the printer, or the installation turned the agent off: stop for good.
+    // The installation is temporarily in service mode: skip this occurrence without disabling the schedule.
+    if (response.status === 503) return null;
+    // The person left the printer: stop this schedule for good.
     if (response.status === 410) {
       await schedule.disable();
       return null;
@@ -74,18 +76,22 @@ export default defineDynamicSchedules({
     };
   },
   async run({ payload, occurrence, to }) {
-    // With the month's allowance spent, the run would fail at its first model call. The chat's
-    // allowance shows why nothing printed.
-    const allowance = await callPrintService("allowance", { ownershipPeriodId: payload.ownershipPeriodId });
-    if (!allowance.ok) throw await printServiceError(allowance);
-    if (((await allowance.json()) as { exhausted: boolean }).exhausted) return;
+    // With the month's allowance spent, skip cleanly. The chat's allowance shows why nothing printed.
+    const allowance = await printServiceJson<{ exhausted: boolean }>("allowance", {
+      ownershipPeriodId: payload.ownershipPeriodId,
+    });
+    if (allowance.exhausted) return;
+    const localNow = formatLocalNow(payload.timeZone);
     await to(receiptyChannel, { occurrenceId: occurrence.executionId }).send(
       [
         `It is time for the scheduled slip "${occurrence.displayName ?? occurrence.name}".`,
+        localNow && `The person's time zone is ${payload.timeZone}, where it is now ${localNow}.`,
         "Nobody is watching this chat, so do not ask anything. Do the task with fresh information, then print the result once with print_on_my_printer.",
         "",
         "Task: " + payload.task,
-      ].join("\n"),
+      ]
+        .filter((line) => typeof line === "string")
+        .join("\n"),
       { idempotencyKey: "scheduled-slip:" + occurrence.executionId, title: occurrence.displayName ?? "Scheduled slip" },
     );
   },

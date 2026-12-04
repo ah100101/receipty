@@ -1,9 +1,9 @@
 "use server";
 import { refresh } from "next/cache";
-import { messageAudienceSchema, type MessageAudience } from "./message-audience";
-import { replyWindowHours } from "./message-limits";
+import { messageAudienceSchema, type MessageAudience } from "@receipty/shared/message-audience";
+import { replyWindowHours } from "@receipty/shared/message-limits";
 import { sendMessage, type SendMessageResult } from "./messages";
-import { validTimeZone } from "./printer-identity";
+import { validTimeZone } from "@receipty/shared/printer-identity";
 import { replyToMessage, shareReplyDigest, type ReplyResult, type ShareDigestResult } from "./replies";
 import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";

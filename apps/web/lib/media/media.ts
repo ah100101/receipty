@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { media } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { isUuid } from "@/lib/household/store";
-import type { PhotoElement } from "@/lib/print/document";
+import type { PhotoElement } from "@receipty/shared/print-document";
 
 // Photos and short clips people take, and the photos people choose for themselves and their groups.
 // Each file lives in the private Vercel Blob store connected to this environment, under the
@@ -45,11 +45,16 @@ export function isPhotoKind(value: unknown): value is PhotoKind {
 /** Stores a photo as a JPEG without its metadata, such as where it was taken. Returns its ID. */
 export async function savePhoto(actor: { userId: string }, upload: Blob, kind: PhotoKind): Promise<string | null> {
   if (!upload.size || upload.size > maximumUploadBytes || !upload.type.startsWith("image/")) return null;
-  const jpeg = await sharp(Buffer.from(await upload.arrayBuffer()))
-    .rotate()
-    .resize({ width: maximumPhotoSide, height: maximumPhotoSide, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 82 })
-    .toBuffer();
+  let jpeg: Buffer;
+  try {
+    jpeg = await sharp(Buffer.from(await upload.arrayBuffer()))
+      .rotate()
+      .resize({ width: maximumPhotoSide, height: maximumPhotoSide, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
   const mediaId = randomUUID();
   await put(mediaPathname(mediaId), jpeg, {
     access: "private",
@@ -78,20 +83,34 @@ export async function saveClip(actor: { userId: string }, photoMediaId: string, 
   const contentType = upload.type.split(";")[0];
   if (!upload.size || upload.size > maximumUploadBytes || !clipContentTypes.includes(contentType)) return null;
   if (!(await ownUnexpiredPhoto(actor, { mediaId: photoMediaId, clipMediaId: null }))) return null;
+  const [existingClip] = await database()
+    .select({ id: media.id })
+    .from(media)
+    .where(eq(media.clipOfMediaId, photoMediaId));
+  if (existingClip) return null;
   const mediaId = randomUUID();
   const bytes = Buffer.from(await upload.arrayBuffer());
   await put(mediaPathname(mediaId), bytes, { access: "private", contentType, addRandomSuffix: false, ttlDays: mediaLifetimeDays + 1 });
-  await database()
-    .insert(media)
-    .values({
-      id: mediaId,
-      ownerUserId: actor.userId,
-      kind: "clip",
-      clipOfMediaId: photoMediaId,
-      contentType,
-      byteSize: bytes.length,
-      expiresAt: sql`now() + make_interval(days => ${mediaLifetimeDays})`,
-    });
+  try {
+    await database()
+      .insert(media)
+      .values({
+        id: mediaId,
+        ownerUserId: actor.userId,
+        kind: "clip",
+        clipOfMediaId: photoMediaId,
+        contentType,
+        byteSize: bytes.length,
+        expiresAt: sql`now() + make_interval(days => ${mediaLifetimeDays})`,
+      });
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (cause instanceof Error && "code" in cause && cause.code === "23505") {
+      await del(mediaPathname(mediaId)).catch(() => undefined);
+      return null;
+    }
+    throw error;
+  }
   return mediaId;
 }
 
@@ -114,11 +133,16 @@ export async function saveOriginal(actor: { userId: string }, photoMediaId: stri
       ),
     );
   if (!photo) return false;
-  const jpeg = await sharp(upload)
-    .rotate()
-    .resize({ width: maximumOriginalSide, height: maximumOriginalSide, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 90 })
-    .toBuffer();
+  let jpeg: Buffer;
+  try {
+    jpeg = await sharp(upload)
+      .rotate()
+      .resize({ width: maximumOriginalSide, height: maximumOriginalSide, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+  } catch {
+    return false;
+  }
   await put(originalPathname(photoMediaId), jpeg, {
     access: "private",
     contentType: "image/jpeg",
@@ -257,11 +281,14 @@ export async function lockUploadedPicture(
 }
 
 /**
- * Last in the caller's transaction, after it saved the reference and deleted the row of the photo it
- * replaced: keeps the photo until it is replaced in turn. Clearing Blob's expiry comes last, so a
- * failure there undoes the swap. Delete the replaced file with deleteMediaFiles after the commit.
+ * Marks the photo kept in Postgres inside the caller's short transaction. Call `clearPictureTtl`
+ * after the transaction commits so Blob TTL is only cleared by the transaction winner.
  */
-export async function keepPicture(transaction: DatabaseTransaction, mediaId: string) {
+export async function markPictureKept(transaction: DatabaseTransaction, mediaId: string) {
   await transaction.update(media).set({ expiresAt: null }).where(eq(media.id, mediaId));
+}
+
+/** Clears Vercel Blob's 31-day expiry on a profile or group photo after the DB commit succeeds. */
+export async function clearPictureTtl(mediaId: string) {
   await setTtl(mediaPathname(mediaId), { ttlDays: null });
 }

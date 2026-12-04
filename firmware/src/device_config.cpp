@@ -2,9 +2,9 @@
 #include "device_config.h"
 #include <Preferences.h>
 
+static constexpr size_t maxSetupReceiptLength = 24576;
+
 String deviceServiceUrl, deviceTransportUrl, deviceRootPem, deviceBenchBypass, deviceId, hotspotName, hotspotKey;
-uint8_t setupReceipt[24576];
-size_t setupReceiptLength;
 
 void loadDeviceConfig() {
     Preferences factory;
@@ -14,27 +14,42 @@ void loadDeviceConfig() {
     }
     hotspotName = factory.getString("hotspot");
     hotspotKey = factory.getString("hotspot_key");
-    setupReceiptLength = factory.getBytesLength("welcome");
+    size_t setupReceiptLength = factory.getBytesLength("welcome");
     if (hotspotName.isEmpty() || hotspotKey.length() < 8 ||
-        !setupReceiptLength || setupReceiptLength > sizeof(setupReceipt) ||
-        factory.getBytes("welcome", setupReceipt, setupReceiptLength) != setupReceiptLength) {
+        !setupReceiptLength || setupReceiptLength > maxSetupReceiptLength) {
         ESP_ERROR_CHECK(ESP_ERR_INVALID_SIZE);
     }
     if (factory.isKey("url")) {
         deviceServiceUrl = factory.getString("url");
-        deviceTransportUrl = factory.isKey("relay_url") ? factory.getString("relay_url") : deviceServiceUrl;
+        deviceTransportUrl = deviceServiceUrl;
         if (factory.isKey("bench_url") || factory.isKey("bench_bypass")) {
             deviceTransportUrl = factory.getString("bench_url");
             deviceBenchBypass = factory.getString("bench_bypass");
-            if (!factory.isKey("device_id") || factory.isKey("relay_url") || deviceBenchBypass.length() != 32)
+            if (!factory.isKey("device_id") || deviceBenchBypass.length() != 32)
                 ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
         }
-        deviceRootPem = factory.getString("ca");
+        // Optional CA override for local/self-signed benches. When omitted, TLS uses esp_crt_bundle.
+        deviceRootPem = factory.isKey("ca") ? factory.getString("ca") : String();
         deviceId = factory.getString("device_id");
-        if (!deviceServiceUrl.startsWith("https://") || !deviceTransportUrl.startsWith("https://") || deviceRootPem.isEmpty() || deviceId.isEmpty()) {
+        if (!deviceServiceUrl.startsWith("https://") || !deviceTransportUrl.startsWith("https://") || deviceId.isEmpty()) {
             ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
         }
     }
     factory.end();
+}
+
+bool readSetupReceipt(std::vector<uint8_t> &out) {
+    Preferences factory;
+    if (!factory.begin("device", true, "provision")) return false;
+    size_t length = factory.getBytesLength("welcome");
+    if (!length || length > maxSetupReceiptLength) {
+        factory.end();
+        return false;
+    }
+    out.resize(length);
+    bool ok = factory.getBytes("welcome", out.data(), length) == length;
+    factory.end();
+    if (!ok) out.clear();
+    return ok;
 }
 #endif

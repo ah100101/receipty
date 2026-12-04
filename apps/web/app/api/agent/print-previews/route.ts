@@ -1,6 +1,6 @@
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { memberPrinters } from "@/lib/household/membership";
-import { printDocumentSchema } from "@/lib/print/document";
+import { printDocumentSchema } from "@receipty/shared/print-document";
 import { noStore, renderProblem } from "@/lib/print/http";
 import { encodePng, paperWidthDots, renderPrintDocument } from "@/lib/print/render";
 

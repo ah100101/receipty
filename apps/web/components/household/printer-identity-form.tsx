@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Shuffle, Check } from "lucide-react";
 import { PrinterHero, PrinterTile } from "./identity";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
   printerIcons,
   printerNameIdeas,
   type PrinterIdentity,
-} from "@/lib/household/printer-identity";
+} from "@receipty/shared/printer-identity";
 import { StatusLine } from "./common";
 import { useOperation } from "./use-operation";
 
@@ -38,7 +38,8 @@ export function PrinterIdentityForm({
   editVoice: boolean;
   welcome?: boolean;
 }) {
-  const save = useOperation();
+  const nameField = useRef<HTMLInputElement>(null);
+  const save = useOperation(nameField);
   const skip = useOperation();
   const [saved, setSaved] = useState(identity);
   const [name, setName] = useState(identity.name);
@@ -98,10 +99,15 @@ export function PrinterIdentityForm({
           <label htmlFor="printer-name">{nameLabel}</label>
           <div className="name-input">
             <Input
+              ref={nameField}
               id="printer-name"
               name="printerName"
               required
               autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={save.error ? true : undefined}
+              aria-describedby={save.error ? save.errorId : undefined}
               maxLength={maximumPrinterNameCharacters}
               value={name}
               onChange={(event) => setName(event.target.value)}

@@ -6,8 +6,8 @@ import satori from "satori";
 import sharp from "sharp";
 import { serviceOrigin } from "@/lib/environment";
 import { readMediaBytes } from "@/lib/media/media";
-import { printerIconPaths } from "@/lib/household/printer-identity";
-import { printedTextsOf, stampedDate, type PhotoElement, type PrintDocument, type PrintElement } from "./document";
+import { printerIconPaths } from "@receipty/shared/printer-identity";
+import { printedTextsOf, stampedDate, type PhotoElement, type PrintDocument, type PrintElement } from "@receipty/shared/print-document";
 
 // Turns a print document into the exact dots a 576-dot thermal head prints. Layout runs in
 // satori with font files from this repo, so a slip looks the same on every machine.
@@ -44,8 +44,10 @@ const quoted = (characters: string[]) => characters.map((character) => `“${cha
 
 /** Characters the slip font lacks, found while drawing. renderPrintDocument names the elements that hold them. */
 class UnprintableCharactersError extends PrintDocumentRenderError {
-  constructor(readonly characters: string[]) {
+  readonly characters: string[];
+  constructor(characters: string[]) {
     super(`The printer can’t print ${quoted(characters)}. Remove ${characters.length === 1 ? "it" : "them"}, then try again.`);
+    this.characters = characters;
   }
 }
 
@@ -81,7 +83,10 @@ function loadSlipFonts() {
     readFile(join(process.cwd(), "lib/print/fonts/IBMPlexMono-SemiBold.woff")).then(
       (data): SlipFont => ({ name: "IBM Plex Mono", weight: 600, style: "normal", data }),
     ),
-  ]));
+  ]).catch((error) => {
+    slipFonts = undefined;
+    throw error;
+  }));
 }
 
 function box(style: CSSProperties, children?: ReactNode): ReactElement {
@@ -256,8 +261,12 @@ async function layOut(slip: ReactElement): Promise<{ drawing: string; unprintabl
   return { drawing, unprintableText };
 }
 
+// IBM Plex Mono covers all printable ASCII plus line breaks/tabs; skip Satori layout for that 99% fast path.
+const printableAsciiPattern = /^[\x20-\x7e\r\n\t]*$/;
+
 /** The characters of the text that the slip font lacks, such as an emoji. Empty when every one prints. */
 async function unprintableCharacters(text: string): Promise<string[]> {
+  if (printableAsciiPattern.test(text)) return [];
   const { unprintableText } = await layOut(box({ ...wrappedText, width: contentWidthDots }, text));
   return [...new Set(unprintableText)];
 }
@@ -303,7 +312,7 @@ async function drawnRaster(elements: Exclude<PrintElement, PhotoElement>[], slip
   );
   const { drawing, unprintableText } = await layOut(slip);
   if (unprintableText.length) throw new UnprintableCharactersError([...new Set(unprintableText)]);
-  const heightDots = Number(/^<svg width="\d+" height="(\d+)"/.exec(drawing)?.[1]);
+  const heightDots = Number(/<svg\b[^>]*\bheight="(\d+)"/.exec(drawing)?.[1]);
   if (!Number.isInteger(heightDots)) throw new Error("The slip drawing has no height");
   if (heightDots > maximumSlipHeightDots) throw slipTooLong(heightDots);
   const { data, info } = await sharp(Buffer.from(drawing))
@@ -360,6 +369,19 @@ function slipTooLong(heightDots: number) {
 /** The page a slip's own codes open: its hidden messages and full-size photos. */
 const slipPageUrl = (slipId: string) => `${serviceOrigin()}/s/${slipId}`;
 
+/** Request-scoped cache so multi-copy renders fetch and dither each photo once. */
+export type PhotoRasterCache = Map<string, Promise<SlipRaster>>;
+
+function cachedPhotoRaster(photo: PhotoElement, cache?: PhotoRasterCache): Promise<SlipRaster> {
+  if (!cache) return photoRaster(photo);
+  let pending = cache.get(photo.mediaId);
+  if (!pending) {
+    pending = photoRaster(photo);
+    cache.set(photo.mediaId, pending);
+  }
+  return pending;
+}
+
 /**
  * `slipId` is the print job's ID, for the codes that open its page. A preview has no job yet, so its codes
  * hold an ID of the same length and the preview is as long as the slip that prints.
@@ -367,6 +389,7 @@ const slipPageUrl = (slipId: string) => `${serviceOrigin()}/s/${slipId}`;
 export async function renderPrintDocument(
   document: PrintDocument,
   slipId = "00000000-0000-0000-0000-000000000000",
+  photoRasterCache?: PhotoRasterCache,
 ): Promise<SlipRaster> {
   // Photos are dithered on their own, so their dots line up with the print head. The elements
   // between them are drawn together.
@@ -382,7 +405,9 @@ export async function renderPrintDocument(
   }
   let parts: SlipRaster[];
   try {
-    parts = await Promise.all(runs.map((run) => (Array.isArray(run) ? drawnRaster(run, slipId) : photoRaster(run))));
+    parts = await Promise.all(
+      runs.map((run) => (Array.isArray(run) ? drawnRaster(run, slipId) : cachedPhotoRaster(run, photoRasterCache))),
+    );
   } catch (error) {
     if (error instanceof UnprintableCharactersError) throw unprintableIn(document, error.characters);
     throw error;

@@ -18,6 +18,7 @@ const claimDetails = {
   id: claim.id,
   digest: claim.digest,
   expiresAt: claim.expiresAt,
+  unexpired: sql<boolean>`${claim.expiresAt} > now()`,
   replacedAt: claim.replacedAt,
   redeemedBy: claim.redeemedBy,
   invitedBy: claim.invitedBy,
@@ -42,7 +43,7 @@ function claimIsOpen(row: Awaited<ReturnType<typeof lookupClaim>>) {
     (row.claim.invitedBy ? !!row.period.firstMember : !row.period.firstMember) &&
     !row.claim.redeemedBy &&
     !row.claim.replacedAt &&
-    row.claim.expiresAt > new Date()
+    row.claim.unexpired
   );
 }
 
@@ -124,7 +125,7 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
       .where(and(eq(membership.periodId, ownership.id), eq(membership.userId, identity.userId)));
     if (current.redeemedBy) return member && current.redeemedBy === identity.userId ? redeemed : null;
     if (Boolean(current.invitedBy) !== Boolean(ownership.firstMember)) return null;
-    if (current.replacedAt || current.expiresAt <= new Date()) return null;
+    if (current.replacedAt || !current.unexpired) return null;
     if (member) return redeemed;
     const [spent] = await tx
       .update(claim)

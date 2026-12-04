@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree, IBM_Plex_Mono, Silkscreen } from "next/font/google";
 import type { ReactNode } from "react";
+import { clockTimeHeadScript } from "@/lib/household/clock-time";
 import { shellPreferencesScript } from "@/lib/household/shell-preferences";
 import "../globals.css";
 
@@ -34,7 +35,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     // The head script adds the remembered accent and sidebar state to <html> before React hydrates.
     <html lang="en" className={[screen.variable, paper.variable, printer.variable].join(" ")} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: shellPreferencesScript }} />
+        <script dangerouslySetInnerHTML={{ __html: shellPreferencesScript + ";" + clockTimeHeadScript }} />
       </head>
       <body>{children}</body>
     </html>

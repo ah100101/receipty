@@ -3,10 +3,10 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
-import { linksToItsPage, type PrintDocument } from "./document";
+import { linksToItsPage, type PrintDocument } from "@receipty/shared/print-document";
 import type { PrinterGrantAuthority } from "./grants";
 import { printJobView, type PrintJobView } from "./jobs";
-import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument } from "./render";
+import { encodeEscpos, PrintDocumentTooLongError, renderPrintDocument, type PhotoRasterCache } from "./render";
 
 // Accepting a document is the only part of the print service that renders, so it lives apart
 // from the reads that pages use.
@@ -24,12 +24,16 @@ export type SubmitPrintJobResult =
 /** Who a job is accepted for. A script or MCP client submits through its grant. A member submits as themselves. */
 type Submitter = { userId: string; ownershipPeriodId: string; printerGrantId: string | null };
 
-/** An idempotency key belongs to the grant that used it, or to the member when there is no grant. */
+/** An idempotency key belongs to the grant that used it, or to the member and printer when there is no grant. */
 function sameSubmitterAndKey(submitter: Submitter, idempotencyKey: string) {
   return and(
     submitter.printerGrantId
       ? eq(printJob.printerGrantId, submitter.printerGrantId)
-      : and(isNull(printJob.printerGrantId), eq(printJob.submittedByUserId, submitter.userId)),
+      : and(
+          isNull(printJob.printerGrantId),
+          eq(printJob.ownershipPeriodId, submitter.ownershipPeriodId),
+          eq(printJob.submittedByUserId, submitter.userId),
+        ),
     eq(printJob.idempotencyKey, idempotencyKey),
   );
 }
@@ -72,7 +76,7 @@ async function acceptPrintJob(submitter: Submitter, submission: MemberSubmission
       submitter.printerGrantId
         ? { target: [printJob.printerGrantId, printJob.idempotencyKey] }
         : {
-            target: [printJob.submittedByUserId, printJob.idempotencyKey],
+            target: [printJob.ownershipPeriodId, printJob.submittedByUserId, printJob.idempotencyKey],
             where: sql`${printJob.printerGrantId} IS NULL`,
           },
     )
@@ -115,10 +119,18 @@ export async function submitPrintJobAsMember(
  */
 export type RenderedSlip = { document: PrintDocument; escposBytes: Buffer; printJobId?: string };
 
-export async function renderSlip(document: PrintDocument, printJobId?: string): Promise<RenderedSlip> {
+export async function renderSlip(
+  document: PrintDocument,
+  printJobId?: string,
+  photoRasterCache?: PhotoRasterCache,
+): Promise<RenderedSlip> {
   if (!printJobId && linksToItsPage(document.elements))
     throw new Error("A slip whose codes open its page is rendered with its print job ID.");
-  return { document, escposBytes: encodeEscpos(await renderPrintDocument(document, printJobId)), printJobId };
+  return {
+    document,
+    escposBytes: encodeEscpos(await renderPrintDocument(document, printJobId, photoRasterCache)),
+    printJobId,
+  };
 }
 
 /**

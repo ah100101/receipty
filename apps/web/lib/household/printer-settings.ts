@@ -1,6 +1,7 @@
 import { and, eq, exists } from "drizzle-orm";
 import { printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
+import { fullModeEnabled } from "@/lib/environment";
 import { unprintableTextRefusal } from "@/lib/print/render";
 import { memberPrinters } from "./membership";
 import {
@@ -12,7 +13,7 @@ import {
   validQuietHours,
   type PrinterIdentity,
   type QuietHours,
-} from "./printer-identity";
+} from "@receipty/shared/printer-identity";
 
 // A printer's shared settings. Every member of the printer may read and change them.
 
@@ -77,7 +78,13 @@ export async function savePrinterIdentity(
     return notSaved;
   const refusal = await unprintableTextRefusal(name, "this name");
   if (refusal) return refusal;
-  const saved = await updateAsMember(actor, ownershipPeriodId, { name, icon: identity.icon, color: identity.color, voice });
+  const saved = await updateAsMember(actor, ownershipPeriodId, {
+    name,
+    icon: identity.icon,
+    color: identity.color,
+    // In service mode there is no built-in agent, so leave any stored voice untouched.
+    ...(fullModeEnabled() ? { voice } : {}),
+  });
   return saved.length === 1 ? null : { reason: "You are no longer at this printer. Reload the page to see your printers." };
 }
 

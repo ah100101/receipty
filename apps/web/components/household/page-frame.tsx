@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense, use, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { HeaderHome } from "./header-home";
 import { NavigationDrawerTrigger } from "./navigation";
@@ -23,11 +23,15 @@ export type BackLinkTarget = { href: string; parent: string };
  * `label` shows the parent's name beside the arrow. `mobile-icon` shows only the arrow, and only below
  * 1024 px, where no sidebar shows the way back. `icon` always shows only the arrow.
  */
-type BackLinkDisplay = "label" | "mobile-icon" | "icon";
+export type BackLinkDisplay = "label" | "mobile-icon" | "icon";
+
+export type PageHeaderBack =
+  | { display: BackLinkDisplay; to: BackLinkTarget }
+  | { display: BackLinkDisplay; content: ReactNode };
 
 /**
- * Below 1024 px every header starts with the app mark, one tap from home. `back.to` is a promise when
- * the link needs the page's data, and then the link streams in.
+ * Below 1024 px every header starts with the app mark, one tap from home. Pass `deferredBack(...)`
+ * when the link needs the page's data, so the lookup streams inside its own Suspense boundary.
  */
 export function PageHeader({
   title,
@@ -37,20 +41,13 @@ export function PageHeader({
 }: {
   title: ReactNode;
   icon?: ReactNode;
-  back?: { display: BackLinkDisplay; to: BackLinkTarget | Promise<BackLinkTarget> };
+  back?: PageHeaderBack;
   action?: ReactNode;
 }) {
   return (
     <header className={back?.display === "label" ? "page-header detail-header" : "page-header"}>
       <HeaderHome />
-      {back &&
-        ("then" in back.to ? (
-          <Suspense fallback={<BackLinkPlaceholder display={back.display} />}>
-            <StreamedBackLink display={back.display} to={back.to} />
-          </Suspense>
-        ) : (
-          <BackLink display={back.display} to={back.to} />
-        ))}
+      {back && ("content" in back ? back.content : <BackLink display={back.display} to={back.to} />)}
       {!back && icon}
       <h1>{title}</h1>
       <div className="header-actions">
@@ -61,7 +58,7 @@ export function PageHeader({
   );
 }
 
-function BackLink({ display, to }: { display: BackLinkDisplay; to: BackLinkTarget }) {
+export function BackLink({ display, to }: { display: BackLinkDisplay; to: BackLinkTarget }) {
   return (
     <Link
       className="header-back"
@@ -76,12 +73,8 @@ function BackLink({ display, to }: { display: BackLinkDisplay; to: BackLinkTarge
   );
 }
 
-function StreamedBackLink({ display, to }: { display: BackLinkDisplay; to: Promise<BackLinkTarget> }) {
-  return <BackLink display={display} to={use(to)} />;
-}
-
 /** The arrow, without a link yet, so the header keeps its shape while the link's address loads. */
-function BackLinkPlaceholder({ display }: { display: BackLinkDisplay }) {
+export function BackLinkPlaceholder({ display }: { display: BackLinkDisplay }) {
   return (
     <span className="header-back" data-display={display === "label" ? undefined : display} aria-hidden="true">
       <ArrowLeft />

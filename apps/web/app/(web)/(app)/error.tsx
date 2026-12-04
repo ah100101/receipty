@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useTransition } from "react";
 import { PageHeader, Workspace } from "@/components/household/page-frame";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 // A page that fails while it loads keeps the navigation around it, says so, and offers to load it again.
 // The server's message stays in its logs, so the page names no cause it cannot show.
@@ -17,7 +17,7 @@ export default function PageError({ retry }: { error: unknown; retry: () => void
           <Button pending={retrying} onClick={() => startRetry(retry)}>
             Load again
           </Button>
-          <Link className="button" href="/">
+          <Link className={buttonVariants({ variant: "outline" })} href="/">
             Your printers
           </Link>
         </div>

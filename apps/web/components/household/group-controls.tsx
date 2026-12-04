@@ -1,13 +1,13 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ImagePlus, ScanQrCode } from "lucide-react";
 import { Choice, Confirm, StatusLine } from "./common";
 import { Disclosure } from "./disclosure";
-import { GroupMosaic, PrinterTile } from "./identity";
+import { GroupMosaic, PrinterName, PrinterTile } from "./identity";
 import { uploadPhoto } from "./photo-file";
 import { PhotoPicker } from "./photo-picker";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -30,7 +30,8 @@ function namesJoined(names: string[]) {
 /** Start a group with one of your printers, or learn how to join one from its printed invite. */
 export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
   const photoUpload = useOperation();
-  const create = useOperation();
+  const nameField = useRef<HTMLInputElement>(null);
+  const create = useOperation(nameField);
   const [printerId, setPrinterId] = useState(printers[0].id);
   const [name, setName] = useState("");
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
@@ -65,9 +66,12 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
           <label className="field">
             Group name
             <Input
+              ref={nameField}
               name="groupName"
               autoComplete="off"
               required
+              aria-invalid={create.error ? true : undefined}
+              aria-describedby={create.error ? create.errorId : undefined}
               maxLength={maximumGroupNameCharacters}
               placeholder="Sunday supper…"
               value={name}
@@ -87,7 +91,7 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
               Starting printer{" "}
               <span>
                 <PrinterTile printer={printer} size={20} />
-                <span className="font-printer" translate="no">{printer.name}</span>
+                <PrinterName name={printer.name} />
               </span>
             </p>
           )}
@@ -122,7 +126,8 @@ export function GroupNameAndPhotoForm({
   printerColors: string[];
 }) {
   const photoUpload = useOperation();
-  const save = useOperation();
+  const nameField = useRef<HTMLInputElement>(null);
+  const save = useOperation(nameField);
   const [draftName, setDraftName] = useState(name);
   const [chosenPhotoMediaId, setChosenPhotoMediaId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -157,9 +162,12 @@ export function GroupNameAndPhotoForm({
       <label className="field">
         Group name
         <Input
+          ref={nameField}
           name="groupName"
           autoComplete="off"
           required
+          aria-invalid={save.error ? true : undefined}
+          aria-describedby={save.error ? save.errorId : undefined}
           maxLength={maximumGroupNameCharacters}
           value={draftName}
           onChange={(event) => setDraftName(event.target.value)}
@@ -210,7 +218,7 @@ function GroupPrinterRow({
       <div className="list-row">
         <span className="row">
           <PrinterTile printer={printer} />
-          <span className="font-printer" translate="no">{printer.name}</span>
+          <PrinterName name={printer.name} />
         </span>
         <Confirm
           trigger={"Remove " + printer.name}
@@ -323,12 +331,18 @@ export function GroupJoinForm({
         ))}
       </Choice>
       <p>
-        {printer.inGroup
-          ? printer.name + " is already a member."
-          : `${namesJoined(printer.memberNames)} will join through ${printer.name}.`}
+        {printer.inGroup ? (
+          <>
+            <PrinterName name={printer.name} /> is already a member.
+          </>
+        ) : (
+          <>
+            {namesJoined(printer.memberNames)} will join through <PrinterName name={printer.name} />.
+          </>
+        )}
       </p>
       {printer.inGroup ? (
-        <Link className="button primary" href={"/groups/" + groupId}>
+        <Link className={buttonVariants({ variant: "default" })} href={"/groups/" + groupId}>
           Open group
         </Link>
       ) : (

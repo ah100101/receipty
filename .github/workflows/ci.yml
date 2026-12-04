@@ -20,3 +20,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build
+      - name: Verify shipped firmware bundle
+        run: python3 -c "import sys; sys.path.insert(0, 'scripts'); import firmware_bundle; firmware_bundle.read_bundle(firmware_bundle.SHIPPED)"

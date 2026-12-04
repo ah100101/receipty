@@ -1,16 +1,17 @@
 # Receipty workflows
 
-Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.3/` contains the shared binaries. No per-device provisioning image is shipped.
+Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.4/` contains the shared binaries. No per-device provisioning image is shipped.
 
 ## Repository layout
 
 ```text
 apps/web/app/             Next.js App Router UI and API routes
+agent/                    Built-in Eve agent service (tools, hooks, schedules, memory)
 firmware/src/             ESP32 application source
-firmware/releases/v0.3/   bootloader, partition table, OTA selection, app and SHA-256 manifest
+firmware/releases/v0.4/   bootloader, partition table, OTA selection, app and SHA-256 manifest
 scripts/flash.py          verify, provision and install a bundle
 scripts/build_firmware.py compile and package a new bundle
-docs/                     operating instructions and bench evidence
+docs/                     architecture, design and operating guides
 ```
 
 Device auth handlers live under `apps/web/app/api/device/`. The prebuilt firmware signs in to the service as a device with its own key. Its Wi-Fi onboarding works without a service.
@@ -54,7 +55,7 @@ The service's address is the one `vercel dev` listens on, http://localhost:3000 
 
 When a branch adds a migration, apply it to the development database with `pnpm exec vercel env run -- pnpm db:migrate`. Previews and production migrate in their builds.
 
-There is no `.env.local`. Every environment's values live in the Vercel project. Hosted commands take theirs from the shell: see [Hosted operator values](#hosted-operator-values).
+There is no `.env.local`. Every environment's values live in the Vercel project.
 
 Open http://localhost:3000 for the welcome page and http://localhost:3000/dev/printers for virtual printers. Run `curl -fsS http://localhost:3000/api/health` to check the web service.
 
@@ -157,98 +158,31 @@ From the repo root with Node 24, pnpm and an OpenSSL CLI supporting `req -addext
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm test
 pnpm verify:device-auth
 ```
 
-The command builds Next.js and runs two software printer identities against the production handlers over HTTPS on loopback. It starts a temporary PostgreSQL cluster, trusts a temporary certificate inside the test client, and removes the database and certificate when the run finishes. The test issues and revokes grants through the operator CLI using credentials for that temporary database. A passing run prints four PASS lines. The expiry checks advance the stored deadlines in the test database.
-
-## Hosted operator values
-
-Commands that act on a hosted deployment read its values from the shell, never from a file, so a missing value fails instead of reaching the wrong database. Enter the values for one terminal session. `read -rs` keeps each one off the screen and out of shell history:
-
-```sh
-for name in RECEIPTY_SERVICE_ORIGIN DATABASE_URL DATABASE_URL_UNPOOLED VERCEL_AUTOMATION_BYPASS_SECRET; do
-  printf '%s: ' "$name"; read -rs value; export "$name=$value"; echo
-done; unset value
-```
-
-- `RECEIPTY_SERVICE_ORIGIN`: the deployment's canonical HTTPS origin.
-- `DATABASE_URL` and `DATABASE_URL_UNPOOLED`: the pooled and direct connection strings for that environment's branch, from the Neon console. Vercel stores them as sensitive and cannot show them.
-- `VERCEL_AUTOMATION_BYPASS_SECRET`: the project's Protection Bypass for Automation, under Deployment Protection in the Vercel project settings. Only these operator tools use it, while production is protected. Delete it at launch.
-
-Close the terminal when you finish.
-
-## Verify device authentication on a hosted deployment
-
-From the repo root, run `pnpm verify:device-auth:hosted` after deploying the migrations, with the [hosted operator values](#hosted-operator-values) set. All hosted tests run with Vercel Deployment Protection enabled. Set `VERCEL_AUTOMATION_BYPASS_SECRET` on the process that connects to Vercel. This includes health checks and requests that deliberately omit Receipty device credentials to check for HTTP 401. The Mac sends the bypass header to that origin and refuses redirects.
-
-The test creates two temporary registrations through the operator CLI, enrolls both software printers, checks grant and challenge reuse, and waits five minutes for natural session expiry. It renews sessions, revokes one device while the other still polls, and removes the registrations it created. A passing run prints three PASS lines and a cleanup count. This exercises the empty-queue API and requires no hardware.
-
-## Test one ESP32 against a Mac on the LAN
-
-This maintainer walkthrough uses a local candidate bundle.
-
-1. From the repo root run `uv run scripts/build_firmware.py --output dist/lan-auth-candidate` once and verify it with `uv run scripts/flash.py --bundle dist/lan-auth-candidate --verify-only`.
-2. Run `pnpm bench:device` on the Mac. It resolves the Mac’s Bonjour name, binds HTTPS to its LAN IPv4 address on port 8443, verifies the health route, and prints the service origin and public CA path. Keep that terminal open. PostgreSQL listens on loopback. Stopping the bench removes its temporary registrations and certificates.
-3. Connect the powered printer to the left OTG port and the Mac to the right UART port. Type `grant` in the bench terminal immediately before installing. It prints a private file path for a ten-minute grant. In another terminal run the command below using the three values from this bench session.
-
-   ```sh
-   uv run scripts/flash.py --bundle dist/lan-auth-candidate \
-     --service-url "$BENCH_ORIGIN" --ca-pem "$BENCH_CA" --enrollment-file "$GRANT_FILE"
-   ```
-
-4. Verify the bench logs show health 200, enrollment 204, session 200 and poll 204. An initial challenge 401 is expected for a new registration. Reboot and verify another session and poll with the existing identity. After the five-minute session expires, observe a fresh challenge, session and successful poll.
-5. Type `revoke DEVICE_ID` in the bench terminal. Verify the next poll returns 401 and subsequent challenge requests are denied. Record observed results before typing `stop`. The device generates its signing key on first use and keeps it in provisioning flash. BOOT Wi-Fi reset preserves the key. A new installer run replaces provisioning and needs a new grant.
-
-## Test the hosted service through a Mac relay
-
-1. Set the hosted verification variables from the previous section. Run `pnpm bench:hosted-relay` on the Mac and keep it running. It binds HTTPS on the Mac’s LAN address and prints its Bonjour URL and a temporary public CA file. Each run creates a new CA. The relay forwards the health check and the device routes for authentication and delivery to the configured origin, adds the deployment-protection header on the Mac, and logs timestamps, paths and HTTP statuses.
-2. In a second terminal, set `RECEIPTY_BENCH_RELAY_URL` to the printed URL and `NODE_EXTRA_CA_CERTS` to the printed CA file. Run `pnpm verify:device-auth:hosted`. The software printers connect to the Mac, sign the hosted origin, and complete the five-minute expiry and revocation checks against the hosted database.
-3. Build a candidate with `uv run scripts/build_firmware.py --output dist/hosted-relay-candidate` (use a fresh output directory for each build). For the physical bench, save a fresh ten-minute grant in the relay’s private temporary directory. From the repo root run:
-
-   ```sh
-   GRANT_FILE="$(dirname "$NODE_EXTRA_CA_CERTS")/board-grant.json"
-   (umask 077; cd apps/web && node scripts/device-admin.ts grant > "$GRANT_FILE")
-   ```
-
-   With the Rongta powered and its USB cable on OTG, run the installer using the canonical hosted origin for `HOSTED_ORIGIN`:
-
-   ```sh
-   uv run scripts/flash.py --bundle dist/hosted-relay-candidate \
-     --service-url "$HOSTED_ORIGIN" --bench-relay-url "$RECEIPTY_BENCH_RELAY_URL" \
-     --ca-pem "$NODE_EXTRA_CA_CERTS" --enrollment-file "$GRANT_FILE"
-   ```
-
-4. Observe one enrollment and a successful poll, reset the board, and confirm a fresh session without re-enrollment. Leave it running past five minutes, verify renewal, then revoke its bench registration and confirm the next poll and challenge fail. From the repo root, revoke the device ID from the grant file:
-
-   ```sh
-   DEVICE_ID="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).deviceId' "$GRANT_FILE")"
-   (cd apps/web && node scripts/device-admin.ts revoke "$DEVICE_ID")
-   ```
-
-   Stop the relay with Ctrl-C to close the port and remove its TLS files. A future relay run requires reprovisioning the board with the new CA.
+`pnpm test` runs the fast offline unit suite (virtual printer, slip rendering, Web Push cryptography, and validation). `pnpm verify:device-auth` builds Next.js and runs two software printer identities against the production handlers over HTTPS on loopback. It starts a temporary PostgreSQL cluster, trusts a temporary certificate inside the test client, and removes the database and certificate when the run finishes. The test issues and revokes grants through the operator CLI using credentials for that temporary database. A passing run prints four PASS lines. The expiry checks advance the stored deadlines in the test database.
 
 ## Flash the desk board for protected Vercel tests
 
-Create a dedicated **Protection Bypass for Automation** in the Receipty Vercel project. Give it a recognizable name so it can be revoked independently. Enter it as `RECEIPTY_BENCH_BYPASS_SECRET` in the shell you flash from, the same way as the [hosted operator values](#hosted-operator-values). Do not save it in a file. The project’s main bypass continues to serve the Mac tooling.
+Create a dedicated **Protection Bypass for Automation** in the Receipty Vercel project. Give it a recognizable name so it can be revoked independently. Export it as `RECEIPTY_BENCH_BYPASS_SECRET` in the shell you flash from. Do not save it in a file.
 
-Use a candidate bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`, a fresh signed enrollment file, and a trusted CA for the deployment. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact. `HOSTED_ORIGIN` is the canonical service origin used to verify its signature. If they match, omit `--service-url`.
+Use the shipped `v0.4` bundle (or a custom bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`) and a fresh signed enrollment file. Because `v0.4` embeds the standard Mozilla TLS root bundle, `--ca-pem` is only needed for custom or local self-signed CAs. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact; `HOSTED_ORIGIN` is the canonical service origin used to verify its signature (omit `--service-url` when they match).
 
 ```sh
 uv run scripts/flash.py --test-flash "$TEST_ORIGIN" \
-  --bundle dist/test-flash-candidate --enrollment-file "$GRANT_FILE" \
-  --service-url "$HOSTED_ORIGIN" --ca-pem "$SERVICE_CA_PEM"
+  --enrollment-file "$GRANT_FILE" \
+  --service-url "$HOSTED_ORIGIN"
 ```
 
-After boot or power loss the board reads its desk bypass from the provisioning partition and sends it over TLS to the selected deployment on each device request. It authenticates as a printer with its own key. The Mac can supply USB power. For a production install, omit `--test-flash`: the installer rewrites the provisioning partition without the test secret, even when the variable exists on the flashing computer. Revoke the dedicated Vercel secret before releasing the board from the bench. [Vercel automation bypass settings](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
+After boot or power loss the board reads its desk bypass from the provisioning partition and sends it over TLS to the selected deployment on each device request. It authenticates as a printer with its own key. For a production install, omit `--test-flash`: the installer rewrites the provisioning partition without the test secret, even when the variable exists on the flashing computer. Revoke the dedicated Vercel secret before releasing the board from the bench. [Vercel automation bypass settings](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
 
 ## Print one receipt on the desk board
 
-1. Flash the desk board for the hosted origin using the previous section, then claim it from its paper slip.
+1. Flash the desk board for the deployment using `pnpm flash-printer` (or the protected test flash above), then claim it from its paper slip.
 2. Create a script token for it and print a note with the commands in [Print from a script](#print-from-a-script). Put a unique word in the note.
 3. Match the word to the cut slip, then reset the board. Confirm a new session and an empty poll after reboot, and that the job reads `usb_accepted`.
-
-To test a lost acknowledgment, start the relay with `cd apps/web && node scripts/bench-hosted-relay.mjs --drop-first-ack`. Print one note for the board. The relay closes the connection on the first acknowledgment matching the downloaded lease, before sending it upstream. Keep the board powered. After the two-minute lease, look for a second download, the same note on both cut slips, a successful acknowledgment, and then an empty poll.
 
 ## Power-cycle the Rongta while the ESP32 stays online
 
@@ -283,6 +217,6 @@ To test a lost acknowledgment, start the relay with `cd apps/web && node scripts
 | Build your modified source | `uv run scripts/build_firmware.py --output dist/my-firmware` |
 | Validate a custom build | `uv run scripts/flash.py --bundle dist/my-firmware --verify-only` |
 | Install the custom build | `uv run scripts/flash.py --bundle dist/my-firmware --port PORT`. Add service arguments for a connected device. |
-| Prepare the next maintainer release | Build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.4`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and record the test evidence before tagging. |
+| Prepare the next maintainer release | Build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.5`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and tag the release. |
 
 Keep custom build output in ignored `dist/`. The packaging command requires a new output directory so an accidental rebuild cannot replace a tested release. SHA-256 detects missing or changed release files relative to the checked-in manifest. Release authenticity relies on obtaining the repository from a trusted source.

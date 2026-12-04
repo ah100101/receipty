@@ -6,12 +6,12 @@ const nextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: false,
+  transpilePackages: ["@receipty/shared"],
   outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
   outputFileTracingIncludes: {
     "/dev/printers/api": ["../../firmware/fixtures/raster.escpos", "./fixtures/hosted-qr.escpos"],
-    // The slip renderer reads its fonts from disk at request time.
-    "/api/v1/print-jobs": ["./lib/print/fonts/*.woff"],
-    "/api/v1/print-previews": ["./lib/print/fonts/*.woff"]
+    // The slip renderer reads its WOFF fonts from disk across API routes, MCP, device poll, and Server Actions.
+    "/**/*": ["./lib/print/fonts/*.woff"],
   },
   // The service worker for notifications, with the headers Next's progressive web app guide gives:
   // always fetched fresh, and allowed to run only this site's own scripts.

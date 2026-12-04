@@ -176,6 +176,13 @@
       "when": 1796338728878,
       "tag": "0024_push-subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796350645844,
+      "tag": "0025_hardening-indexes-and-idempotency",
+      "breakpoints": true
     }
   ]
 }

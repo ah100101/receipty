@@ -6,7 +6,7 @@ import { PaperSlip } from "@/components/household/paper-slip";
 import { SitePage } from "@/components/household/site-frame";
 import { signInDestination } from "@/lib/household/session";
 import { fullModeEnabled, virtualPrintersEnabled } from "@/lib/environment";
-import type { PrintDocument } from "@/lib/print/document";
+import type { PrintDocument } from "@receipty/shared/print-document";
 import styles from "./home.module.css";
 
 // This page decides where a visitor belongs before showing anything: signed-in people go to their
@@ -95,7 +95,7 @@ export default async function Home() {
 
   return (
     <SitePage>
-      <main className={styles.home}>
+      <main id="main" tabIndex={-1} className={styles.home}>
         <section className={styles.greeting} aria-labelledby="welcome-title">
           {/* The header names Receipty, so the greeting says what it is. Service mode has no built-in agent and no slips between people. */}
           {fullModeEnabled() ? (

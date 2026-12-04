@@ -1,8 +1,8 @@
 "use server";
 import { cookies } from "next/headers";
 import { refresh } from "next/cache";
-import { fullModeEnabled } from "@/lib/environment";
-import { messageAudienceSchema } from "@/lib/household/message-audience";
+import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
+import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { fullModeMember } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
@@ -44,7 +44,7 @@ export async function claimKeepsakeAccessAction(keepsakeId: string, secret: stri
     expires: cookie.expires,
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: serviceOrigin().startsWith("https:"),
     path: "/",
   });
   return true;

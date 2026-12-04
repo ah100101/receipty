@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { queueSlips, renderSlip } from "@/lib/print/submit";
-import { normalizedPrinterName, type PrinterIdentity } from "./printer-identity";
+import { normalizedPrinterName, type PrinterIdentity } from "@receipty/shared/printer-identity";
 import { readPrinterSettings, savePrinterIdentity } from "./printer-settings";
 import { welcomeSlipDocument } from "./welcome-slip";
 

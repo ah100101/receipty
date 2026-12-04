@@ -17,7 +17,7 @@ The open-source release follows feedback from the first recipients. Its README m
 
 ## What we can build on
 
-The Freenove can print Wi-Fi instructions offline, recover from a wrong password, and forget its network after a five-second BOOT hold. The hosted bench firmware can prove its device identity, fetch a queued receipt, stream it over USB, and acknowledge delivery. The Rongta accepted bytes with its lid open or paper out and finished the receipt later. The API can report that USB accepted the bytes. It cannot tell a sender that a friend saw a slip, or exactly when paper emerged. Local development has virtual printers that exercise the same delivery API. The checked-in prebuilt installer still ships the local-only profile. Passkey accounts and first claims use the live service. Groups, social sends and a public submission API are product work ahead. [Hardware evidence](bench.md) · [Device protocol](hosted-access.md) · [Virtual printers](virtual-printers.md)
+The Freenove prints Wi-Fi instructions offline, recovers from a wrong password, forgets its network after a five-second BOOT hold, and resets ownership after a thirty-second BOOT hold. The shipped `v0.4` firmware proves its device identity over HTTPS, fetches queued receipts, streams them over USB, and acknowledges delivery. The API reports when USB accepted the bytes; it cannot tell a sender that a friend saw a slip or exactly when paper emerged. Local development includes virtual printers that exercise the same delivery API. [Device protocol](hosted-access.md) · [Virtual printers](virtual-printers.md)
 
 Two prior projects give us concrete design references:
 
@@ -158,4 +158,4 @@ The gift release uses the standard storage protections provided by Neon and Verc
 
 ## Open scope questions
 
-The operator sets the spending amount for their instance. Numeric paper limits, final visual themes and history retention settings, including the proposed 30-idle-day chat lifetime, can be refined as the service is exercised. Use the reviewed prototype for UI decisions and bundle any material departures for review. [Build plan](build-plan.md)
+The operator sets the spending amount for their instance. Numeric paper limits, visual themes and history retention settings, including the 30-idle-day Eve session lifetime, can be refined as the service is exercised.

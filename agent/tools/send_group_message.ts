@@ -1,8 +1,8 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { messageAudienceSchema } from "../../apps/web/lib/household/message-audience";
-import { maximumMessageCharacters } from "../../apps/web/lib/household/message-limits";
-import { actingMember, callPrintService, printServiceError } from "../lib/receipty";
+import { messageAudienceSchema } from "@receipty/shared/message-audience";
+import { maximumMessageCharacters } from "@receipty/shared/message-limits";
+import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -21,12 +21,10 @@ export default defineTool({
       : "user-approval",
   async execute(input, ctx) {
     // The call ID makes the message's ID, so a step that runs twice still sends one message.
-    const response = await callPrintService(
+    return printServiceJson<{ groupId: string; sent: true }>(
       "group-messages",
       { ...actingMember(ctx.session), ...input, idempotencyKey: ctx.callId },
       ctx.abortSignal,
     );
-    if (!response.ok) throw await printServiceError(response);
-    return (await response.json()) as { groupId: string; sent: true };
   },
 });

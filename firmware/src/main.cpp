@@ -4,6 +4,8 @@
 // With it, the board joins Wi-Fi through phone setup and prints for the service as a signed device.
 #ifdef PROVISIONED_DEVICE
 #include <WiFi.h>
+#include <esp_task_wdt.h>
+#include <vector>
 #include "device_config.h"
 #include "device_auth.h"
 #include "phone_setup.h"
@@ -21,10 +23,20 @@ static bool updatePrinterConnection(TickType_t waitTicks);
 static bool transferFinished;
 static bool transferSucceeded;
 
+static void feedWatchdog() {
+#ifdef PROVISIONED_DEVICE
+    esp_task_wdt_reset();
+#endif
+}
+
 static void handleHostEvents(void *) {
     for (;;) {
         uint32_t eventFlags;
-        ESP_ERROR_CHECK(usb_host_lib_handle_events(portMAX_DELAY, &eventFlags));
+        esp_err_t result = usb_host_lib_handle_events(portMAX_DELAY, &eventFlags);
+        if (result != ESP_OK && result != ESP_ERR_TIMEOUT) {
+            Serial.printf("USB host library event error: %s.\n", esp_err_to_name(result));
+            delay(50);
+        }
     }
 }
 
@@ -51,15 +63,19 @@ template<typename ReadChunk>
 static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
                                size_t receiptSize, ReadChunk readChunk) {
     const size_t chunkSize = 1024;
+    constexpr uint32_t chunkTimeoutMs = 15000;
     usb_transfer_t *transfer;
     esp_err_t result = usb_host_transfer_alloc(chunkSize, 0, &transfer);
     if (result != ESP_OK) return result;
     transfer->device_handle = printer;
     transfer->bEndpointAddress = endpoint->bEndpointAddress;
     transfer->callback = handleTransfer;
+    transfer->timeout_ms = chunkTimeoutMs;
 
     size_t acceptedBytes = 0;
+    bool transferInFlight = false;
     while (acceptedBytes < receiptSize) {
+        feedWatchdog();
         const size_t length = std::min(chunkSize, receiptSize - acceptedBytes);
         if (!readChunk(transfer->data_buffer, acceptedBytes, length)) {
             Serial.println("Receipt ended before the declared length.");
@@ -70,9 +86,39 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
         transferFinished = false;
         result = usb_host_transfer_submit(transfer);
         if (result != ESP_OK) break;
+        transferInFlight = true;
+        uint32_t submittedAt = millis();
         while (!transferFinished) {
-            ESP_ERROR_CHECK(usb_host_client_handle_events(printerClient, portMAX_DELAY));
+            feedWatchdog();
+#ifdef PROVISIONED_DEVICE
+            applyRequestedReset();
+#endif
+            esp_err_t eventErr = usb_host_client_handle_events(printerClient, pdMS_TO_TICKS(100));
+            if (eventErr != ESP_OK && eventErr != ESP_ERR_TIMEOUT) {
+                Serial.printf("USB transfer event error: %s.\n", esp_err_to_name(eventErr));
+                result = eventErr;
+                break;
+            }
+            if (millis() - submittedAt > chunkTimeoutMs + 1000) {
+                Serial.println("USB bulk OUT transfer timed out; flushing endpoint.");
+                result = ESP_ERR_TIMEOUT;
+                break;
+            }
         }
+        // Never free an in-flight URB: halt, flush, clear and drain the cancel callback first.
+        if (!transferFinished) {
+            usb_host_endpoint_halt(printer, endpoint->bEndpointAddress);
+            usb_host_endpoint_flush(printer, endpoint->bEndpointAddress);
+            usb_host_endpoint_clear(printer, endpoint->bEndpointAddress);
+            uint32_t drainStart = millis();
+            while (!transferFinished && millis() - drainStart < 2000) {
+                feedWatchdog();
+                usb_host_client_handle_events(printerClient, pdMS_TO_TICKS(50));
+            }
+            if (transferFinished) transferInFlight = false;
+            break;
+        }
+        transferInFlight = false;
         if (!transferSucceeded) {
             result = ESP_FAIL;
             break;
@@ -81,7 +127,13 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
     }
     Serial.printf("USB accepted %u of %u bytes.\n",
                   static_cast<unsigned>(acceptedBytes), static_cast<unsigned>(receiptSize));
-    ESP_ERROR_CHECK(usb_host_transfer_free(transfer));
+    if (!transferInFlight) {
+        esp_err_t freeErr = usb_host_transfer_free(transfer);
+        if (freeErr != ESP_OK) Serial.printf("USB transfer free error: %s.\n", esp_err_to_name(freeErr));
+    } else {
+        Serial.println("USB transfer never drained; restarting board.");
+        ESP.restart();
+    }
     return result;
 }
 
@@ -105,19 +157,22 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
 }
 #else
 static bool printHttpBody(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
-                          Stream &body, size_t length) {
+                          const ReadHttpBytes &readBytes, size_t length) {
     return streamReceipt(printer, endpoint, length,
         [&](uint8_t *destination, size_t, size_t count) {
-            return body.readBytes(destination, count) == count;
+            return readBytes(destination, count);
         }) == ESP_OK;
 }
 
-static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
+static esp_err_t runProvisionedPrinter(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
     bool newlyConnected = false;
-    esp_err_t result = connectWithPhoneSetup(newlyConnected, [&]() {
-        return streamReceipt(printer, endpoint, setupReceiptLength,
+    esp_err_t result = connectWithPhoneSetup(newlyConnected, [&]() -> esp_err_t {
+        // Load the setup receipt transiently only while SoftAP setup prints it, freeing 24 KiB RAM before TLS.
+        std::vector<uint8_t> setupReceipt;
+        if (!readSetupReceipt(setupReceipt)) return ESP_ERR_INVALID_SIZE;
+        return streamReceipt(printer, endpoint, setupReceipt.size(),
             [&](uint8_t *destination, size_t offset, size_t length) {
-                memcpy(destination, setupReceipt + offset, length);
+                memcpy(destination, setupReceipt.data() + offset, length);
                 return true;
             });
     });
@@ -137,13 +192,29 @@ static esp_err_t sendTestReceipt(usb_device_handle_t printer, const usb_ep_desc_
         return ESP_OK;
     }
     Serial.println("Wi-Fi connected. Synchronizing clock for TLS.");
-    configTime(0, 0, "time.apple.com", "pool.ntp.org");
-    while (time(nullptr) < 1700000000) {
-        applyRequestedReset();
-        delay(250);
+    uint32_t lastReconnectAt = 0;
+    for (;;) {
+        configTime(0, 0, "time.apple.com", "pool.ntp.org");
+        uint32_t ntpStart = millis();
+        while (time(nullptr) < 1700000000 && millis() - ntpStart < 60000) {
+            feedWatchdog();
+            applyRequestedReset();
+            if (WiFi.status() != WL_CONNECTED) {
+                if (lastReconnectAt == 0 || millis() - lastReconnectAt >= 15000) {
+                    Serial.println("Wi-Fi dropped during clock sync; reconnecting.");
+                    WiFi.reconnect();
+                    lastReconnectAt = millis();
+                }
+            } else {
+                lastReconnectAt = 0;
+            }
+            delay(250);
+        }
+        if (time(nullptr) >= 1700000000) break;
+        Serial.println("Clock sync timed out; retrying NTP.");
     }
-    return runDeviceAuth([] { return updatePrinterConnection(0); }, [](Stream &body, size_t length) {
-        return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, body, length);
+    return runDeviceAuth([] { return updatePrinterConnection(0); }, [](const ReadHttpBytes &readBytes, size_t length) {
+        return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, readBytes, length);
     });
 }
 #endif
@@ -191,8 +262,14 @@ static esp_err_t claimPrinter(usb_device_handle_t printer) {
 }
 
 static void closePrinter() {
-    if (printerEndpoint) ESP_ERROR_CHECK(usb_host_interface_release(printerClient, activePrinter, printerInterface));
-    ESP_ERROR_CHECK(usb_host_device_close(printerClient, activePrinter));
+    if (printerEndpoint) {
+        esp_err_t err = usb_host_interface_release(printerClient, activePrinter, printerInterface);
+        if (err != ESP_OK) Serial.printf("USB interface release error: %s.\n", esp_err_to_name(err));
+    }
+    if (activePrinter) {
+        esp_err_t err = usb_host_device_close(printerClient, activePrinter);
+        if (err != ESP_OK) Serial.printf("USB device close error: %s.\n", esp_err_to_name(err));
+    }
     printerEndpoint = nullptr;
     activePrinter = nullptr;
     printerDisconnected = false;
@@ -200,7 +277,9 @@ static void closePrinter() {
 
 static bool updatePrinterConnection(TickType_t waitTicks) {
     esp_err_t result = usb_host_client_handle_events(printerClient, waitTicks);
-    if (result != ESP_ERR_TIMEOUT) ESP_ERROR_CHECK(result);
+    if (result != ESP_OK && result != ESP_ERR_TIMEOUT) {
+        Serial.printf("USB client event error: %s.\n", esp_err_to_name(result));
+    }
     if (printerDisconnected) closePrinter();
     if (!activePrinter && pendingDeviceAddress) {
         uint8_t address = pendingDeviceAddress;
@@ -218,6 +297,9 @@ static bool updatePrinterConnection(TickType_t waitTicks) {
 void setup() {
     Serial.begin(115200);
 #ifdef PROVISIONED_DEVICE
+    // 90s watchdog: generous enough for DNS/TLS/large rasters, tight enough to recover a wedged board.
+    esp_task_wdt_init(90, true);
+    esp_task_wdt_add(nullptr);
     loadDeviceConfig();
     startResetButton();
 #endif
@@ -233,16 +315,28 @@ void setup() {
     }
     Serial.println("USB host ready; waiting for printer.");
     while (!updatePrinterConnection(pdMS_TO_TICKS(5000))) {
+        feedWatchdog();
 #ifdef PROVISIONED_DEVICE
         applyRequestedReset();
 #endif
     }
+#ifdef PROVISIONED_DEVICE
+    esp_err_t result = runProvisionedPrinter(activePrinter, printerEndpoint);
+    closePrinter();
+    if (result != ESP_OK) {
+        Serial.printf("Printer loop stopped (%s). Restarting in 5 seconds.\n", esp_err_to_name(result));
+        delay(5000);
+        ESP.restart();
+    }
+#else
     esp_err_t result = sendTestReceipt(activePrinter, printerEndpoint);
     closePrinter();
     Serial.printf("USB receipt test: %s. Reset board to repeat.\n", esp_err_to_name(result));
+#endif
 }
 
 void loop() {
+    feedWatchdog();
 #ifdef PROVISIONED_DEVICE
     applyRequestedReset();
 #endif

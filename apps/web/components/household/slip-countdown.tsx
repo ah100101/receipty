@@ -31,6 +31,14 @@ export function SlipCountdown({
   onStop: () => void | Promise<void>;
 }) {
   const [seconds, setSeconds] = useState(5);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(preference.matches);
+    update();
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
   // "waiting" is for the person to choose: the clock was never started, or a print it started failed.
   const [clock, setClock] = useState<"counting" | "paused" | "waiting">(countsDown ? "counting" : "waiting");
   const print = useOperation();
@@ -100,7 +108,8 @@ export function SlipCountdown({
       <span className="sr-only" role="status">
         {counting ? "" : status}
       </span>
-      <progress max="5" value={sending ? 5 : 5 - seconds} aria-label="Print countdown" />
+      {/* Under reduced motion the progress bar stays static while the seconds still count down in text. */}
+      <progress max="5" value={sending ? 5 : reducedMotion ? 0 : 5 - seconds} aria-label="Print countdown" />
       <div className="actions">
         <Button ref={printNowButton} onClick={printNow} pending={sending} disabled={disabled || stop.pending}>
           Print now

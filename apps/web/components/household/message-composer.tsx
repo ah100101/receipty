@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "./common";
 import { ComposerMenu } from "./composer-menu";
-import { PrinterTile } from "./identity";
+import { PrinterName, PrinterTile } from "./identity";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
-import type { MessageAudience } from "@/lib/household/message-audience";
-import { maximumMessageCharacters, replyWindowHours } from "@/lib/household/message-limits";
+import type { MessageAudience } from "@receipty/shared/message-audience";
+import { maximumMessageCharacters, replyWindowHours } from "@receipty/shared/message-limits";
 import { uploadPhoto } from "./photo-file";
 import { SlipCountdown } from "./slip-countdown";
 
@@ -183,7 +183,7 @@ export function MessageComposer({
               </DialogTrigger>
               {/* A photo still uploading has no ID to send yet. */}
               <Button ref={printButton} size="icon" type="submit" aria-label={copy} title={copy} disabled={uploading}>
-                <PrinterIcon />
+                <PrinterIcon aria-hidden="true" />
               </Button>
             </form>
             {notice && (
@@ -236,7 +236,7 @@ export function MessageComposer({
                       <label key={printer.id}>
                         <PrinterTile printer={printer} />
                         <span>
-                          <span className="font-printer" translate="no">{printer.name}</span>
+                          <PrinterName name={printer.name} />
                         </span>
                         <input
                           type="checkbox"

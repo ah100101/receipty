@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useEveAgent } from "eve/react";
-import { SessionNotActiveError, TurnFailedError, type EveMessagePart } from "eve/client";
+import { ClientError, SessionNotActiveError, TurnFailedError, type EveMessagePart } from "eve/client";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { Streamdown } from "streamdown";
 import { ArrowDown, ArrowUp, CalendarClock, Globe, NotebookPen, Printer as PrinterIcon, Send, SquarePen } from "lucide-react";
-import { PrinterTile } from "./identity";
+import { PrinterName, PrinterTile } from "./identity";
 import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
@@ -23,13 +23,8 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace";
-import {
-  agentAccessTokenAction,
-  describeGroupMessageAction,
-  printOwnWordsAction,
-  restartAgentThreadAction,
-} from "@/lib/agent/actions";
-import type { MessageAudience } from "@/lib/household/message-audience";
+import { agentAccessTokenAction, printOwnWordsAction, restartAgentThreadAction } from "@/lib/agent/actions";
+import type { MessageAudience } from "@receipty/shared/message-audience";
 import { SlipCountdown } from "./slip-countdown";
 import { useOperation } from "./use-operation";
 import type { SavedChatTurn } from "@/lib/agent/chats";
@@ -157,7 +152,11 @@ function Thread({
       setFailure(message);
     };
     if (!allowanceExhausted) {
-      agent.send(text).catch((error: unknown) => giveBack(error instanceof Error ? error.message : "Could not send. Try again."));
+      agent.send(text).catch((error: unknown) => {
+        setPrompt((current) => current || text);
+        // useEveAgent already surfaces ClientError (such as 429 allowance exhaustion) via agent.error.
+        if (!ClientError.is(error)) setFailure(error instanceof Error ? error.message : "Could not send. Try again.");
+      });
       return;
     }
     startOwnWordsPrint(async () => {
@@ -197,7 +196,7 @@ function Thread({
     <>
     <PageHeader
       icon={<PrinterTile printer={printer} size={40} />}
-      title={<span className="font-printer" translate="no">{printerName}</span>}
+      title={<PrinterName name={printerName} />}
       action={
         <>
           <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
@@ -282,7 +281,6 @@ function Thread({
                             <GroupMessageCall
                               key={part.callId}
                               call={part}
-                              printerId={printerId}
                               disabled={resuming}
                               onDecide={(optionId) => decide(part, optionId)}
                             />
@@ -351,8 +349,8 @@ function Thread({
               {agent.error && (
                 <div className="stack compact" role="alert">
                   <p className="error">{agent.error.message}</p>
-                  {/* A failed turn leaves the conversation usable. Anything else means this session is gone. */}
-                  {!TurnFailedError.is(agent.error) && (
+                  {/* A failed turn or 429 allowance limit leaves the session usable. Anything else means this session is gone. */}
+                  {!TurnFailedError.is(agent.error) && !(ClientError.is(agent.error) && agent.error.status === 429) && (
                     <div className="actions">
                       <Button
                         variant="outline"
@@ -377,7 +375,7 @@ function Thread({
             direction="end"
             behavior="instant"
             aria-label="Scroll to latest message"
-            render={<Button size="icon" variant="outline" />}
+            render={<Button size="icon" variant="outline" className="bg-slip" />}
           >
             <ArrowDown aria-hidden="true" />
           </MessageScroller.Button>
@@ -416,7 +414,7 @@ function Thread({
               pending={printingOwnWords}
               disabled={resuming}
             >
-              {allowanceExhausted ? <PrinterIcon /> : <ArrowUp />}
+              {allowanceExhausted ? <PrinterIcon aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
             </Button>
           </div>
         </InputGroup>
@@ -447,8 +445,8 @@ function printJobId(call: ToolPart): string {
 }
 
 function activityLabel(call: ToolPart): string {
-  if (call.name === "file__save_memory") return "Saved to memory";
-  if (call.name === "file__remove_memory") return "Removed from memory";
+  if (call.name === "personal__save_memory") return "Saved to memory";
+  if (call.name === "personal__remove_memory") return "Removed from memory";
   if (call.name === "household__save_memory") return "Saved to the household’s memory";
   if (call.name === "household__remove_memory") return "Removed from the household’s memory";
   const scheduleOperation = /^schedule__slips__(\w+)$/.exec(call.name)?.[1];
@@ -557,12 +555,10 @@ function groupMessageDraft(call: ToolPart): GroupMessageDraft | undefined {
  */
 function GroupMessageCall({
   call,
-  printerId,
   disabled,
   onDecide,
 }: {
   call: ToolPart;
-  printerId: string;
   disabled: boolean;
   onDecide: (optionId: "approve" | "deny") => Promise<void>;
 }) {
@@ -580,20 +576,44 @@ function GroupMessageCall({
   const audienceKey = draft && JSON.stringify(draft.audience);
   useEffect(() => {
     if (!groupId || !audienceKey) return;
-    let current = true;
-    describeGroupMessageAction(printerId, groupId, JSON.parse(audienceKey) as MessageAudience)
-      .then((described) => {
-        if (current) setDestination(described);
+    const request = new AbortController();
+    fetch(`/api/groups/${encodeURIComponent(groupId)}/describe-audience`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: audienceKey,
+      signal: request.signal,
+    })
+      .then(async (response) => {
+        if (response.status === 401) throw new Error("Sign in again to check where this slip goes.");
+        if (!response.ok && response.status !== 400 && response.status !== 422)
+          throw new Error("Where this slip goes could not be checked. Reload to try again.");
+        const body: unknown = await response.json();
+        if (request.signal.aborted) return;
+        const described = isRecord(body) && isRecord(body.destination) ? body.destination : null;
+        if (
+          described &&
+          typeof described.groupName === "string" &&
+          typeof described.audienceLabel === "string" &&
+          typeof described.printerCount === "number"
+        ) {
+          setDestination({
+            groupName: described.groupName,
+            audienceLabel: described.audienceLabel,
+            printerCount: described.printerCount,
+          });
+        } else {
+          setDestination(null);
+        }
       })
       .catch((error: unknown) => {
-        if (!current) return;
+        if (request.signal.aborted) return;
         setDestination(null);
         setDestinationFailure(error instanceof Error ? error.message : "Where this slip goes could not be checked. Reload to try again.");
       });
     return () => {
-      current = false;
+      request.abort();
     };
-  }, [printerId, groupId, audienceKey]);
+  }, [groupId, audienceKey]);
   const printers = destination ? `${destination.printerCount} ${destination.printerCount === 1 ? "printer" : "printers"}` : "";
   return (
     <Trace>

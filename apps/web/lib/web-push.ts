@@ -12,6 +12,70 @@ export type PushSenderKeys = { publicKey: string; privateKey: string };
 /** A browser's push address and keys, as its PushSubscription gives them. */
 export type PushDestination = { endpoint: string; p256dh: string; auth: string };
 
+/**
+ * Push services accept up to 4096 bytes for the full encrypted body: 86-byte aes128gcm header
+ * (21 fixed + 65 uncompressed P-256 key), 1-byte record delimiter (0x02), and 16-byte GCM tag.
+ */
+export const maximumPushPayloadBytes = 4096 - 86 - 16 - 1;
+
+const allowedPushHostSuffixes = [
+  ".push.apple.com",
+  ".push.services.mozilla.com",
+  ".notify.windows.com",
+];
+const allowedPushExactHosts = new Set([
+  "fcm.googleapis.com",
+  "web.push.apple.com",
+  "updates.push.services.mozilla.com",
+]);
+
+/** Whether an endpoint points to a known public browser Web Push service (prevents SSRF). */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (endpoint.length > 2000) return false;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return false;
+  const host = url.hostname.toLowerCase();
+  if (allowedPushExactHosts.has(host)) return true;
+  return allowedPushHostSuffixes.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
+}
+
+const base64UrlPattern = /^[A-Za-z0-9_-]+={0,2}$/;
+
+function decodePushKey(value: string): Buffer | null {
+  if (!base64UrlPattern.test(value)) return null;
+  return Buffer.from(value, "base64url");
+}
+
+// One ephemeral key pair is enough to verify that a client-supplied p256dh point lies on P-256.
+let curveVerifier: ReturnType<typeof createECDH> | undefined;
+function isValidP256PublicKey(key: Buffer): boolean {
+  if (key.length !== 65 || key[0] !== 0x04) return false;
+  try {
+    if (!curveVerifier) {
+      curveVerifier = createECDH("prime256v1");
+      curveVerifier.generateKeys();
+    }
+    curveVerifier.computeSecret(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a push subscription has an allowed push service URL and valid on-curve P-256 + 16-byte auth keys. */
+export function isValidPushDestination(destination: PushDestination): boolean {
+  if (!isAllowedPushEndpoint(destination.endpoint)) return false;
+  const p256dh = decodePushKey(destination.p256dh);
+  const auth = decodePushKey(destination.auth);
+  if (!p256dh || !auth || auth.length !== 16) return false;
+  return isValidP256PublicKey(p256dh);
+}
+
 /** A push service turned a notification down. 404 and 410 mean the browser no longer takes them. */
 export class PushServiceRefusal extends Error {
   readonly statusCode: number;
@@ -26,7 +90,10 @@ function derivedKey(inputKeyMaterial: Buffer, salt: Buffer, info: Buffer, length
 }
 
 /** The message, encrypted so only the destination browser can read it. */
-function encryptedBody(message: string, destination: PushDestination) {
+export function encryptWebPushPayload(message: string, destination: PushDestination) {
+  const messageBytes = Buffer.from(message, "utf8");
+  if (messageBytes.length > maximumPushPayloadBytes)
+    throw new RangeError(`Web Push payload exceeds ${maximumPushPayloadBytes} bytes (${messageBytes.length} bytes).`);
   const browserPublicKey = Buffer.from(destination.p256dh, "base64url");
   const authSecret = Buffer.from(destination.auth, "base64url");
   // A fresh key pair for each message. Its public half travels in the record header.
@@ -40,7 +107,7 @@ function encryptedBody(message: string, destination: PushDestination) {
   const nonce = derivedKey(inputKeyMaterial, salt, Buffer.from("Content-Encoding: nonce\0"), 12);
   const cipher = createCipheriv("aes-128-gcm", contentKey, nonce);
   // The byte 2 after the message marks the last record, with no padding.
-  const plaintext = Buffer.concat([Buffer.from(message), Buffer.from([2])]);
+  const plaintext = Buffer.concat([messageBytes, Buffer.from([2])]);
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
   // Header: salt, record size, then the length of the message's public key and the key itself.
   const header = Buffer.alloc(21);
@@ -82,15 +149,19 @@ export async function sendWebPush(
   sender: { keys: PushSenderKeys; contact: string },
   timeToLiveSeconds: number,
 ) {
+  if (!isValidPushDestination(destination))
+    throw new PushServiceRefusal(410, "Invalid or unsupported push subscription.");
   const response = await fetch(destination.endpoint, {
     method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
     headers: {
       Authorization: vapidAuthorization(destination.endpoint, sender.keys, sender.contact),
       "Content-Encoding": "aes128gcm",
       "Content-Type": "application/octet-stream",
       TTL: String(timeToLiveSeconds),
     },
-    body: new Uint8Array(encryptedBody(message, destination)),
+    body: new Uint8Array(encryptWebPushPayload(message, destination)),
   });
   if (!response.ok) throw new PushServiceRefusal(response.status, await response.text());
 }
