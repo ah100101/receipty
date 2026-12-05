@@ -24,12 +24,19 @@
   gap: 8px;
   margin-bottom: 16px;
 }
-/* Two options, one chosen, as a pill of buttons. */
 .segment {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.segmentTrack {
   display: flex;
   align-items: stretch;
   min-width: 0;
-  flex: 1;
   padding: 2px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--rule);
@@ -38,23 +45,24 @@
 .choices > .segment:first-child:not(:only-child) {
   flex: 1.45;
 }
-.segment button {
+.segmentTrack button {
   flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
   font-size: 0.8125rem;
   font-weight: 600;
+  white-space: nowrap;
 }
-.segment button svg {
+.segmentTrack button svg {
   width: 14px;
   height: 14px;
 }
-.segment button[aria-pressed="true"] {
+.segmentTrack button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--white);
 }
@@ -214,8 +222,9 @@
   }
 }
 @media (max-width: 359px) {
-  .segment button {
+  .segmentTrack button {
     font-size: 0.75rem;
+    padding: 0 8px;
   }
   .choices {
     gap: 4px;
@@ -336,16 +345,20 @@
   .choices .segment {
     flex: none;
   }
+  .choices .segmentTrack button {
+    flex: 1 1 0;
+  }
   .choices legend {
     position: static;
     width: auto;
     height: auto;
-    margin: 0;
+    margin: 0 0 8px;
+    padding: 0;
     clip-path: none;
     overflow: visible;
     font-size: 0.8125rem;
     font-weight: 600;
-    padding: 0 4px;
+    color: var(--ink-muted);
   }
   .controls {
     margin-top: 4px;

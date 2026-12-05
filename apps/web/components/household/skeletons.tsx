@@ -783,23 +783,27 @@ export function BoothSkeleton() {
         <div className={boothStyles.choices}>
           <fieldset className={boothStyles.segment}>
             <legend className="sr-only">Caption mood</legend>
-            <button type="button" disabled>
-              <Flame aria-hidden="true" />
-              Roast
-            </button>
-            <button type="button" disabled>
-              <Heart aria-hidden="true" />
-              Compliment
-            </button>
+            <div className={boothStyles.segmentTrack}>
+              <button type="button" disabled>
+                <Flame aria-hidden="true" />
+                Roast
+              </button>
+              <button type="button" disabled>
+                <Heart aria-hidden="true" />
+                Compliment
+              </button>
+            </div>
           </fieldset>
           <fieldset className={boothStyles.segment}>
             <legend className="sr-only">Photo style</legend>
-            <button type="button" disabled>
-              Nice
-            </button>
-            <button type="button" disabled>
-              Silly
-            </button>
+            <div className={boothStyles.segmentTrack}>
+              <button type="button" disabled>
+                Nice
+              </button>
+              <button type="button" disabled>
+                Silly
+              </button>
+            </div>
           </fieldset>
         </div>
         <div className={boothStyles.stage}>

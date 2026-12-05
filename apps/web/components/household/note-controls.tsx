@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { Ellipsis, LockKeyhole, Plus, Printer as PrintIcon, Trash2, Users } from "lucide-react";
 import { maximumNoteBodyCharacters, maximumNoteTitleCharacters } from "@receipty/shared/note-limits";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,6 @@ import type { NoteDetail } from "@/lib/household/notes";
 import { Choice, StatusLine } from "./common";
 import { PrinterName } from "./identity";
 import { PageHeader } from "./page-frame";
-import { SlipCountdown } from "./slip-countdown";
 import { useOperation } from "./use-operation";
 
 const autoSaveDebounceMilliseconds = 650;
@@ -141,10 +139,8 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [selectedPrinterId, setSelectedPrinterId] = useState(note.printers[0]?.id ?? "");
-  const [pendingPrint, setPendingPrint] = useState<{ idempotencyKey: string }>();
-  const [preparingPrint, setPreparingPrint] = useState(false);
+  const [printingNote, setPrintingNote] = useState(false);
 
-  const printNoteButton = useRef<HTMLButtonElement>(null);
   const savedSnapshotRef = useRef({ title: note.title.trim(), body: note.body });
   const latestDraftRef = useRef({ title: note.title, body: note.body });
   const debounceTimerRef = useRef<number | null>(null);
@@ -226,34 +222,24 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
     scheduleSave();
   }
 
-  async function startPrint() {
+  async function printNote() {
     if (!selectedPrinter) return;
     setStatus("");
     setError("");
-    setPreparingPrint(true);
+    setPrintingNote(true);
     try {
       const saved = await flushSave();
       if (!saved) return;
-      setPendingPrint({ idempotencyKey: crypto.randomUUID() });
+      const result = await printNoteAction(note.id, selectedPrinter.id, crypto.randomUUID());
+      if (result.outcome === "printed") setStatus(`Note sent to ${selectedPrinter.name}.`);
+      else setError(result.reason);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "This note could not be printed. Try again.");
     } finally {
-      setPreparingPrint(false);
+      setPrintingNote(false);
     }
   }
 
-  async function printNote() {
-    if (!pendingPrint || !selectedPrinter) throw new Error("Choose a printer for this note.");
-    const result = await printNoteAction(note.id, selectedPrinter.id, pendingPrint.idempotencyKey);
-    closeCountdown();
-    if (result.outcome === "printed") setStatus(`Note sent to ${selectedPrinter.name}.`);
-    else setError(result.reason);
-  }
-
-  function closeCountdown() {
-    flushSync(() => setPendingPrint(undefined));
-    printNoteButton.current?.focus();
-  }
-
-  const displayTitle = title.trim() || note.title;
   const saveIndicator =
     saveState === "saving"
       ? "Saving…"
@@ -270,93 +256,86 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
         back={{ display: "label", to: { href: "/notes", parent: "Notes" } }}
         action={<NoteMenu note={note} title={title} />}
       />
-      {pendingPrint && selectedPrinter ? (
-        <div className="content note-content">
-          <SlipCountdown summary={`${displayTitle} · ${selectedPrinter.name}`} onPrint={printNote} onStop={closeCountdown} />
-        </div>
-      ) : (
-        <div className="content note-content note-scroll">
-          <div className="list-tools">
-            <span className="list-scope">
-              {note.printer ? (
-                <>
-                  <Users aria-hidden="true" /> Shared · <PrinterName name={note.printer.name} />
-                </>
-              ) : (
-                <>
-                  <LockKeyhole aria-hidden="true" /> Personal
-                </>
-              )}
-            </span>
-            {note.printers.length > 1 && (
-              <Choice label="Print on" value={selectedPrinterId} onChange={setSelectedPrinterId}>
-                {note.printers.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                  </option>
-                ))}
-              </Choice>
+      <div className="content note-content note-scroll">
+        <div className="list-tools">
+          <span className="list-scope">
+            {note.printer ? (
+              <>
+                <Users aria-hidden="true" /> Shared · <PrinterName name={note.printer.name} />
+              </>
+            ) : (
+              <>
+                <LockKeyhole aria-hidden="true" /> Personal
+              </>
             )}
-            <Button
-              ref={printNoteButton}
-              variant="outline"
-              pending={preparingPrint}
-              disabled={!selectedPrinter || !title.trim()}
-              onClick={() => void startPrint()}
-            >
-              <PrintIcon aria-hidden="true" />
-              Print note
-            </Button>
-          </div>
-          <div className="note-editor">
-            <label className="field">
-              <span className="sr-only">Note title</span>
-              <Input
-                name="noteTitle"
-                className="note-title-input"
-                autoComplete="off"
-                maxLength={maximumNoteTitleCharacters}
-                placeholder="Note title…"
-                value={title}
-                onChange={(event) => updateDraft({ title: event.target.value, body })}
-                onBlur={() => {
-                  if (hasUnsavedChanges()) void flushSave();
-                }}
-              />
-            </label>
-            <label className="field note-body-field">
-              <span className="sr-only">Note body</span>
-              <Textarea
-                name="noteBody"
-                className="note-body-input"
-                rows={12}
-                maxLength={maximumNoteBodyCharacters}
-                placeholder="Write a note…"
-                value={body}
-                onChange={(event) => updateDraft({ title, body: event.target.value })}
-                onBlur={() => {
-                  if (hasUnsavedChanges()) void flushSave();
-                }}
-              />
-            </label>
-            <div className="note-meta-bar">
-              <span className="text-meta" role="status" aria-live="polite">
-                {saveIndicator}
-              </span>
-              <span className="text-meta note-char-count">
-                {body.length.toLocaleString("en-US")} / {maximumNoteBodyCharacters.toLocaleString("en-US")}
-              </span>
-            </div>
-          </div>
-          {!note.printers.length && <p className="text-meta">Join a printer to print this note.</p>}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
+          </span>
+          {note.printers.length > 1 && (
+            <Choice label="Print on" value={selectedPrinterId} onChange={setSelectedPrinterId}>
+              {note.printers.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </Choice>
           )}
-          <StatusLine message={status} />
+          <Button
+            variant="outline"
+            pending={printingNote}
+            disabled={!selectedPrinter || !title.trim()}
+            onClick={() => void printNote()}
+          >
+            <PrintIcon aria-hidden="true" />
+            Print note
+          </Button>
         </div>
-      )}
+        <div className="note-editor">
+          <label className="field">
+            <span className="sr-only">Note title</span>
+            <Input
+              name="noteTitle"
+              className="note-title-input"
+              autoComplete="off"
+              maxLength={maximumNoteTitleCharacters}
+              placeholder="Note title…"
+              value={title}
+              onChange={(event) => updateDraft({ title: event.target.value, body })}
+              onBlur={() => {
+                if (hasUnsavedChanges()) void flushSave();
+              }}
+            />
+          </label>
+          <label className="field note-body-field">
+            <span className="sr-only">Note body</span>
+            <Textarea
+              name="noteBody"
+              className="note-body-input"
+              rows={12}
+              maxLength={maximumNoteBodyCharacters}
+              placeholder="Write a note…"
+              value={body}
+              onChange={(event) => updateDraft({ title, body: event.target.value })}
+              onBlur={() => {
+                if (hasUnsavedChanges()) void flushSave();
+              }}
+            />
+          </label>
+          <div className="note-meta-bar">
+            <span className="text-meta" role="status" aria-live="polite">
+              {saveIndicator}
+            </span>
+            <span className="text-meta note-char-count">
+              {body.length.toLocaleString("en-US")} / {maximumNoteBodyCharacters.toLocaleString("en-US")}
+            </span>
+          </div>
+        </div>
+        {!note.printers.length && <p className="text-meta">Join a printer to print this note.</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <StatusLine message={status} />
+      </div>
     </>
   );
 }

@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "./common";
@@ -13,16 +12,10 @@ import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@receipty/shared/message-audience";
 import { maximumMessageCharacters, replyWindowHours } from "@receipty/shared/message-limits";
 import { uploadPhoto } from "./photo-file";
-import { SlipCountdown } from "./slip-countdown";
 
 type ComposerPrinter = { id: string; name: string; icon: string; color: string; memberUserIds: string[] };
 type ComposerPerson = { userId: string; name: string };
 
-/**
- * Writes a slip to a group. It goes to every printer in the group unless the sender picks some
- * printers or one person, and it can take replies on paper for a few hours. Sending starts a
- * five-second countdown the sender can stop.
- */
 export function MessageComposer({
   groupId,
   groupName,
@@ -43,17 +36,14 @@ export function MessageComposer({
 }) {
   const router = useRouter();
   const settingsPanel = useRef<HTMLDivElement>(null);
-  const printButton = useRef<HTMLButtonElement>(null);
   const [body, setBody] = useState("");
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
-  // "everyone", "printers" or the user ID of the person addressed.
   const [recipients, setRecipients] = useState(fixedRecipient?.userId ?? "everyone");
   const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>([]);
-  // 0 when the slip takes no replies.
   const [replyHours, setReplyHours] = useState(0);
-  const [pendingMessageId, setPendingMessageId] = useState("");
+  const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -79,120 +69,110 @@ export function MessageComposer({
   ].filter(Boolean);
 
   async function send() {
-    const result = await sendMessageAction(
-      groupId,
-      pendingMessageId,
-      body,
-      audience,
-      replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
-      photoMediaId ? { mediaId: photoMediaId, clipMediaId: null } : null,
-    );
-    flushSync(() => {
-      setPendingMessageId("");
-      if (result.outcome === "refused") setNotice(result.reason);
-      else {
-        setBody("");
-        setPhotoMediaId(null);
+    setSending(true);
+    try {
+      const result = await sendMessageAction(
+        groupId,
+        crypto.randomUUID(),
+        body,
+        audience,
+        replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
+        photoMediaId ? { mediaId: photoMediaId, clipMediaId: null } : null,
+      );
+      if (result.outcome === "refused") {
+        setNotice(result.reason);
+        return;
       }
-    });
-    printButton.current?.focus();
-    if (result.outcome === "refused") return;
-    // The action refreshes this page. On a page of earlier slips, the sender goes to the latest ones.
-    if (latestSlipsPath) router.push(latestSlipsPath);
+      setBody("");
+      setPhotoMediaId(null);
+      if (latestSlipsPath) router.push(latestSlipsPath);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "This slip could not be printed. Try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
     <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
       <div className="composer-dock">
-        {pendingMessageId ? (
-          <SlipCountdown
-            summary={copy + " · " + (label || "no printers")}
-            onPrint={send}
-            onStop={() => {
-              // The countdown held focus, so focus goes back to the Print button that opened it.
-              flushSync(() => setPendingMessageId(""));
-              printButton.current?.focus();
+        <div>
+          {context.length > 0 && <p className="compose-context">{context.join(" · ")}</p>}
+          <input
+            ref={photoInput}
+            className="sr-only"
+            tabIndex={-1}
+            type="file"
+            accept="image/*"
+            aria-label="Photo to attach"
+            onChange={async (event) => {
+              const picked = event.target.files?.[0];
+              event.target.value = "";
+              if (!picked) return;
+              setNotice("");
+              setUploading(true);
+              try {
+                setPhotoMediaId(await uploadPhoto(picked, "photo"));
+              } catch (error) {
+                setNotice(error instanceof Error ? error.message : "This photo could not be attached.");
+              } finally {
+                setUploading(false);
+              }
             }}
           />
-        ) : (
-          <div>
-            {context.length > 0 && <p className="compose-context">{context.join(" · ")}</p>}
-            <input
-              ref={photoInput}
-              className="sr-only"
-              tabIndex={-1}
-              type="file"
-              accept="image/*"
-              aria-label="Photo to attach"
-              onChange={async (event) => {
-                const picked = event.target.files?.[0];
-                event.target.value = "";
-                if (!picked) return;
-                setNotice("");
-                setUploading(true);
-                try {
-                  setPhotoMediaId(await uploadPhoto(picked, "photo"));
-                } catch (error) {
-                  setNotice(error instanceof Error ? error.message : "This photo could not be attached.");
-                } finally {
-                  setUploading(false);
-                }
-              }}
-            />
-            {(photoMediaId || uploading) && (
-              <div className="attachment row" aria-busy={uploading || undefined}>
-                {photoMediaId && !uploading ? (
-                  <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
-                ) : (
-                  <span className="placeholder attachment-placeholder" />
-                )}
-                <Button variant="ghost" disabled={uploading} onClick={() => setPhotoMediaId(null)}>
-                  Remove photo
-                </Button>
-              </div>
-            )}
-            <form
-              className="composer"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setNotice("");
-                if (!selected.length) setSettingsOpen(true);
-                else if (!body.trim() && !photoMediaId) setNotice("Write a slip or attach a photo.");
-                else setPendingMessageId(crypto.randomUUID());
-              }}
-            >
-              <ComposerMenu
-                captureBase={`/groups/${groupId}`}
-                captureQuery={fixedRecipient ? `?to=${fixedRecipient.userId}` : ""}
-                onAttachPhoto={() => photoInput.current?.click()}
-                photoUploading={uploading}
-              />
-              <Textarea
-                rows={1}
-                name="message"
-                aria-label="Slip text"
-                maxLength={maximumMessageCharacters}
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"}
-              />
-              <DialogTrigger
-                render={<Button type="button" variant="ghost" size="icon" aria-label="Print settings" title="Print settings" />}
-              >
-                <SlidersHorizontal aria-hidden="true" />
-              </DialogTrigger>
-              {/* A photo still uploading has no ID to send yet. */}
-              <Button ref={printButton} size="icon" type="submit" aria-label={copy} title={copy} disabled={uploading}>
-                <PrinterIcon aria-hidden="true" />
+          {(photoMediaId || uploading) && (
+            <div className="attachment row" aria-busy={uploading || undefined}>
+              {photoMediaId && !uploading ? (
+                <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
+              ) : (
+                <span className="placeholder attachment-placeholder" />
+              )}
+              <Button variant="ghost" disabled={uploading || sending} onClick={() => setPhotoMediaId(null)}>
+                Remove photo
               </Button>
-            </form>
-            {notice && (
-              <p className="error" role="alert">
-                {notice}
-              </p>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setNotice("");
+              if (!selected.length) setSettingsOpen(true);
+              else if (!body.trim() && !photoMediaId) setNotice("Write a slip or attach a photo.");
+              else void send();
+            }}
+          >
+            <ComposerMenu
+              captureBase={`/groups/${groupId}`}
+              captureQuery={fixedRecipient ? `?to=${fixedRecipient.userId}` : ""}
+              onAttachPhoto={() => photoInput.current?.click()}
+              photoUploading={uploading}
+            />
+            <Textarea
+              rows={1}
+              name="message"
+              aria-label="Slip text"
+              maxLength={maximumMessageCharacters}
+              value={body}
+              disabled={sending}
+              onChange={(event) => setBody(event.target.value)}
+              placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"}
+            />
+            <DialogTrigger
+              render={<Button type="button" variant="ghost" size="icon" disabled={sending} aria-label="Print settings" title="Print settings" />}
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </DialogTrigger>
+            <Button size="icon" type="submit" aria-label={copy} title={copy} pending={sending} disabled={uploading}>
+              <PrinterIcon aria-hidden="true" />
+            </Button>
+          </form>
+          {notice && (
+            <p className="error" role="alert">
+              {notice}
+            </p>
+          )}
+        </div>
         <DialogContent
           ref={settingsPanel}
           // Opened by touch or mouse, the panel takes focus rather than its first field, and its fields

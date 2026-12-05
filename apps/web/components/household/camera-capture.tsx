@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Camera as CameraIcon, ImagePlus, SlidersHorizontal, SwitchCamera } from "lucide-react";
 import { Choice, StatusLine } from "./common";
@@ -11,7 +10,6 @@ import type { MessageAudience } from "@receipty/shared/message-audience";
 import { printPhotoAction } from "@/lib/media/media-actions";
 import type { PhotoChoice } from "@/lib/media/media";
 import { portraitPhoto, uploadClip, uploadOriginal, uploadPhoto } from "./photo-file";
-import { SlipCountdown } from "./slip-countdown";
 import { useOperation } from "./use-operation";
 
 export type CameraGroupOption = {
@@ -90,16 +88,15 @@ export function CameraCapture({
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const keepButton = useRef<HTMLButtonElement>(null);
   const [camera, setCamera] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [facing, setFacing] = useState<Facing>("user");
   const [cameraCount, setCameraCount] = useState(0);
   const [shot, setShot] = useState<Shot>();
-  const [stage, setStage] = useState<"capture" | "review" | "countdown">("capture");
+  const [stage, setStage] = useState<"capture" | "review">("capture");
   const [status, setStatus] = useState("");
-  // Taking a photo records a short clip first, so the shutter shows that it is working.
   const capture = useOperation();
   const keep = useOperation();
+  const printOperation = useOperation();
   const [selectedDestination, setSelectedDestination] = useState(() =>
     destination.kind === "standalone"
       ? destination.printers[0]
@@ -233,7 +230,6 @@ export function CameraCapture({
       : 0;
   const printLabel = `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"}`;
   const destinationName = activePrinter ? activePrinter.name : activeGroup ? (person?.name ?? activeGroup.name) : "";
-  const summary = printLabel + (destinationName ? " · " + destinationName : "");
 
   /** A print that fails stays in the countdown with its reason, for the person to try again or stop. */
   async function print() {
@@ -255,10 +251,9 @@ export function CameraCapture({
   }
 
   const hasPrintOptions =
-    stage !== "countdown" &&
-    (destination.kind === "group"
+    destination.kind === "group"
       ? destination.people.length > 0
-      : destination.printers.length > 1 || destination.groups.length > 0);
+      : destination.printers.length > 1 || destination.groups.length > 0;
 
   const printOptions = hasPrintOptions && (
     <Dialog>
@@ -372,36 +367,22 @@ export function CameraCapture({
           )}
           <div>{printOptions}</div>
         </div>
-      ) : stage === "countdown" ? (
-        <SlipCountdown
-          summary={summary}
-          onPrint={print}
-          onStop={() => {
-            // A stopped print still keeps the photo, privately. Its button shows that, and keeps the focus Stop had.
-            flushSync(() => setStage("review"));
-            keepButton.current?.focus();
-            keep.run(async () => {
-              await save();
-              setStatus("Not printed. The photo is kept for 30 days.");
-              router.refresh();
-            });
-          }}
-        />
       ) : (
         <div className="actions camera-actions">
           <Button
+            pending={printOperation.pending}
             disabled={keep.pending || !slipCount}
             onClick={() => {
               setStatus("");
-              setStage("countdown");
+              printOperation.run(print);
             }}
           >
             {printLabel}
           </Button>
-          <Button variant="outline" disabled={keep.pending} onClick={retake}>
+          <Button variant="outline" disabled={keep.pending || printOperation.pending} onClick={retake}>
             Retake
           </Button>
-          <Button ref={keepButton} variant="ghost" pending={keep.pending} onClick={keepWithoutPrinting}>
+          <Button variant="ghost" pending={keep.pending} disabled={printOperation.pending} onClick={keepWithoutPrinting}>
             Keep without printing
           </Button>
           {printOptions}
@@ -429,6 +410,7 @@ export function CameraCapture({
       />
       {capture.feedback}
       {keep.feedback}
+      {printOperation.feedback}
       <StatusLine message={status} />
       {stage === "capture" && ownPhotos}
     </div>

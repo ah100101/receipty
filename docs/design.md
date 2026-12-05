@@ -216,7 +216,7 @@ A `--slip` card with a 20 px radius on a `rgba(28,27,24,0.4)` scrim. Use dialogs
 
 ### Print countdown
 
-This is the default ending for any flow that produces something to print: Photo Booth, Camera, Eve's own-printer prints and composer sends with a known audience.
+Use the 5-second countdown only when printing is triggered automatically by another action (where the person did not explicitly press a Print button): Photo Booth right after its three poses finish, and Eve's own-printer print calls. When the person explicitly clicks a Print button (To-do, Notes, Camera review, Messages, or printing a stopped Photo Booth strip), print immediately without a countdown.
 
 - Show the slip preview, the audience as printer tiles, and a meta line naming what will print and where ("6 slips · 3 strips at biscuit").
 - A countdown bar in the accent colour, 5 seconds by default, with the label "Printing in 5". Use tabular numbers.

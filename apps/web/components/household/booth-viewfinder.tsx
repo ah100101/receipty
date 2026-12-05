@@ -19,18 +19,20 @@ export function CaptionMood({
   return (
     <fieldset className={styles.segment}>
       <legend className="sr-only">Caption mood</legend>
-      <button type="button" aria-pressed={tone === "Roast"} onClick={() => onChange("Roast")}>
-        <Flame aria-hidden="true" />
-        Roast
-      </button>
-      <button
-        type="button"
-        aria-pressed={tone === "Compliment"}
-        onClick={() => onChange("Compliment")}
-      >
-        <Heart aria-hidden="true" />
-        Compliment
-      </button>
+      <div className={styles.segmentTrack}>
+        <button type="button" aria-pressed={tone === "Roast"} onClick={() => onChange("Roast")}>
+          <Flame aria-hidden="true" />
+          Roast
+        </button>
+        <button
+          type="button"
+          aria-pressed={tone === "Compliment"}
+          onClick={() => onChange("Compliment")}
+        >
+          <Heart aria-hidden="true" />
+          Compliment
+        </button>
+      </div>
     </fieldset>
   );
 }
@@ -287,28 +289,30 @@ export function BoothViewfinder({
         {!budgetUsed && mood}
         <fieldset className={styles.segment} disabled={shooting}>
           <legend className="sr-only">Photo style</legend>
-          <button
-            type="button"
-            aria-pressed={!silly}
-            onClick={() => {
-              setSilly(false);
-              setError("");
-            }}
-          >
-            Nice
-          </button>
-          <button
-            type="button"
-            aria-pressed={silly}
-            onClick={() => {
-              setSilly(true);
-              setError("");
-            }}
-            aria-busy={loadingProps || undefined}
-          >
-            {loadingProps && <LoaderCircle className="pending-spinner" aria-hidden="true" />}
-            Silly
-          </button>
+          <div className={styles.segmentTrack}>
+            <button
+              type="button"
+              aria-pressed={!silly}
+              onClick={() => {
+                setSilly(false);
+                setError("");
+              }}
+            >
+              Nice
+            </button>
+            <button
+              type="button"
+              aria-pressed={silly}
+              onClick={() => {
+                setSilly(true);
+                setError("");
+              }}
+              aria-busy={loadingProps || undefined}
+            >
+              {loadingProps && <LoaderCircle className="pending-spinner" aria-hidden="true" />}
+              Silly
+            </button>
+          </div>
         </fieldset>
       </div>
       <div className={styles.stage}>

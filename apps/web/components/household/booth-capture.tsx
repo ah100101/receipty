@@ -13,6 +13,7 @@ import { BoothViewfinder, CaptionMood, type BoothPreferences, type CaptionTone }
 import boothStyle from "./booth.module.css";
 import { uploadClip, uploadPhoto } from "./photo-file";
 import { SlipCountdown } from "./slip-countdown";
+import { useOperation } from "./use-operation";
 
 export type BoothGroupOption = {
   id: string;
@@ -71,6 +72,7 @@ export function BoothCapture({
   const [stopped, setStopped] = useState(false);
   const [notice, setNotice] = useState("");
   const printAgainButton = useRef<HTMLButtonElement>(null);
+  const reprint = useOperation();
   const [preferences, setPreferences] = useState<BoothPreferences>();
   // One keepsake per capture, so printing it again after a lost answer prints nothing more.
   const keepsakeId = useRef("");
@@ -238,11 +240,17 @@ export function BoothCapture({
         <>
           {contactSheet}
           <div className="actions">
-            <Button ref={printAgainButton} onClick={() => setStopped(false)}>
+            <Button
+              ref={printAgainButton}
+              pending={reprint.pending}
+              disabled={!printers.length}
+              onClick={() => reprint.run(() => print(frames))}
+            >
               {printers.length === 1 ? "Print strip" : "Print strips"}
             </Button>
             <Button
               variant="outline"
+              disabled={reprint.pending}
               onClick={() => {
                 setStopped(false);
                 setFrames(null);
@@ -252,6 +260,7 @@ export function BoothCapture({
               Retake
             </Button>
           </div>
+          {reprint.feedback}
         </>
       ) : (
         <SlipCountdown
