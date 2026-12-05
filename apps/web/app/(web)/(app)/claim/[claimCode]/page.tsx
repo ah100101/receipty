@@ -3,7 +3,10 @@ import { PageHeader, Workspace } from "@/components/household/page-frame";
 import { ClaimSkeleton } from "@/components/household/skeletons";
 import { ClaimContent } from "@/components/household/screens";
 
-export const metadata = { title: "Meet your printer" };
+export const metadata = {
+  title: "Meet your printer",
+  description: "Scan or open your claim slip to name your personal paper agent and save a passkey.",
+};
 
 type Route = PageProps<"/claim/[claimCode]">;
 

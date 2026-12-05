@@ -9,7 +9,10 @@ import styles from "./sign-in.module.css";
 // See: https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/instant
 export const instant = false;
 
-export const metadata = { title: "Sign in" };
+export const metadata = {
+  title: "Sign in",
+  description: "Sign in with your passkey. Joining Receipty is by invitation only.",
+};
 
 export default async function SignIn() {
   const destination = await signInDestination();

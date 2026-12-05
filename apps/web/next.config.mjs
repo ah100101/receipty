@@ -18,6 +18,11 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // Exclude /api/device/* (fixed 2048-byte ESP32 HTTP header buffer) and /sw.js.
+        source: "/((?!api/device(?:/|$)|sw\\.js$).*)",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Content-Type", value: "application/javascript; charset=utf-8" },

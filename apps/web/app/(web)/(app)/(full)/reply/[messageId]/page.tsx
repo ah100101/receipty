@@ -3,7 +3,10 @@ import { PageHeader, Workspace } from "@/components/household/page-frame";
 import { ReplySkeleton } from "@/components/household/skeletons";
 import { ReplyContent } from "@/components/household/reply-screens";
 
-export const metadata = { title: "Reply" };
+export const metadata = {
+  title: "Reply",
+  description: "Send a reply from a printed Receipty slip.",
+};
 
 export default function Page({ params }: PageProps<"/reply/[messageId]">) {
   return (

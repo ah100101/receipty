@@ -17,8 +17,9 @@ export const instant = false;
 
 export const metadata = {
   title: { absolute: "Welcome to Receipty" },
-  description:
-    "An open-source project for printing with agents and sending paper slips to friends and family.",
+  description: fullModeEnabled()
+    ? "Your personal paper agent. Chat, keep lists and notes, and send thermal slips to friends and family."
+    : "Print anything on your receipt printer from an agent over MCP or your own scripts.",
 };
 
 /**

@@ -36,6 +36,7 @@ import {
   parseAttachedContextText,
 } from "../lib/agent/attachment-blocks.ts";
 import { claimSlipDocument, memberInviteSlipDocument } from "../lib/household/claim-paper.ts";
+import { appIconSvg } from "../lib/household/installed-app.ts";
 import { noteDocument } from "../lib/household/notes.ts";
 import { welcomeSlipDocument } from "../lib/household/welcome-slip.ts";
 import { formatInstant } from "../lib/household/clock-time.ts";
@@ -960,4 +961,19 @@ test("onboarding claim, member invite, and welcome slips render through Satori a
     assert.equal(rendered.cuts.length, 1);
     assert.ok(rendered.png.length > 500);
   }
+});
+
+test("appIconSvg renders rounded-tile favicons for Receipty and printers and rejects unknown variants", () => {
+  const receiptySvg = appIconSvg("receipty");
+  assert.ok(receiptySvg);
+  assert.match(receiptySvg, /viewBox="0 0 32 32"/);
+  assert.match(receiptySvg, /rx="9\.5"/);
+  assert.match(receiptySvg, /fill="#1c1b18"/);
+
+  const printerSvg = appIconSvg("pip-blue");
+  assert.ok(printerSvg);
+  assert.match(printerSvg, /fill="#3451d1"/);
+
+  assert.equal(appIconSvg("unknown-blue"), null);
+  assert.equal(appIconSvg("pip-neon"), null);
 });

@@ -3,7 +3,10 @@ import { PageHeader, Workspace } from "@/components/household/page-frame";
 import { ClaimSkeleton } from "@/components/household/skeletons";
 import { ClaimContent } from "@/components/household/screens";
 
-export const metadata = { title: "Printer invitation" };
+export const metadata = {
+  title: "Printer invitation",
+  description: "You were invited to share a Receipty printer.",
+};
 
 type Route = PageProps<"/printers/[printerId]/member-invites/[memberInviteCode]">;
 

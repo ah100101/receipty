@@ -3,7 +3,10 @@ import { KeepsakeContent } from "@/components/household/booth-screens";
 import { KeepsakeSkeleton } from "@/components/household/skeletons";
 import { PageHeader, Workspace } from "@/components/household/page-frame";
 
-export const metadata = { title: "Booth keepsake" };
+export const metadata = {
+  title: "Booth keepsake",
+  description: "View and download a Receipty Photo Booth keepsake.",
+};
 
 export default function Page({ params }: PageProps<"/keepsake/[keepsakeId]">) {
   return (

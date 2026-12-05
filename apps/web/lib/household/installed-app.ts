@@ -43,6 +43,18 @@ function appIconDrawing(variant: string) {
   };
 }
 
+/** A crisp rounded-tile SVG favicon for browser tabs, or null for an unknown variant. */
+export function appIconSvg(variant: string): string | null {
+  const drawing = appIconDrawing(variant);
+  if (!drawing) return null;
+  const scale = drawing.gridCells === 7 ? 3 : 2.5;
+  const offset = (32 - drawing.gridCells * scale) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<rect width="32" height="32" rx="9.5" fill="${drawing.background}"/>
+<g transform="translate(${offset} ${offset}) scale(${scale})"><path d="${drawing.path}" fill="${drawing.foreground}" fill-rule="evenodd" shape-rendering="crispEdges"/></g>
+</svg>`;
+}
+
 /** A square PNG of the variant, or null when the variant or size is not one Receipty draws. */
 export async function appIconPng(variant: string, sizePixels: number): Promise<Buffer | null> {
   const drawing = appIconDrawing(variant);

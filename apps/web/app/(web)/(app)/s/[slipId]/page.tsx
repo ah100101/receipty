@@ -3,7 +3,10 @@ import { PageHeader, Workspace } from "@/components/household/page-frame";
 import { SlipPageSkeleton } from "@/components/household/skeletons";
 import { SlipPageContent } from "@/components/household/slip-screens";
 
-export const metadata = { title: "Slip" };
+export const metadata = {
+  title: "Slip",
+  description: "Open a printed Receipty slip.",
+};
 
 export default function Page({ params }: PageProps<"/s/[slipId]">) {
   return (

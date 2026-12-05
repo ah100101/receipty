@@ -18,7 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
   const printers = session ? await cachedMemberPrinters(session.user.id) : [];
   if (printers.length !== 1) return {};
   const variant = printerAppIconVariant(printers[0]);
-  return { manifest: `/app-manifests/${variant}`, icons: { apple: `/app-icons/${variant}/180` } };
+  return {
+    manifest: `/app-manifests/${variant}`,
+    icons: {
+      icon: { url: `/app-icons/${variant}/svg`, type: "image/svg+xml" },
+      apple: `/app-icons/${variant}/180`,
+    },
+  };
 }
 
 // The frame around every app page: the sidebar from 1024 px, the phone drawer, and the page itself.
