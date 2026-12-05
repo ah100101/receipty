@@ -2918,3 +2918,22 @@ button.allowance-trigger[data-size] {
   max-width: 100%;
   height: 168px;
 }
+.chat-transcript-skeleton,
+.chat-transcript-skeleton-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.chat-bubble-placeholder {
+  align-self: flex-end;
+  height: 2.625rem;
+  max-width: min(88%, 68ch);
+  border-radius: 12px;
+}
+.chat-skeleton-lines {
+  padding-block-start: 5px;
+}
+.chat-line-placeholder {
+  height: 0.95rem;
+  border-radius: 8px;
+}

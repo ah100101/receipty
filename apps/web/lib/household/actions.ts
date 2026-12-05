@@ -1,7 +1,8 @@
 "use server";
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { memberPrintersTag, printerTag } from "@/lib/cache-tags";
 import { householdSession, signInDestination, signInPath } from "./session";
 import { fullModeEnabled, printerHomePath, serviceOrigin } from "@/lib/environment";
 import { unprintableTextRefusal } from "@/lib/print/render";
@@ -50,6 +51,8 @@ export async function confirmClaim(id: string, secret: string): Promise<void> {
   if (!session) return;
   const redeemed = await redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
   if (!redeemed) return;
+  updateTag(memberPrintersTag(session.user.id));
+  updateTag(printerTag(redeemed.printerId));
   refresh();
   // A new owner names the printer first. A member who joins by invitation goes straight to it.
   redirect(
@@ -74,6 +77,8 @@ export async function leavePrinter(periodId: string): Promise<void> {
   if (!isUuid(periodId)) return;
   const session = await householdSession();
   if (!session || !(await leaveMembership(periodId, session.user.id))) return;
+  updateTag(memberPrintersTag(session.user.id));
+  updateTag(printerTag(periodId));
   refresh();
   redirect("/account");
 }
@@ -88,6 +93,7 @@ export async function savePrinterIdentityAction(printerId: string, identity: Pri
   if (!session) return { reason: "Sign in again to change this printer." };
   const refusal = await savePrinterIdentity({ userId: session.user.id }, printerId, identity);
   if (refusal) return refusal;
+  updateTag(printerTag(printerId));
   refresh();
   return null;
 }
@@ -110,6 +116,7 @@ export async function finishWelcomeAction(printerId: string, identity: PrinterId
   if (!session) redirect(signInPath);
   const refusal = await finishWelcome({ userId: session.user.id }, printerId, identity);
   if (refusal) return refusal;
+  updateTag(printerTag(printerId));
   refresh();
   redirect(printerHomePath(printerId));
 }

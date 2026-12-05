@@ -63,6 +63,7 @@ export async function printBoothStrip(
   partyPrinterId: string | null,
   tone: BoothTone | null,
   shots: PhotoChoice[],
+  options?: { onUsageRecorded?: (ownershipPeriodId: string) => void },
 ): Promise<PrintStripResult> {
   if (shots.length !== 3) return refused("A strip has three photos.");
   for (const shot of shots)
@@ -111,6 +112,7 @@ export async function printBoothStrip(
       try {
         const written = await writeBoothWords(await Promise.all(shots.map((shot) => readMediaBytes(shot.mediaId))), tone, Boolean(partyPrinter));
         await recordAiUsage({ eventIdempotencyKey: `booth:${keepsakeId}`, ownershipPeriodId: startingPrinterId, costUsd: written.costUsd });
+        options?.onUsageRecorded?.(startingPrinterId);
         words = written.words;
       } catch (error) {
         // The photos still print. The server log keeps the cause, and the keepsake says what happened.

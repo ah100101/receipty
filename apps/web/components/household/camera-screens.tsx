@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { readGroup } from "@/lib/household/groups";
-import { cachedMemberPrinter } from "@/lib/household/membership";
+import { cachedMemberPrinter } from "@/lib/cached-reads";
 import { requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { listOwnPhotos, type OwnPhoto } from "@/lib/media/media";

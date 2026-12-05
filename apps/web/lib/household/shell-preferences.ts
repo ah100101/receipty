@@ -1,8 +1,9 @@
 import { printerColors } from "@receipty/shared/printer-identity";
 
 // The accent colour, collapsed sidebar and theme are remembered in cookies, so a full load paints
-// them before React hydrates. Nothing on the server reads them, so pages stay prerendered. Next's
-// guide: Preventing flash before hydration, "Storing the theme in a cookie".
+// them before React hydrates. Those stay client-only so static shells remain prerendered; the
+// browser's time zone is also remembered in a cookie so dynamic chat renders can mint a ready token.
+// Next's guide: Preventing flash before hydration, "Storing the theme in a cookie".
 
 export type Theme = "light" | "dark";
 
@@ -12,16 +13,20 @@ export const darkThemeColor = "#151412";
 const accentCookie = "receipty.accent";
 const sidebarCookie = "receipty.sidebar";
 const themeCookie = "receipty.theme";
+export const timeZoneCookie = "receipty.tz";
 const oneYearInSeconds = 365 * 24 * 60 * 60;
 
-/** Runs in <head> before the first paint. Copies remembered preferences and resolved theme onto <html>. */
+/** Runs in <head> before the first paint. Copies remembered preferences and resolved theme onto <html>, and stores the browser's IANA time zone. */
 export const shellPreferencesScript =
-  "(function(){try{var h=document.documentElement,t=null;" +
+  "(function(){try{var h=document.documentElement,t=null,tz=null;" +
   'document.cookie.split("; ").forEach(function(pair){var p=pair.split("=");' +
   `if(p[0]===${JSON.stringify(accentCookie)}&&${JSON.stringify(printerColors)}.indexOf(p[1])>=0)h.setAttribute("data-accent",p[1]);` +
   `if(p[0]===${JSON.stringify(sidebarCookie)}&&p[1]==="collapsed")h.setAttribute("data-sidebar","collapsed");` +
-  `if(p[0]===${JSON.stringify(themeCookie)}&&(p[1]==="light"||p[1]==="dark"))t=p[1]` +
+  `if(p[0]===${JSON.stringify(themeCookie)}&&(p[1]==="light"||p[1]==="dark"))t=p[1];` +
+  `if(p[0]===${JSON.stringify(timeZoneCookie)})tz=p[1]` +
   "});" +
+  'var btz=Intl.DateTimeFormat().resolvedOptions().timeZone;' +
+  `if(btz&&encodeURIComponent(btz)!==tz)document.cookie=${JSON.stringify(timeZoneCookie)}+"="+encodeURIComponent(btz)+"; path=/; max-age=${oneYearInSeconds}; SameSite=Lax";` +
   'var r=t||(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");' +
   'h.setAttribute("data-theme",r);' +
   `if(t){var c=r==="dark"?${JSON.stringify(darkThemeColor)}:${JSON.stringify(lightThemeColor)};` +

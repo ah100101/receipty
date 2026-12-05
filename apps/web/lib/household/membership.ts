@@ -1,4 +1,3 @@
-import { cache } from "react";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   deviceRegistration as device,
@@ -23,14 +22,6 @@ export function memberPrinters(userId: string, periodId?: string) {
       ),
     )
     .orderBy(period.name, period.id);
-}
-
-/** Per-request cached list of the printers a person belongs to now, for RSC reads. */
-export const cachedMemberPrinters = cache(async (userId: string) => memberPrinters(userId));
-
-/** Per-request cached membership lookup for one printer, for RSC reads. */
-export async function cachedMemberPrinter(userId: string, periodId: string) {
-  return (await cachedMemberPrinters(userId)).find((printer) => printer.id === periodId);
 }
 
 /** The people at one of the person's printers, by name. Null when they are not at it. */

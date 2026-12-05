@@ -2,6 +2,7 @@ import { Client, SessionNotActiveError } from "eve/client";
 import { and, eq } from "drizzle-orm";
 import { agentThread } from "@/db/schema";
 import { database } from "@/lib/database";
+import { cachedMemberPrinter } from "@/lib/cached-reads";
 import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "@receipty/shared/print-document";
 import { signAgentAccessToken } from "./credentials";
@@ -11,7 +12,10 @@ import { signAgentAccessToken } from "./credentials";
 // person's chat history. Only this app starts sessions, so the row exists before a browser ever
 // reaches one, and the agent holds every browser to the session in its token.
 
-export type AgentThread = { eveSessionId: string; printer: { name: string; icon: string; color: string } };
+export type AgentThread = {
+  eveSessionId: string;
+  printer: { id: string; name: string; icon: string; color: string; voice: string };
+};
 
 export function findThread(userId: string, ownershipPeriodId: string) {
   return database()
@@ -101,9 +105,11 @@ export async function openAgentThread(
   actor: { userId: string; name: string },
   ownershipPeriodId: string,
 ): Promise<AgentThread | null> {
-  const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
+  const [printer, [existing]] = await Promise.all([
+    cachedMemberPrinter(actor.userId, ownershipPeriodId),
+    findThread(actor.userId, ownershipPeriodId),
+  ]);
   if (!printer) return null;
-  const [existing] = await findThread(actor.userId, ownershipPeriodId);
   if (existing) return { eveSessionId: existing.eveSessionId, printer };
   const eveSessionId = await startEveSession(actor, printer);
   await database()
@@ -138,6 +144,16 @@ export async function restartAgentThread(
   return { eveSessionId, printer };
 }
 
+/** Signs a short-lived browser token for an already-verified member, printer and session. */
+export function signSessionAccessToken(
+  actor: { userId: string; name: string },
+  printer: ThreadPrinter,
+  eveSessionId: string,
+  timeZone?: string,
+): Promise<string> {
+  return signAgentAccessToken({ ...memberClaims(actor, printer), eveSessionId, timeZone });
+}
+
 /** A short-lived token that lets the person's browser reach their own chat, and nothing else, on the agent service. */
 export async function signThreadAccessToken(
   actor: { userId: string; name: string },
@@ -147,5 +163,5 @@ export async function signThreadAccessToken(
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   const [thread] = printer ? await findThread(actor.userId, ownershipPeriodId) : [];
   if (!printer || !thread) return null;
-  return signAgentAccessToken({ ...memberClaims(actor, printer), eveSessionId: thread.eveSessionId, timeZone });
+  return signSessionAccessToken(actor, printer, thread.eveSessionId, timeZone);
 }

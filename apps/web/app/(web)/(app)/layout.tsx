@@ -5,7 +5,7 @@ import { DesktopSidebar, NavigationDrawer, NavigationSkeleton } from "@/componen
 import { WorkspaceNavigation } from "@/components/household/workspace-navigation";
 import { fullModeEnabled } from "@/lib/environment";
 import { printerAppIconVariant } from "@/lib/household/installed-app";
-import { cachedMemberPrinters } from "@/lib/household/membership";
+import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { householdSession, signInDestination } from "@/lib/household/session";
 
 /**

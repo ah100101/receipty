@@ -191,7 +191,7 @@ export function AgentToolPart({
       <PrintCallStatus
         call={call}
         printerId={printerId}
-        countsDown={!waitingAtOpen?.has(call.callId)}
+        countsDown={!resuming && waitingAtOpen !== null && !waitingAtOpen.has(call.callId)}
         disabled={resuming || steeringPending}
         onDecide={(optionId) => onDecide(call, optionId)}
       />

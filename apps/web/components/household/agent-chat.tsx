@@ -7,6 +7,7 @@ import { MessageScroller } from "@shadcn/react/message-scroller";
 import { Streamdown } from "streamdown";
 import { ArrowDown, ArrowUp, Printer as PrinterIcon, SquarePen } from "lucide-react";
 import { Avatar, PrinterName, PrinterTile } from "./identity";
+import { ChatTranscriptSkeleton } from "./placeholders";
 import { ComposerMenu } from "./composer-menu";
 import { MonthlyAllowance } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
@@ -22,6 +23,7 @@ import { PrintJobStatus } from "./chat-slips";
 import { AgentToolPart, isPrintSlipTool } from "./agent-chat-tools";
 
 export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
+export type InitialAgentAccessToken = { token: string; timeZone: string | null };
 
 /**
  * The person's private chat with one printer. A new key starts a fresh hook when the chat is replaced.
@@ -32,6 +34,7 @@ export function AgentChat({
   printer,
   person,
   eveSessionId,
+  initialAccessToken,
   earlierTurns,
   allowance,
 }: {
@@ -39,6 +42,7 @@ export function AgentChat({
   printer: { name: string; icon: string; color: string };
   person: { name: string; photoMediaId: string | null };
   eveSessionId: string;
+  initialAccessToken: InitialAgentAccessToken;
   earlierTurns: SavedChatTurn[];
   allowance: AgentChatAllowance;
 }) {
@@ -53,6 +57,7 @@ export function AgentChat({
       printer={printer}
       person={person}
       sessionId={sessionId}
+      initialAccessToken={sessionId === eveSessionId ? initialAccessToken : null}
       earlierTurns={sessionId === eveSessionId ? earlierTurns : []}
       allowance={allowance}
       onStartOver={async () => {
@@ -73,6 +78,7 @@ function Thread({
   printer,
   person,
   sessionId,
+  initialAccessToken,
   earlierTurns,
   allowance,
   onStartOver,
@@ -81,6 +87,7 @@ function Thread({
   printer: { name: string; icon: string; color: string };
   person: { name: string; photoMediaId: string | null };
   sessionId: string;
+  initialAccessToken: InitialAgentAccessToken | null;
   earlierTurns: SavedChatTurn[];
   allowance: AgentChatAllowance;
   onStartOver: () => Promise<void>;
@@ -88,11 +95,23 @@ function Thread({
   const allowanceExhausted = allowance.exhausted;
   const printerName = printer.name;
   // The agent service accepts a short-lived token that this app signs. eve asks for it before every request.
+  const initialToken = useRef<InitialAgentAccessToken | null>(initialAccessToken);
   const accessToken = useRef<{ token: string; refreshAfter: number } | null>(null);
   const [auth] = useState(() => ({
     bearer: async () => {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (initialToken.current) {
+        const seeded = initialToken.current;
+        initialToken.current = null;
+        if (seeded.timeZone === timeZone) {
+          accessToken.current = { token: seeded.token, refreshAfter: Date.now() + 8 * 60_000 };
+        }
+        // Stream catch-up does not read timeZone, so even on a first visit before the cookie exists
+        // the stream opens immediately; any subsequent send mints a token carrying the browser's zone.
+        return seeded.token;
+      }
       if (!accessToken.current || Date.now() > accessToken.current.refreshAfter) {
-        const token = await agentAccessTokenAction(printerId, Intl.DateTimeFormat().resolvedOptions().timeZone);
+        const token = await agentAccessTokenAction(printerId, timeZone);
         if (!token) throw new Error("Sign in again to keep chatting.");
         accessToken.current = { token, refreshAfter: Date.now() + 8 * 60_000 };
       }
@@ -212,6 +231,8 @@ function Thread({
   const showInlineThinking =
     agentBusy && !hasOpenInteraction && lastEntry?.message.role === "assistant" && !tailToolRunning && !tailStreamingText;
 
+  const showTranscriptSkeleton =
+    resuming && !agent.error && !earlierTurns.length && !visibleMessages.length && !ownWordsPrints.length;
   const empty =
     !resuming && !steeringPending && !earlierTurns.length && !visibleMessages.length && !ownWordsPrints.length;
 
@@ -243,6 +264,7 @@ function Thread({
           <MessageScroller.Root className="agent-transcript">
             <MessageScroller.Viewport className="agent-viewport" aria-label="Private conversation" tabIndex={0}>
               <MessageScroller.Content className="agent-messages" aria-busy={resuming || agentBusy}>
+                {showTranscriptSkeleton && <ChatTranscriptSkeleton />}
                 {empty && (
                   <Empty className="agent-empty">
                     <EmptyHeader>

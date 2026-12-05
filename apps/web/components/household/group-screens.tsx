@@ -15,7 +15,7 @@ import {
   type GroupPrinter,
 } from "@/lib/household/groups";
 import { groupInviteLifetimeDays } from "@/lib/household/group-limits";
-import { cachedMemberPrinters } from "@/lib/household/membership";
+import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";

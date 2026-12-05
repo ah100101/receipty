@@ -1,6 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { aiAllowanceTag } from "@/lib/cache-tags";
 import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { fullModeMember } from "@/lib/household/session";
@@ -29,7 +30,11 @@ export async function printBoothStripAction(
   if (!Array.isArray(shots) || !shots.every(isPhotoChoice)) return invalid;
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to print." };
-  return printBoothStrip(member, keepsakeId, destination, partyPrinterId, tone, shots);
+  return printBoothStrip(member, keepsakeId, destination, partyPrinterId, tone, shots, {
+    onUsageRecorded(ownershipPeriodId) {
+      updateTag(aiAllowanceTag(ownershipPeriodId));
+    },
+  });
 }
 
 /**

@@ -44,24 +44,28 @@ function validProof(publicKey: unknown, signature: unknown, operation: string, d
   return verify("sha256", Buffer.from(message), key, Buffer.from(signature, "base64url"));
 }
 
-export async function enroll(request: Request) {
+export async function enroll(
+  request: Request,
+  options?: { onPeriodsClosed?: (closedPeriodIds: string[]) => void },
+) {
   const body = await readDeviceRequest(request);
   if (!body || !hasRandomSecretShape(body.grant) ||
       typeof body.publicKey !== "string" ||
       !validProof(body.publicKey, body.signature, "enroll", body.deviceId, body.grant)) return denied();
   const { deviceId, publicKey, grant } = body;
   try {
-    const enrolled = await database().transaction(async (transaction) => {
+    const closedPeriodIds = await database().transaction(async (transaction) => {
       const updated = await transaction.update(registration)
         .set({ publicKey, grantHash: null })
         .where(and(eq(registration.deviceId, deviceId), eq(registration.grantHash, secretHash(grant)),
           gt(registration.grantExpiresAt, sql`now()`), isNull(registration.revokedAt)))
         .returning({ deviceId: registration.deviceId });
-      if (!updated.length) return false;
-      await retireEarlierRegistrations(transaction, deviceId);
-      return true;
+      if (!updated.length) return null;
+      return retireEarlierRegistrations(transaction, deviceId);
     });
-    return enrolled ? new Response(null, { status: 204 }) : denied();
+    if (closedPeriodIds === null) return denied();
+    if (closedPeriodIds.length) options?.onPeriodsClosed?.(closedPeriodIds);
+    return new Response(null, { status: 204 });
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;
     if (cause instanceof Error && "code" in cause && cause.code === "23505") return denied();

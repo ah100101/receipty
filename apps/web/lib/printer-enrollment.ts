@@ -51,12 +51,12 @@ export async function boardEnrolled(deviceId: string): Promise<boolean | null> {
  * their keys. Revokes them and closes their ownership periods, so the board's old printer leaves its
  * household instead of staying there offline.
  */
-export async function retireEarlierRegistrations(transaction: DatabaseTransaction, deviceId: string) {
+export async function retireEarlierRegistrations(transaction: DatabaseTransaction, deviceId: string): Promise<string[]> {
   const [current] = await transaction
     .select({ chipIdHash: deviceRegistration.chipIdHash })
     .from(deviceRegistration)
     .where(eq(deviceRegistration.deviceId, deviceId));
-  if (!current?.chipIdHash) return;
+  if (!current?.chipIdHash) return [];
   const retired = await transaction
     .update(deviceRegistration)
     .set({ revokedAt: sql`now()`, grantHash: null, challenge: null, sessionHash: null })
@@ -68,5 +68,5 @@ export async function retireEarlierRegistrations(transaction: DatabaseTransactio
       ),
     )
     .returning({ deviceId: deviceRegistration.deviceId });
-  await closeOwnershipPeriods(transaction, retired.map((registration) => registration.deviceId));
+  return closeOwnershipPeriods(transaction, retired.map((registration) => registration.deviceId));
 }

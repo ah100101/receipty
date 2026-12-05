@@ -4,7 +4,7 @@ import { groupPrinter, householdUser, printerMember, printerOwnership } from "@/
 import { database } from "@/lib/database";
 import { fullModeEnabled } from "@/lib/environment";
 import { memberGroups } from "./groups";
-import { cachedMemberPrinters } from "./membership";
+import { cachedMemberPrinters } from "@/lib/cached-reads";
 
 export type NavigationPrinter = { id: string; name: string; icon: string; color: string };
 /** `printerColors` lists the colours of the group's printers, ordered by printer name, for its mosaic. */

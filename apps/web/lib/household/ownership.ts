@@ -42,21 +42,23 @@ export async function openOwnershipPeriod(transaction: DatabaseTransaction, devi
  * for an open period. Slips not yet printed are canceled. With no open period it changes nothing,
  * so a board that retries after a lost answer is safe.
  */
-export async function closeOwnershipPeriod(deviceId: string): Promise<void> {
-  await database().transaction((transaction) => closeOwnershipPeriods(transaction, [deviceId]));
+export async function closeOwnershipPeriod(deviceId: string): Promise<string[]> {
+  return database().transaction((transaction) => closeOwnershipPeriods(transaction, [deviceId]));
 }
 
-/** Closes these boards' open ownership periods inside the caller's transaction, as `closeOwnershipPeriod` describes. */
-export async function closeOwnershipPeriods(transaction: DatabaseTransaction, deviceIds: string[]): Promise<void> {
-  if (!deviceIds.length) return;
+/** Closes these boards' open ownership periods inside the caller's transaction, returning the closed period IDs. */
+export async function closeOwnershipPeriods(transaction: DatabaseTransaction, deviceIds: string[]): Promise<string[]> {
+  if (!deviceIds.length) return [];
   const closed = await transaction
     .update(printerOwnership)
     .set({ closedAt: sql`now()` })
     .where(and(inArray(printerOwnership.deviceId, deviceIds), isNull(printerOwnership.closedAt)))
     .returning({ id: printerOwnership.id });
-  if (!closed.length) return;
+  const closedIds = closed.map((period) => period.id);
+  if (!closedIds.length) return [];
   await transaction
     .update(printJob)
     .set({ state: "canceled", escposBytes: null })
-    .where(and(inArray(printJob.ownershipPeriodId, closed.map((period) => period.id)), eq(printJob.state, "pending")));
+    .where(and(inArray(printJob.ownershipPeriodId, closedIds), eq(printJob.state, "pending")));
+  return closedIds;
 }

@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { fullModeEnabled, printerHomePath } from "@/lib/environment";
 import { householdAuth } from "./auth";
-import { cachedMemberPrinters } from "./membership";
+import { cachedMemberPrinters } from "@/lib/cached-reads";
 
 /** OAuth discovery documents live at fixed addresses outside /api/auth. Their routes hand the request to Better Auth. */
 export async function serveOAuthMetadata(request: Request): Promise<Response> {

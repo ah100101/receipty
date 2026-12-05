@@ -25,7 +25,7 @@ export async function recordAiUsage(usage: {
 
 export type AiAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: Date; exhausted: boolean };
 
-/** What a printer has spent this month against its allowance. */
+/** What a printer has spent this month against its allowance. Enforcement paths call this directly. */
 export async function readAiAllowance(ownershipPeriodId: string): Promise<AiAllowance> {
   const allowanceUsd = monthlyAiAllowanceUsd();
   const startOfMonth = sql`date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;

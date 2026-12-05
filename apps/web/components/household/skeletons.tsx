@@ -29,7 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { printerColors, printerIcons } from "@receipty/shared/printer-identity";
 import { PageHeader } from "./page-frame";
-import { IdentityPlaceholder, TextPlaceholder } from "./placeholders";
+import { ChatTranscriptSkeleton, IdentityPlaceholder, TextPlaceholder } from "./placeholders";
 import boothStyles from "./booth.module.css";
 
 // Each page's skeleton: the page's own containers, headings, fixed labels and disabled controls,
@@ -135,7 +135,13 @@ export function PrinterChatSkeleton() {
         }
       />
       <div className="agent-workspace" inert>
-        <div className="agent-transcript" />
+        <div className="agent-transcript">
+          <div className="agent-viewport">
+            <div className="agent-messages">
+              <ChatTranscriptSkeleton />
+            </div>
+          </div>
+        </div>
         <div className="agent-composer">
           <InputGroup className="agent-input">
             <InputGroupTextarea rows={1} disabled />
@@ -634,11 +640,17 @@ export function GroupEntrySkeleton() {
   );
 }
 
-/** An earlier chat while its turns load: the empty transcript and Continue. */
+/** An earlier chat while its turns load: the transcript skeleton and Continue. */
 export function EarlierChatSkeleton() {
   return (
     <div className="agent-workspace" inert>
-      <div className="agent-transcript" />
+      <div className="agent-transcript">
+        <div className="agent-viewport">
+          <div className="agent-messages">
+            <ChatTranscriptSkeleton />
+          </div>
+        </div>
+      </div>
       <div className="agent-composer">
         <div className="earlier-chat-actions">
           <Button disabled>Continue this chat</Button>
