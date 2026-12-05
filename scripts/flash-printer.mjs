@@ -115,19 +115,32 @@ async function verifyCanonicalOrigin(origin, apiOrigin, direct) {
       "Printers refuse HTTP redirects. Verify the canonical non-redirecting domain in Vercel before flashing.",
     );
   }
-  if (metadata.status === 200 && typeof metadata.body?.resource === "string") {
-    let canonicalOrigin;
-    try {
-      canonicalOrigin = new URL(metadata.body.resource).origin;
-    } catch {
-      return;
-    }
-    if (canonicalOrigin !== origin) {
-      fail(
-        `${origin} reports canonical origin ${canonicalOrigin}.`,
-        "Set RECEIPTY_SERVICE_ORIGIN (or configure domain redirects) and redeploy so the service's origin matches before flashing.",
-      );
-    }
+  if (metadata.status !== 200) {
+    fail(
+      `${origin} answered HTTP ${metadata.status} when checking its canonical origin metadata.`,
+      "Deploy the latest code and verify the deployment is healthy before flashing.",
+    );
+  }
+  if (typeof metadata.body?.resource !== "string") {
+    fail(
+      `${origin} returned OAuth metadata without a canonical resource URL.`,
+      "Verify the deployment is running Receipty and serving /.well-known/oauth-protected-resource/mcp.",
+    );
+  }
+  let canonicalOrigin;
+  try {
+    canonicalOrigin = new URL(metadata.body.resource).origin;
+  } catch {
+    fail(
+      `${origin} returned an invalid canonical resource URL: ${metadata.body.resource}.`,
+      "Check RECEIPTY_SERVICE_ORIGIN and domain settings on the deployment.",
+    );
+  }
+  if (canonicalOrigin !== origin) {
+    fail(
+      `${origin} reports canonical origin ${canonicalOrigin}.`,
+      "Set RECEIPTY_SERVICE_ORIGIN (or configure domain redirects) and redeploy so the service's origin matches before flashing.",
+    );
   }
 }
 

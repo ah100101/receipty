@@ -16,6 +16,8 @@ import { encodeEscpos, renderPrintDocument } from "@/lib/print/render";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { openOwnershipPeriod } from "./ownership";
 
+type QueryRunner = ReturnType<typeof database> | DatabaseTransaction;
+
 export function claimSlipDocument(url: string): PrintDocument {
   return {
     version: 1,
@@ -71,6 +73,69 @@ async function renderSecretSlip(document: PrintDocument): Promise<Buffer> {
 
 const slipLifetime = sql`now() + interval '30 minutes'`;
 
+async function findInvitableMemberPrinter(
+  runner: QueryRunner,
+  periodId: string,
+  userId: string,
+  options?: { lockPeriod?: boolean },
+) {
+  const baseQuery = runner
+    .select({ id: period.id, name: period.name, icon: period.icon })
+    .from(period)
+    .innerJoin(registration, eq(registration.deviceId, period.deviceId))
+    .innerJoin(membership, and(eq(membership.periodId, period.id), eq(membership.userId, userId)))
+    .where(
+      and(
+        eq(period.id, periodId),
+        isNull(period.closedAt),
+        isNull(registration.revokedAt),
+        isNotNull(period.firstMember),
+      ),
+    );
+  const [printer] = options?.lockPeriod ? await baseQuery.for("update", { of: period }) : await baseQuery;
+  return printer ?? null;
+}
+
+async function findEnrolledDevice(runner: QueryRunner, deviceId: string, options?: { lock?: boolean }) {
+  const baseQuery = runner
+    .select({ deviceId: registration.deviceId })
+    .from(registration)
+    .where(
+      and(
+        eq(registration.deviceId, deviceId),
+        isNull(registration.revokedAt),
+        isNotNull(registration.publicKey),
+      ),
+    );
+  const [device] = options?.lock ? await baseQuery.for("update") : await baseQuery;
+  return device ?? null;
+}
+
+async function findOpenOwnershipPeriod(runner: QueryRunner, deviceId: string, options?: { lock?: boolean }) {
+  const baseQuery = runner
+    .select({ id: period.id, firstMember: period.firstMember })
+    .from(period)
+    .where(and(eq(period.deviceId, deviceId), isNull(period.closedAt)));
+  const [ownership] = options?.lock ? await baseQuery.for("update") : await baseQuery;
+  return ownership ?? null;
+}
+
+async function findClaimByRequest(runner: QueryRunner, periodId: string, requestId: string) {
+  const [existing] = await runner
+    .select({ id: claim.id, issuer: claim.invitedBy })
+    .from(claim)
+    .where(and(eq(claim.periodId, periodId), eq(claim.requestId, requestId)));
+  return existing ?? null;
+}
+
+async function findActiveClaim(runner: QueryRunner, periodId: string) {
+  const [current] = await runner
+    .select({ id: claim.id, printJobId: claim.printJobId })
+    .from(claim)
+    .where(and(eq(claim.periodId, periodId), isNull(claim.invitedBy), isNull(claim.replacedAt)));
+  return current ?? null;
+}
+
 // The claim and the slip that carries its QR code commit together, so a claim always has paper on the way.
 async function storeRenderedSlip(
   transaction: DatabaseTransaction,
@@ -102,24 +167,9 @@ async function storeRenderedSlip(
 
 export async function issueMemberInvitation(periodId: string, userId: string, requestId: string) {
   const db = database();
-  const [eligible] = await db
-    .select({ id: period.id, name: period.name, icon: period.icon })
-    .from(period)
-    .innerJoin(registration, eq(registration.deviceId, period.deviceId))
-    .innerJoin(membership, and(eq(membership.periodId, period.id), eq(membership.userId, userId)))
-    .where(
-      and(
-        eq(period.id, periodId),
-        isNull(period.closedAt),
-        isNull(registration.revokedAt),
-        isNotNull(period.firstMember),
-      ),
-    );
+  const eligible = await findInvitableMemberPrinter(db, periodId, userId);
   if (!eligible) return false;
-  const [existing] = await db
-    .select({ issuer: claim.invitedBy })
-    .from(claim)
-    .where(and(eq(claim.periodId, periodId), eq(claim.requestId, requestId)));
+  const existing = await findClaimByRequest(db, periodId, requestId);
   if (existing) return existing.issuer === userId;
 
   const claimId = randomUUID();
@@ -128,29 +178,9 @@ export async function issueMemberInvitation(periodId: string, userId: string, re
   const escposBytes = await renderSecretSlip(memberInviteSlipDocument(eligible, url, fullModeEnabled()));
 
   return db.transaction(async (tx) => {
-    const [printer] = await tx
-      .select({ id: period.id })
-      .from(period)
-      .innerJoin(registration, eq(registration.deviceId, period.deviceId))
-      .where(
-        and(
-          eq(period.id, periodId),
-          isNull(period.closedAt),
-          isNull(registration.revokedAt),
-          isNotNull(period.firstMember),
-        ),
-      )
-      .for("update", { of: period });
-    if (!printer) return false;
-    const [issuer] = await tx
-      .select({ id: membership.userId })
-      .from(membership)
-      .where(and(eq(membership.periodId, periodId), eq(membership.userId, userId)));
-    if (!issuer) return false;
-    const [prior] = await tx
-      .select({ issuer: claim.invitedBy })
-      .from(claim)
-      .where(and(eq(claim.periodId, periodId), eq(claim.requestId, requestId)));
+    const lockedPrinter = await findInvitableMemberPrinter(tx, periodId, userId, { lockPeriod: true });
+    if (!lockedPrinter) return false;
+    const prior = await findClaimByRequest(tx, periodId, requestId);
     if (prior) return prior.issuer === userId;
     await storeRenderedSlip(tx, periodId, requestId, userId, { claimId, secret, escposBytes });
     return true;
@@ -159,35 +189,14 @@ export async function issueMemberInvitation(periodId: string, userId: string, re
 
 export async function issueClaim(deviceId: string, replacementRequest?: string) {
   const db = database();
-  const [activeDevice] = await db
-    .select({ deviceId: registration.deviceId })
-    .from(registration)
-    .where(
-      and(
-        eq(registration.deviceId, deviceId),
-        isNull(registration.revokedAt),
-        isNotNull(registration.publicKey),
-      ),
-    );
-  if (!activeDevice) return false;
-  const [openPeriod] = await db
-    .select({ id: period.id, firstMember: period.firstMember })
-    .from(period)
-    .where(and(eq(period.deviceId, deviceId), isNull(period.closedAt)));
+  if (!(await findEnrolledDevice(db, deviceId))) return false;
+  const openPeriod = await findOpenOwnershipPeriod(db, deviceId);
   if (openPeriod?.firstMember) return false;
   if (openPeriod) {
     if (replacementRequest) {
-      const [previous] = await db
-        .select({ id: claim.id })
-        .from(claim)
-        .where(and(eq(claim.periodId, openPeriod.id), eq(claim.requestId, replacementRequest)));
-      if (previous) return true;
-    } else {
-      const [current] = await db
-        .select({ id: claim.id })
-        .from(claim)
-        .where(and(eq(claim.periodId, openPeriod.id), isNull(claim.invitedBy), isNull(claim.replacedAt)));
-      if (current) return true;
+      if (await findClaimByRequest(db, openPeriod.id, replacementRequest)) return true;
+    } else if (await findActiveClaim(db, openPeriod.id)) {
+      return true;
     }
   }
 
@@ -196,36 +205,11 @@ export async function issueClaim(deviceId: string, replacementRequest?: string) 
   const escposBytes = await renderSecretSlip(claimSlipDocument(`${serviceOrigin()}/claim/${claimId}#${secret}`));
 
   return db.transaction(async (tx) => {
-    const [device] = await tx
-      .select()
-      .from(registration)
-      .where(
-        and(
-          eq(registration.deviceId, deviceId),
-          isNull(registration.revokedAt),
-          isNotNull(registration.publicKey),
-        ),
-      )
-      .for("update");
-    if (!device) return false;
-    let [ownership] = await tx
-      .select()
-      .from(period)
-      .where(and(eq(period.deviceId, deviceId), isNull(period.closedAt)))
-      .for("update");
-    ownership ??= await openOwnershipPeriod(tx, deviceId);
+    if (!(await findEnrolledDevice(tx, deviceId, { lock: true }))) return false;
+    const ownership = (await findOpenOwnershipPeriod(tx, deviceId, { lock: true })) ?? (await openOwnershipPeriod(tx, deviceId));
     if (ownership.firstMember) return false;
-    if (replacementRequest) {
-      const [previous] = await tx
-        .select({ id: claim.id })
-        .from(claim)
-        .where(and(eq(claim.periodId, ownership.id), eq(claim.requestId, replacementRequest)));
-      if (previous) return true;
-    }
-    const [current] = await tx
-      .select({ id: claim.id, printJobId: claim.printJobId })
-      .from(claim)
-      .where(and(eq(claim.periodId, ownership.id), isNull(claim.invitedBy), isNull(claim.replacedAt)));
+    if (replacementRequest && (await findClaimByRequest(tx, ownership.id, replacementRequest))) return true;
+    const current = await findActiveClaim(tx, ownership.id);
     if (current && !replacementRequest) return true;
     if (current) {
       await tx.update(claim).set({ replacedAt: sql`now()` }).where(eq(claim.id, current.id));
