@@ -511,8 +511,53 @@ test("Expanded slip frames, styles, meters, spacers, and pixel icons render clea
     const slip = await renderPrintDocument(doc);
     assert.equal(slip.widthDots, paperWidthDots);
     assert.ok(slip.heightDots > 600);
+    // Verify nothing overflows outside the outer frame (0..5 and 570..575) or into the clean white moat (25..28 / 547..550).
+    for (let y = 0; y < slip.heightDots; y++) {
+      for (let x = 0; x < 6; x++) {
+        assert.equal(slip.dots[y * paperWidthDots + x], 255, `${frame}: left edge bleed at (${x},${y})`);
+        assert.equal(
+          slip.dots[y * paperWidthDots + (paperWidthDots - 1 - x)],
+          255,
+          `${frame}: right edge bleed at (${paperWidthDots - 1 - x},${y})`,
+        );
+      }
+      if (y >= 30 && y < slip.heightDots - 30) {
+        for (let x = 25; x < 29; x++) {
+          assert.equal(slip.dots[y * paperWidthDots + x], 255, `${frame}: left frame moat bleed at (${x},${y})`);
+          assert.equal(
+            slip.dots[y * paperWidthDots + (paperWidthDots - 1 - x)],
+            255,
+            `${frame}: right frame moat bleed at (${paperWidthDots - 1 - x},${y})`,
+          );
+        }
+      }
+    }
     const rendered = await renderPaper(encodeEscpos(slip));
     assert.equal(rendered.cuts.length, 1);
     assert.ok(rendered.png.length > 500);
+  }
+
+  // Unframed slips must keep clean 16-dot margins on both left and right edges.
+  const unframed = await renderPrintDocument(
+    printDocumentSchema.parse({
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "UNFRAMED HEADER", style: "ribbon", align: "center" },
+        { type: "divider", style: "checker" },
+        { type: "text", text: "Boxed body copy must stay strictly inside the 544-dot content area.", style: "boxed" },
+        { type: "meter", label: "Fuel", value: 65, max: 100, style: "bar", valueLabel: "65%" },
+      ],
+    }),
+  );
+  for (let y = 0; y < unframed.heightDots; y++) {
+    for (let x = 0; x < 16; x++) {
+      assert.equal(unframed.dots[y * paperWidthDots + x], 255, `unframed left margin bleed at (${x},${y})`);
+      assert.equal(
+        unframed.dots[y * paperWidthDots + (paperWidthDots - 1 - x)],
+        255,
+        `unframed right margin bleed at (${paperWidthDots - 1 - x},${y})`,
+      );
+    }
   }
 });
