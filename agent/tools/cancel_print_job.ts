@@ -10,7 +10,10 @@ export default defineTool({
     title: z.string().max(120).optional().describe("Short title of the slip being canceled, shown on the confirmation card."),
   }),
   label: { start: () => "Cancel a print job" },
-  approval: ({ session }) => (session.schedule ? "denied" : "user-approval"),
+  approval: ({ session }) =>
+    session.schedule
+      ? { type: "denied", reason: "Scheduled tasks cannot cancel print jobs, because nobody is there to confirm." }
+      : "user-approval",
   async execute({ printJobId }, ctx) {
     return printServiceJson<{
       id: string;

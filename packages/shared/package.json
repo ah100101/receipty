@@ -9,7 +9,8 @@
     "./message-limits": "./src/message-limits.ts",
     "./print-document": "./src/print-document.ts",
     "./printer-identity": "./src/printer-identity.ts",
-    "./todo-limits": "./src/todo-limits.ts"
+    "./todo-limits": "./src/todo-limits.ts",
+    "./todo-schemas": "./src/todo-schemas.ts"
   },
   "dependencies": {
     "@vercel/oidc": "catalog:",

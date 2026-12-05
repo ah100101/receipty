@@ -3,8 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { linksToItsPage, type PrintDocument } from "@receipty/shared/print-document";
-import type { PrinterGrantAuthority } from "./grants";
-import { isCallerAuthorized, printJobView, type PrintCaller, type PrintJobView } from "./jobs";
+import { isCallerAuthorized, memberPrintCaller, printJobView, type PrintCaller, type PrintJobView } from "./jobs";
 import {
   assertPrintableMediaOwnedBy,
   encodeEscpos,
@@ -21,7 +20,10 @@ export type PrintJobSubmission = { document: PrintDocument; idempotencyKey: stri
  * A member's submission may carry its slip already laid out, so it is not rendered twice. Such a slip
  * cannot hide a message, because it was laid out before its job had an ID.
  */
-type MemberSubmission = PrintJobSubmission & { escposBytes?: Buffer };
+type MemberSubmission = PrintJobSubmission & {
+  escposBytes?: Buffer;
+  readImageBytes?: (mediaId: string) => Promise<Buffer>;
+};
 export type SubmitPrintJobResult =
   | { outcome: "created" | "replayed"; printJob: PrintJobView }
   | { outcome: "idempotency_key_reused" };
@@ -70,7 +72,9 @@ async function acceptPrintJob(
   await assertPrintableMediaOwnedBy({ userId: submitter.userId }, submission.document);
   // The ID is chosen before rendering, so a hidden message's code can open this job's page.
   const printJobId = randomUUID();
-  const escposBytes = submission.escposBytes ?? encodeEscpos(await renderPrintDocument(submission.document, printJobId));
+  const escposBytes =
+    submission.escposBytes ??
+    encodeEscpos(await renderPrintDocument(submission.document, printJobId, undefined, submission.readImageBytes));
   return database().transaction(async (tx) => {
     // Re-check authorization atomically with a share lock on the ownership period so revocation,
     // leaving the printer, or a 30-second reset during rendering cannot commit a post-revocation job.
@@ -105,22 +109,11 @@ async function acceptPrintJob(
 }
 
 /**
- * Accepts a document for the grant's printer. The job is durable once this returns: the board
- * collects it on its next poll, within seven days. Repeating a key returns the first job.
- * Null when the grant, device, membership, or ownership period was revoked before commit.
+ * Accepts a document for a print caller (script token grant, OAuth MCP client, or printer member).
+ * The job is durable once this returns: the board collects it on its next poll, within seven days.
+ * Repeating a key returns the first job. Null when access was revoked before commit.
  */
 export function submitPrintJob(
-  authority: PrinterGrantAuthority,
-  submission: PrintJobSubmission,
-): Promise<SubmitPrintJobResult | null> {
-  return acceptPrintJob(authority, submission);
-}
-
-/**
- * Accepts a document for an MCP caller — either an external grant or a printer member directly.
- * Null when the caller is no longer authorized for the printer.
- */
-export function submitPrintJobForCaller(
   caller: PrintCaller,
   submission: PrintJobSubmission,
 ): Promise<SubmitPrintJobResult | null> {
@@ -135,7 +128,7 @@ export async function findMemberPrintJobByKey(
   const [earlier] = await database()
     .select({ ...printJobView, document: printJob.document })
     .from(printJob)
-    .where(sameSubmitterAndKey({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, idempotencyKey));
+    .where(sameSubmitterAndKey(memberPrintCaller({ userId: actor.userId, ownershipPeriodId }), idempotencyKey));
   return earlier ?? null;
 }
 
@@ -148,7 +141,7 @@ export async function submitPrintJobAsMember(
   ownershipPeriodId: string,
   submission: MemberSubmission,
 ): Promise<SubmitPrintJobResult | null> {
-  return acceptPrintJob({ userId: actor.userId, ownershipPeriodId, printerGrantId: null }, submission);
+  return acceptPrintJob(memberPrintCaller({ userId: actor.userId, ownershipPeriodId }), submission);
 }
 
 /**

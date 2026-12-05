@@ -2,25 +2,24 @@ import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { media } from "@/db/schema";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
-import {
-  assertExistingMediaOwned,
-  decodeSlipUploads,
-  resolveUploadedDocument,
-  sameUploadedSlipStructure,
-} from "@/lib/agent/slip-uploads";
+import { decodeSlipUploads, resolveUploadedDocument, sameUploadedSlipStructure } from "@/lib/agent/slip-uploads";
 import { database } from "@/lib/database";
-import { deleteMediaFiles, normalizeAgentImage, saveAgentImage } from "@/lib/media/media";
-import { uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
+import {
+  deleteMediaFiles,
+  normalizeAgentImage,
+  readMediaBytes,
+  saveNormalizedAgentImage,
+} from "@/lib/media/media";
+import { idempotencyKeySchema, uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
 import { noStore, problem, renderProblem } from "@/lib/print/http";
-import { isCallerAuthorized } from "@/lib/print/jobs";
-import { serializeJobView } from "@/lib/print/mcp";
-import { PrintDocumentRenderError } from "@/lib/print/render";
+import { isCallerAuthorized, memberPrintCaller, serializeJobView } from "@/lib/print/jobs";
+import { assertPrintableMediaOwnedBy, PrintDocumentRenderError } from "@/lib/print/render";
 import { findMemberPrintJobByKey, submitPrintJobAsMember, type SubmitPrintJobResult } from "@/lib/print/submit";
 
 const printRequestSchema = actingMemberSchema.extend({
   document: uploadedPrintDocumentSchema,
   uploads: z.array(z.string().min(1)).default([]),
-  idempotencyKey: z.string().regex(/^[\x21-\x7e]{1,255}$/),
+  idempotencyKey: idempotencyKeySchema,
 });
 
 async function cleanupUploadedMedia(mediaIds: string[]) {
@@ -38,7 +37,7 @@ export async function POST(request: Request) {
   if (printRequest instanceof Response) return printRequest;
   const { userId, ownershipPeriodId, document, uploads, idempotencyKey } = printRequest;
 
-  const authorized = await isCallerAuthorized(database(), { userId, ownershipPeriodId, printerGrantId: null });
+  const authorized = await isCallerAuthorized(database(), memberPrintCaller({ userId, ownershipPeriodId }));
   if (!authorized) return notAMember();
 
   // Check for an earlier submission with this idempotency key before storing any new image blobs.
@@ -56,19 +55,22 @@ export async function POST(request: Request) {
   }
 
   const savedMediaIds: string[] = [];
+  const uploadedBytes = new Map<string, Buffer>();
   let canonicalDocument: ReturnType<typeof resolveUploadedDocument>;
   try {
     const decoded = decodeSlipUploads(document, uploads);
-    await assertExistingMediaOwned({ userId }, document);
-    // Validate every uploaded image before persisting any of them to Blob storage.
+    await assertPrintableMediaOwnedBy({ userId }, document);
+    // Normalize every uploaded image once before persisting any of them to Blob storage.
+    const normalizedImages: { png: Buffer; width: number; height: number }[] = [];
     for (const bytes of decoded) {
-      const checked = await normalizeAgentImage(bytes);
-      if (!checked.ok) throw new PrintDocumentRenderError(checked.reason);
+      const normalized = await normalizeAgentImage(bytes);
+      if (!normalized.ok) throw new PrintDocumentRenderError(normalized.reason);
+      normalizedImages.push(normalized);
     }
-    for (const bytes of decoded) {
-      const saved = await saveAgentImage({ userId }, bytes);
-      if (!saved.ok) throw new PrintDocumentRenderError(saved.reason);
-      savedMediaIds.push(saved.mediaId);
+    for (const normalized of normalizedImages) {
+      const mediaId = await saveNormalizedAgentImage({ userId }, normalized);
+      savedMediaIds.push(mediaId);
+      uploadedBytes.set(mediaId, normalized.png);
     }
     canonicalDocument = resolveUploadedDocument(document, savedMediaIds);
   } catch (error) {
@@ -81,6 +83,9 @@ export async function POST(request: Request) {
     result = await submitPrintJobAsMember({ userId }, ownershipPeriodId, {
       document: canonicalDocument,
       idempotencyKey,
+      readImageBytes: uploadedBytes.size
+        ? async (mediaId) => uploadedBytes.get(mediaId) ?? readMediaBytes(mediaId)
+        : undefined,
     });
   } catch (error) {
     await cleanupUploadedMedia(savedMediaIds);

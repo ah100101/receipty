@@ -1,4 +1,5 @@
 import { defineDynamicSchedules, type ScheduleScopeContext } from "eve/schedules";
+import { never } from "eve/tools/approval";
 import { z } from "zod";
 import receiptyChannel from "../channels/receipty";
 import { callPrintService, formatLocalNow, printServiceError, printServiceJson } from "../lib/receipty";
@@ -17,8 +18,6 @@ function chatMember(context: ScheduleScopeContext) {
   const timeZone = caller.attributes.timeZone;
   return { userId: caller.principalId, ownershipPeriodId, timeZone: typeof timeZone === "string" ? timeZone : "UTC" };
 }
-
-const noTap = () => "not-applicable" as const;
 
 export default defineDynamicSchedules({
   // The stored schedules belong to this name, so it stays fixed if the file moves.
@@ -43,12 +42,12 @@ export default defineDynamicSchedules({
   },
   // Setting a schedule up in chat needs no extra tap, and the chat shows each change.
   approval: {
-    create: noTap,
-    update: noTap,
-    enable: noTap,
-    disable: noTap,
-    invoke: noTap,
-    delete: noTap,
+    create: never(),
+    update: never(),
+    enable: never(),
+    disable: never(),
+    invoke: never(),
+    delete: never(),
   },
   preparePayload(input, context) {
     const member = chatMember(context);

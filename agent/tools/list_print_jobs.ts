@@ -1,5 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import { printJobStateSchema } from "@receipty/shared/print-document";
 import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
@@ -13,12 +14,12 @@ export default defineTool({
       .max(50)
       .optional()
       .describe("How many recent jobs to return, from 1 to 50. Defaults to 20."),
-    state: z
-      .enum(["pending", "sending", "usb_accepted", "expired", "canceled"])
-      .optional()
-      .describe("Optional filter for a specific job state."),
+    state: printJobStateSchema.optional().describe("Optional filter for a specific job state."),
   }),
-  label: { start: () => "Checking print jobs" },
+  label: {
+    start: () => "Checking print jobs",
+    complete: () => "Checked print jobs",
+  },
   async execute({ limit, state }, ctx) {
     return printServiceJson<{
       jobs: {

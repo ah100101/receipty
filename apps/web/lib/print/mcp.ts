@@ -1,18 +1,24 @@
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { createMcpHandler, isJsonContentType, McpServer, readRequestBody } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { printDocumentSchema } from "@receipty/shared/print-document";
+import { idempotencyKeySchema, printDocumentSchema, printJobStateSchema } from "@receipty/shared/print-document";
 import {
   listPrinterPrintJobs,
   readPrinterPrintJob,
   readPrinterQueueStatus,
-  type Delivery,
-  type PrinterPrintJobDetail,
-  type PrinterPrintJobSummary,
-  type PrinterStatus,
+  serializeJobDetail,
+  serializeJobSummary,
+  serializePrinterStatus,
 } from "./delivery";
-import { cancelPrinterPrintJob, type PrintCaller, type PrintJobView } from "./jobs";
+import { maximumPrintRequestBytes, noStore } from "./http";
+import {
+  alreadyDispatchedReason,
+  cancelPrinterPrintJob,
+  notCancelableReason,
+  serializeJobView,
+  type PrintCaller,
+} from "./jobs";
 import { assertPrintableMediaOwnedBy, encodePng, PrintDocumentRenderError, renderPrintDocument } from "./render";
-import { submitPrintJobForCaller } from "./submit";
+import { submitPrintJob } from "./submit";
 
 // The MCP face of the print service, over the same lib/print functions that REST and Eve call.
 // The route verifies OAuth and resolves the printer grant before a request reaches this file.
@@ -22,13 +28,6 @@ const serverInstructions =
   "A slip is 72 mm wide, black on white, and as long as its content. " +
   "Paper cannot be taken back, so preview a slip first when its layout matters. " +
   "You can also check printer status, list or inspect print jobs created by this connection, and cancel a pending job before the printer downloads it.";
-
-export const printJobStateSchema = z
-  .enum(["pending", "sending", "usb_accepted", "expired", "canceled"])
-  .describe(
-    "pending: waiting for the printer. sending: the printer is downloading it. usb_accepted: the printer took " +
-      "the bytes, and paper can still come out a moment later. expired: the printer never collected it. canceled: stopped.",
-  );
 
 const deliveryStateSchema = z
   .enum(["printed", "waiting", "napping", "offline", "expired", "canceled"])
@@ -68,47 +67,6 @@ function jsonResult<T extends Record<string, unknown>>(structuredContent: T) {
   return { content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }], structuredContent };
 }
 
-export function serializeJobView(printJob: PrintJobView) {
-  return {
-    id: printJob.id,
-    state: printJob.state,
-    createdAt: printJob.createdAt.toISOString(),
-    expiresAt: printJob.expiresAt.toISOString(),
-    usbAcceptedAt: printJob.usbAcceptedAt?.toISOString() ?? null,
-  };
-}
-
-function serializeDelivery(delivery: Delivery) {
-  return {
-    delivery: delivery.state,
-    quietEndsAt: delivery.state === "napping" ? delivery.quietEndsAt.toISOString() : null,
-  };
-}
-
-export function serializeJobSummary(job: PrinterPrintJobSummary) {
-  return {
-    ...serializeJobView(job),
-    title: job.title,
-    ...serializeDelivery(job.delivery),
-  };
-}
-
-export function serializeJobDetail(job: PrinterPrintJobDetail) {
-  return {
-    ...serializeJobSummary(job),
-    document: job.document,
-  };
-}
-
-export function serializePrinterStatus(status: PrinterStatus, pendingJobCount: number) {
-  return {
-    state: status.state,
-    lastSeenAt: status.lastSeenAt?.toISOString() ?? null,
-    quietEndsAt: status.state === "napping" ? status.quietEndsAt.toISOString() : null,
-    pendingJobCount,
-  };
-}
-
 /** A failure the agent can act on, such as a character the printer's font lacks. */
 function toolFailure(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true };
@@ -120,16 +78,33 @@ function renderFailure(error: unknown) {
   return toolFailure(error.message);
 }
 
-export const notCancelableReason = {
-  sending: "The printer is already downloading this print job, so it cannot be canceled.",
-  usb_accepted: "This print job was already sent to the printer, so it cannot be canceled.",
-  expired: "This print job has already expired.",
-  canceled: "This print job was already canceled.",
-  pending: "This print job could not be canceled.",
-} as const;
+export function jsonRpcError(status: number, code: number, message: string): Response {
+  return Response.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status, headers: noStore });
+}
 
-export const alreadyDispatchedReason =
-  "The printer has already started downloading this print job, so it can no longer be canceled.";
+/**
+ * Validates Content-Type, reads up to `maximumPrintRequestBytes`, parses JSON, and rejects
+ * JSON-RPC batch arrays so one HTTP request cannot amplify Satori + Sharp rendering.
+ */
+export async function readSingleJsonRpcBody(request: Request): Promise<{ parsedBody: unknown } | Response> {
+  if (!isJsonContentType(request.headers.get("content-type")))
+    return jsonRpcError(415, -32000, "Unsupported Media Type: Content-Type must be application/json.");
+  let read: Awaited<ReturnType<typeof readRequestBody>>;
+  try {
+    read = await readRequestBody(request, maximumPrintRequestBytes);
+  } catch {
+    return jsonRpcError(400, -32700, "Parse error: could not read request body.");
+  }
+  if (read.tooLarge) return jsonRpcError(413, -32000, `MCP requests are limited to ${maximumPrintRequestBytes} bytes.`);
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(read.text);
+  } catch {
+    return jsonRpcError(400, -32700, "Parse error: request body is not valid JSON.");
+  }
+  if (Array.isArray(parsedBody)) return jsonRpcError(400, -32600, "JSON-RPC batch requests are not supported.");
+  return { parsedBody };
+}
 
 export function createPrintServer(caller: PrintCaller): McpServer {
   const server = new McpServer({ name: "receipty", version: "1.0.0" }, { instructions: serverInstructions });
@@ -172,19 +147,16 @@ export function createPrintServer(caller: PrintCaller): McpServer {
         "The printer collects it the next time it checks in, usually within seconds, or when it is next switched on.",
       inputSchema: z.object({
         document: printDocumentSchema,
-        idempotencyKey: z
-          .string()
-          .regex(/^[\x21-\x7e]{1,255}$/)
-          .describe(
-            "A unique ID for this print, such as a UUID. Send the same value when you retry the same print, and it returns the first job instead of printing twice.",
-          ),
+        idempotencyKey: idempotencyKeySchema.describe(
+          "A unique ID for this print, such as a UUID. Send the same value when you retry the same print, and it returns the first job instead of printing twice.",
+        ),
       }),
       outputSchema: printJobOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ document, idempotencyKey }) => {
       try {
-        const result = await submitPrintJobForCaller(caller, { document, idempotencyKey });
+        const result = await submitPrintJob(caller, { document, idempotencyKey });
         if (!result) return toolFailure("This connection no longer has access to this printer.");
         if (result.outcome === "idempotency_key_reused")
           return toolFailure("This idempotencyKey was already used with a different document. Use a new one for a new print.");
@@ -285,8 +257,11 @@ export function createPrintServer(caller: PrintCaller): McpServer {
  * Serves one MCP request for the printer in `authInfo.extra.printCaller`.
  * It answers the 2026-07-28 protocol and, statelessly, clients that still speak the 2025 one.
  */
-export const printMcpHandler = createMcpHandler(({ authInfo }) => {
-  const caller = authInfo?.extra?.printCaller as PrintCaller | undefined;
-  if (!caller) throw new Error("The MCP handler was called before the request's printer caller was resolved");
-  return createPrintServer(caller);
-});
+export const printMcpHandler = createMcpHandler(
+  ({ authInfo }) => {
+    const caller = authInfo?.extra?.printCaller as PrintCaller | undefined;
+    if (!caller) throw new Error("The MCP handler was called before the request's printer caller was resolved");
+    return createPrintServer(caller);
+  },
+  { maxRequestBodySize: maximumPrintRequestBytes },
+);

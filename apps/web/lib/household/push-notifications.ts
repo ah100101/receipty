@@ -2,15 +2,15 @@ import { after } from "next/server";
 import { and, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, pushSubscription } from "@/db/schema";
 import { database } from "@/lib/database";
-import { pushNotificationKeys } from "@/lib/environment";
-import { PushServiceRefusal, sendWebPush } from "@/lib/web-push";
+import { pushNotificationKeys, serviceOrigin } from "@/lib/environment";
+import { PushServiceRefusal, resolvePushContact, sendWebPush } from "@/lib/web-push";
 
 // Notifications on people's phones and computers when someone sends them a slip, through each
 // browser's push service with Web Push (lib/web-push.ts), as Next's progressive web app guide shows:
 // https://nextjs.org/docs/app/guides/progressive-web-apps
 
-/** Push services may contact the sender here about its notifications. It is the project's public page. */
-const pushContact = "https://github.com/ah100101/receipty";
+/** Safe public fallback contact when running on localhost without VAPID_SUBJECT. */
+const defaultPushContact = "https://github.com/ah100101/receipty";
 const maxSubscriptionsPerUser = 20;
 
 /** What a browser gives when a person turns on notifications. */
@@ -73,6 +73,7 @@ export type SentSlip = {
 export function notifySlipRecipients(slip: SentSlip) {
   const keys = pushNotificationKeys();
   if (!keys) return;
+  const contact = resolvePushContact(process.env.VAPID_SUBJECT, serviceOrigin(), defaultPushContact);
   after(async () => {
     const recipients = await database()
       .select({ userId: printerMember.userId, printerName: printerOwnership.name })
@@ -102,7 +103,7 @@ export function notifySlipRecipients(slip: SentSlip) {
           url: `/groups/${slip.groupId}`,
         };
         try {
-          await sendWebPush(subscription, JSON.stringify(notification), { keys, contact: pushContact }, 24 * 60 * 60);
+          await sendWebPush(subscription, JSON.stringify(notification), { keys, contact }, 24 * 60 * 60);
         } catch (error) {
           // The push service says this browser no longer takes notifications, so stop sending to it.
           if (error instanceof PushServiceRefusal && (error.statusCode === 404 || error.statusCode === 410))

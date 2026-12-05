@@ -7,7 +7,7 @@ import { TextPlaceholder } from "./placeholders";
 // The slips Eve prints, as the chat shows them: the slip drawn as it prints, and where it has got to.
 // The open chat and earlier chats both show them.
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 

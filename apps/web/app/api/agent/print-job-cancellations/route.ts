@@ -1,8 +1,13 @@
 import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { noStore, problem } from "@/lib/print/http";
-import { cancelPrinterPrintJob } from "@/lib/print/jobs";
-import { alreadyDispatchedReason, notCancelableReason, serializeJobView } from "@/lib/print/mcp";
+import {
+  alreadyDispatchedReason,
+  cancelPrinterPrintJob,
+  memberPrintCaller,
+  notCancelableReason,
+  serializeJobView,
+} from "@/lib/print/jobs";
 
 const cancelJobRequestSchema = actingMemberSchema.extend({
   printJobId: z.uuid(),
@@ -12,10 +17,7 @@ const cancelJobRequestSchema = actingMemberSchema.extend({
 export async function POST(request: Request) {
   const req = await readAgentServiceRequest(request, cancelJobRequestSchema);
   if (req instanceof Response) return req;
-  const result = await cancelPrinterPrintJob(
-    { userId: req.userId, ownershipPeriodId: req.ownershipPeriodId, printerGrantId: null },
-    req.printJobId,
-  );
+  const result = await cancelPrinterPrintJob(memberPrintCaller(req), req.printJobId);
   if (result.outcome === "unauthorized") return notAMember();
   if (result.outcome === "not_found")
     return problem(404, "Not Found", {

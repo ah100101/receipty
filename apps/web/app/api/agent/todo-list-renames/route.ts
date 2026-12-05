@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
-import { maximumListNameCharacters } from "@receipty/shared/todo-limits";
+import { todoListNameSchema } from "@receipty/shared/todo-schemas";
 import { renameTodoList } from "@/lib/household/todos";
 import { noStore, problem } from "@/lib/print/http";
 
 const renameRequestSchema = actingMemberSchema.extend({
   listId: z.uuid(),
-  name: z.string().trim().min(1).max(maximumListNameCharacters),
+  name: todoListNameSchema,
 });
 
 /** Renames a list the person may change. */

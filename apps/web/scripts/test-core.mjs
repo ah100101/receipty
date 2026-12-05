@@ -8,12 +8,15 @@ import {
   printDocumentSchema,
 } from "@receipty/shared/print-document";
 import { prepareAgentSlipForUpload } from "../../../agent/lib/slip-images.ts";
+import { sameUploadedSlipStructure } from "../lib/agent/slip-uploads.ts";
 import { normalizeAgentImage } from "../lib/media/media.ts";
 import {
   encryptWebPushPayload,
   isAllowedPushEndpoint,
+  isValidPushContact,
   isValidPushDestination,
   maximumPushPayloadBytes,
+  resolvePushContact,
 } from "../lib/web-push.ts";
 import {
   encodeEscpos,
@@ -27,8 +30,9 @@ import { renderPaper } from "../lib/virtual-printer/paper.ts";
 import { defaultPrinterVoice, normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import { formatInstant } from "../lib/household/clock-time.ts";
+import { maximumPrintRequestBytes } from "../lib/print/http.ts";
 import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
-import { printMcpHandler } from "../lib/print/mcp.ts";
+import { printMcpHandler, readSingleJsonRpcBody } from "../lib/print/mcp.ts";
 
 test("Web Push endpoint allowlist accepts major push services and blocks SSRF targets", () => {
   for (const allowed of [
@@ -68,6 +72,31 @@ test("Web Push destination validation enforces on-curve P-256 keys and 16-byte a
   const offCurve = Buffer.concat([Buffer.from([0x04]), Buffer.alloc(64)]).toString("base64url");
   assert.equal(isValidPushDestination({ ...valid, p256dh: offCurve }), false);
   assert.equal(isValidPushDestination({ ...valid, endpoint: "https://internal.example.com/push" }), false);
+});
+
+test("Web Push VAPID contact validation accepts public https/mailto, rejects localhost/example.com, and resolves safely", () => {
+  for (const ok of ["https://print.myhouse.org", "https://github.com/ah100101/receipty", "mailto:ops@myhouse.org"]) {
+    assert.equal(isValidPushContact(ok), true, ok);
+  }
+  for (const bad of [
+    "http://localhost:3000",
+    "https://localhost:3000",
+    "https://127.0.0.1",
+    "https://example.com",
+    "https://sub.example.com",
+    "mailto:ops@example.com",
+    "mailto:ops@localhost",
+    "http://print.myhouse.org",
+    "not-a-url",
+  ]) {
+    assert.equal(isValidPushContact(bad), false, bad);
+  }
+
+  const fallback = "https://github.com/ah100101/receipty";
+  assert.equal(resolvePushContact("mailto:ops@myhouse.org", "https://print.myhouse.org", fallback), "mailto:ops@myhouse.org");
+  assert.equal(resolvePushContact(undefined, "https://print.myhouse.org", fallback), "https://print.myhouse.org");
+  assert.equal(resolvePushContact(undefined, "http://localhost:3000", fallback), fallback);
+  assert.throws(() => resolvePushContact("http://localhost:3000", "https://print.myhouse.org", fallback), /VAPID_SUBJECT/);
 });
 
 test("Web Push aes128gcm encryption round-trips cleanly and rejects oversized payloads", () => {
@@ -171,10 +200,16 @@ test("sanitizePrintDocumentForRead strips QR #secret fragments and redacts other
       { type: "hidden", label: "Scan for answer", message: "42", align: "center" },
       {
         type: "stack",
+        style: "boxed",
         children: [
           { type: "qr", href: "https://receipty.example/reply/456#reply-secret", label: "Reply" },
           { type: "hidden", label: "Nested", message: "spoiler" },
         ],
+      },
+      {
+        type: "row",
+        style: "double",
+        children: [{ type: "text", text: "Inside styled row" }],
       },
     ],
   };
@@ -182,13 +217,120 @@ test("sanitizePrintDocumentForRead strips QR #secret fragments and redacts other
   const forOther = sanitizePrintDocumentForRead(doc, { canRevealHidden: false });
   assert.equal(forOther.elements[1].href, "https://receipty.example/keepsake/123");
   assert.deepEqual(forOther.elements[2], { type: "hidden", label: "Scan for answer", align: "center", redacted: true });
+  assert.equal(forOther.elements[3].style, "boxed");
   assert.equal(forOther.elements[3].children[0].href, "https://receipty.example/reply/456");
   assert.deepEqual(forOther.elements[3].children[1], { type: "hidden", label: "Nested", redacted: true });
+  assert.equal(forOther.elements[4].style, "double");
 
   const forSubmitter = sanitizePrintDocumentForRead(doc, { canRevealHidden: true });
   assert.equal(forSubmitter.elements[1].href, "https://receipty.example/keepsake/123");
   assert.equal(forSubmitter.elements[2].message, "42");
+  assert.equal(forSubmitter.elements[3].style, "boxed");
   assert.equal(forSubmitter.elements[3].children[1].message, "spoiler");
+  assert.equal(forSubmitter.elements[4].style, "double");
+});
+
+test("sameUploadedSlipStructure tolerates jsonb key reordering, explicit undefined keys, and -0", () => {
+  const existing = {
+    version: 1,
+    theme: "message",
+    frame: "solid",
+    elements: [
+      { text: "Hello", type: "heading", style: "boxed" },
+      { type: "image", mediaId: "00000000-0000-4000-8000-000000000099", alt: "Cat" },
+      { max: 5, type: "meter", value: 0, label: "Heat" },
+    ],
+  };
+  const incoming = {
+    version: 1,
+    theme: "message",
+    frame: "solid",
+    elements: [
+      { type: "heading", text: "Hello", style: "boxed", align: undefined, size: undefined },
+      { type: "image", uploadIndex: 0, alt: "Cat" },
+      { type: "meter", label: "Heat", value: -0, max: 5, style: undefined },
+    ],
+  };
+  assert.equal(sameUploadedSlipStructure(existing, incoming), true);
+  assert.equal(
+    sameUploadedSlipStructure(existing, {
+      ...incoming,
+      elements: [incoming.elements[0], { type: "image", uploadIndex: 0, alt: "Dog" }, incoming.elements[2]],
+    }),
+    false,
+  );
+});
+
+test("readSingleJsonRpcBody enforces Content-Type, size, non-empty JSON, and non-batch, and feeds printMcpHandler via parsedBody", async () => {
+  const wrongContentType = await readSingleJsonRpcBody(
+    new Request("https://receipty.example/mcp", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    }),
+  );
+  assert.ok(wrongContentType instanceof Response);
+  assert.equal(wrongContentType.status, 415);
+
+  const emptyBody = await readSingleJsonRpcBody(
+    new Request("https://receipty.example/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "",
+    }),
+  );
+  assert.ok(emptyBody instanceof Response);
+  assert.equal(emptyBody.status, 400);
+  assert.equal((await emptyBody.json()).error.code, -32700);
+
+  const batchBody = await readSingleJsonRpcBody(
+    new Request("https://receipty.example/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }]),
+    }),
+  );
+  assert.ok(batchBody instanceof Response);
+  assert.equal(batchBody.status, 400);
+  assert.equal((await batchBody.json()).error.code, -32600);
+
+  const oversizedBody = await readSingleJsonRpcBody(
+    new Request("https://receipty.example/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "a".repeat(maximumPrintRequestBytes) } }),
+    }),
+  );
+  assert.ok(oversizedBody instanceof Response);
+  assert.equal(oversizedBody.status, 413);
+
+  const validRequest = new Request("https://receipty.example/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2025-11-25",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/list", params: {} }),
+  });
+  const parsed = await readSingleJsonRpcBody(validRequest);
+  assert.ok(!(parsed instanceof Response));
+  const response = await printMcpHandler.fetch(validRequest, {
+    parsedBody: parsed.parsedBody,
+    authInfo: {
+      token: "test-token",
+      clientId: "https://client.example/meta.json",
+      scopes: ["print"],
+      extra: {
+        printCaller: {
+          userId: "user-1",
+          ownershipPeriodId: "00000000-0000-4000-8000-000000000001",
+          printerGrantId: "00000000-0000-4000-8000-000000000002",
+        },
+      },
+    },
+  });
+  assert.equal(response.status, 200);
 });
 
 test("MCP server exposes all six print tools and previews documents with dimensions and PNG", async () => {
@@ -558,6 +700,80 @@ test("Expanded slip frames, styles, meters, spacers, and pixel icons render clea
         255,
         `unframed right margin bleed at (${paperWidthDots - 1 - x},${y})`,
       );
+    }
+  }
+});
+
+test("Crowded, mixed, and framed row layouts wrap cleanly without overflowing paper margins or frame moats", async () => {
+  const crowdedRowSlip = await renderPrintDocument(
+    printDocumentSchema.parse({
+      version: 1,
+      theme: "message",
+      frame: "double",
+      elements: [
+        { type: "heading", text: "ROW STRESS", style: "ribbon", align: "center" },
+        {
+          type: "row",
+          style: "boxed",
+          children: [
+            { type: "icon", icon: "coffee", size: "small" },
+            { type: "text", text: "Oat flat white with an extra espresso shot" },
+            { type: "tag", text: "$5.50", style: "solid" },
+          ],
+        },
+        {
+          type: "row",
+          style: "double",
+          children: [
+            { type: "date", date: "2026-12-04", style: "stamp" },
+            { type: "date", date: "2026-12-05", style: "inverted" },
+            { type: "text", text: "Two dates beside text must wrap cleanly" },
+          ],
+        },
+        {
+          type: "row",
+          children: [
+            { type: "tag", text: "EXTRA-LONG-UNBROKEN-TAG-LABEL-FOR-WRAP-TEST", style: "dashed" },
+            { type: "text", text: "Body copy beside a wide tag" },
+          ],
+        },
+        {
+          type: "row",
+          children: [
+            { type: "icon", icon: "star", size: "large" },
+            { type: "icon", icon: "heart", size: "large" },
+            { type: "icon", icon: "trophy", size: "large" },
+            { type: "icon", icon: "flame", size: "large" },
+            { type: "heading", text: "Four huge icons plus heading", size: "small" },
+          ],
+        },
+        {
+          type: "row",
+          children: Array.from({ length: 16 }, () => ({ type: "divider", style: "wave" })),
+        },
+      ],
+    }),
+  );
+
+  assert.equal(crowdedRowSlip.widthDots, paperWidthDots);
+  for (let y = 0; y < crowdedRowSlip.heightDots; y++) {
+    for (let x = 0; x < 6; x++) {
+      assert.equal(crowdedRowSlip.dots[y * paperWidthDots + x], 255, `row stress left edge bleed at (${x},${y})`);
+      assert.equal(
+        crowdedRowSlip.dots[y * paperWidthDots + (paperWidthDots - 1 - x)],
+        255,
+        `row stress right edge bleed at (${paperWidthDots - 1 - x},${y})`,
+      );
+    }
+    if (y >= 30 && y < crowdedRowSlip.heightDots - 30) {
+      for (let x = 25; x < 29; x++) {
+        assert.equal(crowdedRowSlip.dots[y * paperWidthDots + x], 255, `row stress left moat bleed at (${x},${y})`);
+        assert.equal(
+          crowdedRowSlip.dots[y * paperWidthDots + (paperWidthDots - 1 - x)],
+          255,
+          `row stress right moat bleed at (${paperWidthDots - 1 - x},${y})`,
+        );
+      }
     }
   }
 });

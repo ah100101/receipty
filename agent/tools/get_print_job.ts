@@ -8,7 +8,10 @@ export default defineTool({
   inputSchema: z.object({
     printJobId: z.uuid().describe("The print job's UUID from list_print_jobs or print_on_my_printer."),
   }),
-  label: { start: () => "Checking a print job" },
+  label: {
+    start: () => "Checking a print job",
+    complete: () => "Checked a print job",
+  },
   async execute({ printJobId }, ctx) {
     return printServiceJson<{
       id: string;

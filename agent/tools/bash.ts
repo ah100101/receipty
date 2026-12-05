@@ -21,10 +21,11 @@ export default defineTool({
         `Seconds to wait before killing the command (1 to ${maximumTimeoutSeconds}, default ${maximumTimeoutSeconds}).`,
       ),
   }),
-  approval: ({ session }) => (session.schedule ? "denied" : "not-applicable"),
+  approval: ({ session }) =>
+    session.schedule
+      ? { type: "denied", reason: "Shell commands are not available during unattended scheduled tasks." }
+      : "not-applicable",
   execute({ command, timeout }, ctx) {
-    if (ctx.session.schedule) throw new Error("Shell commands are not available during unattended scheduled tasks.");
-    const boundedTimeout = Math.min(Math.max(timeout ?? maximumTimeoutSeconds, 1), maximumTimeoutSeconds);
-    return bash.execute({ command, timeout: boundedTimeout }, ctx);
+    return bash.execute({ command, timeout: timeout ?? maximumTimeoutSeconds }, ctx);
   },
 });

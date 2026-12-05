@@ -1,12 +1,12 @@
+import { isDeepStrictEqual } from "node:util";
+import { normalizeAgentImage, readMediaBytes } from "@/lib/media/media";
+import { assertPrintableMediaOwnedBy, PrintDocumentRenderError } from "@/lib/print/render";
 import {
-  maximumAgentImageBytes,
-  maximumAgentUploadTotalBytes,
-  normalizeAgentImage,
-  ownsAllPrintableMedia,
-  readMediaBytes,
-} from "@/lib/media/media";
-import { PrintDocumentRenderError } from "@/lib/print/render";
-import type { PrintDocument, PrintElement, UploadedPrintDocument } from "@receipty/shared/print-document";
+  printDocumentLimits,
+  type PrintDocument,
+  type PrintElement,
+  type UploadedPrintDocument,
+} from "@receipty/shared/print-document";
 
 /** Decodes inline base64 slip uploads and enforces per-image and total byte budgets. */
 export function decodeSlipUploads(document: UploadedPrintDocument, uploads: readonly string[]): Buffer[] {
@@ -25,28 +25,16 @@ export function decodeSlipUploads(document: UploadedPrintDocument, uploads: read
   for (const encoded of uploads) {
     const bytes = Buffer.from(encoded, "base64");
     if (!bytes.length) throw new PrintDocumentRenderError("An uploaded slip image is empty.");
-    if (bytes.length > maximumAgentImageBytes)
+    if (bytes.length > printDocumentLimits.maximumAgentImageBytes)
       throw new PrintDocumentRenderError(
-        `Each slip image must be at most ${Math.round(maximumAgentImageBytes / 1_000_000)} MB.`,
+        `Each slip image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
       );
     totalBytes += bytes.length;
-    if (totalBytes > maximumAgentUploadTotalBytes)
+    if (totalBytes > printDocumentLimits.maximumAgentUploadTotalBytes)
       throw new PrintDocumentRenderError("The images on this slip exceed the total upload size limit.");
     decoded.push(bytes);
   }
   return decoded;
-}
-
-/** Validates existing `mediaId` references in an uploaded slip before saving any new blobs. */
-export async function assertExistingMediaOwned(
-  actor: { userId: string },
-  document: UploadedPrintDocument,
-): Promise<void> {
-  const existingIds = document.elements.flatMap((element) =>
-    element.type === "image" && element.mediaId !== undefined ? [element.mediaId] : [],
-  );
-  if (existingIds.length && !(await ownsAllPrintableMedia(actor, existingIds)))
-    throw new PrintDocumentRenderError("One of the images on this slip is unavailable or has expired.");
 }
 
 /** Replaces `uploadIndex` image placeholders with concrete IDs. */
@@ -74,7 +62,7 @@ export async function resolvePreviewSlip(
   uploads: readonly string[],
 ): Promise<{ document: PrintDocument; readImageBytes: (mediaId: string) => Promise<Buffer> }> {
   const decoded = decodeSlipUploads(document, uploads);
-  await assertExistingMediaOwned(actor, document);
+  await assertPrintableMediaOwnedBy(actor, document);
   const inlineBuffers = new Map<string, Buffer>();
   const inlineKeys: string[] = [];
   for (let index = 0; index < decoded.length; index++) {
@@ -105,6 +93,6 @@ export function sameUploadedSlipStructure(existing: PrintDocument, incoming: Upl
       if (existingEl.type !== "image" || existingEl.alt !== incomingEl.alt) return false;
       return incomingEl.mediaId === undefined || existingEl.mediaId === incomingEl.mediaId;
     }
-    return JSON.stringify(existingEl) === JSON.stringify(incomingEl);
+    return isDeepStrictEqual(JSON.parse(JSON.stringify(existingEl)), JSON.parse(JSON.stringify(incomingEl)));
   });
 }

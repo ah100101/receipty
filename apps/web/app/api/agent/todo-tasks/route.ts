@@ -1,20 +1,12 @@
 import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
-import { maximumTagCharacters, maximumTaskCharacters, tagPattern } from "@receipty/shared/todo-limits";
+import { todoTaskInputSchema } from "@receipty/shared/todo-schemas";
 import { addTodoTasks } from "@/lib/household/todos";
 import { noStore, problem } from "@/lib/print/http";
 
 const addTasksRequestSchema = actingMemberSchema.extend({
   listId: z.uuid(),
-  tasks: z
-    .array(
-      z.object({
-        text: z.string().trim().min(1).max(maximumTaskCharacters),
-        tag: z.union([z.literal(""), z.string().max(maximumTagCharacters).regex(tagPattern)]),
-      }),
-    )
-    .min(1)
-    .max(50),
+  tasks: z.array(todoTaskInputSchema).min(1).max(50),
 });
 
 /** Adds tasks to a list the person may change. */

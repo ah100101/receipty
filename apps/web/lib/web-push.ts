@@ -67,6 +67,60 @@ function isValidP256PublicKey(key: Buffer): boolean {
   }
 }
 
+const mailtoContactPattern = /^mailto:[^\s@]+@([^\s@.]+\.[^\s@]+)$/i;
+
+/**
+ * Whether `contact` is a valid public VAPID `sub` claim: either a `mailto:` address or an `https:`
+ * URL on a public domain (never `localhost`, loopback IPs, or `example.com`, which Apple Push rejects).
+ */
+export function isValidPushContact(contact: string): boolean {
+  const trimmed = contact.trim();
+  const mailtoMatch = mailtoContactPattern.exec(trimmed);
+  if (mailtoMatch) {
+    const domain = mailtoMatch[1].toLowerCase();
+    return domain !== "localhost" && !domain.endsWith(".localhost") && domain !== "example.com" && !domain.endsWith(".example.com");
+  }
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  if (
+    !host.includes(".") ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "127.0.0.1" ||
+    host === "0.0.0.0" ||
+    host === "[::1]" ||
+    host === "example.com" ||
+    host.endsWith(".example.com")
+  )
+    return false;
+  return true;
+}
+
+/**
+ * Resolves the VAPID `sub` contact: an explicit `VAPID_SUBJECT` (failing fast if invalid), else
+ * the deployment's public HTTPS origin when valid, else a safe public fallback for localhost dev.
+ */
+export function resolvePushContact(
+  configuredSubject: string | undefined,
+  origin: string | undefined,
+  fallback: string,
+): string {
+  const trimmed = configuredSubject?.trim();
+  if (trimmed) {
+    if (!isValidPushContact(trimmed))
+      throw new Error("VAPID_SUBJECT must be a public https: URL or mailto: address (not localhost or example.com).");
+    return trimmed;
+  }
+  if (origin && isValidPushContact(origin)) return origin;
+  return fallback;
+}
+
 /** Whether a push subscription has an allowed push service URL and valid on-curve P-256 + 16-byte auth keys. */
 export function isValidPushDestination(destination: PushDestination): boolean {
   if (!isAllowedPushEndpoint(destination.endpoint)) return false;

@@ -4,12 +4,17 @@ import { agentPrintDocumentSchema } from "@receipty/shared/print-document";
 import { actingMember, printServiceJson } from "../lib/receipty";
 import { prepareAgentSlipForUpload } from "../lib/slip-images";
 
+type SlipPreviewOutput = {
+  widthMillimeters: number;
+  lengthMillimeters: number;
+  pngBase64: string;
+};
+
 export default defineTool({
   description:
     "Checks that a slip can print, reports its length and shows you a picture of it exactly as it will print. Nothing is printed. Use it when the layout matters, then fix what looks wrong before printing.",
   inputSchema: z.object({ document: agentPrintDocumentSchema }),
-  label: { start: () => "Check a slip" },
-  async execute({ document }, ctx) {
+  async execute({ document }, ctx): Promise<SlipPreviewOutput> {
     const prepared = await prepareAgentSlipForUpload(document, () => ctx.getSandbox(), ctx.abortSignal);
     const slip = await printServiceJson<{ widthDots: number; heightDots: number; pngBase64: string }>(
       "print-previews",
@@ -22,6 +27,10 @@ export default defineTool({
       lengthMillimeters: Math.round(slip.heightDots / 8),
       pngBase64: slip.pngBase64,
     };
+  },
+  label: {
+    start: () => "Checking a slip",
+    complete: (_input, output: SlipPreviewOutput) => `Checked a slip · ${output.lengthMillimeters} mm long`,
   },
   toModelOutput(output) {
     return toolOutput.content([

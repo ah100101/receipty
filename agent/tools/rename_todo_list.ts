@@ -1,13 +1,13 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { maximumListNameCharacters } from "@receipty/shared/todo-limits";
+import { todoListNameSchema } from "@receipty/shared/todo-schemas";
 import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description: "Renames one of this person's to-do lists.",
   inputSchema: z.object({
     listId: z.uuid().describe("From list_todo_lists."),
-    name: z.string().trim().min(1).max(maximumListNameCharacters),
+    name: todoListNameSchema,
   }),
   label: {
     start: ({ name }) => `Rename a list to ${name}`,

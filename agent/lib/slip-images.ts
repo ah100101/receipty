@@ -1,9 +1,9 @@
 import { posix } from "node:path";
-import type { AgentPrintDocument, UploadedPrintDocument } from "@receipty/shared/print-document";
-
-// Kept in sync with apps/web/lib/media/media.ts so oversized files fail fast before HTTP upload.
-const maximumImageBytes = 3_000_000;
-const maximumTotalUploadBytes = 3_200_000;
+import {
+  printDocumentLimits,
+  type AgentPrintDocument,
+  type UploadedPrintDocument,
+} from "@receipty/shared/print-document";
 
 export type SandboxBinaryReader = {
   resolvePath(path: string): string;
@@ -58,14 +58,16 @@ export async function prepareAgentSlipForUpload(
       if (!bytes.byteLength) {
         throw new Error(`Image file is empty: ${element.path}`);
       }
-      if (bytes.byteLength > maximumImageBytes) {
+      if (bytes.byteLength > printDocumentLimits.maximumAgentImageBytes) {
         throw new Error(
-          `Image file ${element.path} is too large (${Math.ceil(bytes.byteLength / 1024)} KB); maximum is ${Math.round(maximumImageBytes / 1_000_000)} MB.`,
+          `Image file ${element.path} is too large (${Math.ceil(bytes.byteLength / 1024)} KB); maximum is ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
         );
       }
       totalBytes += bytes.byteLength;
-      if (totalBytes > maximumTotalUploadBytes) {
-        throw new Error("The images on this slip exceed the total upload size limit (3.2 MB).");
+      if (totalBytes > printDocumentLimits.maximumAgentUploadTotalBytes) {
+        throw new Error(
+          `The images on this slip exceed the total upload size limit (${(printDocumentLimits.maximumAgentUploadTotalBytes / 1_000_000).toFixed(1)} MB).`,
+        );
       }
       uploadIndex = uploads.length;
       uploadIndexByPath.set(resolvedPath, uploadIndex);

@@ -16,6 +16,7 @@ import {
   type PrintElement,
   type SlipFrame,
   type SlipIcon,
+  type UploadedPrintDocument,
 } from "@receipty/shared/print-document";
 
 // Turns a print document into the exact dots a 576-dot thermal head prints. Layout runs in
@@ -357,35 +358,56 @@ function meterBox(element: Extract<PrintElement, { type: "meter" }>, availableWi
 
 type ContainerStyle = "plain" | "boxed" | "dashed" | "double" | "ruled" | undefined;
 
+const containerMetrics = {
+  double: { outerBorder: ruleThicknessDots, outerPadding: 4, innerBorder: 2, innerPaddingY: 10, innerPaddingX: 12 },
+  ruled: { borderLeft: 2 * ruleThicknessDots, paddingLeft: 16 },
+  bordered: { border: ruleThicknessDots, paddingY: 12, paddingX: 14 },
+} as const;
+
 /** Horizontal dots consumed by a styled container's borders and padding. */
 function containerHorizontalInset(style: ContainerStyle): number {
   if (!style || style === "plain") return 0;
-  if (style === "double") return 2 * (ruleThicknessDots + 4 + 2 + 12);
-  if (style === "ruled") return 2 * ruleThicknessDots + 16;
-  return 2 * (ruleThicknessDots + 14);
+  if (style === "double") {
+    const m = containerMetrics.double;
+    return 2 * (m.outerBorder + m.outerPadding + m.innerBorder + m.innerPaddingX);
+  }
+  if (style === "ruled") return containerMetrics.ruled.borderLeft + containerMetrics.ruled.paddingLeft;
+  return 2 * (containerMetrics.bordered.border + containerMetrics.bordered.paddingX);
 }
 
 function wrapContainerStyle(style: ContainerStyle, inner: ReactElement): ReactElement {
   if (!style || style === "plain") return inner;
   if (style === "double") {
+    const m = containerMetrics.double;
     return box(
-      { display: "flex", flexDirection: "column", width: "100%", border: `${ruleThicknessDots}px solid black`, padding: 4 },
-      box({ display: "flex", flexDirection: "column", width: "100%", border: "2px solid black", padding: "10px 12px" }, inner),
+      { display: "flex", flexDirection: "column", width: "100%", border: `${m.outerBorder}px solid black`, padding: m.outerPadding },
+      box(
+        {
+          display: "flex",
+          flexDirection: "column",
+          width: "100%",
+          border: `${m.innerBorder}px solid black`,
+          padding: `${m.innerPaddingY}px ${m.innerPaddingX}px`,
+        },
+        inner,
+      ),
     );
   }
   if (style === "ruled") {
+    const m = containerMetrics.ruled;
     return box(
-      { display: "flex", flexDirection: "column", width: "100%", borderLeft: `${2 * ruleThicknessDots}px solid black`, paddingLeft: 16 },
+      { display: "flex", flexDirection: "column", width: "100%", borderLeft: `${m.borderLeft}px solid black`, paddingLeft: m.paddingLeft },
       inner,
     );
   }
+  const m = containerMetrics.bordered;
   return box(
     {
       display: "flex",
       flexDirection: "column",
       width: "100%",
-      border: `${ruleThicknessDots}px ${style === "dashed" ? "dashed" : "solid"} black`,
-      padding: "12px 14px",
+      border: `${m.border}px ${style === "dashed" ? "dashed" : "solid"} black`,
+      padding: `${m.paddingY}px ${m.paddingX}px`,
     },
     inner,
   );
@@ -499,17 +521,17 @@ function elementBox(element: DrawnElement, slipId: string, availableWidthDots: n
     case "date": {
       const formatted = stampedDate(element.date);
       if (element.style === "plain") {
-        return aligned(element.align, box({ fontWeight: 600, letterSpacing: 3, maxWidth: "100%" }, formatted));
+        return aligned(element.align, box({ ...wrappedText, fontWeight: 600, letterSpacing: 3, maxWidth: "100%" }, formatted));
       }
       if (element.style === "inverted") {
         return aligned(
           element.align,
-          box({ fontWeight: 600, letterSpacing: 3, padding: "4px 14px", backgroundColor: "black", color: "white", maxWidth: "100%" }, formatted),
+          box({ ...wrappedText, fontWeight: 600, letterSpacing: 3, padding: "4px 14px", backgroundColor: "black", color: "white", maxWidth: "100%" }, formatted),
         );
       }
       return aligned(
         element.align,
-        box({ fontWeight: 600, letterSpacing: 3, padding: "4px 14px", border: `${ruleThicknessDots}px solid black`, maxWidth: "100%" }, formatted),
+        box({ ...wrappedText, fontWeight: 600, letterSpacing: 3, padding: "4px 14px", border: `${ruleThicknessDots}px solid black`, maxWidth: "100%" }, formatted),
       );
     }
     case "icon":
@@ -533,15 +555,19 @@ function elementBox(element: DrawnElement, slipId: string, availableWidthDots: n
     case "row": {
       const innerWidthDots = Math.max(64, availableWidthDots - containerHorizontalInset(element.style));
       const childGap = 12;
-      const hasFlexibleChild = element.children.some((child) => !isCompactInlineElement(child));
-      const allCompact = !hasFlexibleChild;
-      const childWidthHint = Math.max(48, Math.floor((innerWidthDots - childGap * Math.max(0, element.children.length - 1)) / element.children.length));
+      const flexibleCount = element.children.filter((child) => !isCompactInlineElement(child)).length;
+      const allCompact = flexibleCount === 0;
+      const flexibleBasisDots = Math.min(
+        innerWidthDots,
+        160,
+        Math.max(80, Math.floor((innerWidthDots - childGap * Math.max(0, flexibleCount - 1)) / Math.max(1, flexibleCount))),
+      );
       return wrapContainerStyle(
         element.style,
         box(
           {
             display: "flex",
-            flexWrap: allCompact ? "wrap" : "nowrap",
+            flexWrap: "wrap",
             justifyContent: "space-between",
             alignItems: allCompact ? "center" : "flex-start",
             columnGap: childGap,
@@ -556,10 +582,10 @@ function elementBox(element: DrawnElement, slipId: string, availableWidthDots: n
                 flexDirection: "column",
                 flexGrow: compact ? 0 : 1,
                 flexShrink: compact ? 0 : 1,
-                minWidth: compact ? undefined : 0,
+                ...(compact ? {} : { flexBasis: `${flexibleBasisDots}px`, minWidth: 0 }),
                 maxWidth: "100%",
               },
-              elementBox(child, slipId, compact ? innerWidthDots : childWidthHint),
+              elementBox(child, slipId, compact ? innerWidthDots : flexibleBasisDots),
             );
           }),
         ),
@@ -615,8 +641,7 @@ async function unprintableCharacters(text: string): Promise<string[]> {
 export async function unprintableTextRefusal(text: string, where: string): Promise<{ reason: string } | null> {
   const characters = await unprintableCharacters(text);
   if (!characters.length) return null;
-  const listed = characters.map((character) => `“${character}”`).join(", ");
-  return { reason: `The printer can’t print ${listed} in ${where}. Remove ${characters.length === 1 ? "it" : "them"}, then try again.` };
+  return { reason: `The printer can’t print ${quoted(characters)} in ${where}. Remove ${characters.length === 1 ? "it" : "them"}, then try again.` };
 }
 
 /** Whether the slip font has every character of the text. */
@@ -826,9 +851,14 @@ function drawFrame(dots: Buffer, heightDots: number, frame: SlipFrame) {
   }
 }
 
-/** Verifies that every `image` element on a slip belongs to the caller and has not expired. */
-export async function assertPrintableMediaOwnedBy(actor: { userId: string }, document: PrintDocument): Promise<void> {
-  const imageIds = document.elements.flatMap((element) => (element.type === "image" ? [element.mediaId] : []));
+/** Verifies that every `image` element referencing a stored `mediaId` belongs to the caller and has not expired. */
+export async function assertPrintableMediaOwnedBy(
+  actor: { userId: string },
+  document: PrintDocument | UploadedPrintDocument,
+): Promise<void> {
+  const imageIds = document.elements.flatMap((element) =>
+    element.type === "image" && "mediaId" in element && element.mediaId !== undefined ? [element.mediaId] : [],
+  );
   if (!imageIds.length) return;
   if (!(await ownsAllPrintableMedia(actor, imageIds)))
     throw new PrintDocumentRenderError("One of the images on this slip is unavailable or has expired.");

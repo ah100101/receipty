@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { maximumMessageCharacters } from "@receipty/shared/message-limits";
-import { actingMember, printServiceJson } from "../lib/receipty";
+import { actingMember, printServiceJson, toolIdempotencyKey } from "../lib/receipty";
 
 export default defineTool({
   description:
@@ -20,10 +20,9 @@ export default defineTool({
       ? { type: "denied", reason: "A scheduled task cannot send to other people, because nobody is there to approve it." }
       : "user-approval",
   async execute(input, ctx) {
-    // The call ID makes the message's ID, so a step that runs twice still sends one message.
     return printServiceJson<{ groupId: string; sent: true }>(
       "group-messages",
-      { ...actingMember(ctx.session), ...input, idempotencyKey: ctx.callId },
+      { ...actingMember(ctx.session), ...input, idempotencyKey: toolIdempotencyKey(ctx) },
       ctx.abortSignal,
     );
   },

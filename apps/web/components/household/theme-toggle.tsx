@@ -88,10 +88,9 @@ export function ThemeToggle({
     return (
       <button
         type="button"
-        className={className ? `theme-toggle ${className}` : "theme-toggle"}
+        className={className}
         onClick={toggleTheme}
         aria-label={label}
-        aria-pressed={theme === null ? undefined : theme === "dark"}
       >
         <Moon className="theme-show-in-light" size={15} aria-hidden="true" />
         <Sun className="theme-show-in-dark" size={15} aria-hidden="true" />
@@ -104,11 +103,10 @@ export function ThemeToggle({
   const button = (
     <button
       type="button"
-      className={className ? `theme-toggle nav-theme-toggle ${className}` : "theme-toggle nav-theme-toggle"}
+      className={className ? `nav-theme-toggle ${className}` : "nav-theme-toggle"}
       onClick={toggleTheme}
       aria-label={label}
       title={collapsed ? undefined : tooltip}
-      aria-pressed={theme === null ? undefined : theme === "dark"}
     >
       <Moon className="theme-show-in-light" size={18} aria-hidden="true" />
       <Sun className="theme-show-in-dark" size={18} aria-hidden="true" />

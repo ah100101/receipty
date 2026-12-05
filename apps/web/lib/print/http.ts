@@ -6,8 +6,8 @@ import { PrintDocumentRenderError } from "./render";
 
 export const noStore = { "Cache-Control": "no-store" };
 
-// A text-only document at every limit is well under this.
-const maximumRequestCharacters = 128 * 1024;
+// Shared across REST and MCP: a text-only document at every limit is well under 128 KiB.
+export const maximumPrintRequestBytes = 128 * 1024;
 
 type ProblemExtras = {
   detail?: string;
@@ -40,9 +40,9 @@ export async function authorizeRequest(request: Request): Promise<PrinterGrantAu
 /** The validated document in the request body, or the 4xx to send back. */
 export async function readPrintDocument(request: Request): Promise<PrintDocument | Response> {
   const body = await request.text();
-  if (body.length > maximumRequestCharacters)
+  if (Buffer.byteLength(body, "utf8") > maximumPrintRequestBytes)
     return problem(413, "Content Too Large", {
-      detail: `A print document is at most ${maximumRequestCharacters} characters of JSON.`,
+      detail: `A print document is at most ${maximumPrintRequestBytes} bytes of JSON.`,
     });
   let json: unknown;
   try {

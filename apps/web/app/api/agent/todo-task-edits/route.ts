@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
-import { maximumTagCharacters, maximumTaskCharacters, tagPattern } from "@receipty/shared/todo-limits";
+import { todoTaskTagSchema, todoTaskTextSchema } from "@receipty/shared/todo-schemas";
 import { updateTodoTask } from "@/lib/household/todos";
 import { noStore, problem } from "@/lib/print/http";
 
 const editRequestSchema = actingMemberSchema.extend({
   taskId: z.uuid(),
-  text: z.string().trim().min(1).max(maximumTaskCharacters),
-  tag: z.union([z.literal(""), z.string().max(maximumTagCharacters).regex(tagPattern)]),
+  text: todoTaskTextSchema,
+  tag: todoTaskTagSchema,
 });
 
 /** Changes a task's words and tag. */

@@ -8,7 +8,6 @@ import {
 import { serviceOrigin } from "@/lib/environment";
 import { secretHash } from "@/lib/secrets";
 
-export { agentAccessTokenAudience };
 const accessTokenLifetime = "10 minutes";
 
 export type AgentAccessTokenClaims = {

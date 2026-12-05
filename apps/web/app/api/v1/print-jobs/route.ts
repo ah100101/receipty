@@ -1,7 +1,6 @@
+import { idempotencyKeyPattern } from "@receipty/shared/print-document";
 import { authorizeRequest, noStore, problem, readPrintDocument, renderProblem } from "@/lib/print/http";
 import { submitPrintJob, type SubmitPrintJobResult } from "@/lib/print/submit";
-
-const idempotencyKeyPattern = /^[\x21-\x7e]{1,255}$/;
 
 /** Prints a document on the token's printer. Retry with the same Idempotency-Key to get the same job back. */
 export async function POST(request: Request) {

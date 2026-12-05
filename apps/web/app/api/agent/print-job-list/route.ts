@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
-import { listPrinterPrintJobs } from "@/lib/print/delivery";
+import { listPrinterPrintJobs, serializeJobSummary } from "@/lib/print/delivery";
 import { noStore } from "@/lib/print/http";
-import { printJobStateSchema, serializeJobSummary } from "@/lib/print/mcp";
+import { memberPrintCaller } from "@/lib/print/jobs";
+import { printJobStateSchema } from "@receipty/shared/print-document";
 
 const listJobsRequestSchema = actingMemberSchema.extend({
   limit: z.number().int().min(1).max(50).optional(),
@@ -13,10 +14,7 @@ const listJobsRequestSchema = actingMemberSchema.extend({
 export async function POST(request: Request) {
   const req = await readAgentServiceRequest(request, listJobsRequestSchema);
   if (req instanceof Response) return req;
-  const jobs = await listPrinterPrintJobs(
-    { userId: req.userId, ownershipPeriodId: req.ownershipPeriodId, printerGrantId: null },
-    { limit: req.limit, state: req.state },
-  );
+  const jobs = await listPrinterPrintJobs(memberPrintCaller(req), { limit: req.limit, state: req.state });
   if (!jobs) return notAMember();
   return Response.json({ jobs: jobs.map(serializeJobSummary) }, { headers: noStore });
 }

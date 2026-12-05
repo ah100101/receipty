@@ -1,0 +1,506 @@
+"use client";
+import { useEffect, useState } from "react";
+import type { EveToolPart } from "eve/client";
+import { APPROVE_OPTION_ID, DENY_OPTION_ID } from "eve/events";
+import {
+  CalendarClock,
+  FileText,
+  Globe,
+  NotebookPen,
+  Printer as PrinterIcon,
+  Send,
+  Terminal,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
+import type { MessageAudience } from "@receipty/shared/message-audience";
+import { SlipCountdown } from "./slip-countdown";
+import { useOperation } from "./use-operation";
+import { isRecord, PrintJobStatus, SlipPreview } from "./chat-slips";
+import { TextPlaceholder } from "./placeholders";
+
+type ApprovalOptionId = typeof APPROVE_OPTION_ID | typeof DENY_OPTION_ID;
+
+export function isPrintSlipTool(name: string): boolean {
+  return name === "print_on_my_printer";
+}
+
+function isTerminalError(state: EveToolPart["state"]): boolean {
+  return state === "failed" || state === "cancelled" || state === "rejected";
+}
+
+function parseHostname(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+function activityIcon(name: string) {
+  if (name === "web_search" || name === "web_fetch") return <Globe />;
+  if (name.startsWith("schedule__tasks__")) return <CalendarClock />;
+  if (
+    name === "preview_document" ||
+    name === "list_print_jobs" ||
+    name === "get_print_job" ||
+    name === "get_printer_status" ||
+    name === "cancel_print_job"
+  )
+    return <PrinterIcon />;
+  if (name === "bash") return <Terminal />;
+  if (name === "read_file" || name === "write_file" || name === "edit_file" || name === "glob" || name === "grep")
+    return <FileText />;
+  return <NotebookPen />;
+}
+
+/** The document a print call carries, preferring the resolved output document (with uploaded mediaIds) once completed. */
+function slipDocument(call: EveToolPart): unknown {
+  if (call.state === "completed" && isRecord(call.output) && "document" in call.output) {
+    return call.output.document;
+  }
+  if (call.state === "streaming" || call.input === undefined) return undefined;
+  if (!isRecord(call.input) || !("document" in call.input)) return undefined;
+  return call.input.document;
+}
+
+/** The job a finished print call queued, or null if the output had an unexpected shape. */
+function printJobId(call: EveToolPart): string | null {
+  if (!isRecord(call.output) || typeof call.output.id !== "string") return null;
+  return call.output.id;
+}
+
+function phaseLabel(state: EveToolPart["state"], labels: { running: string; completed: string; failed: string }): string {
+  if (state === "completed") return labels.completed;
+  if (isTerminalError(state)) return labels.failed;
+  return labels.running;
+}
+
+/** What each of eve's tools for scheduled tasks (agent/schedules/tasks.ts) did, as the chat says it. */
+const scheduleActivity = {
+  create: "Scheduled a task",
+  get: "Checked a scheduled task",
+  list: "Checked scheduled tasks",
+  update: "Changed a scheduled task",
+  enable: "Resumed a scheduled task",
+  disable: "Paused a scheduled task",
+  invoke: "Ran a scheduled task now",
+  delete: "Deleted a scheduled task",
+} as const;
+
+/** Error-state copy for print tools whose running/completed labels come from Eve's tool definitions. */
+const failedPrintToolLabel: Readonly<Record<string, string>> = {
+  preview_document: "Could not check a slip",
+  list_print_jobs: "Could not check print jobs",
+  get_print_job: "Could not check a print job",
+  get_printer_status: "Could not check printer status",
+};
+
+function activityLabel(call: EveToolPart): string {
+  if (call.name === "personal__save_memory") return "Saved to memory";
+  if (call.name === "personal__remove_memory") return "Removed from memory";
+  if (call.name === "household__save_memory") return "Saved to the household’s memory";
+  if (call.name === "household__remove_memory") return "Removed from the household’s memory";
+  const scheduleOperation = /^schedule__tasks__(\w+)$/.exec(call.name)?.[1];
+  if (scheduleOperation && scheduleOperation in scheduleActivity)
+    return scheduleActivity[scheduleOperation as keyof typeof scheduleActivity];
+  if (call.name === "web_search")
+    return phaseLabel(call.state, { running: "Searching the web", completed: "Searched the web", failed: "Web search failed" });
+  if (call.name === "web_fetch") {
+    const site = isRecord(call.input) && typeof call.input.url === "string" ? parseHostname(call.input.url) : null;
+    const target = site ?? "a page";
+    return phaseLabel(call.state, {
+      running: `Reading ${target}`,
+      completed: `Read ${target}`,
+      failed: `Could not read ${target}`,
+    });
+  }
+  if (isTerminalError(call.state) && call.name in failedPrintToolLabel) return failedPrintToolLabel[call.name];
+  if (call.name === "bash")
+    return phaseLabel(call.state, { running: "Running a command", completed: "Ran a command", failed: "Command failed" });
+  if (call.name === "read_file")
+    return phaseLabel(call.state, { running: "Reading a file", completed: "Read a file", failed: "Could not read a file" });
+  if (call.name === "write_file")
+    return phaseLabel(call.state, { running: "Writing a file", completed: "Wrote a file", failed: "Could not write a file" });
+  if (call.name === "edit_file")
+    return phaseLabel(call.state, { running: "Editing a file", completed: "Edited a file", failed: "Could not edit a file" });
+  if (call.name === "glob" || call.name === "grep")
+    return phaseLabel(call.state, { running: "Searching files", completed: "Searched files", failed: "File search failed" });
+  return call.label;
+}
+
+/** Renders one visible tool call inside Eve's chat transcript. */
+export function AgentToolPart({
+  call,
+  printerId,
+  resuming,
+  steeringPending,
+  waitingAtOpen,
+  onDecide,
+}: {
+  call: EveToolPart;
+  printerId: string;
+  resuming: boolean;
+  steeringPending: boolean;
+  waitingAtOpen: ReadonlySet<string> | null;
+  onDecide: (call: EveToolPart, optionId: string) => Promise<void>;
+}) {
+  if (call.name === "ask_question")
+    return <QuestionCall call={call} disabled={resuming} onAnswer={(optionId) => onDecide(call, optionId)} />;
+  if (call.name === "send_group_message")
+    return <GroupMessageCall call={call} disabled={resuming} onDecide={(optionId) => onDecide(call, optionId)} />;
+  if (call.name === "cancel_print_job")
+    return <CancelPrintJobCall call={call} disabled={resuming} onDecide={(optionId) => onDecide(call, optionId)} />;
+  if (!isPrintSlipTool(call.name))
+    return (
+      <Trace
+        className="agent-trace"
+        data-active={call.state === "running" || call.state === "streaming" || undefined}
+      >
+        <TraceLine>
+          <TraceIcon>{activityIcon(call.name)}</TraceIcon>
+          <TraceTitle>{activityLabel(call)}</TraceTitle>
+        </TraceLine>
+      </Trace>
+    );
+  // The slip stays folded until the person opens it, so it is a surprise on paper.
+  const document = slipDocument(call);
+  return (
+    <Trace className="print-tool">
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger disabled={document === undefined}>
+          <TraceLine>
+            <TraceIcon>
+              <PrinterIcon />
+            </TraceIcon>
+            <TraceTitle>Print a slip</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          {document !== undefined && <SlipPreview printerId={printerId} document={document} />}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+      <PrintCallStatus
+        call={call}
+        printerId={printerId}
+        countsDown={!waitingAtOpen?.has(call.callId)}
+        disabled={resuming || steeringPending}
+        onDecide={(optionId) => onDecide(call, optionId)}
+      />
+    </Trace>
+  );
+}
+
+/**
+ * A question Eve asked with two or three choices, shown as buttons. Writing a message instead
+ * answers it too: eve withdraws the question and Eve reads the message.
+ */
+function QuestionCall({
+  call,
+  disabled,
+  onAnswer,
+}: {
+  call: EveToolPart;
+  disabled: boolean;
+  onAnswer: (optionId: string) => Promise<void>;
+}) {
+  const answering = useOperation();
+  const [pressedOptionId, setPressedOptionId] = useState("");
+  // The question appears once eve asks it, after the call's input has arrived.
+  if (!call.interaction) return null;
+  const { prompt, options = [] } = call.interaction.request;
+  const answer = call.interaction.answer;
+  const answerLabel = answer?.optionId ? options.find((option) => option.id === answer.optionId)?.label : answer?.text;
+  return (
+    <div className="stack compact">
+      <p>{prompt}</p>
+      {call.interaction.status === "open" && !answer ? (
+        <>
+          <div className="actions">
+            {options.map((option) => (
+              <Button
+                key={option.id}
+                variant="outline"
+                size="sm"
+                title={option.description}
+                disabled={disabled || (answering.pending && pressedOptionId !== option.id)}
+                pending={answering.pending && pressedOptionId === option.id}
+                onClick={() => {
+                  setPressedOptionId(option.id);
+                  answering.run(() => onAnswer(option.id));
+                }}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+          {answering.feedback}
+        </>
+      ) : (
+        answerLabel && <span className="text-meta">You chose {answerLabel}</span>
+      )}
+    </div>
+  );
+}
+
+type GroupMessageDraft = { groupId: string; text: string; audience: MessageAudience };
+
+function isMessageAudience(value: unknown): value is MessageAudience {
+  if (!isRecord(value)) return false;
+  if (value.kind === "everyone") return true;
+  if (value.kind === "person") return typeof value.userId === "string";
+  return value.kind === "printers" && Array.isArray(value.printerIds) && value.printerIds.every((id) => typeof id === "string");
+}
+
+/** The slip a send_group_message call drafted, once its input has arrived whole. */
+function groupMessageDraft(call: EveToolPart): GroupMessageDraft | undefined {
+  if (call.state === "streaming" || call.input === undefined) return undefined;
+  const input = call.input;
+  if (!isRecord(input) || typeof input.groupId !== "string" || typeof input.text !== "string" || !isMessageAudience(input.audience))
+    return undefined;
+  return { groupId: input.groupId, text: input.text, audience: input.audience };
+}
+
+/**
+ * Eve's draft of a slip for other people. Nothing is sent until the person presses the button here.
+ * It shows the exact words and where they go, read again from the app when the card opens.
+ */
+function GroupMessageCall({
+  call,
+  disabled,
+  onDecide,
+}: {
+  call: EveToolPart;
+  disabled: boolean;
+  onDecide: (optionId: ApprovalOptionId) => Promise<void>;
+}) {
+  const draft = groupMessageDraft(call);
+  const chosenOption = call.interaction?.answer?.optionId;
+  const waiting = call.interaction?.status === "open" && !chosenOption;
+  const approval = useOperation();
+  const denial = useOperation();
+  const approving = approval.pending || chosenOption === APPROVE_OPTION_ID;
+  // undefined while it loads, null when the draft can no longer go there or the check failed.
+  const [destination, setDestination] = useState<{ groupName: string; audienceLabel: string; printerCount: number } | null>();
+  const [destinationFailure, setDestinationFailure] = useState("");
+  // The draft is a new object on every render, so the check follows its value: the group, and the audience as text.
+  const groupId = draft?.groupId;
+  const audienceKey = draft && JSON.stringify(draft.audience);
+  useEffect(() => {
+    if (!groupId || !audienceKey) return;
+    const request = new AbortController();
+    fetch(`/api/groups/${encodeURIComponent(groupId)}/describe-audience`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: audienceKey,
+      signal: request.signal,
+    })
+      .then(async (response) => {
+        if (response.status === 401) throw new Error("Sign in again to check where this slip goes.");
+        if (!response.ok && response.status !== 400 && response.status !== 422)
+          throw new Error("Where this slip goes could not be checked. Reload to try again.");
+        const body: unknown = await response.json();
+        if (request.signal.aborted) return;
+        const described = isRecord(body) && isRecord(body.destination) ? body.destination : null;
+        if (
+          described &&
+          typeof described.groupName === "string" &&
+          typeof described.audienceLabel === "string" &&
+          typeof described.printerCount === "number"
+        ) {
+          setDestination({
+            groupName: described.groupName,
+            audienceLabel: described.audienceLabel,
+            printerCount: described.printerCount,
+          });
+        } else {
+          setDestination(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        setDestination(null);
+        setDestinationFailure(error instanceof Error ? error.message : "Where this slip goes could not be checked. Reload to try again.");
+      });
+    return () => {
+      request.abort();
+    };
+  }, [groupId, audienceKey]);
+  const printers = destination ? `${destination.printerCount} ${destination.printerCount === 1 ? "printer" : "printers"}` : "";
+  return (
+    <Trace>
+      <TraceLine>
+        <TraceIcon>
+          <Send />
+        </TraceIcon>
+        <TraceTitle>
+          {destination === null ? (
+            "Slip for a group"
+          ) : (
+            <>Slip for {destination ? destination.groupName : <TextPlaceholder width="6em" />}</>
+          )}
+        </TraceTitle>
+      </TraceLine>
+      {draft && (
+        <article className="slip" data-draft={waiting}>
+          {destination !== null && (
+            <p className="paper-caption">
+              To {destination ? destination.audienceLabel : <TextPlaceholder width="6em" />}
+            </p>
+          )}
+          <hr />
+          <p className="paper-text">{draft.text}</p>
+        </article>
+      )}
+      {call.state === "completed" ? (
+        <span className="text-meta">Sent{destination ? ` to ${printers} in ${destination.groupName}` : ""}</span>
+      ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID ? (
+        <span className="text-meta">Not sent</span>
+      ) : call.state === "failed" ? (
+        // The transcript is a log, which announces what is added to it.
+        <span className="error">{call.error?.message ?? "This slip could not be sent."}</span>
+      ) : !call.interaction ? null : destination === null ? (
+        <div className="stack compact">
+          <p className="error">{destinationFailure || "This slip can no longer go there."}</p>
+          <Button
+            variant="ghost"
+            pending={denial.pending}
+            disabled={disabled}
+            onClick={() => denial.run(() => onDecide(DENY_OPTION_ID))}
+          >
+            Don’t send
+          </Button>
+          {denial.feedback}
+        </div>
+      ) : (
+        <div className="stack compact">
+          <div className="actions">
+            <Button
+              pending={approving}
+              disabled={disabled || !destination || denial.pending}
+              onClick={() => approval.run(() => onDecide(APPROVE_OPTION_ID))}
+            >
+              {destination ? `Send to ${printers}` : "Send"}
+            </Button>
+            <Button
+              variant="ghost"
+              pending={denial.pending}
+              disabled={disabled || approving}
+              onClick={() => denial.run(() => onDecide(DENY_OPTION_ID))}
+            >
+              Don’t send
+            </Button>
+          </div>
+          {approval.feedback}
+          {denial.feedback}
+        </div>
+      )}
+    </Trace>
+  );
+}
+
+/** Confirmation card before Eve cancels one of the person's pending print jobs. */
+function CancelPrintJobCall({
+  call,
+  disabled,
+  onDecide,
+}: {
+  call: EveToolPart;
+  disabled: boolean;
+  onDecide: (optionId: ApprovalOptionId) => Promise<void>;
+}) {
+  const chosenOption = call.interaction?.answer?.optionId;
+  const approval = useOperation();
+  const denial = useOperation();
+  const approving = approval.pending || chosenOption === APPROVE_OPTION_ID;
+  const slipTitle =
+    call.state !== "streaming" && isRecord(call.input) && typeof call.input.title === "string" && call.input.title.trim()
+      ? call.input.title.trim()
+      : null;
+  return (
+    <Trace>
+      <TraceLine>
+        <TraceIcon>
+          <PrinterIcon />
+        </TraceIcon>
+        <TraceTitle>{slipTitle ? `Cancel “${slipTitle}”` : "Cancel a print job"}</TraceTitle>
+      </TraceLine>
+      {call.state === "completed" ? (
+        <span className="text-meta">Print canceled</span>
+      ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID ? (
+        <span className="text-meta">Kept in queue</span>
+      ) : call.state === "failed" ? (
+        <span className="error">{call.error?.message ?? "This print job could not be canceled."}</span>
+      ) : !call.interaction ? null : (
+        <div className="stack compact">
+          <div className="actions">
+            <Button
+              size="sm"
+              variant="destructive"
+              pending={approving}
+              disabled={disabled || denial.pending}
+              onClick={() => approval.run(() => onDecide(APPROVE_OPTION_ID))}
+            >
+              Cancel print
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              pending={denial.pending}
+              disabled={disabled || approving}
+              onClick={() => denial.run(() => onDecide(DENY_OPTION_ID))}
+            >
+              Keep it
+            </Button>
+          </div>
+          {approval.feedback}
+          {denial.feedback}
+        </div>
+      )}
+    </Trace>
+  );
+}
+
+/** Where one print call stands: counting down, on its way, printed, stopped or failed. */
+function PrintCallStatus({
+  call,
+  printerId,
+  countsDown,
+  disabled,
+  onDecide,
+}: {
+  call: EveToolPart;
+  printerId: string;
+  countsDown: boolean;
+  disabled: boolean;
+  onDecide: (optionId: ApprovalOptionId) => Promise<void>;
+}) {
+  const chosenOption = call.interaction?.answer?.optionId;
+  if (call.state === "completed") {
+    const id = printJobId(call);
+    return id ? <PrintJobStatus printerId={printerId} printJobId={id} /> : <span className="error">Print job ID missing.</span>;
+  }
+  if (call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID)
+    return <span className="text-meta">Print stopped</span>;
+  // The transcript is a log, which announces what is added to it.
+  if (call.state === "failed") return <span className="error">{call.error?.message ?? "This slip could not be printed."}</span>;
+  // The countdown appears once the slip is ready, and Print now spins until the print is queued.
+  if (!call.interaction) return null;
+  return (
+    <SlipCountdown
+      countsDown={countsDown}
+      disabled={disabled}
+      printing={chosenOption === APPROVE_OPTION_ID}
+      onPrint={() => onDecide(APPROVE_OPTION_ID)}
+      onStop={() => onDecide(DENY_OPTION_ID)}
+    />
+  );
+}

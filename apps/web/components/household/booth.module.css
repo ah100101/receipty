@@ -192,7 +192,9 @@
 }
 .finish :global(.countdown-paper) {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 8px;
 }
 .finish :global(.countdown-paper .compact) {
   gap: 2px;
@@ -230,17 +232,8 @@
   }
 }
 
-.finish :global(.countdown-paper) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 8px;
-}
 .finish .contact {
   grid-column: 1 / -1;
-}
-.finish :global(.countdown) {
-  overflow: visible;
-  max-height: none;
 }
 .keepsake {
   max-width: 360px;

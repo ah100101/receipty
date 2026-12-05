@@ -18,7 +18,20 @@ export const printDocumentLimits = {
   maximumItemsPerList: 100,
   maximumRowsPerTable: 60,
   maximumCharactersPerImageAlt: 500,
+  maximumAgentImageBytes: 3_000_000,
+  maximumAgentUploadTotalBytes: 3_200_000,
 } as const;
+
+export const idempotencyKeyPattern = /^[\x21-\x7e]{1,255}$/;
+export const idempotencyKeySchema = z.string().regex(idempotencyKeyPattern);
+
+export const printJobStateSchema = z
+  .enum(["pending", "sending", "usb_accepted", "expired", "canceled"])
+  .describe(
+    "pending: waiting for the printer. sending: the printer is downloading it. usb_accepted: the printer took " +
+      "the bytes, and paper can still come out a moment later. expired: the printer never collected it. canceled: stopped.",
+  );
+export type PrintJobState = z.infer<typeof printJobStateSchema>;
 
 const extraSlipIconPaths = {
   star: "M3 0h2v2H3zM0 2h8v1H0zM1 3h6v1H1zM2 4h4v1H2zM1 5h2v1H1zM5 5h2v1H5zM0 6h2v1H0zM6 6h2v1H6z",

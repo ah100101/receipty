@@ -47,18 +47,59 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
           </dl>
         );
       case "meter": {
-        const pct = Math.round(Math.max(0, Math.min(1, element.value / element.max)) * 100);
+        const clamped = Math.max(0, Math.min(element.max, element.value));
+        const ratio = element.max > 0 ? clamped / element.max : 0;
+        const pct = Math.round(ratio * 100);
+        const style = element.style ?? "bar";
+        const meterLabel = `${element.label ?? "Meter"}: ${element.value} of ${element.max}`;
+        const starPoints = "12,1 15.2,8.2 23,9 17.2,14.3 18.8,22 12,18.1 5.2,22 6.8,14.3 1,9 8.8,8.2";
+        const blockCount = Number.isInteger(element.max) && element.max >= 2 && element.max <= 12 ? element.max : 10;
+        const starCount = Number.isInteger(element.max) && element.max >= 1 && element.max <= 10 ? element.max : 5;
         return (
-          <div key={index} className="paper-meter" data-style={element.style ?? "bar"}>
+          <div key={index} className="paper-meter" data-style={style}>
             {(element.label || element.valueLabel) && (
               <div className="paper-meter-head">
                 <span>{element.label ?? ""}</span>
                 <strong>{element.valueLabel ?? ""}</strong>
               </div>
             )}
-            <div className="paper-meter-track" role="img" aria-label={`${element.label ?? "Meter"}: ${element.value} of ${element.max}`}>
-              <div className="paper-meter-fill" style={{ width: `${pct}%` }} />
-            </div>
+            {style === "blocks" ? (
+              <div className="paper-meter-blocks" role="img" aria-label={meterLabel}>
+                {Array.from({ length: blockCount }, (_, i) => (
+                  <span key={i} data-filled={i < Math.round(ratio * blockCount) || undefined} />
+                ))}
+              </div>
+            ) : style === "stars" ? (
+              <div className="paper-meter-stars" role="img" aria-label={meterLabel}>
+                {Array.from({ length: starCount }, (_, i) => {
+                  const diff = ratio * starCount - i;
+                  const kind = diff >= 0.75 ? "full" : diff >= 0.25 ? "half" : "empty";
+                  return (
+                    <svg key={i} viewBox="0 0 24 24" aria-hidden="true">
+                      {kind === "half" && (
+                        <defs>
+                          <clipPath id={`paper-star-half-${index}-${i}`}>
+                            <rect x="0" y="0" width="12" height="24" />
+                          </clipPath>
+                        </defs>
+                      )}
+                      {kind !== "empty" && (
+                        <polygon
+                          points={starPoints}
+                          fill="currentColor"
+                          clipPath={kind === "half" ? `url(#paper-star-half-${index}-${i})` : undefined}
+                        />
+                      )}
+                      <polygon points={starPoints} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="miter" />
+                    </svg>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="paper-meter-track" role="img" aria-label={meterLabel}>
+                <div className="paper-meter-fill" style={{ width: `${pct}%` }} />
+              </div>
+            )}
           </div>
         );
       }
@@ -126,9 +167,9 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
         );
       case "qr":
         return (
-          <div key={index} className="paper-qr">
+          <div key={index} className="paper-qr" data-align={element.align}>
             {/* Every slip link is absolute, as the printer prints it. */}
-            <QRCodeSVG value={element.href} size={58} marginSize={2} bgColor="transparent" fgColor="#1c1b18" aria-hidden="true" />
+            <QRCodeSVG value={element.href} size={58} marginSize={2} bgColor="transparent" fgColor="currentColor" aria-hidden="true" />
             <span>{element.label}</span>
           </div>
         );
@@ -162,7 +203,7 @@ export function PaperSlip({
   printer: { icon: string; color: string } | null;
 }) {
   const [first, ...rest] = document.elements;
-  const named = first.type === "heading";
+  const named = first.type === "heading" && (!first.style || first.style === "plain") && !first.size && !first.align;
   return (
     <article className="slip" data-theme={document.theme} data-frame={document.frame ?? "none"}>
       {named && (

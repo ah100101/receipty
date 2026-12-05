@@ -55,7 +55,7 @@ The service's address is the one `vercel dev` listens on, http://localhost:3000 
 
 When a branch adds a migration, apply it to the development database with `pnpm exec vercel env run -- pnpm db:migrate`. Previews and production migrate in their builds.
 
-There is no `.env.local`. Every environment's values live in the Vercel project.
+There is no `.env.local` in Vercel-linked workflows; every environment's values live in the Vercel project. See `.env.example` for the full list of variables when self-hosting outside Vercel.
 
 Open http://localhost:3000 for the welcome page and http://localhost:3000/dev/printers for virtual printers. Run `curl -fsS http://localhost:3000/api/health` to check the web service.
 
@@ -79,8 +79,8 @@ The claim lives for 30 minutes. A replacement invalidates the earlier slip. The 
 Eve is the built-in agent. In full mode each member has a private chat with each of their printers at `/printers/PRINTER_ID`, and the printer console links to it.
 
 1. Run `pnpm dev` and claim a virtual printer as above. Eve reaches AI Gateway with the Vercel OIDC token that `pnpm dev` pulls.
-3. Open the chat and ask for a slip. The page shows the slip and counts down five seconds. **Stop** keeps it off the paper.
-4. Ask Eve to send a slip to a group, or to add tasks to a list. A slip for other people waits on a card until you press **Print to N printers**.
+2. Open the chat and ask for a slip. The page shows a folded **Print a slip** preview and counts down five seconds. **Stop** keeps it off the paper.
+3. Ask Eve to send a slip to a group, or to add tasks to a list. A slip for other people waits on a card until you press **Send to N printers**.
 
 Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in a private Vercel Blob store. Create and connect that store once with `pnpm exec eve integration setup file-memory`.
 
@@ -92,6 +92,8 @@ These settings shape Eve:
 | `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
 | `RECEIPTY_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
 | `BLOB_STORE_ID` | Written by Vercel when a photo store connects with OIDC. Production has its own store. Previews and development share one, each in its own folder. |
+| `EVE_MEMORY_BLOB_STORE_ID` / `EVE_MEMORY_BLOB_READ_WRITE_TOKEN` | Dedicated private Blob store for Eve's personal and household memory files in preview and production. |
+| `VAPID_SUBJECT` | Optional public `https:` URL or `mailto:` contact for Web Push VAPID JWTs (defaults to the deployment's public HTTPS origin). |
 
 ## Print from a script
 
@@ -112,9 +114,10 @@ These settings shape Eve:
 
 The document format is published as JSON Schema at `/api/v1/print-document-schema`. The schema is the catalog of everything a slip can hold, and each element's description says how it prints:
 
-- **Text:** `heading` (plain, boxed or inverted), `text` (plain, boxed or ruled), `caption`, `tag` and `emphasis` (one big word or number, medium, large or huge).
-- **Structure:** `list` (bullet, numbered or checkbox), `table` (labels and values), `divider` (dashed, solid or double), and `row` and `stack` to group elements.
-- **Marks:** `date` (a rubber-stamp date), `icon` (one of the pixel icons printers wear), `qr`, and `hidden`.
+- **Frames:** optional `frame` on the document (`none`, `solid`, `double`, `ticket`, or `corner-marks`).
+- **Text:** `heading` (plain, boxed, inverted, banner, underlined or ribbon; small, medium or large), `text` (plain, boxed, ruled, inverted, quote, dashed or double), `caption`, `tag` (outline, solid or dashed) and `emphasis` (one big word or number: medium, large or huge; plain, boxed or inverted).
+- **Structure:** `list` (bullet, numbered or checkbox), `table` (plain, ruled, boxed or dotted leader), `meter` (bar, blocks or stars), `spacer` (small, medium or large), `divider` (dashed, solid, double, thick, dotted, stars, wave or checker), and `row` and `stack` containers (plain, boxed, dashed, double or ruled).
+- **Marks & images:** `date` (stamp, inverted or plain), `icon` (26 pixel icons in small, medium or large), `image` (PNG/JPEG/WebP graphics auto-thresholded or Floyd–Steinberg dithered), `qr`, and `hidden`.
 - Most elements take `align: "center"`.
 
 A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in. A photo from the app's camera prints a code to the same page, where its full-size original downloads for 30 days. For a group message, the people who may read it in the group can open the page too.

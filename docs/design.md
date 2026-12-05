@@ -31,7 +31,9 @@ The web app supports light and dark modes (defaulting to the device's `prefers-c
 | `--surface` | `#FFFDF8` | `#23211E` | Composer, inputs, dialogs and sheets |
 | `--slip` | `#FFFDF8` | `#FFFDF8` | Printable thermal slips (always real paper) |
 | `--slip-ink` | `#1C1B18` | `#1C1B18` | Text and rules inside thermal slips |
-| `--ink` | `#1C1B18` | `#EFECE5` | Body text, focus indicators and selected navigation |
+| `--slip-deadline` | `#B3311B` | `#B3311B` | Deadline copy inside thermal slips |
+| `--ink` | `#1C1B18` | `#EFECE5` | Body text and selected navigation |
+| `--ring` | `rgb(28 27 24 / 0.55)` | `rgb(239 236 229 / 0.45)` | Keyboard focus rings |
 | `--ink-inverse` | `#FFFDF8` | `#151412` | Text and icons on `--ink` fills |
 | `--ink-muted` | `#5F5B52` | `#A8A295` | Meta text, labels, placeholders (5.7:1+ on paper) |
 | `--rule` | `#CFC8B9` | `#3A3731` | Dashed dividers between regions |
@@ -271,7 +273,7 @@ Default to stillness. Allowed motion:
 - A pending button's spinner turns until its work finishes.
 - The signed-out homepage's printer loops four example slips, seven seconds each: a slip feeds out of the slot in steps, sways a little while it hangs to be read, tears off with a small tug and falls out of view. With reduced motion, one slip hangs still.
 
-Apart from that spinner and the homepage's printer, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
+Apart from that spinner, the homepage's printer, and Eve's subtle thinking indicator while a chat turn is active, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
 
 ## Accessibility
 
@@ -279,12 +281,12 @@ Apart from that spinner and the homepage's printer, nothing pulses, bounces, loo
 - Colour is never the only signal. Every printer tile sits next to its name, and every status has words.
 - Use semantic HTML: `nav`, `main`, `aside`, `header`, one `h1` per screen, real `button` and `a` elements, and a `label` on every input. Icon-only buttons need an `aria-label`.
 - Pixel icons are `aria-hidden`, because the printer name beside them carries the meaning.
-- Focus rings are a 2 px `--ink` outline offset by 2 px, visible on paper and slip surfaces.
+- Focus rings are a 2 px `--ring` outline offset by 1 px (inset on scroll regions and inputs), visible on paper and slip surfaces in both light and dark modes.
 
 ## Implementation with Next.js, Tailwind, shadcn/ui and AI Elements
 
 - Define the tokens as CSS variables in `app/globals.css` and map them in Tailwind's theme: `bg-paper`, `bg-surface`, `bg-slip`, `text-ink`, `text-ink-muted`, `border-line`, and `bg-printer-blue` through `bg-printer-slate`.
-- Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card` and `--popover` are `--surface`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, and `--radius` is 20 px. Remove shadcn's default shadows.
+- Map shadcn/ui's variables onto ours: `--background` is `--paper`, `--card`, `--popover` and `--color-sidebar` are `--surface`, `--muted` and `--secondary` are `--paper-deep`, `--foreground` is `--ink`, `--muted-foreground` is `--ink-muted`, `--border` and `--input` are `--line`, `--primary` is `--accent`, `--destructive` is `--deadline`, `--ring` is `--ring`, and `--radius` is 20 px. Remove shadcn's default shadows.
 - Add the type roles as Tailwind utilities (`text-title`, `text-section`, `text-body`, `text-meta`, `font-printer`, `font-slip`). Do not use raw `text-sm` or `text-lg` in product code.
 - Controls come from shadcn/ui. The Eve thread uses shadcn AI Elements, which reads the same variables. [UI SDK](https://ui-sdk.dev) can replace individual controls later where its Agent Bridge is needed. Each control comes from exactly one library.
 - Build the Receipty components (`PrinterTile`, `PrinterName`, `Slip`, `FeedItem`, `DeliveryLine`, `Composer`) on those primitives. Keep them in `components/household/`.

@@ -124,13 +124,13 @@
   gap: 18px;
   padding: 32px;
   border-radius: 24px;
-  background: #1c1b18;
-  color: #fffdf8;
+  background: var(--ink);
+  color: var(--ink-inverse);
 }
 
 .open p {
   max-width: 56ch;
-  color: #d6cfc0;
+  color: var(--line);
 }
 
 .github {
@@ -142,8 +142,8 @@
   padding-inline: 18px;
   border-radius: var(--radius-pill);
   font-weight: 600;
-  border: 1px solid #fffdf8;
-  color: #fffdf8;
+  border: 1px solid var(--ink-inverse);
+  color: var(--ink-inverse);
 }
 
 .github:hover {

@@ -6,7 +6,10 @@ export default defineTool({
   description:
     "Checks whether this person's receipt printer is online, offline, or in quiet hours (napping), when it last checked in, and how many pending print jobs are waiting.",
   inputSchema: z.object({}),
-  label: { start: () => "Checking printer status" },
+  label: {
+    start: () => "Checking printer status",
+    complete: () => "Checked printer status",
+  },
   async execute(_input, ctx) {
     return printServiceJson<{
       state: "online" | "offline" | "napping";

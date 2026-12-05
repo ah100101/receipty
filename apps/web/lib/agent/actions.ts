@@ -5,7 +5,7 @@ import { memberPrinters } from "@/lib/household/membership";
 import { validTimeZone } from "@receipty/shared/printer-identity";
 import { householdSession } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
-import { printDocumentSchema, type PrintDocument } from "@receipty/shared/print-document";
+import { printDocumentLimits, printDocumentSchema, type PrintDocument } from "@receipty/shared/print-document";
 import { PrintDocumentRenderError } from "@/lib/print/render";
 import { submitPrintJobAsMember } from "@/lib/print/submit";
 import { continueChat, deleteChat, listEarlierChats, type EarlierChat } from "./chats";
@@ -76,7 +76,11 @@ export async function printOwnWordsAction(
     theme: "message",
     elements: [{ type: "text", text: words.trim() }],
   } satisfies PrintDocument);
-  if (!document.success) return { outcome: "refused", reason: "Write up to 2,000 characters to print." };
+  if (!document.success)
+    return {
+      outcome: "refused",
+      reason: `Write up to ${printDocumentLimits.maximumCharactersPerText.toLocaleString("en-US")} characters to print.`,
+    };
   try {
     const result = await submitPrintJobAsMember(member, member.printerId, {
       document: document.data,

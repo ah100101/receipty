@@ -3,6 +3,7 @@ import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { maximumMessageCharacters } from "@receipty/shared/message-limits";
+import { idempotencyKeySchema } from "@receipty/shared/print-document";
 import { sendMessage } from "@/lib/household/messages";
 import { noStore, problem } from "@/lib/print/http";
 
@@ -10,7 +11,7 @@ const groupMessageRequestSchema = actingMemberSchema.extend({
   groupId: z.uuid(),
   text: z.string().min(1).max(maximumMessageCharacters),
   audience: messageAudienceSchema,
-  idempotencyKey: z.string().regex(/^[\x21-\x7e]{1,255}$/),
+  idempotencyKey: idempotencyKeySchema,
 });
 
 /** The message's ID for one tool call, so a call that runs twice sends one message. Shaped as a version 8 UUID. */

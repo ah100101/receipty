@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { extractBearerToken, verifyJwtHmac } from "eve/channels/auth";
 import { fileMemory, inMemory } from "eve/memory/file";
+import { vercelBlob } from "eve/memory/file/vercel";
 import {
   agentAccessTokenAudience,
   agentAccessTokenSecret,
@@ -9,10 +11,6 @@ import { ownDeploymentHeaders, serviceOrigin } from "@receipty/shared/deployment
 import { z } from "zod";
 
 // How the agent reaches the Receipty app, which signs people in and owns the print service.
-
-/** Verifies the access tokens the app signs for signed-in members. */
-export const accessTokenSecret = agentAccessTokenSecret;
-export const accessTokenAudience = agentAccessTokenAudience;
 
 const accessTokenClaimsSchema = z.object({
   sub: z.string().min(1),
@@ -36,8 +34,8 @@ export async function verifiedAccessToken(request: Request): Promise<AccessToken
   const verified = await verifyJwtHmac(token, {
     algorithm: "HS256",
     issuer: serviceOrigin(),
-    audiences: [accessTokenAudience],
-    secret: accessTokenSecret(),
+    audiences: [agentAccessTokenAudience],
+    secret: agentAccessTokenSecret(),
   });
   if (!verified.ok) return null;
   try {
@@ -93,6 +91,11 @@ export function formatLocalNow(timeZone: unknown): string | null {
   }
 }
 
+/** Stable per-call idempotency key scoped to this session so step retries deduplicate without cross-session collisions. */
+export function toolIdempotencyKey(ctx: { readonly session: { readonly id: string }; readonly callId: string }): string {
+  return createHash("sha256").update(`${ctx.session.id}:${ctx.callId}`).digest("base64url");
+}
+
 /**
  * Shared memory provider for personal and household memories. Production and preview deployments
  * require the dedicated EVE_MEMORY_BLOB store; only local development uses volatile in-memory storage.
@@ -102,9 +105,11 @@ export function receiptyMemoryProvider() {
     process.env.VERCEL_ENV === "development" ||
     (!process.env.VERCEL_ENV && process.env.NODE_ENV !== "production");
   if (localDev) return fileMemory({ backend: inMemory() });
-  if (!process.env.EVE_MEMORY_BLOB_STORE_ID && !process.env.EVE_MEMORY_BLOB_READ_WRITE_TOKEN)
+  const storeId = process.env.EVE_MEMORY_BLOB_STORE_ID;
+  const token = process.env.EVE_MEMORY_BLOB_READ_WRITE_TOKEN;
+  if (!storeId && !token)
     throw new Error("Eve's memory store is not connected. Run `pnpm exec eve integration setup file-memory`.");
-  return fileMemory({});
+  return fileMemory({ backend: vercelBlob({ storeId, token }) });
 }
 
 const requestTimeoutMs = 30_000;

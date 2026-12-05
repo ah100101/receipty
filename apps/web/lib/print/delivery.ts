@@ -7,6 +7,7 @@ import type { PrintDocument } from "@receipty/shared/print-document";
 import {
   isCallerAuthorized,
   sanitizePrintDocumentForRead,
+  serializeJobView,
   visibleState,
   type PrintCaller,
   type PrintJobState,
@@ -269,6 +270,49 @@ export type PrinterStatus =
   | { state: "napping"; lastSeenAt: Date; quietEndsAt: Date }
   | { state: "online"; lastSeenAt: Date };
 
+function printerStatusOf(
+  ownershipPeriodId: string,
+  printer: { lastSeenAt: Date | null; online: boolean; quietNow: boolean; quietEndsAt: Date | null },
+): PrinterStatus {
+  if (!printer.online || !printer.lastSeenAt) return { state: "offline", lastSeenAt: printer.lastSeenAt };
+  if (printer.quietNow) {
+    if (!printer.quietEndsAt) throw new Error(`Printer ${ownershipPeriodId} is quiet without quiet hours.`);
+    return { state: "napping", lastSeenAt: printer.lastSeenAt, quietEndsAt: printer.quietEndsAt };
+  }
+  return { state: "online", lastSeenAt: printer.lastSeenAt };
+}
+
+function serializeDelivery(delivery: Delivery) {
+  return {
+    delivery: delivery.state,
+    quietEndsAt: delivery.state === "napping" ? delivery.quietEndsAt.toISOString() : null,
+  };
+}
+
+export function serializeJobSummary(job: PrinterPrintJobSummary) {
+  return {
+    ...serializeJobView(job),
+    title: job.title,
+    ...serializeDelivery(job.delivery),
+  };
+}
+
+export function serializeJobDetail(job: PrinterPrintJobDetail) {
+  return {
+    ...serializeJobSummary(job),
+    document: job.document,
+  };
+}
+
+export function serializePrinterStatus(status: PrinterStatus, pendingJobCount: number) {
+  return {
+    state: status.state,
+    lastSeenAt: status.lastSeenAt?.toISOString() ?? null,
+    quietEndsAt: status.state === "napping" ? status.quietEndsAt.toISOString() : null,
+    pendingJobCount,
+  };
+}
+
 /** The printer's status for one of its members. Null when the person is not a member of it. */
 export async function readPrinterStatus(actor: { userId: string }, ownershipPeriodId: string): Promise<PrinterStatus | null> {
   const [printer] = await database()
@@ -282,13 +326,7 @@ export async function readPrinterStatus(actor: { userId: string }, ownershipPeri
     .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
     .where(and(eq(printerOwnership.id, ownershipPeriodId), exists(memberPrinters(actor.userId, ownershipPeriodId))));
   // Every ownership period belongs to a registered device, so no row means the person is not a member.
-  if (!printer) return null;
-  if (!printer.online || !printer.lastSeenAt) return { state: "offline", lastSeenAt: printer.lastSeenAt };
-  if (printer.quietNow) {
-    if (!printer.quietEndsAt) throw new Error(`Printer ${ownershipPeriodId} is quiet without quiet hours.`);
-    return { state: "napping", lastSeenAt: printer.lastSeenAt, quietEndsAt: printer.quietEndsAt };
-  }
-  return { state: "online", lastSeenAt: printer.lastSeenAt };
+  return printer ? printerStatusOf(ownershipPeriodId, printer) : null;
 }
 
 /** The printer's status alongside how many caller-visible pending slips are waiting. Null when unauthorized. */
@@ -308,19 +346,7 @@ export async function readPrinterQueueStatus(
       .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
       .where(eq(printerOwnership.id, caller.ownershipPeriodId));
     if (!printer) return null;
-    const status: PrinterStatus =
-      !printer.online || !printer.lastSeenAt
-        ? { state: "offline", lastSeenAt: printer.lastSeenAt }
-        : printer.quietNow
-          ? {
-              state: "napping",
-              lastSeenAt: printer.lastSeenAt,
-              quietEndsAt: (() => {
-                if (!printer.quietEndsAt) throw new Error(`Printer ${caller.ownershipPeriodId} is quiet without quiet hours.`);
-                return printer.quietEndsAt;
-              })(),
-            }
-          : { state: "online", lastSeenAt: printer.lastSeenAt };
+    const status = printerStatusOf(caller.ownershipPeriodId, printer);
     const [pendingRow] = await tx
       .select({ pendingJobCount: count() })
       .from(printJob)

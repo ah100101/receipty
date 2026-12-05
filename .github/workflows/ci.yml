@@ -7,7 +7,7 @@ on:
 
 jobs:
   check:
-    name: Typecheck, lint and build
+    name: Typecheck, lint, test and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +19,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm test
       - run: pnpm build
       - name: Verify shipped firmware bundle
         run: python3 -c "import sys; sys.path.insert(0, 'scripts'); import firmware_bundle; firmware_bundle.read_bundle(firmware_bundle.SHIPPED)"

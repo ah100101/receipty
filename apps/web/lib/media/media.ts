@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { media } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { isUuid } from "@/lib/household/store";
-import type { PhotoElement } from "@receipty/shared/print-document";
+import { printDocumentLimits, type PhotoElement } from "@receipty/shared/print-document";
 
 // Photos and short clips people take, and the photos people choose for themselves and their groups.
 // Each file lives in the private Vercel Blob store connected to this environment, under the
@@ -20,9 +20,6 @@ export const mediaLifetimeDays = 30;
 export const agentImageLifetimeDays = 90;
 /** Photos arrive already shrunk by the browser, well under the 1 MB limit of a server action. */
 export const maximumUploadBytes = 900_000;
-/** Maximum raw bytes of one image attached to an agent slip, and total across all images on one slip. */
-export const maximumAgentImageBytes = 3_000_000;
-export const maximumAgentUploadTotalBytes = 3_200_000;
 /** Pixel count cap on untrusted raster images (4096×4096) to prevent decompression bombs. */
 export const maximumImageInputPixels = 16_777_216;
 const maximumPhotoSide = 1280;
@@ -82,7 +79,7 @@ export async function savePhoto(actor: { userId: string }, upload: Blob, kind: P
   return mediaId;
 }
 
-const allowedAgentImageFormats = new Set(["png", "jpeg", "webp", "gif"]);
+const allowedAgentImageFormats = new Set(["png", "jpeg", "webp"]);
 
 export type NormalizedAgentImage =
   | { ok: true; png: Buffer; width: number; height: number }
@@ -90,12 +87,15 @@ export type NormalizedAgentImage =
 
 /**
  * Validates and normalizes an image attached to an agent slip into a stripped, white-flattened PNG.
- * Accepts PNG, JPEG, WebP, and GIF only (rejects SVG and malformed or oversized images cleanly).
+ * Accepts PNG, JPEG, and WebP only (rejects SVG and malformed or oversized images cleanly).
  */
 export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgentImage> {
   if (!bytes.length) return { ok: false, reason: "The image file is empty." };
-  if (bytes.length > maximumAgentImageBytes)
-    return { ok: false, reason: `Each slip image must be at most ${Math.round(maximumAgentImageBytes / 1_000_000)} MB.` };
+  if (bytes.length > printDocumentLimits.maximumAgentImageBytes)
+    return {
+      ok: false,
+      reason: `Each slip image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
+    };
   let format: string | undefined;
   try {
     const metadata = await sharp(bytes, { limitInputPixels: maximumImageInputPixels }).metadata();
@@ -120,14 +120,11 @@ export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgen
   }
 }
 
-export type SavedAgentImage =
-  | { ok: true; mediaId: string; width: number; height: number }
-  | { ok: false; reason: string };
-
-/** Stores an agent slip image as a lossless white-flattened PNG in private Blob storage for 90 days. */
-export async function saveAgentImage(actor: { userId: string }, bytes: Buffer): Promise<SavedAgentImage> {
-  const normalized = await normalizeAgentImage(bytes);
-  if (!normalized.ok) return normalized;
+/** Stores an already-normalized agent slip PNG in private Blob storage for 90 days and records it in Postgres. */
+export async function saveNormalizedAgentImage(
+  actor: { userId: string },
+  normalized: { png: Buffer },
+): Promise<string> {
   const mediaId = randomUUID();
   await put(mediaPathname(mediaId), normalized.png, {
     access: "private",
@@ -135,17 +132,22 @@ export async function saveAgentImage(actor: { userId: string }, bytes: Buffer): 
     addRandomSuffix: false,
     ttlDays: agentImageLifetimeDays + 1,
   });
-  await database()
-    .insert(media)
-    .values({
-      id: mediaId,
-      ownerUserId: actor.userId,
-      kind: "agent",
-      contentType: "image/png",
-      byteSize: normalized.png.length,
-      expiresAt: sql`now() + make_interval(days => ${agentImageLifetimeDays})`,
-    });
-  return { ok: true, mediaId, width: normalized.width, height: normalized.height };
+  try {
+    await database()
+      .insert(media)
+      .values({
+        id: mediaId,
+        ownerUserId: actor.userId,
+        kind: "agent",
+        contentType: "image/png",
+        byteSize: normalized.png.length,
+        expiresAt: sql`now() + make_interval(days => ${agentImageLifetimeDays})`,
+      });
+  } catch (error) {
+    await del(mediaPathname(mediaId)).catch(() => undefined);
+    throw error;
+  }
+  return mediaId;
 }
 
 /** Whether every listed media ID exists, has not expired, belongs to this person, and is printable (`agent` or `photo`). */

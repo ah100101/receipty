@@ -1,13 +1,17 @@
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { deviceRegistration, printJob, printerGrant, printerMember, printerOwnership } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
-import type { PrintDocument, PrintElement } from "@receipty/shared/print-document";
+import type { PrintDocument, PrintElement, PrintJobState } from "@receipty/shared/print-document";
 import type { PrinterGrantAuthority } from "./grants";
 
 /** Who a print operation acts for: an external grant (REST or OAuth MCP) or a member directly (built-in Eve). */
 export type PrintCaller = { userId: string; ownershipPeriodId: string; printerGrantId: string | null };
 
-export type PrintJobState = "pending" | "sending" | "usb_accepted" | "expired" | "canceled";
+export function memberPrintCaller(member: { userId: string; ownershipPeriodId: string }): PrintCaller {
+  return { userId: member.userId, ownershipPeriodId: member.ownershipPeriodId, printerGrantId: null };
+}
+
+export type { PrintJobState };
 
 /** What a caller sees. A pending job reads as expired once its time is up, and as sending while the board holds a lease. */
 export const visibleState = sql<PrintJobState>`CASE
@@ -31,6 +35,27 @@ export type PrintJobView = {
   expiresAt: Date;
   usbAcceptedAt: Date | null;
 };
+
+export function serializeJobView(job: PrintJobView) {
+  return {
+    id: job.id,
+    state: job.state,
+    createdAt: job.createdAt.toISOString(),
+    expiresAt: job.expiresAt.toISOString(),
+    usbAcceptedAt: job.usbAcceptedAt?.toISOString() ?? null,
+  };
+}
+
+export const notCancelableReason = {
+  sending: "The printer is already downloading this print job, so it cannot be canceled.",
+  usb_accepted: "This print job was already sent to the printer, so it cannot be canceled.",
+  expired: "This print job has already expired.",
+  canceled: "This print job was already canceled.",
+  pending: "This print job could not be canceled.",
+} as const;
+
+export const alreadyDispatchedReason =
+  "The printer has already started downloading this print job, so it can no longer be canceled.";
 
 type QueryRunner = ReturnType<typeof database> | DatabaseTransaction;
 
@@ -92,7 +117,7 @@ function sanitizeElement(element: PrintElement, canRevealHidden: boolean): Recor
   }
   if (element.type === "row" || element.type === "stack") {
     return {
-      type: element.type,
+      ...element,
       children: element.children.map((child) => sanitizeElement(child, canRevealHidden)),
     };
   }

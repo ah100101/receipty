@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { printJob, printerOwnership } from "@/db/schema";
-import { database, type DatabaseTransaction } from "@/lib/database";
+import { printJob, printerOwnership } from "../../db/schema.ts";
+import { database, type DatabaseTransaction } from "../database.ts";
 import { defaultPrinterVoice, printerColors, printerIcons, printerNameIdeas } from "@receipty/shared/printer-identity";
 
 const randomChoice = <Choice>(choices: readonly Choice[]) => choices[Math.floor(Math.random() * choices.length)];

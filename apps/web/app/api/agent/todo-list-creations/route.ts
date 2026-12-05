@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
-import { maximumListNameCharacters } from "@receipty/shared/todo-limits";
+import { todoListNameSchema } from "@receipty/shared/todo-schemas";
 import { createTodoList } from "@/lib/household/todos";
 import { noStore, problem } from "@/lib/print/http";
 
 const creationRequestSchema = actingMemberSchema.extend({
-  name: z.string().trim().min(1).max(maximumListNameCharacters),
+  name: todoListNameSchema,
   sharedWithThisPrinter: z.boolean(),
 });
 

@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { householdUser, printerMember, printerOwnership } from "@/db/schema";
+import { deviceRegistration, householdUser, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { fullModeEnabled } from "@/lib/environment";
 import { problem } from "@/lib/print/http";
@@ -20,11 +20,10 @@ export const actingMemberSchema = z.object({
 export async function readAgentServiceRequest<Schema extends z.ZodType>(
   request: Request,
   schema: Schema,
-  options?: { allowServiceMode?: boolean },
 ): Promise<z.infer<Schema> | Response> {
   if (!fromAgentService(request))
     return problem(401, "Unauthorized", { detail: "Only the agent service may call this route." });
-  if (!options?.allowServiceMode && !fullModeEnabled())
+  if (!fullModeEnabled())
     return problem(503, "Service Unavailable", { detail: "This installation runs in service mode, which has no built-in agent." });
   let json: unknown;
   try {
@@ -59,6 +58,10 @@ export async function actingPerson(member: z.infer<typeof actingMemberSchema>): 
     .from(printerMember)
     .innerJoin(householdUser, eq(householdUser.id, printerMember.userId))
     .innerJoin(printerOwnership, and(eq(printerOwnership.id, printerMember.periodId), isNull(printerOwnership.closedAt)))
+    .innerJoin(
+      deviceRegistration,
+      and(eq(deviceRegistration.deviceId, printerOwnership.deviceId), isNull(deviceRegistration.revokedAt)),
+    )
     .where(and(eq(printerMember.userId, member.userId), eq(printerMember.periodId, member.ownershipPeriodId)));
   return person ?? null;
 }
