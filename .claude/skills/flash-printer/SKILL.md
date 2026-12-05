@@ -28,10 +28,10 @@ Flashing erases the board. Ask before flashing a board that may hold something t
 
 ## How it works
 
-1. **Checking this computer.** Verifies `uv`, the checked-in `v0.4` firmware bundle, and target origin.
+1. **Checking this computer.** Verifies `uv`, the checked-in `v0.5` firmware bundle, and target origin.
 2. **Enrollment key check (or rotation).** If `RECEIPTY_PRINTER_ENROLLMENT_KEY` is in the shell and `GET /api/printer-enrollments` returns `204`, the command skips rotating the key and skips redeploying. Otherwise on Vercel it creates a fresh random key, saves it as sensitive, redeploys, and waits until `GET /api/printer-enrollments` returns `204`.
 3. **Registering this board.** Reads the board's chip ID and calls `POST /api/printer-enrollments` to mint a one-hour one-time grant.
-4. **Installing the firmware.** `scripts/flash.py` verifies the chip ID, erases household NVS, and writes `v0.4` firmware (which uses the built-in ESP32 root CA bundle unless `--ca-pem` is given), the service origin, the grant, and the Wi-Fi setup slip.
+4. **Installing the firmware.** `scripts/flash.py` verifies the chip ID, erases household NVS, and writes `v0.5` firmware (which uses the built-in ESP32 root CA bundle unless `--ca-pem` is given), the service origin, the grant, and the Wi-Fi setup slip.
 5. **Getting the printer online.** Once the board joins home Wi-Fi, it enrolls its board-generated P-256 key, sets `claim_due`, and prints **Make this printer yours**.
 
 ## When something fails

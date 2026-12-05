@@ -114,6 +114,8 @@ def main():
         service = (args.service_url.rstrip("/"), ca, fields)
     images, partitions = read_bundle(args.bundle)
     if args.verify_only:
+        welcome_receipt("Receipty-A1B2C3", "a1b2c3d4e5f67890")
+        welcome_receipt("A" * 32, "B" * 64)
         print(f"Verified firmware bundle: {args.bundle}")
         return
     port = args.port

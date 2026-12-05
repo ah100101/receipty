@@ -1,7 +1,9 @@
 #ifdef PROVISIONED_DEVICE
 #include "phone_setup.h"
 #include "device_config.h"
+#include <algorithm>
 #include <atomic>
+#include <vector>
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <WebServer.h>
@@ -14,15 +16,231 @@ struct HomeNetwork {
     char password[65];
 };
 
-static constexpr char setupForm[] = R"html(<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Receipty Wi-Fi</title><style>
-body{font:18px system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem;color:#17261c;background:#fafaf6}
-h1{font-size:1.7rem}input,button{box-sizing:border-box;font:inherit;width:100%;padding:.65rem;margin:.3rem 0 1rem}
-button{background:#225c40;color:white;border:0;border-radius:.4rem}
-</style><h1>Connect your printer</h1><p>Enter the name and password of your 2.4 GHz Wi-Fi network.</p>
-<form method="post" action="/join"><label>Wi-Fi name<input name="ssid" maxlength="32" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-<label>Wi-Fi password<input name="password" type="password" maxlength="64"></label><button>Connect printer</button></form></html>)html";
+struct ScannedNetwork {
+    String ssid;
+    int32_t rssi;
+    bool open;
+};
+
+static constexpr char portalHeadPrefix[] = R"html(<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">)html";
+
+static constexpr char portalHeadStyle[] = R"html(<title>Receipty Wi-Fi</title><style>
+:root{color-scheme:light dark;--paper:#f1ede4;--paper-deep:#e7e2d7;--surface:#fffdf8;--ink:#1c1b18;--ink-inverse:#fffdf8;--ink-muted:#5f5b52;--rule:#cfc8b9;--line:#d6cfc0;--line-strong:#b9b2a3;--deadline:#b3311b;--ring:rgb(28 27 24 / .55)}
+@media (prefers-color-scheme:dark){:root{--paper:#151412;--paper-deep:#1f1d1a;--surface:#23211e;--ink:#efece5;--ink-inverse:#151412;--ink-muted:#a8a295;--rule:#3a3731;--line:#36332d;--line-strong:#4d483f;--deadline:#ee6e57;--ring:rgb(239 236 229 / .45)}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:var(--paper);color:var(--ink);font:400 15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+.wrap{width:100%;max-width:420px;margin:0 auto;padding:24px 16px 40px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:24px}
+.mark{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--ink-inverse);flex:none}
+.mark svg{width:21px;height:21px}
+.wordmark{font:400 18px/1.33 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px 20px}
+h1{margin:0 0 8px;font-size:28px;line-height:34px;letter-spacing:-.01em;font-weight:600}
+.lede{margin:0 0 20px;color:var(--ink-muted)}
+.rule{border:0;border-top:1px dashed var(--rule);margin:20px 0}
+.alert{margin:0 0 18px;padding:12px 14px;border:1px solid var(--deadline);border-radius:12px;color:var(--deadline);font-size:14px;line-height:1.4}
+.alert strong{display:block;font-weight:600;margin-bottom:2px}
+.field{margin-bottom:16px}
+label{display:block;margin-bottom:6px;font-size:13px;line-height:18px;color:var(--ink-muted)}
+input,select{display:block;width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:400 16px/1.35 inherit}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+.pw-row{display:flex;gap:8px;align-items:stretch}
+.pw-row input{flex:1 1 auto;min-width:0}
+.pw-toggle{flex:none;min-width:68px;min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:12px;background:transparent;color:var(--ink);font:400 14px/1 inherit;cursor:pointer}
+.hint{margin:6px 0 0;font-size:13px;line-height:18px;color:var(--ink-muted)}
+.primary,.secondary{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:8px;padding:10px 20px;border-radius:999px;font:600 15px/1.2 inherit;cursor:pointer;text-decoration:none}
+.primary{border:0;background:var(--ink);color:var(--ink-inverse)}
+.secondary{border:1px solid var(--line-strong);background:transparent;color:var(--ink)}
+.steps{margin:0;padding-left:20px;color:var(--ink-muted)}
+.steps li{margin-bottom:8px}
+.steps li:last-child{margin-bottom:0}
+.foot{margin:16px 4px 0;font-size:13px;line-height:18px;color:var(--ink-muted)}
+.hidden{display:none}
+</style><noscript><style>.pw-toggle{display:none}</style></noscript></head><body><main class="wrap"><header class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 7 7" shape-rendering="crispEdges"><path d="M0 0h7v6H0zM1 1h5v1H1zM1 3h3v1H1zM0 6h1v1H0zM2 6h1v1H2zM4 6h1v1H4zM6 6h1v1H6z" fill="currentColor" fill-rule="evenodd"/></svg></span><span class="wordmark">Receipty</span></header>)html";
+
+static constexpr char portalFooter[] = R"html(<p class="foot">Receipty setup network &#183; Offline local page (192.168.4.1)</p></main></body></html>)html";
+
+static constexpr char portalFormScript[] = R"html(<script>
+(function(){
+var n=document.getElementById("net"),m=document.getElementById("manual-ssid-field"),s=document.getElementById("ssid"),
+p=document.getElementById("pw"),t=document.getElementById("pw-toggle"),l=document.getElementById("pw-label"),h=document.getElementById("pw-hint");
+function sync(){
+if(!n)return;
+var other=n.value==="";
+m.classList.toggle("hidden",!other);
+s.required=other;
+var o=n.options[n.selectedIndex],isOpen=o&&o.getAttribute("data-open")==="1";
+l.textContent=isOpen?"Wi-Fi password (optional)":"Wi-Fi password";
+h.textContent=isOpen?"This network looks open. Leave blank unless it requires a password.":"Leave blank only for an open network with no password.";
+}
+if(n){n.addEventListener("change",sync);sync();}
+if(t&&p){t.addEventListener("click",function(){var show=p.type==="text";p.type=show?"password":"text";t.textContent=show?"Show":"Hide";t.setAttribute("aria-pressed",String(!show));});}
+})();
+</script>)html";
+
+static String htmlEscape(const String &raw) {
+    String escaped;
+    escaped.reserve(raw.length() + 16);
+    for (size_t i = 0; i < raw.length(); ++i) {
+        char c = raw[i];
+        if (c == '&') escaped += "&amp;";
+        else if (c == '<') escaped += "&lt;";
+        else if (c == '>') escaped += "&gt;";
+        else if (c == '"') escaped += "&quot;";
+        else if (c == '\'') escaped += "&#39;";
+        else escaped += c;
+    }
+    return escaped;
+}
+
+static bool isUsableSsid(const String &ssid) {
+    const size_t len = ssid.length();
+    if (!len || len > 32) return false;
+    const auto *bytes = reinterpret_cast<const uint8_t *>(ssid.c_str());
+    for (size_t i = 0; i < len;) {
+        uint8_t b = bytes[i];
+        if (b < 0x20 || b == 0x7f) return false;
+        if (b < 0x80) {
+            ++i;
+        } else if ((b & 0xe0) == 0xc0) {
+            if (i + 1 >= len || (bytes[i + 1] & 0xc0) != 0x80 || b < 0xc2) return false;
+            i += 2;
+        } else if ((b & 0xf0) == 0xe0) {
+            if (i + 2 >= len || (bytes[i + 1] & 0xc0) != 0x80 || (bytes[i + 2] & 0xc0) != 0x80) return false;
+            if ((b == 0xe0 && bytes[i + 1] < 0xa0) || (b == 0xed && bytes[i + 1] >= 0xa0)) return false;
+            i += 3;
+        } else if ((b & 0xf8) == 0xf0) {
+            if (i + 3 >= len || (bytes[i + 1] & 0xc0) != 0x80 || (bytes[i + 2] & 0xc0) != 0x80 || (bytes[i + 3] & 0xc0) != 0x80) return false;
+            if ((b == 0xf0 && bytes[i + 1] < 0x90) || b > 0xf4 || (b == 0xf4 && bytes[i + 1] >= 0x90)) return false;
+            i += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+static const char *signalQualityLabel(int32_t rssi) {
+    if (rssi >= -60) return "Strong";
+    if (rssi >= -75) return "Good";
+    return "Weak";
+}
+
+static std::vector<ScannedNetwork> scanNearbyNetworks() {
+    std::vector<ScannedNetwork> networks;
+    esp_task_wdt_reset();
+    int count = WiFi.scanNetworks(false, false);
+    esp_task_wdt_reset();
+    if (count > 0) {
+        for (int i = 0; i < count; ++i) {
+            String ssid = WiFi.SSID(i);
+            if (!isUsableSsid(ssid)) continue;
+            int32_t rssi = WiFi.RSSI(i);
+            bool open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+            auto existing = std::find_if(networks.begin(), networks.end(),
+                                         [&](const ScannedNetwork &entry) { return entry.ssid == ssid; });
+            if (existing != networks.end()) {
+                if (rssi > existing->rssi) {
+                    existing->rssi = rssi;
+                    existing->open = open;
+                }
+            } else {
+                networks.push_back({ssid, rssi, open});
+            }
+        }
+        std::sort(networks.begin(), networks.end(),
+                  [](const ScannedNetwork &a, const ScannedNetwork &b) { return a.rssi > b.rssi; });
+        if (networks.size() > 20) networks.resize(20);
+    }
+    WiFi.scanDelete();
+    return networks;
+}
+
+static String renderPortalPage(const String &cardHtml, const String &extraHead = "", const String &extraBody = "") {
+    String page;
+    page.reserve(6144);
+    page += portalHeadPrefix;
+    page += extraHead;
+    page += portalHeadStyle;
+    page += cardHtml;
+    page += extraBody;
+    page += portalFooter;
+    return page;
+}
+
+static String renderSetupFormPage(const std::vector<ScannedNetwork> &networks, bool failed) {
+    String card;
+    card.reserve(2560);
+    card += "<section class=\"card\"><h1>Connect your printer</h1><p class=\"lede\">";
+    card += deviceServiceUrl.isEmpty()
+                ? "Choose your 2.4 GHz Wi-Fi network to connect your printer locally."
+                : "Choose your 2.4 GHz Wi-Fi network so your personal paper agent can get online.";
+    card += "</p>";
+    if (failed) {
+        card += "<div class=\"alert\" role=\"alert\"><strong>Could not join that network.</strong>"
+                "Check the Wi-Fi name and password, make sure it is 2.4 GHz, and try again.</div>";
+    }
+    card += "<form method=\"post\" action=\"/join\">";
+    if (!networks.empty()) {
+        card += "<div class=\"field\"><label for=\"net\">Wi-Fi network</label><select id=\"net\" name=\"picked\">";
+        for (const auto &entry : networks) {
+            String escaped = htmlEscape(entry.ssid);
+            card += "<option value=\"";
+            card += escaped;
+            card += "\"";
+            if (entry.open) card += " data-open=\"1\"";
+            card += ">";
+            card += escaped;
+            card += " (";
+            card += signalQualityLabel(entry.rssi);
+            if (entry.open) card += " &#183; Open";
+            card += ")</option>";
+        }
+        card += "<option value=\"\">Other network...</option></select></div>";
+        card += "<div class=\"field\" id=\"manual-ssid-field\"><label for=\"ssid\">Or enter a network name</label>"
+                "<input id=\"ssid\" name=\"ssid\" maxlength=\"32\" autocomplete=\"off\" autocapitalize=\"none\" "
+                "spellcheck=\"false\" placeholder=\"Exact 2.4 GHz network name\"></div>";
+    } else {
+        card += "<div class=\"field\"><label for=\"ssid\">Wi-Fi network name</label>"
+                "<input id=\"ssid\" name=\"ssid\" maxlength=\"32\" required autocomplete=\"off\" autocapitalize=\"none\" "
+                "spellcheck=\"false\" placeholder=\"Exact 2.4 GHz network name\"></div>";
+    }
+    card += "<div class=\"field\"><label for=\"pw\" id=\"pw-label\">Wi-Fi password</label><div class=\"pw-row\">"
+            "<input id=\"pw\" name=\"password\" type=\"password\" maxlength=\"64\" autocomplete=\"off\" "
+            "autocapitalize=\"none\" spellcheck=\"false\">"
+            "<button type=\"button\" class=\"pw-toggle\" id=\"pw-toggle\" aria-pressed=\"false\" aria-controls=\"pw\">Show</button>"
+            "</div><p class=\"hint\" id=\"pw-hint\">Leave blank only for an open network with no password.</p></div>"
+            "<button class=\"primary\" type=\"submit\">Connect printer</button></form></section>";
+    return renderPortalPage(card, "", portalFormScript);
+}
+
+static String renderConnectingPage(const String &ssid, int refreshSeconds) {
+    String head = "<meta http-equiv=\"refresh\" content=\"" + String(refreshSeconds) + ";url=/\">";
+    String card;
+    card.reserve(1024);
+    card += "<section class=\"card\"><h1>Connecting your printer</h1><p class=\"lede\">Trying to join ";
+    card += htmlEscape(ssid);
+    card += ". This setup network closes as soon as your printer connects.</p><hr class=\"rule\"><ol class=\"steps\">";
+    if (deviceServiceUrl.isEmpty()) {
+        card += "<li>Watch for the <strong>Connected to Wi-Fi</strong> slip to confirm setup.</li>";
+    } else {
+        card += "<li>Watch for <strong>Connected to Wi-Fi</strong>, followed by <strong>Make this printer yours</strong> if this printer is not claimed yet.</li>"
+                "<li>Switch your phone back to your regular Wi-Fi or cellular and scan the claim slip.</li>";
+    }
+    card += "<li>If this setup network stays open after 25 seconds, this page returns to the form so you can try again.</li>"
+            "</ol></section>";
+    return renderPortalPage(card, head);
+}
+
+static String renderValidationErrorPage(const char *message) {
+    String card;
+    card.reserve(512);
+    card += "<section class=\"card\"><h1>Check your Wi-Fi details</h1><div class=\"alert\" role=\"alert\">";
+    card += message;
+    card += "</div><a class=\"secondary\" href=\"/\">Back to setup form</a></section>";
+    return renderPortalPage(card);
+}
 
 static void beginConnection(const HomeNetwork &home) {
     WiFi.begin(home.ssid, home.password[0] ? home.password : nullptr);
@@ -88,7 +306,6 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     esp_err_t result = nvs_get_blob(storage, "home", &home, &length);
     if (result == ESP_OK) {
         if (length != sizeof(home) || !home.ssid[0] || home.ssid[32] || home.password[64]) {
-            // Corrupt saved network record: erase it and fall through to phone setup.
             nvs_erase_key(storage, "home");
             nvs_commit(storage);
             Serial.println("Saved Wi-Fi record was corrupt; opening setup.");
@@ -118,6 +335,7 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
         return result;
     }
     WiFi.disconnect();
+    std::vector<ScannedNetwork> nearbyNetworks = scanNearbyNetworks();
     const char *setupNetwork = hotspotName.c_str();
     const char *setupPassword = hotspotKey.c_str();
     if (!WiFi.mode(WIFI_AP_STA) || !WiFi.softAP(setupNetwork, setupPassword)) {
@@ -131,44 +349,60 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
         return ESP_FAIL;
     }
     WebServer portal(80);
+    bool joinPending = false;
     bool joining = false;
     bool failed = false;
+    uint32_t joinSubmittedAt = 0;
     uint32_t joinStarted = 0;
+    String activeSsid;
     auto onSetupNetwork = [&]() {
         if (portal.client().localIP() == portalAddress) return true;
         portal.send(403, "text/plain", "Join the printed setup network.");
         return false;
     };
+    portal.on("/favicon.ico", HTTP_GET, [&]() { portal.send(204); });
+    portal.on("/apple-touch-icon.png", HTTP_GET, [&]() { portal.send(204); });
     portal.on("/", HTTP_GET, [&]() {
         if (!onSetupNetwork()) return;
         portal.sendHeader("Cache-Control", "no-store");
-        String page = setupForm;
-        if (failed) page.replace("<form", "<p>Could not join that network. Check the name and password and try again.</p><form");
-        portal.send(200, "text/html; charset=utf-8", page);
+        if (joinPending || joining) {
+            portal.send(200, "text/html; charset=utf-8", renderConnectingPage(activeSsid, 5));
+            return;
+        }
+        portal.send(200, "text/html; charset=utf-8", renderSetupFormPage(nearbyNetworks, failed));
     });
     portal.on("/join", HTTP_POST, [&]() {
         if (!onSetupNetwork()) return;
-        if (joining) {
-            portal.send(409, "text/plain", "Connection in progress.");
+        portal.sendHeader("Cache-Control", "no-store");
+        if (joinPending || joining) {
+            portal.send(409, "text/html; charset=utf-8", renderConnectingPage(activeSsid, 5));
             return;
         }
-        String ssid = portal.arg("ssid");
-        // Phone keyboards add a space after a suggested word. Passwords stay as typed: spaces are valid in them.
-        ssid.trim();
+        // Trim manual input for trailing phone-keyboard spaces, never scanned dropdown values or passwords.
+        String picked = portal.arg("picked");
+        String manual = portal.arg("ssid");
+        manual.trim();
+        String ssid = picked.length() ? picked : manual;
         String password = portal.arg("password");
-        if (!ssid.length() || ssid.length() > 32 || password.length() > 64 ||
-            (password.length() && password.length() < 8)) {
-            portal.send(400, "text/html", "Check the Wi-Fi name and password. <a href='/'>Try again</a>");
+        if (!ssid.length() || ssid.length() > 32) {
+            portal.send(400, "text/html; charset=utf-8",
+                        renderValidationErrorPage("Wi-Fi network name must be between 1 and 32 bytes."));
+            return;
+        }
+        if (password.length() > 64 || (password.length() && password.length() < 8)) {
+            portal.send(400, "text/html; charset=utf-8",
+                        renderValidationErrorPage("Wi-Fi password must be blank (for open networks) or 8 to 64 characters."));
             return;
         }
         ssid.toCharArray(home.ssid, sizeof(home.ssid));
         password.toCharArray(home.password, sizeof(home.password));
-        portal.send(200, "text/html", "<meta name='viewport' content='width=device-width,initial-scale=1'><meta http-equiv='refresh' content='25;url=/'><h1>Connecting your printer</h1><p>The setup network closes after connection. If it stays open, this page will return to the form.</p>");
-        WiFi.disconnect();
-        beginConnection(home);
-        joining = true;
+        activeSsid = ssid;
+        portal.sendHeader("Connection", "close");
+        portal.send(200, "text/html; charset=utf-8", renderConnectingPage(activeSsid, 25));
+        // Wait 500 ms so lwIP finishes delivering the connecting page before the radio leaves the SoftAP channel.
+        joinPending = true;
         failed = false;
-        joinStarted = millis();
+        joinSubmittedAt = millis();
         Serial.println("Phone submitted Wi-Fi settings.");
     });
     portal.onNotFound([&]() {
@@ -179,12 +413,20 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     portal.begin();
     result = printWelcome();
     if (result == ESP_OK) {
-        Serial.printf("Setup hotspot ready: %s at %s\n", setupNetwork, portalAddress.toString().c_str());
+        Serial.printf("Setup hotspot ready: %s at %s (%u nearby networks)\n",
+                      setupNetwork, portalAddress.toString().c_str(), static_cast<unsigned>(nearbyNetworks.size()));
         for (;;) {
             esp_task_wdt_reset();
             applyRequestedReset();
             dns.processNextRequest();
             portal.handleClient();
+            if (joinPending && millis() - joinSubmittedAt >= 500) {
+                joinPending = false;
+                joining = true;
+                joinStarted = millis();
+                WiFi.disconnect();
+                beginConnection(home);
+            }
             if (joining && connected()) {
                 result = nvs_set_blob(storage, "home", &home, sizeof(home));
                 // Request a claim slip after first Wi-Fi setup. If this printer already belongs to a

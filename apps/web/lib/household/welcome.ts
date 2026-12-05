@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
+import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import { queueSlips, renderSlip } from "@/lib/print/submit";
 import { normalizedPrinterName, type PrinterIdentity } from "@receipty/shared/printer-identity";
 import { readPrinterSettings, savePrinterIdentity } from "./printer-settings";
@@ -26,7 +27,10 @@ export async function finishWelcome(
     if (refusal) return refusal;
   }
   const slip = await renderSlip(
-    welcomeSlipDocument(identity ? { name: normalizedPrinterName(identity.name), icon: identity.icon } : printer),
+    welcomeSlipDocument(
+      identity ? { name: normalizedPrinterName(identity.name), icon: identity.icon } : printer,
+      { fullMode: fullModeEnabled(), origin: serviceOrigin() },
+    ),
   );
   await database().transaction(async (transaction) => {
     const [unqueued] = await transaction

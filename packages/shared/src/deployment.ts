@@ -2,14 +2,19 @@ import { getVercelOidcToken } from "@vercel/oidc";
 
 /**
  * The service's canonical origin. Passkeys, device signatures and printed links all bind to it.
- * On Vercel it comes from Vercel's own variables: the production domain, each preview's branch
- * address, and the address `vercel dev` listens on. Outside Vercel, such as `next start` in the
- * check scripts, RECEIPTY_SERVICE_ORIGIN supplies it.
+ * On Vercel production it honours an optional RECEIPTY_SERVICE_ORIGIN override (for example when
+ * an apex domain redirects to a canonical subdomain) and otherwise uses VERCEL_PROJECT_PRODUCTION_URL.
+ * Previews always bind to VERCEL_BRANCH_URL. Outside Vercel, RECEIPTY_SERVICE_ORIGIN supplies it.
  */
 export function serviceOrigin(): string {
   switch (process.env.VERCEL_ENV) {
-    case "production":
+    case "production": {
+      const configuredOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+      if (configuredOrigin !== undefined && configuredOrigin !== "") {
+        return parseConfiguredOrigin(configuredOrigin, { allowLocalhost: false });
+      }
       return "https://" + vercelHost("VERCEL_PROJECT_PRODUCTION_URL");
+    }
     case "preview":
       // Each preview branch is its own origin, so passkeys made on one preview stay on that preview.
       return "https://" + vercelHost("VERCEL_BRANCH_URL");
@@ -19,9 +24,25 @@ export function serviceOrigin(): string {
   const configuredOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
   if (!configuredOrigin)
     throw new Error("Outside Vercel, set RECEIPTY_SERVICE_ORIGIN to this service's origin, for example http://localhost:3000");
-  const url = new URL(configuredOrigin);
-  if (url.origin !== configuredOrigin || (url.protocol !== "https:" && url.hostname !== "localhost"))
-    throw new Error("RECEIPTY_SERVICE_ORIGIN must be an HTTPS origin with no path, or http://localhost with a port");
+  return parseConfiguredOrigin(configuredOrigin, { allowLocalhost: true });
+}
+
+function parseConfiguredOrigin(configuredOrigin: string, options: { allowLocalhost: boolean }): string {
+  let url: URL;
+  try {
+    url = new URL(configuredOrigin);
+  } catch {
+    throw new Error("RECEIPTY_SERVICE_ORIGIN must be a valid origin URL");
+  }
+  const allowedProtocol =
+    url.protocol === "https:" || (options.allowLocalhost && url.protocol === "http:" && url.hostname === "localhost");
+  if (url.origin !== configuredOrigin || url.username || url.password || !allowedProtocol) {
+    throw new Error(
+      options.allowLocalhost
+        ? "RECEIPTY_SERVICE_ORIGIN must be an HTTPS origin with no path, or http://localhost with a port"
+        : "RECEIPTY_SERVICE_ORIGIN in production must be an HTTPS origin with no path, credentials, or trailing slash",
+    );
+  }
   return configuredOrigin;
 }
 

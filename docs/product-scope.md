@@ -17,7 +17,7 @@ The open-source release follows feedback from the first recipients. Its README m
 
 ## What we can build on
 
-The Freenove prints Wi-Fi instructions offline, recovers from a wrong password, forgets its network after a five-second BOOT hold, and resets ownership after a thirty-second BOOT hold. The shipped `v0.4` firmware proves its device identity over HTTPS, fetches queued receipts, streams them over USB, and acknowledges delivery. The API reports when USB accepted the bytes; it cannot tell a sender that a friend saw a slip or exactly when paper emerged. Local development includes virtual printers that exercise the same delivery API. [Device protocol](hosted-access.md) · [Virtual printers](virtual-printers.md)
+The Freenove prints Wi-Fi instructions offline, recovers from a wrong password, forgets its network after a five-second BOOT hold, and resets ownership after a thirty-second BOOT hold. The shipped `v0.5` firmware proves its device identity over HTTPS, fetches queued receipts, streams them over USB, and acknowledges delivery. The API reports when USB accepted the bytes; it cannot tell a sender that a friend saw a slip or exactly when paper emerged. Local development includes virtual printers that exercise the same delivery API. [Device protocol](hosted-access.md) · [Virtual printers](virtual-printers.md)
 
 Two prior projects give us concrete design references:
 

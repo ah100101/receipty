@@ -27,6 +27,7 @@ import {
   unprintableTextRefusal,
 } from "../lib/print/render.ts";
 import { renderPaper } from "../lib/virtual-printer/paper.ts";
+import { serviceOrigin } from "@receipty/shared/deployment";
 import { defaultPrinterVoice, normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import {
@@ -34,7 +35,9 @@ import {
   formatContextAttachmentsText,
   parseAttachedContextText,
 } from "../lib/agent/attachment-blocks.ts";
+import { claimSlipDocument, memberInviteSlipDocument } from "../lib/household/claim-paper.ts";
 import { noteDocument } from "../lib/household/notes.ts";
+import { welcomeSlipDocument } from "../lib/household/welcome-slip.ts";
 import { formatInstant } from "../lib/household/clock-time.ts";
 import { maximumPrintRequestBytes } from "../lib/print/http.ts";
 import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
@@ -876,4 +879,85 @@ test("attached context blocks round-trip titles with special characters, closing
     attachments: [],
     promptText: "Plain message with no attachments",
   });
+});
+
+test("serviceOrigin honours optional RECEIPTY_SERVICE_ORIGIN on Vercel production while isolating previews", () => {
+  const keys = [
+    "VERCEL_ENV",
+    "VERCEL_PROJECT_PRODUCTION_URL",
+    "VERCEL_BRANCH_URL",
+    "VERCEL_URL",
+    "RECEIPTY_SERVICE_ORIGIN",
+  ];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const resetEnv = () => {
+    for (const key of keys) delete process.env[key];
+  };
+  try {
+    resetEnv();
+    process.env.VERCEL_ENV = "production";
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = "example.org";
+    assert.equal(serviceOrigin(), "https://example.org");
+
+    process.env.RECEIPTY_SERVICE_ORIGIN = "https://home.example.org";
+    assert.equal(serviceOrigin(), "https://home.example.org");
+
+    for (const bad of [
+      "http://home.example.org",
+      "http://localhost:3000",
+      "https://home.example.org/",
+      "https://home.example.org/app",
+      "https://home.example.org:443",
+      "https://user:pass@home.example.org",
+      " https://home.example.org",
+      "not-a-url",
+    ]) {
+      process.env.RECEIPTY_SERVICE_ORIGIN = bad;
+      assert.throws(() => serviceOrigin(), /RECEIPTY_SERVICE_ORIGIN/, bad);
+    }
+
+    process.env.VERCEL_ENV = "preview";
+    process.env.VERCEL_BRANCH_URL = "branch.vercel.app";
+    process.env.RECEIPTY_SERVICE_ORIGIN = "https://home.example.org";
+    assert.equal(serviceOrigin(), "https://branch.vercel.app");
+
+    resetEnv();
+    process.env.RECEIPTY_SERVICE_ORIGIN = "http://localhost:3000";
+    assert.equal(serviceOrigin(), "http://localhost:3000");
+  } finally {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+});
+
+test("onboarding claim, member invite, and welcome slips render through Satori and virtual paper", async () => {
+  const longName = "little pocket sparrow in the sunlit kitchen nook";
+  const documents = [
+    claimSlipDocument("https://home.example.org/claim/11111111-1111-4111-8111-111111111111#" + "a".repeat(43)),
+    memberInviteSlipDocument(
+      { name: "pip", icon: "pip" },
+      "https://home.example.org/printers/22222222-2222-4222-8222-222222222222/member-invites/11111111-1111-4111-8111-111111111111#" +
+        "b".repeat(43),
+      true,
+    ),
+    memberInviteSlipDocument(
+      { name: "pip", icon: "biscuit" },
+      "https://home.example.org/printers/22222222-2222-4222-8222-222222222222/member-invites/11111111-1111-4111-8111-111111111111#" +
+        "c".repeat(43),
+      false,
+    ),
+    welcomeSlipDocument({ name: longName, icon: "lantern" }, { fullMode: true, origin: "https://home.example.org" }),
+    welcomeSlipDocument({ name: "pip", icon: "leaf" }, { fullMode: false, origin: "https://home.example.org" }),
+  ];
+
+  for (const doc of documents) {
+    assert.equal(printDocumentSchema.safeParse(doc).success, true);
+    const slip = await renderPrintDocument(doc);
+    assert.equal(slip.widthDots, paperWidthDots);
+    const rendered = await renderPaper(encodeEscpos(slip));
+    assert.equal(rendered.cuts.length, 1);
+    assert.ok(rendered.png.length > 500);
+  }
 });

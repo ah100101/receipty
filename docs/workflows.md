@@ -1,6 +1,6 @@
 # Receipty workflows
 
-Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.4/` contains the shared binaries. No per-device provisioning image is shipped.
+Run commands from the repository root. Use the commit containing this guide or later on main. The release bundle in `firmware/releases/v0.5/` contains the shared binaries. No per-device provisioning image is shipped.
 
 ## Repository layout
 
@@ -8,7 +8,7 @@ Run commands from the repository root. Use the commit containing this guide or l
 apps/web/app/             Next.js App Router UI and API routes
 agent/                    Built-in Eve agent service (tools, hooks, schedules, memory)
 firmware/src/             ESP32 application source
-firmware/releases/v0.4/   bootloader, partition table, OTA selection, app and SHA-256 manifest
+firmware/releases/v0.5/   bootloader, partition table, OTA selection, app and SHA-256 manifest
 scripts/flash.py          verify, provision and install a bundle
 scripts/build_firmware.py compile and package a new bundle
 docs/                     architecture, design and operating guides
@@ -171,7 +171,7 @@ pnpm verify:device-auth
 
 Create a dedicated **Protection Bypass for Automation** in the Receipty Vercel project. Give it a recognizable name so it can be revoked independently. Export it as `RECEIPTY_BENCH_BYPASS_SECRET` in the shell you flash from. Do not save it in a file.
 
-Use the shipped `v0.4` bundle (or a custom bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`) and a fresh signed enrollment file. Because `v0.4` embeds the standard Mozilla TLS root bundle, `--ca-pem` is only needed for custom or local self-signed CAs. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact; `HOSTED_ORIGIN` is the canonical service origin used to verify its signature (omit `--service-url` when they match).
+Use the shipped `v0.5` bundle (or a custom bundle built with `uv run scripts/build_firmware.py --output dist/test-flash-candidate`) and a fresh signed enrollment file. Because `v0.5` embeds the standard Mozilla TLS root bundle, `--ca-pem` is only needed for custom or local self-signed CAs. `TEST_ORIGIN` is the exact protected HTTPS deployment the board will contact; `HOSTED_ORIGIN` is the canonical service origin used to verify its signature (omit `--service-url` when they match).
 
 ```sh
 uv run scripts/flash.py --test-flash "$TEST_ORIGIN" \

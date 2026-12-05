@@ -68,12 +68,13 @@ function vercelApi(path, { method = "GET", body } = {}) {
  * Calls a Vercel deployment through `vercel curl` (passing Deployment Protection) or calls a
  * self-hosted origin directly with `fetch`.
  */
-async function callDeployment(origin, path, { method = "GET", enrollmentKey, requestBody, direct }) {
+async function callDeployment(origin, path, { method = "GET", enrollmentKey = "", requestBody, direct }) {
   if (direct) {
     const response = await fetch(origin + path, {
       method,
+      redirect: "manual",
       headers: {
-        authorization: "Bearer " + enrollmentKey,
+        ...(enrollmentKey ? { authorization: "Bearer " + enrollmentKey } : {}),
         ...(requestBody ? { "content-type": "application/json" } : {}),
       },
       body: requestBody ? JSON.stringify(requestBody) : undefined,
@@ -89,8 +90,9 @@ async function callDeployment(origin, path, { method = "GET", enrollmentKey, req
     return { status: response.status, body };
   }
   const json = requestBody ? ["-H", "content-type: application/json", "--data", JSON.stringify(requestBody)] : [];
-  const result = vercel(["curl", origin + path, "--", "-sS", "-X", method, "-H", "@-", ...json, "-w", "\n%{http_code}"], {
-    input: "authorization: Bearer " + enrollmentKey + "\n",
+  const auth = enrollmentKey ? ["-H", "@-"] : [];
+  const result = vercel(["curl", origin + path, "--", "-sS", "-X", method, ...auth, ...json, "-w", "\n%{http_code}"], {
+    input: enrollmentKey ? "authorization: Bearer " + enrollmentKey + "\n" : undefined,
   });
   if (result.status !== 0) fail(`Could not reach ${origin}: ${lastLine(result)}`, "Check your connection and `pnpm exec vercel whoami`.");
   const lines = result.stdout.trimEnd().split("\n");
@@ -103,6 +105,30 @@ async function callDeployment(origin, path, { method = "GET", enrollmentKey, req
     body = null;
   }
   return { status, body };
+}
+
+async function verifyCanonicalOrigin(origin, apiOrigin, direct) {
+  const metadata = await callDeployment(apiOrigin, "/.well-known/oauth-protected-resource/mcp", { direct });
+  if (metadata.status >= 300 && metadata.status < 400) {
+    fail(
+      `${origin} redirected (HTTP ${metadata.status}) instead of serving directly.`,
+      "Printers refuse HTTP redirects. Verify the canonical non-redirecting domain in Vercel before flashing.",
+    );
+  }
+  if (metadata.status === 200 && typeof metadata.body?.resource === "string") {
+    let canonicalOrigin;
+    try {
+      canonicalOrigin = new URL(metadata.body.resource).origin;
+    } catch {
+      return;
+    }
+    if (canonicalOrigin !== origin) {
+      fail(
+        `${origin} reports canonical origin ${canonicalOrigin}.`,
+        "Set RECEIPTY_SERVICE_ORIGIN (or configure domain redirects) and redeploy so the service's origin matches before flashing.",
+      );
+    }
+  }
 }
 
 function runInstaller(args, env) {
@@ -146,6 +172,7 @@ async function main() {
       fail(`${keyName} is not set in this shell.`, `Export the same ${keyName} configured on ${customOrigin}, then run this again.`);
     origin = customOrigin;
     apiOrigin = customOrigin;
+    await verifyCanonicalOrigin(origin, apiOrigin, true);
     done("The printer will connect to " + origin);
 
     stage("Checking printer enrollment key");
@@ -187,6 +214,7 @@ async function main() {
       deployment = vercelApi(`/v13/deployments/${host}`);
     }
     apiOrigin = origin;
+    await verifyCanonicalOrigin(origin, apiOrigin, false);
     done("The printer will connect to " + origin);
     const protection = project.ssoProtection?.deploymentType;
     protectedTarget = preview ? Boolean(protection) : protection === "all";

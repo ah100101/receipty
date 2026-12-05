@@ -178,9 +178,35 @@ static esp_err_t runProvisionedPrinter(usb_device_handle_t printer, const usb_ep
     });
     if (result != ESP_OK) return result;
     if (newlyConnected) {
-        static const uint8_t confirmation[] = "\x1b@RECEIPTY\nConnected to Wi-Fi.\n\nWhile it is on, hold BOOT, then release:\n5 seconds to change Wi-Fi\n30 seconds to start over\n\n\n\n\n\x1dV\x00";
-        result = streamReceipt(printer, endpoint, sizeof(confirmation) - 1,
-            [](uint8_t *destination, size_t offset, size_t length) {
+        static const uint8_t hostedConfirmation[] =
+            "\x1b@\n"
+            "  --------------------------------------------\n"
+            "                    Receipty\n"
+            "              Connected to Wi-Fi.\n"
+            "  --------------------------------------------\n\n"
+            "  Getting your claim slip ready. Wait a moment\n"
+            "  for it to print, then switch your phone back\n"
+            "  to your regular Wi-Fi and scan it.\n\n"
+            "  Already set up? You're back online and ready\n"
+            "  to print.\n\n"
+            "  ESP32-S3 BOOT button:\n"
+            "  Hold 5s to change Wi-Fi, 30s to reset.\n\n"
+            "  --------------------------------------------\n\n\n\n\n\x1dV\x00";
+        static const uint8_t localConfirmation[] =
+            "\x1b@\n"
+            "  --------------------------------------------\n"
+            "                    Receipty\n"
+            "              Connected to Wi-Fi.\n"
+            "  --------------------------------------------\n\n"
+            "  Local Wi-Fi setup complete.\n\n"
+            "  ESP32-S3 BOOT button:\n"
+            "  Hold 5s to change Wi-Fi, 30s to reset.\n\n"
+            "  --------------------------------------------\n\n\n\n\n\x1dV\x00";
+        const uint8_t *confirmation = deviceServiceUrl.isEmpty() ? localConfirmation : hostedConfirmation;
+        const size_t confirmationLength =
+            deviceServiceUrl.isEmpty() ? sizeof(localConfirmation) - 1 : sizeof(hostedConfirmation) - 1;
+        result = streamReceipt(printer, endpoint, confirmationLength,
+            [&](uint8_t *destination, size_t offset, size_t length) {
                 memcpy(destination, confirmation + offset, length);
                 return true;
             });

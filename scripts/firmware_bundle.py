@@ -4,7 +4,7 @@ import json
 import struct
 from pathlib import Path
 
-SHIPPED = Path(__file__).resolve().parents[1] / "firmware/releases/v0.4"
+SHIPPED = Path(__file__).resolve().parents[1] / "firmware/releases/v0.5"
 FLASH_FILES = {
     0x0000: "bootloader.bin",
     0x8000: "partitions.bin",

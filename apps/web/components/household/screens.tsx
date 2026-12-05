@@ -13,6 +13,7 @@ import { cachedMemberPrinter, cachedMemberPrinters } from "@/lib/cached-reads";
 import { listPrinterMembers } from "@/lib/household/membership";
 import { readPrinterSettings } from "@/lib/household/printer-settings";
 import { listOwnPasskeys } from "@/lib/household/profile";
+import { memberInviteSlipDocument } from "@/lib/household/claim-paper";
 import { lookupClaim } from "@/lib/household/store";
 import { listPrinterGrants } from "@/lib/print/grants";
 import { listRecentPrintJobs, readPrinterStatus } from "@/lib/print/delivery";
@@ -68,7 +69,7 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
     </Link>
   );
   const whatMembersShare = fullModeEnabled()
-    ? "Members share the printer’s groups, history and shared lists. Private chats and personal lists belong to each account."
+    ? "Members share the printer’s groups, history, and shared notes and lists. Private chats, personal notes, and personal lists belong to each account."
     : "Members share the printer and its print history. Agents and tokens belong to each account.";
   const askForInvite = invitation
     ? "Ask someone at the printer for a fresh member invite."
@@ -109,7 +110,7 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
             <p>
               <PrinterName name={printer.name} />{" "}
               {fullModeEnabled()
-                ? "prints notes from your people, your lists and your agent."
+                ? "prints notes from your people, your lists and your personal paper agent."
                 : "prints what your agents and scripts send."}
             </p>
             {!session && <p className="text-meta">Your phone saves a passkey, so there’s no password.</p>}
@@ -265,15 +266,7 @@ export async function PrinterSettingsContent({ address }: { address: PrinterAddr
             invitePreview={
               <PaperSlip
                 printer={printer}
-                document={{
-                  version: 1,
-                  theme: "message",
-                  // The words claim-paper.ts prints. The sample code opens the start page.
-                  elements: [
-                    { type: "heading", text: "Share this printer" },
-                    { type: "qr", href: serviceOrigin(), label: "Scan with your phone to join." },
-                  ],
-                }}
+                document={memberInviteSlipDocument(printer, serviceOrigin(), fullModeEnabled())}
               />
             }
           />

@@ -7,6 +7,6 @@
     "bootloader.bin": "1776e4dd896a69d0a5c2e79957b0e2a88aa4129b1381d6478683515a1f6af343",
     "partitions.bin": "80a4dea6513ff316d3feb608cf1af33e4211cf802fea5043de583a0acc5117eb",
     "boot_app0.bin": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0",
-    "firmware.bin": "f817174e6f0c18905bbdd8b9bbc47510ccc791a96df2b6490cb8f2ee132f2742"
+    "firmware.bin": "df753657325f3a9c13b92f8746ff24b7d1ee5e998990f313fa56bce6b52ffd0b"
   }
 }

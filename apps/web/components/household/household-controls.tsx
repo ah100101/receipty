@@ -204,7 +204,7 @@ export function MemberControls({
         <Confirm
           trigger="Leave printer"
           title={`Leave ${printerName}?`}
-          description="You will lose access to this printer, its shared lists and groups you belong to only through it. Member invites you printed stop working."
+          description="You will lose access to this printer, its shared notes, lists and groups you belong to only through it. Member invites you printed stop working."
           confirm={"Leave " + printerName}
           pending={leave.pending}
           onConfirm={() =>
