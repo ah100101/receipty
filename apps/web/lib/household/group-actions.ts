@@ -1,6 +1,7 @@
 "use server";
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { groupTag, printerTag } from "@/lib/cache-tags";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { cleanGroupName, groupInviteLifetimeDays } from "./group-limits";
 import {
@@ -27,6 +28,7 @@ export async function createGroupAction(printerId: string, name: string, photoMe
     return { reason: "Could not create this group." };
   const created = await createGroup(person, printerId, name, photoMediaId);
   if ("reason" in created) return created;
+  updateTag(printerTag(printerId));
   refresh();
   redirect("/groups/" + created.groupId);
 }
@@ -42,6 +44,7 @@ export async function saveGroupNameAndPhotoAction(
     return { reason: "Could not save this group." };
   const refusal = await saveGroupNameAndPhoto(person, groupId, name, photoMediaId);
   if (refusal) return refusal;
+  updateTag(groupTag(groupId));
   refresh();
   return null;
 }
@@ -54,6 +57,8 @@ export async function removeGroupPrinterAction(groupId: string, printerId: strin
   const person = await fullModeMember();
   if (!person || !isUuid(groupId) || !isUuid(printerId) || !(await removeGroupPrinter(person, groupId, printerId)))
     return false;
+  updateTag(groupTag(groupId));
+  updateTag(printerTag(printerId));
   const [stillInGroup] = await memberGroups(person.userId, groupId);
   refresh();
   if (!stillInGroup) redirect("/groups/new");
@@ -76,6 +81,10 @@ export async function joinGroupAction(inviteId: string, secret: string, printerI
   if (!person || !isUuid(inviteId) || !isUuid(printerId) || !hasRandomSecretShape(secret)) return;
   const joined = await joinGroup(person, inviteId, secret, printerId);
   if (joined.outcome === "refused") return;
+  if (joined.outcome === "joined") {
+    updateTag(groupTag(joined.groupId));
+    updateTag(printerTag(printerId));
+  }
   refresh();
   redirect("/groups/" + joined.groupId);
 }

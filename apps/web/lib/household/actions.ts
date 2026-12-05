@@ -2,7 +2,7 @@
 import { refresh, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { memberPrintersTag, printerTag } from "@/lib/cache-tags";
+import { memberPrintersTag, printerTag, userProfileTag } from "@/lib/cache-tags";
 import { householdSession, signInDestination, signInPath } from "./session";
 import { fullModeEnabled, printerHomePath, serviceOrigin } from "@/lib/environment";
 import { unprintableTextRefusal } from "@/lib/print/render";
@@ -150,6 +150,7 @@ export async function saveProfileAction(name: string, photoMediaId: string | nul
   const refusal = await unprintableTextRefusal(displayName, "this name");
   if (refusal) return refusal;
   if (!(await saveProfile({ userId: session.user.id }, displayName, photoMediaId))) return expiredPictureRefusal;
+  updateTag(userProfileTag(session.user.id));
   refresh();
   return null;
 }

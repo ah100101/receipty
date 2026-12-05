@@ -183,7 +183,7 @@ export function Navigation({
   const personPage = path.match(/^\/groups\/([^/]+)\/people\/([^/]+)/);
   const printerHeading = printers.length > 1 ? "Your printers" : "Your printer";
 
-  function item(href: string, label: string, icon: ReactNode, inSection = false) {
+  function item(href: string, label: string, icon: ReactNode, inSection = false, prefetch?: boolean) {
     return (
       <SidebarMenuButton
         key={href}
@@ -192,6 +192,7 @@ export function Navigation({
           <Link
             className="nav-item"
             href={href}
+            prefetch={prefetch}
             aria-label={label}
             aria-current={path === href ? "page" : inSection ? "location" : undefined}
           >
@@ -226,7 +227,13 @@ export function Navigation({
                     <span className="nav-text">{printer.name}</span>
                   </div>
                 ) : (
-                  item(serviceMode ? consolePath : printerPath, printer.name, tile, isCurrentPrinter && !inPrinterTools)
+                  item(
+                    serviceMode ? consolePath : printerPath,
+                    printer.name,
+                    tile,
+                    isCurrentPrinter && !inPrinterTools,
+                    !serviceMode && !isCurrentPrinter ? true : undefined,
+                  )
                 )}
                 {isCurrentPrinter && (
                   <div className="nav-children">

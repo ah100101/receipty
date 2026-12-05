@@ -1,5 +1,5 @@
+import { cachedWorkspaceNavigation } from "@/lib/cached-reads";
 import { fullModeEnabled } from "@/lib/environment";
-import { readWorkspaceNavigation } from "@/lib/household/navigation";
 import { householdSession } from "@/lib/household/session";
 import { GuestNavigation, Navigation } from "./navigation";
 
@@ -13,7 +13,7 @@ export async function WorkspaceNavigation({ placement }: { placement: "sidebar" 
       personName={session.user.name}
       personPhotoMediaId={session.user.image ?? null}
       serviceMode={!fullModeEnabled()}
-      navigation={await readWorkspaceNavigation(session.user.id)}
+      navigation={await cachedWorkspaceNavigation(session.user.id)}
     />
   );
 }

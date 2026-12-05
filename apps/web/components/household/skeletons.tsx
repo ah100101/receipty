@@ -104,6 +104,34 @@ function ComposerBlock() {
   );
 }
 
+/** A printer chat's transcript and disabled composer while the thread loads behind the real header. */
+export function PrinterChatBodySkeleton() {
+  return (
+    <div className="agent-workspace" inert>
+      <div className="agent-transcript">
+        <div className="agent-viewport">
+          <div className="agent-messages">
+            <ChatTranscriptSkeleton />
+          </div>
+        </div>
+      </div>
+      <div className="agent-composer">
+        <InputGroup className="agent-input">
+          <InputGroupTextarea rows={1} disabled />
+          <div className="agent-input-actions">
+            <Button variant="ghost" size="icon" disabled aria-label="Add">
+              <Plus aria-hidden="true" />
+            </Button>
+            <Button size="icon" disabled aria-label="Send">
+              <ArrowUp aria-hidden="true" />
+            </Button>
+          </div>
+        </InputGroup>
+      </div>
+    </div>
+  );
+}
+
 /** A printer's chat: its tile and name, the allowance, Chats, New chat and the prompt. */
 export function PrinterChatSkeleton() {
   return (
@@ -134,28 +162,7 @@ export function PrinterChatSkeleton() {
           </>
         }
       />
-      <div className="agent-workspace" inert>
-        <div className="agent-transcript">
-          <div className="agent-viewport">
-            <div className="agent-messages">
-              <ChatTranscriptSkeleton />
-            </div>
-          </div>
-        </div>
-        <div className="agent-composer">
-          <InputGroup className="agent-input">
-            <InputGroupTextarea rows={1} disabled />
-            <div className="agent-input-actions">
-              <Button variant="ghost" size="icon" disabled aria-label="Add">
-                <Plus aria-hidden="true" />
-              </Button>
-              <Button size="icon" disabled aria-label="Send">
-                <ArrowUp aria-hidden="true" />
-              </Button>
-            </div>
-          </InputGroup>
-        </div>
-      </div>
+      <PrinterChatBodySkeleton />
     </>
   );
 }

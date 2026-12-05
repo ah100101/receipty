@@ -9,6 +9,14 @@ export function printerTag(ownershipPeriodId: string): string {
   return `printer:${ownershipPeriodId}`;
 }
 
+export function groupTag(groupId: string): string {
+  return `group:${groupId}`;
+}
+
+export function userProfileTag(userId: string): string {
+  return `user-profile:${userId}`;
+}
+
 export function aiAllowanceTag(ownershipPeriodId: string): string {
   return `ai-allowance:${ownershipPeriodId}`;
 }

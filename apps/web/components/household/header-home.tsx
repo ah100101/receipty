@@ -33,8 +33,16 @@ export function HeaderHome() {
 }
 
 function HomeLink({ homePath }: { homePath: Promise<string> }) {
+  const href = use(homePath);
+  const isPrinterChat = /^\/printers\/[^/]+$/.test(href);
   return (
-    <Link className="header-home" href={use(homePath)} aria-label="Receipty home" title="Receipty home">
+    <Link
+      className="header-home"
+      href={href}
+      prefetch={isPrinterChat ? true : undefined}
+      aria-label="Receipty home"
+      title="Receipty home"
+    >
       <AppMark />
     </Link>
   );

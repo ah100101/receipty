@@ -1,10 +1,8 @@
-import { cache } from "react";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { groupPrinter, householdUser, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
-import { fullModeEnabled } from "@/lib/environment";
 import { memberGroups } from "./groups";
-import { cachedMemberPrinters } from "@/lib/cached-reads";
+import { memberPrinters } from "./membership";
 
 export type NavigationPrinter = { id: string; name: string; icon: string; color: string };
 /** `printerColors` lists the colours of the group's printers, ordered by printer name, for its mosaic. */
@@ -20,21 +18,24 @@ export type WorkspaceNavigationData = {
 };
 
 /**
- * Everything the sidebar and the phone drawer list for one person. Both render it in the same request,
- * so the read is shared between them.
+ * Loads everything the sidebar and phone drawer list for one person, alongside every printer ID in
+ * their shared groups so callers can tag caches for cross-member updates.
  */
-export const readWorkspaceNavigation = cache(async (userId: string): Promise<WorkspaceNavigationData> => {
+export async function loadWorkspaceNavigation(
+  userId: string,
+  fullMode: boolean,
+): Promise<{ navigation: WorkspaceNavigationData; groupPrinterIds: string[] }> {
   // Service mode has no groups, so it does not read them.
-  const [ownPrinters, memberships] = await Promise.all([cachedMemberPrinters(userId), fullModeEnabled() ? memberGroups(userId) : null]);
+  const [ownPrinters, memberships] = await Promise.all([memberPrinters(userId), fullMode ? memberGroups(userId) : null]);
   const printers = ownPrinters.map(({ id, name, icon, color }) => ({ id, name, icon, color }));
-  if (!memberships) return { printers, groups: null, people: null };
+  if (!memberships) return { navigation: { printers, groups: null, people: null }, groupPrinterIds: [] };
   const groupIds = memberships.map((group) => group.id);
-  if (!groupIds.length) return { printers, groups: [], people: [] };
+  if (!groupIds.length) return { navigation: { printers, groups: [], people: [] }, groupPrinterIds: [] };
 
   const openPrinterInGroup = and(eq(printerOwnership.id, groupPrinter.ownershipPeriodId), isNull(printerOwnership.closedAt));
-  const [groupPrinterColors, sharedMembers] = await Promise.all([
+  const [groupPrinters, sharedMembers] = await Promise.all([
     database()
-      .select({ groupId: groupPrinter.groupId, color: printerOwnership.color })
+      .select({ groupId: groupPrinter.groupId, printerId: printerOwnership.id, color: printerOwnership.color })
       .from(groupPrinter)
       .innerJoin(printerOwnership, openPrinterInGroup)
       .where(inArray(groupPrinter.groupId, groupIds))
@@ -59,7 +60,7 @@ export const readWorkspaceNavigation = cache(async (userId: string): Promise<Wor
     id: group.id,
     name: group.name,
     photoMediaId: group.imageMediaId,
-    printerColors: groupPrinterColors.filter((row) => row.groupId === group.id).map((row) => row.color),
+    printerColors: groupPrinters.filter((row) => row.groupId === group.id).map((row) => row.color),
   }));
   const people = new Map<string, NavigationPerson>();
   for (const row of sharedMembers) {
@@ -78,5 +79,8 @@ export const readWorkspaceNavigation = cache(async (userId: string): Promise<Wor
     const shared = new Set(person.groupIds);
     person.groupIds = groupIds.filter((groupId) => shared.has(groupId));
   }
-  return { printers, groups, people: [...people.values()] };
-});
+  return {
+    navigation: { printers, groups, people: [...people.values()] },
+    groupPrinterIds: groupPrinters.map((row) => row.printerId),
+  };
+}

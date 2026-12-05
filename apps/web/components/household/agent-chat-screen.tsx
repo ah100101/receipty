@@ -1,11 +1,13 @@
+import { cacheLife, navigation } from "next/cache";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { validTimeZone } from "@receipty/shared/printer-identity";
 import { openAgentThread, signSessionAccessToken } from "@/lib/agent/threads";
-import { cachedAiAllowance, cachedEarlierTurnsOfOpenChat } from "@/lib/cached-reads";
+import { cachedAiAllowance, cachedEarlierTurnsOfOpenChat, cachedMemberPrinter } from "@/lib/cached-reads";
 import { fullModeEnabled } from "@/lib/environment";
 import { timeZoneCookie } from "@/lib/household/shell-preferences";
-import { AgentChat } from "./agent-chat";
+import { AgentChat, AgentChatHeaderFrame } from "./agent-chat";
 import { signedInPrinterAddress, type PrinterAddress } from "./printer-address";
 
 // The chat page alone loads the agent's client, so the chat lives apart from the other printer screens.
@@ -20,8 +22,42 @@ function readRememberedTimeZone(rawCookieValue: string | undefined): string | un
   }
 }
 
-/** The person's private chat with a printer's built-in agent. Full mode only. */
-export async function AgentChatScreen({ address }: { address: PrinterAddress }) {
+/**
+ * Private-cached header shell for a printer's chat. Held in the browser Router Cache (and included
+ * in `<Link prefetch={true}>` runtime prefetches) so returning to the chat shows the real printer
+ * tile, name and monthly allowance immediately with zero header skeleton flash.
+ */
+export async function AgentChatShell({ address, children }: { address: PrinterAddress; children: ReactNode }) {
+  "use cache: private";
+  cacheLife({ stale: 60 });
+  const { id, session } = await signedInPrinterAddress(address);
+  if (!fullModeEnabled()) notFound();
+  const [printer, allowance] = await Promise.all([
+    cachedMemberPrinter(session.user.id, id),
+    cachedAiAllowance(id),
+  ]);
+  if (!printer) notFound();
+  return (
+    <AgentChatHeaderFrame
+      printerId={id}
+      printer={{ name: printer.name, icon: printer.icon, color: printer.color }}
+      allowance={{
+        allowanceUsd: allowance.allowanceUsd,
+        spentUsd: allowance.spentUsd,
+        renewsAt: allowance.renewsAt.toISOString(),
+        exhausted: allowance.exhausted,
+      }}
+    >
+      {children}
+    </AgentChatHeaderFrame>
+  );
+}
+
+/** The person's live private chat body with a printer's built-in agent. Full mode only. */
+export async function AgentChatBody({ address }: { address: PrinterAddress }) {
+  // Defer thread creation, session lookup and token minting until an actual navigation so
+  // `<Link prefetch={true}>` only prefetches the read-only header shell with zero side effects.
+  await navigation();
   const { id, session } = await signedInPrinterAddress(address);
   if (!fullModeEnabled()) notFound();
   const actor = { userId: session.user.id, name: session.user.name };
@@ -44,12 +80,7 @@ export async function AgentChatScreen({ address }: { address: PrinterAddress }) 
       eveSessionId={thread.eveSessionId}
       initialAccessToken={{ token: initialToken, timeZone: rememberedTimeZone ?? null }}
       earlierTurns={earlierTurns}
-      allowance={{
-        allowanceUsd: allowance.allowanceUsd,
-        spentUsd: allowance.spentUsd,
-        renewsAt: allowance.renewsAt.toISOString(),
-        exhausted: allowance.exhausted,
-      }}
+      allowanceExhausted={allowance.exhausted}
     />
   );
 }

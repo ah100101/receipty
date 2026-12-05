@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useEveAgent } from "eve/react";
 import { ClientError, SessionNotActiveError, TurnFailedError, type EveMessagePart, type EveToolPart } from "eve/client";
 import { openInteractions, showsActivity } from "eve/events";
@@ -25,6 +25,60 @@ import { AgentToolPart, isPrintSlipTool } from "./agent-chat-tools";
 export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
 export type InitialAgentAccessToken = { token: string; timeZone: string | null };
 
+type AgentChatHeaderControls = {
+  resuming: boolean;
+  canStartNewChat: boolean;
+  startingNewChat: boolean;
+  onStartNewChat: () => void;
+};
+
+const AgentChatHeaderContext = createContext<((controls: AgentChatHeaderControls | null) => void) | null>(null);
+
+/**
+ * Renders the printer's chat header immediately from cached printer/allowance metadata while the
+ * live chat body streams in below. The mounted thread registers its Chats and New chat controls.
+ */
+export function AgentChatHeaderFrame({
+  printerId,
+  printer,
+  allowance,
+  children,
+}: {
+  printerId: string;
+  printer: { name: string; icon: string; color: string };
+  allowance: AgentChatAllowance;
+  children: ReactNode;
+}) {
+  const [controls, setControls] = useState<AgentChatHeaderControls | null>(null);
+  const resuming = controls?.resuming ?? true;
+  return (
+    <AgentChatHeaderContext value={setControls}>
+      <PageHeader
+        icon={<PrinterTile printer={printer} size={40} />}
+        title={<PrinterName name={printer.name} />}
+        action={
+          <>
+            <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
+            <ChatsSheet printerId={printerId} disabled={resuming} />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="New chat"
+              title="New chat"
+              pending={controls?.startingNewChat ?? false}
+              disabled={resuming || !(controls?.canStartNewChat ?? false)}
+              onClick={() => controls?.onStartNewChat()}
+            >
+              <SquarePen aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
+      {children}
+    </AgentChatHeaderContext>
+  );
+}
+
 /**
  * The person's private chat with one printer. A new key starts a fresh hook when the chat is replaced.
  * A chat continued from an earlier one shows that chat's saved turns above its own.
@@ -36,7 +90,7 @@ export function AgentChat({
   eveSessionId,
   initialAccessToken,
   earlierTurns,
-  allowance,
+  allowanceExhausted,
 }: {
   printerId: string;
   printer: { name: string; icon: string; color: string };
@@ -44,7 +98,7 @@ export function AgentChat({
   eveSessionId: string;
   initialAccessToken: InitialAgentAccessToken;
   earlierTurns: SavedChatTurn[];
-  allowance: AgentChatAllowance;
+  allowanceExhausted: boolean;
 }) {
   // New chat replaces the session the page opened with. Next keeps this page alive while the person
   // is elsewhere, so a different session from the server, such as a continued chat, takes over.
@@ -59,7 +113,7 @@ export function AgentChat({
       sessionId={sessionId}
       initialAccessToken={sessionId === eveSessionId ? initialAccessToken : null}
       earlierTurns={sessionId === eveSessionId ? earlierTurns : []}
-      allowance={allowance}
+      allowanceExhausted={allowanceExhausted}
       onStartOver={async () => {
         const replacement = await restartAgentThreadAction(printerId);
         if (!replacement) throw new Error("Sign in again to start a new chat.");
@@ -80,7 +134,7 @@ function Thread({
   sessionId,
   initialAccessToken,
   earlierTurns,
-  allowance,
+  allowanceExhausted,
   onStartOver,
 }: {
   printerId: string;
@@ -89,10 +143,9 @@ function Thread({
   sessionId: string;
   initialAccessToken: InitialAgentAccessToken | null;
   earlierTurns: SavedChatTurn[];
-  allowance: AgentChatAllowance;
+  allowanceExhausted: boolean;
   onStartOver: () => Promise<void>;
 }) {
-  const allowanceExhausted = allowance.exhausted;
   const printerName = printer.name;
   // The agent service accepts a short-lived token that this app signs. eve asks for it before every request.
   const initialToken = useRef<InitialAgentAccessToken | null>(initialAccessToken);
@@ -236,30 +289,25 @@ function Thread({
   const empty =
     !resuming && !steeringPending && !earlierTurns.length && !visibleMessages.length && !ownWordsPrints.length;
 
+  const setHeaderControls = useContext(AgentChatHeaderContext);
+  const startNewChatActionRef = useRef(() => {});
+  useEffect(() => {
+    startNewChatActionRef.current = () => startNewChatTransition(() => startNewChat().catch(reportFailure));
+  });
+  const triggerStartNewChat = useCallback(() => startNewChatActionRef.current(), []);
+  useEffect(() => {
+    if (!setHeaderControls) return;
+    setHeaderControls({
+      resuming,
+      canStartNewChat: !empty,
+      startingNewChat,
+      onStartNewChat: triggerStartNewChat,
+    });
+    return () => setHeaderControls(null);
+  }, [setHeaderControls, resuming, empty, startingNewChat, triggerStartNewChat]);
+
   return (
-    <>
-      <PageHeader
-        icon={<PrinterTile printer={printer} size={40} />}
-        title={<PrinterName name={printerName} />}
-        action={
-          <>
-            <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
-            <ChatsSheet printerId={printerId} disabled={resuming} />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="New chat"
-              title="New chat"
-              pending={startingNewChat}
-              disabled={resuming || empty}
-              onClick={() => startNewChatTransition(() => startNewChat().catch(reportFailure))}
-            >
-              <SquarePen aria-hidden="true" />
-            </Button>
-          </>
-        }
-      />
-      <div className="agent-workspace">
+    <div className="agent-workspace">
         <MessageScroller.Provider autoScroll defaultScrollPosition="end">
           <MessageScroller.Root className="agent-transcript">
             <MessageScroller.Viewport className="agent-viewport" aria-label="Private conversation" tabIndex={0}>
@@ -457,6 +505,5 @@ function Thread({
           </InputGroup>
         </form>
       </div>
-    </>
   );
 }
