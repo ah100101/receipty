@@ -57,6 +57,12 @@ export type GroupPrinter = {
 
 export type GroupWithPrinters = { id: string; name: string; imageMediaId: string | null; printers: GroupPrinter[] };
 
+export function otherPeopleInGroup(group: GroupWithPrinters, viewerUserId: string) {
+  return [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
+    .filter((member) => member.userId !== viewerUserId)
+    .sort((first, second) => first.name.localeCompare(second.name));
+}
+
 /** The open printers in these groups with the people at each, by group ID. The caller checks who may see them. */
 async function printersByGroup(groupIds: string[]): Promise<Map<string, GroupPrinter[]>> {
   const rows = await database()

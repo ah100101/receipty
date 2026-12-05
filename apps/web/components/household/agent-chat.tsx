@@ -5,10 +5,20 @@ import { ClientError, SessionNotActiveError, TurnFailedError, type EveMessagePar
 import { openInteractions, showsActivity } from "eve/events";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { Streamdown } from "streamdown";
-import { ArrowDown, ArrowUp, Printer as PrinterIcon, SquarePen } from "lucide-react";
+import { ArrowDown, ArrowUp, Paperclip, Printer as PrinterIcon, SquarePen } from "lucide-react";
 import { Avatar, PrinterName, PrinterTile } from "./identity";
 import { ChatTranscriptSkeleton } from "./placeholders";
-import { ComposerMenu } from "./composer-menu";
+import {
+  AgentAttachmentMenu,
+  AgentAttachmentStrip,
+  UserMessageText,
+  buildAgentMessageContent,
+  revokeAttachmentPreviews,
+  type AgentAttachment,
+  type AgentFileAttachment,
+  type AgentNoteAttachment,
+  type AgentTodoAttachment,
+} from "./agent-attachments";
 import { MonthlyAllowance } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -183,6 +193,14 @@ function Thread({
   );
 
   const [prompt, setPrompt] = useState("");
+  const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
+  const attachmentsRef = useRef<AgentAttachment[]>([]);
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  useEffect(() => {
+    return () => revokeAttachmentPreviews(attachmentsRef.current);
+  }, []);
   const promptField = useRef<HTMLTextAreaElement>(null);
   const [failure, setFailure] = useState("");
   const [startingNewChat, startNewChatTransition] = useTransition();
@@ -206,30 +224,57 @@ function Thread({
       ),
     );
 
+  function addFileAttachments(files: AgentFileAttachment[]) {
+    setAttachments((current) => [...current, ...files]);
+  }
+
+  function toggleContextAttachment(item: AgentNoteAttachment | AgentTodoAttachment) {
+    setAttachments((current) => {
+      const exists = current.some((candidate) => candidate.kind === item.kind && candidate.id === item.id);
+      if (exists) return current.filter((candidate) => !(candidate.kind === item.kind && candidate.id === item.id));
+      return [...current, item];
+    });
+  }
+
+  function removeAttachment(target: AgentAttachment) {
+    if (target.kind === "file" && target.previewUrl) URL.revokeObjectURL(target.previewUrl);
+    setAttachments((current) =>
+      current.filter((candidate) => !(candidate.kind === target.kind && candidate.id === target.id)),
+    );
+  }
+
   function submit() {
     const text = prompt.trim();
-    if (!text) {
-      setFailure("Write a message first.");
+    const attached = allowanceExhausted ? [] : attachments;
+    if (!text && !attached.length) {
+      setFailure(allowanceExhausted ? "Write a slip first." : "Write a message or attach something first.");
       promptField.current?.focus();
       return;
     }
     setPrompt("");
-    send(text);
+    if (attached.length) setAttachments([]);
+    send(text, attached);
   }
 
-  function send(text: string) {
+  function send(text: string, attached: AgentAttachment[] = []) {
     setFailure("");
-    // Words that fail to go come back to the message box, so nothing is lost.
+    // Words and attachments that fail to go come back to the composer, so nothing is lost.
     const giveBack = (message: string) => {
       setPrompt((current) => current || text);
+      if (attached.length) setAttachments((current) => (current.length ? current : attached));
       setFailure(message);
     };
     if (!allowanceExhausted) {
-      agent.send(text).catch((error: unknown) => {
-        setPrompt((current) => current || text);
-        // useEveAgent already surfaces ClientError (such as 429 allowance exhaustion) via agent.error.
-        if (!ClientError.is(error)) setFailure(error instanceof Error ? error.message : "Could not send. Try again.");
-      });
+      const content = buildAgentMessageContent(text, attached);
+      agent
+        .send(content)
+        .then(() => revokeAttachmentPreviews(attached))
+        .catch((error: unknown) => {
+          setPrompt((current) => current || text);
+          if (attached.length) setAttachments((current) => (current.length ? current : attached));
+          // useEveAgent already surfaces ClientError (such as 429 allowance exhaustion) via agent.error.
+          if (!ClientError.is(error)) setFailure(error instanceof Error ? error.message : "Could not send. Try again.");
+        });
       return;
     }
     startOwnWordsPrint(async () => {
@@ -266,7 +311,9 @@ function Thread({
   const visibleMessages = messages
     .map((message) => ({
       message,
-      visibleParts: message.parts.filter((part) => part.type === "text" || isVisibleToolPart(part)),
+      visibleParts: message.parts.filter(
+        (part) => part.type === "text" || part.type === "file" || isVisibleToolPart(part),
+      ),
     }))
     .filter((entry) => entry.visibleParts.length > 0);
   // Keep agent.status === "busy" (rather than activity(view)) so thinking feedback appears on frame 1 before SSE turn.started.
@@ -363,9 +410,7 @@ function Thread({
                           {visibleParts.map((part, index) => {
                             if (part.type === "text")
                               return message.role === "user" ? (
-                                <Bubble key={part.id ?? index} align="end" variant="muted">
-                                  <BubbleContent>{part.text}</BubbleContent>
-                                </Bubble>
+                                <UserMessageText key={part.id ?? index} text={part.text} />
                               ) : (
                                 <Streamdown
                                   key={part.id ?? index}
@@ -375,6 +420,20 @@ function Thread({
                                   {part.text}
                                 </Streamdown>
                               );
+                            if (part.type === "file") {
+                              const label = part.filename || part.mediaType;
+                              return part.mediaType.startsWith("image/") && part.url ? (
+                                <figure key={`${label}-${index}`} className="agent-user-image">
+                                  <img src={part.url} alt={label} />
+                                  {part.filename && <figcaption className="text-meta">{part.filename}</figcaption>}
+                                </figure>
+                              ) : (
+                                <span key={`${label}-${index}`} className="agent-user-file">
+                                  <Paperclip size={14} aria-hidden="true" />
+                                  <span>{label}</span>
+                                </span>
+                              );
+                            }
                             if (!isVisibleToolPart(part)) return null;
                             return (
                               <AgentToolPart
@@ -474,6 +533,9 @@ function Thread({
           }}
         >
           <InputGroup className="agent-input">
+            {!allowanceExhausted && (
+              <AgentAttachmentStrip attachments={attachments} disabled={resuming} onRemove={removeAttachment} />
+            )}
             <InputGroupTextarea
               ref={promptField}
               rows={1}
@@ -491,7 +553,17 @@ function Thread({
               }}
             />
             <div className="agent-input-actions">
-              <ComposerMenu captureBase={"/printers/" + printerId} />
+              {!allowanceExhausted ? (
+                <AgentAttachmentMenu
+                  attachments={attachments}
+                  disabled={resuming}
+                  onAddFiles={addFileAttachments}
+                  onToggleContext={toggleContextAttachment}
+                  onError={setFailure}
+                />
+              ) : (
+                <span />
+              )}
               <Button
                 size="icon"
                 type="submit"

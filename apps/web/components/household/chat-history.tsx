@@ -3,9 +3,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { Streamdown } from "streamdown";
 import { History, Printer as PrinterIcon } from "lucide-react";
-import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Message, MessageContent } from "@/components/ui/message";
+import { UserMessageText } from "./agent-attachments";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   Trace,
@@ -46,9 +46,7 @@ export function SavedTurnMessages({
         <Avatar name={person.name} color={printer.color} photoMediaId={person.photoMediaId} />
         <MessageContent>
           <span className="sr-only">You</span>
-          <Bubble align="end" variant="muted">
-            <BubbleContent>{turn.personText}</BubbleContent>
-          </Bubble>
+          <UserMessageText text={turn.personText} />
         </MessageContent>
       </Message>
       {(turn.slips.length > 0 || turn.replyMarkdown) && (

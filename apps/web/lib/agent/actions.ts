@@ -2,9 +2,11 @@
 import { redirect } from "next/navigation";
 import { fullModeEnabled } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
+import { listNotes } from "@/lib/household/notes";
 import { validTimeZone } from "@receipty/shared/printer-identity";
-import { householdSession } from "@/lib/household/session";
+import { fullModeMember, householdSession } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
+import { readAllTodoLists } from "@/lib/household/todos";
 import { printDocumentLimits, printDocumentSchema, type PrintDocument } from "@receipty/shared/print-document";
 import { PrintDocumentRenderError } from "@/lib/print/render";
 import { submitPrintJobAsMember } from "@/lib/print/submit";
@@ -55,6 +57,36 @@ export async function continueChatAction(printerId: string, chatId: string): Pro
   if (!member || !isUuid(chatId) || !(await continueChat(member, member.printerId, chatId)))
     return { outcome: "refused", reason: "This chat is no longer kept." };
   redirect("/printers/" + member.printerId);
+}
+
+export type AgentAttachmentPickerData = {
+  notes: { id: string; title: string; body: string; scopeLabel: string }[];
+  todoLists: {
+    id: string;
+    name: string;
+    scopeLabel: string;
+    tasks: { text: string; tag: string; completed: boolean }[];
+  }[];
+};
+
+export async function listAgentAttachmentsAction(): Promise<AgentAttachmentPickerData | null> {
+  const member = await fullModeMember();
+  if (!member) return null;
+  const [notes, lists] = await Promise.all([listNotes(member), readAllTodoLists(member)]);
+  return {
+    notes: notes.map((entry) => ({
+      id: entry.id,
+      title: entry.title,
+      body: entry.body,
+      scopeLabel: entry.printer ? `Shared · ${entry.printer.name}` : "Personal",
+    })),
+    todoLists: lists.map((list) => ({
+      id: list.id,
+      name: list.name,
+      scopeLabel: list.printer ? `Shared · ${list.printer.name}` : "Personal",
+      tasks: list.tasks.map(({ text, tag, completed }) => ({ text, tag, completed })),
+    })),
+  };
 }
 
 /**

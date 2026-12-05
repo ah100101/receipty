@@ -1,29 +1,23 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { readGroup } from "@/lib/household/groups";
-import { cachedMemberPrinter } from "@/lib/cached-reads";
+import { cachedMemberPrinters } from "@/lib/cached-reads";
+import { readGroup, readMemberGroups, otherPeopleInGroup } from "@/lib/household/groups";
 import { requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { listOwnPhotos, type OwnPhoto } from "@/lib/media/media";
 import { CameraCapture } from "./camera-capture";
-import type { BackLinkTarget } from "./page-frame";
 import { ClockTime } from "./clock-time";
+import type { BackLinkTarget } from "./page-frame";
 
-// The Camera takes one photo at a time for a group, someone in it, or the person's own printer.
+// The Camera takes one photo at a time for a group, someone in it, or standalone to any of the person's printers or groups.
 
-/**
- * The group a Camera or Photo Booth page sends to, and the person in it when `to` names one. The way
- * back leads to that person's slips, or else to the group. Cached per request so header and content share one read.
- */
 export const groupCapturePlace = cache(
   async (address: Promise<{ groupId: string }>, search: Promise<{ to?: string | string[] }>) => {
     const [{ groupId }, { to }] = await Promise.all([address, search]);
     const person = await requireFullModePerson();
     const group = isUuid(groupId) ? await readGroup(person, groupId) : null;
     if (!group) notFound();
-    const people = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
-      .filter((member) => member.userId !== person.userId)
-      .sort((first, second) => first.name.localeCompare(second.name));
+    const people = otherPeopleInGroup(group, person.userId);
     const initialPerson = people.find((member) => member.userId === to) ?? null;
     const back: BackLinkTarget = initialPerson
       ? { href: `/groups/${groupId}/people/${initialPerson.userId}`, parent: initialPerson.name }
@@ -31,19 +25,6 @@ export const groupCapturePlace = cache(
     return { person, group, people, initialPersonId: initialPerson?.userId ?? null, back };
   },
 );
-
-/**
- * The person's own printer that a Camera or Photo Booth page prints on. The way back leads to its chat.
- * Cached per request so header and content share one read.
- */
-export const printerCapturePlace = cache(async (address: Promise<{ printerId: string }>) => {
-  const { printerId } = await address;
-  const person = await requireFullModePerson();
-  const printer = isUuid(printerId) ? await cachedMemberPrinter(person.userId, printerId) : undefined;
-  if (!printer) notFound();
-  const back: BackLinkTarget = { href: `/printers/${printerId}`, parent: printer.name };
-  return { person, printer, back };
-});
 
 /** The signed-in person's photos. They need only the session, so they are read beside the place. */
 const signedInPersonPhotos = async () => listOwnPhotos(await requireFullModePerson());
@@ -99,13 +80,29 @@ export async function GroupCameraContent({
   );
 }
 
-export async function PrinterCameraContent({ address }: { address: Promise<{ printerId: string }> }) {
-  const [{ printer, back }, photos] = await Promise.all([printerCapturePlace(address), signedInPersonPhotos()]);
+export async function StandaloneCameraContent() {
+  const person = await requireFullModePerson();
+  const [printers, groups, photos] = await Promise.all([
+    cachedMemberPrinters(person.userId),
+    readMemberGroups(person),
+    listOwnPhotos(person),
+  ]);
   return (
     <div className="content">
       <CameraCapture
-        returnPath={back.href}
-        destination={{ kind: "printer", printerId: printer.id, printerName: printer.name }}
+        destination={{
+          kind: "standalone",
+          printers: printers.map(({ id, name }) => ({ id, name })),
+          groups: groups.map((group) => ({
+            id: group.id,
+            name: group.name,
+            printers: group.printers.map((printer) => ({
+              id: printer.id,
+              memberUserIds: printer.members.map((member) => member.userId),
+            })),
+            people: otherPeopleInGroup(group, person.userId),
+          })),
+        }}
         ownPhotos={<OwnPhotos photos={photos} />}
       />
     </div>

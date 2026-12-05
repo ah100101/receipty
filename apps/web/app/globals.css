@@ -1376,6 +1376,11 @@ ol.paper-list {
 .camera-bar > div:last-child {
   justify-self: end;
 }
+.camera-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .shutter {
   width: 72px;
   height: 72px;
@@ -1601,6 +1606,131 @@ ol.paper-list {
 .agent-input-actions button[data-size="icon"] {
   border-radius: 100%;
 }
+.agent-attachment-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px 2px;
+}
+.agent-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.agent-attachment-chip > svg {
+  color: var(--ink-muted);
+}
+.agent-attachment-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+}
+.agent-attachment-name {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-attachment-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+}
+.agent-attachment-remove:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+.agent-user-image {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  margin: 0;
+}
+.agent-user-image img {
+  max-width: min(220px, 70vw);
+  max-height: 220px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+.agent-user-context-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.agent-user-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper-deep);
+  font-size: 0.8125rem;
+}
+.attachment-picker-list {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-height: min(50dvh, 340px);
+  overflow: auto;
+}
+.attachment-picker-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+}
+.attachment-picker-item:hover {
+  background: var(--paper-deep);
+}
+.attachment-picker-item[data-selected] {
+  border-color: var(--line-strong);
+  background: var(--paper);
+}
+.attachment-picker-item > svg:first-child {
+  color: var(--ink-muted);
+}
+.attachment-picker-copy {
+  display: grid;
+  min-width: 0;
+}
+.attachment-picker-copy strong {
+  font-size: 0.9375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-picker-copy small {
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
 .print-tool {
   align-items: flex-start;
   gap: 6px;
@@ -1686,7 +1816,8 @@ ol.paper-list {
   > .welcome-content,
   > .account-content,
   > .detail-content,
-  > .todo-content
+  > .todo-content,
+  > .note-content
 ) {
   --page-width: 560px;
 }
@@ -2290,10 +2421,47 @@ button.allowance-trigger[data-size] {
 .new-list-button {
   align-self: flex-start;
 }
-.task-scroll {
+.task-scroll,
+.note-scroll {
   min-height: 0;
   overflow: auto;
   gap: 18px;
+}
+.note-row-icon {
+  color: var(--identity, var(--ink-muted));
+  justify-self: center;
+}
+.note-updated {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+}
+.note-title-input {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+.note-body-field {
+  flex: 1 1 auto;
+}
+.note-body-input {
+  min-height: 16rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+.note-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.note-char-count {
+  font-variant-numeric: tabular-nums;
 }
 .list-tools,
 .task-summary,
@@ -2865,7 +3033,8 @@ button.allowance-trigger[data-size] {
     grid-row: 2;
   }
   .workspace .task-scroll,
-  .workspace .task-dock {
+  .workspace .task-dock,
+  .workspace .note-scroll {
     width: min(100%, 820px);
   }
   .account-content > .account-exit {

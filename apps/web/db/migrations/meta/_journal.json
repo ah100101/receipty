@@ -197,6 +197,13 @@
       "when": 1796427171202,
       "tag": "0027_default-printer-voice",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796498947309,
+      "tag": "0028_notes",
+      "breakpoints": true
     }
   ]
 }

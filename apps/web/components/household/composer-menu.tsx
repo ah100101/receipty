@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 /**
- * The composer's + menu, the way into capture. `captureBase` is the printer's or group's address, and
- * `captureQuery` keeps who a group slip is for. Composers that take a photo file pass `onAttachPhoto`.
+ * The group composer's + menu: attaching a photo or opening Camera / Photo Booth addressed to that
+ * group or person.
  */
 export function ComposerMenu({
   captureBase,

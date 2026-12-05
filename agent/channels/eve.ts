@@ -25,10 +25,23 @@ const receiptyMember: AuthFn<Request> = async (request) => {
   return memberAuth(claims);
 };
 
+const maximumAttachmentBytesForVercelPayload = 3_000_000;
+
 export default eveChannel({
   auth: [receiptyMember],
-  // The chat composer sends text only; Eve's sandbox starts on demand when shell or file tools run.
-  uploadPolicy: "disabled",
+  uploadPolicy: {
+    maxBytes: maximumAttachmentBytesForVercelPayload,
+    allowedMediaTypes: [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+      "application/pdf",
+      "text/plain",
+      "text/markdown",
+      "text/csv",
+    ],
+  },
   // Checks monthly allowance before admitting a turn (avoiding TurnFailedError noise) and injects
   // current local date/time per turn via ephemeral clientContext so the system prompt prefix stays cached.
   async onMessage(ctx) {

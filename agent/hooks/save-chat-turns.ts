@@ -33,7 +33,9 @@ export default defineHook({
         scheduleTask ??
         deliveries(ctx.view, { turnId })
           .flatMap((delivery) => delivery.parts ?? [])
-          .flatMap((part) => (part.kind === "text" ? [part.text] : []))
+          .flatMap((part) =>
+            part.kind === "text" ? [part.text] : [`[Attached ${part.filename || part.mediaType}]`],
+          )
           .join("\n\n");
       if (!personText) return;
       if (ctx.session.schedule && !replyMarkdown && !printJobIds.length) return;

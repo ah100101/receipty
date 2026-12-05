@@ -4,6 +4,7 @@ import { agentChat, agentChatTurn, agentThread, printJob } from "@/db/schema";
 import { database } from "@/lib/database";
 import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "@receipty/shared/print-document";
+import { chatTitleSourceFromTurnText } from "./attachment-blocks";
 import { endEveSession, findThread, startContinuedEveSession, type ChatHistoryEntry } from "./threads";
 
 // A person's chats with a printer's agent, kept so they can read one again or continue it.
@@ -26,7 +27,7 @@ export type EarlierChat = { id: string; title: string; lastActiveAt: Date };
 
 /** The chat's first words, on one line. */
 function titleOf(personText: string): string {
-  const line = personText.replace(/\s+/g, " ").trim();
+  const line = chatTitleSourceFromTurnText(personText).replace(/\s+/g, " ").trim();
   return line.length > maximumTitleCharacters ? line.slice(0, maximumTitleCharacters - 1).trimEnd() + "…" : line;
 }
 

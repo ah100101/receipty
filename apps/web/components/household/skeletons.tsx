@@ -20,6 +20,7 @@ import {
   Shuffle,
   SlidersHorizontal,
   SquarePen,
+  StickyNote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -314,6 +315,78 @@ export function TodoListSkeleton() {
           </Button>
         </div>
         <p className="capture-hint">One task per line · #tag optional</p>
+      </div>
+    </>
+  );
+}
+
+export function NotesIndexSkeleton() {
+  return (
+    <div className="content note-content list-index" inert>
+      <section>
+        <h2>
+          <TextPlaceholder width="4.5em" />
+        </h2>
+        {["12em", "9em"].map((width) => (
+          <span className="todo-list-link note-list-link" key={width}>
+            <StickyNote size={22} aria-hidden="true" className="note-row-icon" />
+            <span className="list-preview">
+              <strong>
+                <TextPlaceholder width="7em" />
+              </strong>
+              <small>
+                <TextPlaceholder width={width} />
+              </small>
+            </span>
+            <span className="text-meta note-updated">
+              <TextPlaceholder width="3.5em" />
+            </span>
+            <ChevronRight aria-hidden="true" />
+          </span>
+        ))}
+      </section>
+      <Button className="new-list-button" disabled>
+        <Plus aria-hidden="true" />
+        New note
+      </Button>
+    </div>
+  );
+}
+
+export function NoteDetailSkeleton() {
+  return (
+    <>
+      <PageHeader
+        title="Note"
+        back={{ display: "label", to: { href: "/notes", parent: "Notes" } }}
+        action={
+          <Button variant="ghost" size="icon" disabled aria-label="Note options">
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        }
+      />
+      <div className="content note-content note-scroll" inert>
+        <div className="list-tools">
+          <span className="list-scope">
+            <TextPlaceholder width="6em" />
+          </span>
+          <Button variant="outline" disabled>
+            <PrinterIcon aria-hidden="true" />
+            Print note
+          </Button>
+        </div>
+        <div className="note-editor">
+          <Input className="note-title-input" {...blankField} />
+          <Textarea className="note-body-input" rows={12} {...blankField} />
+          <div className="note-meta-bar">
+            <span className="text-meta">
+              <TextPlaceholder width="3.5em" />
+            </span>
+            <span className="text-meta note-char-count">
+              <TextPlaceholder width="4.5em" />
+            </span>
+          </div>
+        </div>
       </div>
     </>
   );
@@ -667,8 +740,8 @@ export function EarlierChatSkeleton() {
   );
 }
 
-/** The camera before it starts: its 3:4 viewfinder, Enable camera and, for a group, its print options. */
-export function CameraSkeleton({ of }: { of: "group" | "printer" }) {
+/** The camera before it starts: its 3:4 viewfinder, Choose a photo, Enable camera and its print options. */
+export function CameraSkeleton({ of }: { of: "group" | "standalone" }) {
   return (
     <div className="content" inert>
       <div className="camera">
@@ -678,7 +751,11 @@ export function CameraSkeleton({ of }: { of: "group" | "printer" }) {
           </div>
         </div>
         <div className="camera-bar">
-          <div />
+          <div className="camera-bar-left">
+            <Button variant="outline" size="icon-lg" disabled aria-label="Choose a photo">
+              <ImagePlus aria-hidden="true" />
+            </Button>
+          </div>
           <Button size="lg" disabled>
             Enable camera
           </Button>

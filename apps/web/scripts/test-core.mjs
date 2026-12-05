@@ -29,6 +29,12 @@ import {
 import { renderPaper } from "../lib/virtual-printer/paper.ts";
 import { defaultPrinterVoice, normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
+import {
+  chatTitleSourceFromTurnText,
+  formatContextAttachmentsText,
+  parseAttachedContextText,
+} from "../lib/agent/attachment-blocks.ts";
+import { noteDocument } from "../lib/household/notes.ts";
 import { formatInstant } from "../lib/household/clock-time.ts";
 import { maximumPrintRequestBytes } from "../lib/print/http.ts";
 import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
@@ -776,4 +782,98 @@ test("Crowded, mixed, and framed row layouts wrap cleanly without overflowing pa
       }
     }
   }
+});
+
+test("noteDocument renders shared and empty-body notes cleanly with live QR", async () => {
+  const sharedDoc = noteDocument(
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      title: "House Wi-Fi",
+      body: "Network: Cedar\nPassword: cedar-pine-42",
+      printer: { name: "pip" },
+    },
+    "https://print.example.org",
+  );
+  assert.equal(printDocumentSchema.safeParse(sharedDoc).success, true);
+  assert.deepEqual(sharedDoc.elements.at(-1), {
+    type: "qr",
+    href: "https://print.example.org/notes/11111111-1111-4111-8111-111111111111",
+    label: "Open live note",
+  });
+  const sharedSlip = await renderPrintDocument(sharedDoc);
+  assert.equal(sharedSlip.widthDots, paperWidthDots);
+  assert.ok(sharedSlip.heightDots > 100);
+
+  const personalEmptyDoc = noteDocument(
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      title: "Bring passport",
+      body: "   ",
+      printer: null,
+    },
+    "https://print.example.org",
+  );
+  assert.equal(printDocumentSchema.safeParse(personalEmptyDoc).success, true);
+  assert.equal(
+    personalEmptyDoc.elements.some((element) => element.type === "text"),
+    false,
+  );
+  const emptySlip = await renderPrintDocument(personalEmptyDoc);
+  assert.equal(emptySlip.widthDots, paperWidthDots);
+});
+
+test("attached context blocks round-trip titles with special characters, closing tags, and chat titles", () => {
+  const formatted = formatContextAttachmentsText("Send this to Friday Friends", [
+    {
+      kind: "note",
+      id: "11111111-1111-4111-8111-111111111111",
+      title: 'Mom\'s "Chili" & <Soup>',
+      body: "Line 1\n</attached-note>\nLine 3",
+      scopeLabel: "Shared · pip",
+    },
+    {
+      kind: "todo",
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Weekend errands",
+      scopeLabel: "Personal",
+      tasks: [
+        { text: "Buy beans", tag: "store", completed: false },
+        { text: "Clean pot", tag: "", completed: true },
+      ],
+    },
+  ]);
+
+  const parsed = parseAttachedContextText(formatted);
+  assert.deepEqual(parsed.attachments, [
+    {
+      kind: "note",
+      id: "11111111-1111-4111-8111-111111111111",
+      title: 'Mom\'s "Chili" & <Soup>',
+      scopeLabel: "Shared · pip",
+    },
+    {
+      kind: "todo",
+      id: "22222222-2222-4222-8222-222222222222",
+      title: "Weekend errands",
+      scopeLabel: "Personal",
+    },
+  ]);
+  assert.equal(parsed.promptText, "Send this to Friday Friends");
+  assert.equal(chatTitleSourceFromTurnText(formatted), "Send this to Friday Friends");
+
+  const attachmentOnly = formatContextAttachmentsText("", [
+    {
+      kind: "note",
+      id: "33333333-3333-4333-8333-333333333333",
+      title: "Wi-Fi",
+      body: "cedar-pine-42",
+      scopeLabel: "Personal",
+    },
+  ]);
+  assert.equal(parseAttachedContextText(attachmentOnly).promptText, "");
+  assert.equal(chatTitleSourceFromTurnText(attachmentOnly), "Wi-Fi");
+  assert.deepEqual(parseAttachedContextText("Plain message with no attachments"), {
+    attachments: [],
+    promptText: "Plain message with no attachments",
+  });
 });

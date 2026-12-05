@@ -14,18 +14,32 @@ import boothStyle from "./booth.module.css";
 import { uploadClip, uploadPhoto } from "./photo-file";
 import { SlipCountdown } from "./slip-countdown";
 
-/** Where a booth strip goes: a group or someone in it, or the person's own printer. */
+export type BoothGroupOption = {
+  id: string;
+  name: string;
+  captionsAvailable: boolean;
+  printers: { id: string; name: string; memberUserIds: string[] }[];
+  /** The other people in the group. */
+  people: { userId: string; name: string }[];
+};
+
+/** Where a booth strip goes: a fixed group (or someone in it), or a standalone destination picker. */
 export type BoothPlace =
   | {
       kind: "group";
       groupId: string;
       groupName: string;
+      captionsAvailable: boolean;
       printers: { id: string; name: string; memberUserIds: string[] }[];
       /** The other people in the group. */
       people: { userId: string; name: string }[];
       initialPersonId: string | null;
     }
-  | { kind: "printer"; printerId: string; printerName: string };
+  | {
+      kind: "standalone";
+      printers: { id: string; name: string; captionsAvailable: boolean }[];
+      groups: BoothGroupOption[];
+    };
 
 /**
  * The Photo Booth: three poses, then a strip at each printer after a countdown. Choosing a party
@@ -33,16 +47,23 @@ export type BoothPlace =
  */
 export function BoothCapture({
   place,
-  captionsAvailable,
-  returnPath,
+  returnPath = null,
 }: {
   place: BoothPlace;
-  /** False once the printer's AI allowance for the month is used up. Strips then print without captions. */
-  captionsAvailable: boolean;
-  returnPath: string;
+  /** Where to return after printing. Null stays in Photo Booth with a confirmation. */
+  returnPath?: string | null;
 }) {
   const router = useRouter();
   const [tone, setTone] = useState<CaptionTone>("Roast");
+  const [selectedDestination, setSelectedDestination] = useState(() =>
+    place.kind === "standalone"
+      ? place.printers[0]
+        ? `printer:${place.printers[0].id}`
+        : place.groups[0]
+          ? `group:${place.groups[0].id}`
+          : ""
+      : "",
+  );
   const [personId, setPersonId] = useState(place.kind === "group" ? (place.initialPersonId ?? "") : "");
   const [partyPrinterId, setPartyPrinterId] = useState("");
   const [frames, setFrames] = useState<BoothFrame[] | null>(null);
@@ -54,26 +75,49 @@ export function BoothCapture({
   // One keepsake per capture, so printing it again after a lost answer prints nothing more.
   const keepsakeId = useRef("");
 
-  const person = place.kind === "group" ? place.people.find((candidate) => candidate.userId === personId) : undefined;
-  const printers =
+  const activeGroup: BoothGroupOption | null =
     place.kind === "group"
-      ? place.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId))
-      : [{ id: place.printerId, name: place.printerName }];
+      ? {
+          id: place.groupId,
+          name: place.groupName,
+          captionsAvailable: place.captionsAvailable,
+          printers: place.printers,
+          people: place.people,
+        }
+      : selectedDestination.startsWith("group:")
+        ? (place.groups.find((group) => group.id === selectedDestination.slice("group:".length)) ?? null)
+        : null;
+  const activePrinter =
+    place.kind === "standalone" && selectedDestination.startsWith("printer:")
+      ? (place.printers.find((printer) => printer.id === selectedDestination.slice("printer:".length)) ?? null)
+      : null;
+
+  const captionsAvailable = activePrinter ? activePrinter.captionsAvailable : (activeGroup?.captionsAvailable ?? false);
+  const person = activeGroup ? activeGroup.people.find((candidate) => candidate.userId === personId) : undefined;
+  const printers = activePrinter
+    ? [{ id: activePrinter.id, name: activePrinter.name }]
+    : activeGroup
+      ? activeGroup.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId))
+      : [];
   const partyPrinter = printers.find((printer) => printer.id === partyPrinterId);
   const otherStrips = printers.length - (partyPrinter ? 1 : 0);
+  const destinationLabel = activePrinter ? activePrinter.name : activeGroup ? (person?.name ?? activeGroup.name) : "";
   const summary = [
     otherStrips ? `${otherStrips} ${otherStrips === 1 ? "strip" : "strips"}` : "",
     partyPrinter ? `one strip for each person at ${partyPrinter.name}` : "",
+    !partyPrinter && destinationLabel ? destinationLabel : "",
   ]
     .filter(Boolean)
     .join(" · ");
-  const destination: BoothDestination =
-    place.kind === "printer"
-      ? { kind: "printer", printerId: place.printerId }
-      : { kind: "group", groupId: place.groupId, audience: person ? { kind: "person", userId: person.userId } : { kind: "everyone" } };
+  const destination: BoothDestination | null = activePrinter
+    ? { kind: "printer", printerId: activePrinter.id }
+    : activeGroup
+      ? { kind: "group", groupId: activeGroup.id, audience: person ? { kind: "person", userId: person.userId } : { kind: "everyone" } }
+      : null;
 
   /** A print that fails stays in the countdown with its reason, for the person to try again or stop. */
   async function print(captured: BoothFrame[]) {
+    if (!destination) throw new Error("Choose a printer or group first.");
     const shots = await Promise.all(
       captured.map(async (frame) => {
         const mediaId = await uploadPhoto(await (await fetch(frame.src)).blob(), "photo");
@@ -90,7 +134,13 @@ export function BoothCapture({
       shots,
     );
     if (result.outcome === "refused") throw new Error(result.reason);
-    router.push(returnPath);
+    if (returnPath) {
+      router.push(returnPath);
+      return;
+    }
+    setStopped(false);
+    setFrames(null);
+    setNotice(`Strip sent to ${destinationLabel}.`);
   }
 
   const settings = (
@@ -101,10 +151,40 @@ export function BoothCapture({
       <DialogContent className="print-options-dialog" showCloseButton={false}>
         <DialogTitle>Print options</DialogTitle>
         <div className="print-settings-fields">
-          {place.kind === "group" && place.people.length > 0 && (
+          {place.kind === "standalone" && (place.printers.length > 1 || place.groups.length > 0) && (
+            <Choice
+              label="Destination"
+              value={selectedDestination}
+              onChange={(nextDestination) => {
+                setSelectedDestination(nextDestination);
+                setPersonId("");
+                setPartyPrinterId("");
+              }}
+            >
+              {place.printers.length > 0 && (
+                <optgroup label="Your printers">
+                  {place.printers.map((printer) => (
+                    <option key={printer.id} value={`printer:${printer.id}`}>
+                      {printer.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {place.groups.length > 0 && (
+                <optgroup label="Groups">
+                  {place.groups.map((group) => (
+                    <option key={group.id} value={`group:${group.id}`}>
+                      {group.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </Choice>
+          )}
+          {activeGroup && activeGroup.people.length > 0 && (
             <Choice label="Recipients" value={personId} onChange={setPersonId}>
-              <option value="">Everyone in {place.groupName}</option>
-              {place.people.map((candidate) => (
+              <option value="">Everyone in {activeGroup.name}</option>
+              {activeGroup.people.map((candidate) => (
                 <option key={candidate.userId} value={candidate.userId}>
                   {candidate.name}
                 </option>

@@ -2,18 +2,20 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { readAiAllowance } from "@/lib/agent/usage";
 import { guestKeepsakeIds, readKeepsake } from "@/lib/booth/keepsakes";
+import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { fullModeEnabled } from "@/lib/environment";
-import { householdSession } from "@/lib/household/session";
+import { otherPeopleInGroup, readMemberGroups } from "@/lib/household/groups";
+import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/household/store";
 import { BoothCapture } from "./booth-capture";
 import { BoothKeepsake } from "./booth-keepsake";
-import { groupCapturePlace, printerCapturePlace } from "./camera-screens";
-import { PasskeySignIn } from "./household-controls";
+import { groupCapturePlace } from "./camera-screens";
 import { ClockTime } from "./clock-time";
+import { PasskeySignIn } from "./household-controls";
 import { DeleteKeepsakeButton, KeepsakeGuestGate } from "./keepsake-controls";
 
-// The Photo Booth prints a strip of three photos for a group, someone in it, or the person's own
-// printer, and keeps the colour photos as a keepsake the strip's code opens.
+// The Photo Booth prints a strip of three photos for a group, someone in it, or standalone to any of
+// the person's printers or groups, and keeps the colour photos as a keepsake the strip's code opens.
 
 export async function GroupBoothContent({
   address,
@@ -29,11 +31,11 @@ export async function GroupBoothContent({
     <div className="content stack">
       <BoothCapture
         returnPath={back.href}
-        captionsAvailable={!(await readAiAllowance(ownPrinter.id)).exhausted}
         place={{
           kind: "group",
           groupId: group.id,
           groupName: group.name,
+          captionsAvailable: !(await readAiAllowance(ownPrinter.id)).exhausted,
           printers: group.printers.map((printer) => ({
             id: printer.id,
             name: printer.name,
@@ -47,14 +49,44 @@ export async function GroupBoothContent({
   );
 }
 
-export async function PrinterBoothContent({ address }: { address: Promise<{ printerId: string }> }) {
-  const { printer, back } = await printerCapturePlace(address);
+export async function StandaloneBoothContent() {
+  const person = await requireFullModePerson();
+  const [printers, groups] = await Promise.all([cachedMemberPrinters(person.userId), readMemberGroups(person)]);
+  const allowances = new Map(
+    await Promise.all(
+      printers.map(async (printer) => [printer.id, !(await readAiAllowance(printer.id)).exhausted] as const),
+    ),
+  );
   return (
     <div className="content stack">
       <BoothCapture
-        returnPath={back.href}
-        captionsAvailable={!(await readAiAllowance(printer.id)).exhausted}
-        place={{ kind: "printer", printerId: printer.id, printerName: printer.name }}
+        place={{
+          kind: "standalone",
+          printers: printers.map(({ id, name }) => ({
+            id,
+            name,
+            captionsAvailable: allowances.get(id) ?? false,
+          })),
+          groups: groups.flatMap((group) => {
+            const ownPrinter = group.printers.find((printer) =>
+              printer.members.some((member) => member.userId === person.userId),
+            );
+            if (!ownPrinter) return [];
+            return [
+              {
+                id: group.id,
+                name: group.name,
+                captionsAvailable: allowances.get(ownPrinter.id) ?? false,
+                printers: group.printers.map((printer) => ({
+                  id: printer.id,
+                  name: printer.name,
+                  memberUserIds: printer.members.map((member) => member.userId),
+                })),
+                people: otherPeopleInGroup(group, person.userId),
+              },
+            ];
+          }),
+        }}
       />
     </div>
   );

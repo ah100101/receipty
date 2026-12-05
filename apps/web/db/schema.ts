@@ -714,6 +714,24 @@ export const todoTask = pgTable(
   (table) => [index("todo_task_list").on(table.listId, table.createdAt)],
 );
 
+/** A note. A personal note belongs to one person. A shared note belongs to a printer and whoever is at it now. */
+export const note = pgTable(
+  "note",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: text("title").notNull(),
+    body: text("body").default("").notNull(),
+    ownerUserId: text("owner_user_id").references(() => householdUser.id, { onDelete: "cascade" }),
+    ownershipPeriodId: uuid("ownership_period_id").references(() => printerOwnership.id),
+    ...timestamps(),
+  },
+  (table) => [
+    index("note_owner").on(table.ownerUserId, table.updatedAt),
+    index("note_printer").on(table.ownershipPeriodId, table.updatedAt),
+    check("note_one_owner", sql`(${table.ownerUserId} IS NULL) <> (${table.ownershipPeriodId} IS NULL)`),
+  ],
+);
+
 /**
  * A Photo Booth capture: three photos with their clips and captions, printed as strips. The strip's
  * code opens it for 48 hours to whoever holds the paper. After that only people who may see the

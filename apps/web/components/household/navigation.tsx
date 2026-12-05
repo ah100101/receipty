@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { ListTodo, Menu, Plus, Printer as PrinterIcon, Settings } from "lucide-react";
+import { Camera, Images, ListTodo, Menu, Plus, Printer as PrinterIcon, Settings, StickyNote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Sidebar, SidebarMenuButton, SidebarTrigger } from "@/components/ui/sidebar";
@@ -105,6 +105,9 @@ function closeDrawerOnLinkClick(event: MouseEvent<HTMLElement>) {
 /** The item a page belongs to, so that item stays marked on the page's sub-pages. */
 function activeDestination(path: string) {
   if (/^\/todo(?:\/|$)/.test(path)) return "/todo";
+  if (/^\/notes(?:\/|$)/.test(path)) return "/notes";
+  if (/^\/camera(?:\/|$)/.test(path)) return "/camera";
+  if (/^\/booth(?:\/|$)/.test(path)) return "/booth";
   return (
     path.match(/^\/groups\/[^/]+\/people\/[^/]+/)?.[0] ??
     path.match(/^\/groups\/[^/]+/)?.[0] ??
@@ -247,6 +250,9 @@ export function Navigation({
           {!printers.length && <p className="nav-text text-meta">Scan a claim slip to add a printer.</p>}
         </section>
         {groups && printers.length > 0 && item("/todo", "To-do", <ListTodo aria-hidden="true" />, destination === "/todo")}
+        {groups && printers.length > 0 && item("/notes", "Notes", <StickyNote aria-hidden="true" />, destination === "/notes")}
+        {groups && printers.length > 0 && item("/camera", "Camera", <Camera aria-hidden="true" />, destination === "/camera")}
+        {groups && printers.length > 0 && item("/booth", "Photo Booth", <Images aria-hidden="true" />, destination === "/booth")}
         {groups && (
           <section>
             <div className="nav-label">
@@ -345,6 +351,18 @@ export function NavigationSkeleton({ placement, fullMode }: { placement: Placeme
             <span className="nav-item">
               <ListTodo aria-hidden="true" />
               <span className="nav-text">To-do</span>
+            </span>
+            <span className="nav-item">
+              <StickyNote aria-hidden="true" />
+              <span className="nav-text">Notes</span>
+            </span>
+            <span className="nav-item">
+              <Camera aria-hidden="true" />
+              <span className="nav-text">Camera</span>
+            </span>
+            <span className="nav-item">
+              <Images aria-hidden="true" />
+              <span className="nav-text">Photo Booth</span>
             </span>
             <section>
               <div className="nav-label">

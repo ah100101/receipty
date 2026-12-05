@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Camera as CameraIcon, SlidersHorizontal, SwitchCamera } from "lucide-react";
+import { Camera as CameraIcon, ImagePlus, SlidersHorizontal, SwitchCamera } from "lucide-react";
 import { Choice, StatusLine } from "./common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -14,7 +14,15 @@ import { portraitPhoto, uploadClip, uploadOriginal, uploadPhoto } from "./photo-
 import { SlipCountdown } from "./slip-countdown";
 import { useOperation } from "./use-operation";
 
-/** Where a photo from the camera goes: a group, someone in it, or the person's own printer. */
+export type CameraGroupOption = {
+  id: string;
+  name: string;
+  printers: { id: string; memberUserIds: string[] }[];
+  /** The other people in the group. */
+  people: { userId: string; name: string }[];
+};
+
+/** Where a photo from the camera goes: a fixed group (or person in it), or a standalone destination picker. */
 export type CameraDestination =
   | {
       kind: "group";
@@ -26,7 +34,11 @@ export type CameraDestination =
       /** Someone to send to from the start, when the camera opened from their page. */
       initialPersonId: string | null;
     }
-  | { kind: "printer"; printerId: string; printerName: string };
+  | {
+      kind: "standalone";
+      printers: { id: string; name: string }[];
+      groups: CameraGroupOption[];
+    };
 
 /** How long the silent clip around a photo runs. */
 const clipMilliseconds = 800;
@@ -60,18 +72,18 @@ type Facing = "user" | "environment";
 
 /**
  * A full-height camera. The viewfinder shows the 3:4 crop that is saved, printed and shown, mirrored
- * only on screen for the front camera. The shutter sits at the bottom, between the switch to the other
- * camera and the print options. After a shot, the person prints it, takes it again, or keeps it without
- * printing. A kept photo stays private to them for 30 days, and its slip links to the full-size original.
- * `ownPhotos` goes under the camera.
+ * only on screen for the front camera. The shutter sits at the bottom, between choosing/switching camera
+ * and the print options. After a shot, the person prints it, takes it again, or keeps it without printing.
+ * A kept photo stays private to them for 30 days, and its slip links to the full-size original.
  */
 export function CameraCapture({
   destination,
-  returnPath,
+  returnPath = null,
   ownPhotos,
 }: {
   destination: CameraDestination;
-  returnPath: string;
+  /** Where to return after printing. Null stays in Camera with a confirmation. */
+  returnPath?: string | null;
   ownPhotos: ReactNode;
 }) {
   const router = useRouter();
@@ -88,6 +100,15 @@ export function CameraCapture({
   // Taking a photo records a short clip first, so the shutter shows that it is working.
   const capture = useOperation();
   const keep = useOperation();
+  const [selectedDestination, setSelectedDestination] = useState(() =>
+    destination.kind === "standalone"
+      ? destination.printers[0]
+        ? `printer:${destination.printers[0].id}`
+        : destination.groups[0]
+          ? `group:${destination.groups[0].id}`
+          : ""
+      : "",
+  );
   const [personId, setPersonId] = useState(destination.kind === "group" ? (destination.initialPersonId ?? "") : "");
   // The stored photo, once it has been stored, so printing after keeping stores it once.
   const saved = useRef<Promise<PhotoChoice> | null>(null);
@@ -187,30 +208,59 @@ export function CameraCapture({
     });
   }
 
+  const activeGroup: CameraGroupOption | null =
+    destination.kind === "group"
+      ? {
+          id: destination.groupId,
+          name: destination.groupName,
+          printers: destination.printers,
+          people: destination.people,
+        }
+      : selectedDestination.startsWith("group:")
+        ? (destination.groups.find((group) => group.id === selectedDestination.slice("group:".length)) ?? null)
+        : null;
+  const activePrinter =
+    destination.kind === "standalone" && selectedDestination.startsWith("printer:")
+      ? (destination.printers.find((printer) => printer.id === selectedDestination.slice("printer:".length)) ?? null)
+      : null;
+
+  const person = activeGroup ? activeGroup.people.find((candidate) => candidate.userId === personId) : undefined;
+  const audience: MessageAudience = person ? { kind: "person", userId: person.userId } : { kind: "everyone" };
+  const slipCount = activePrinter
+    ? 1
+    : activeGroup
+      ? activeGroup.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId)).length
+      : 0;
+  const printLabel = `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"}`;
+  const destinationName = activePrinter ? activePrinter.name : activeGroup ? (person?.name ?? activeGroup.name) : "";
+  const summary = printLabel + (destinationName ? " · " + destinationName : "");
+
   /** A print that fails stays in the countdown with its reason, for the person to try again or stop. */
   async function print() {
     const photo = await save();
-    const result =
-      destination.kind === "printer"
-        ? await printPhotoAction(destination.printerId, photo, crypto.randomUUID())
-        : await sendMessageAction(destination.groupId, crypto.randomUUID(), "", audience, null, photo);
+    const result = activePrinter
+      ? await printPhotoAction(activePrinter.id, photo, crypto.randomUUID())
+      : activeGroup
+        ? await sendMessageAction(activeGroup.id, crypto.randomUUID(), "", audience, null, photo)
+        : { outcome: "refused" as const, reason: "Choose a printer or group first." };
     if (result.outcome === "refused") throw new Error(result.reason);
-    stopCamera();
-    router.push(returnPath);
+    if (returnPath) {
+      stopCamera();
+      router.push(returnPath);
+      return;
+    }
+    retake();
+    setStatus(`Photo sent to ${destinationName}.`);
+    router.refresh();
   }
 
-  const person = destination.kind === "group" ? destination.people.find((candidate) => candidate.userId === personId) : undefined;
-  const audience: MessageAudience = person ? { kind: "person", userId: person.userId } : { kind: "everyone" };
-  const slipCount =
-    destination.kind === "printer"
-      ? 1
-      : destination.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId)).length;
-  const printLabel = `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"}`;
-  const destinationName = destination.kind === "printer" ? destination.printerName : (person?.name ?? destination.groupName);
-  const summary = printLabel + " · " + destinationName;
+  const hasPrintOptions =
+    stage !== "countdown" &&
+    (destination.kind === "group"
+      ? destination.people.length > 0
+      : destination.printers.length > 1 || destination.groups.length > 0);
 
-  // A group's recipients sit behind the sliders beside the shutter. A printer's camera prints only there.
-  const printOptions = destination.kind === "group" && destination.people.length > 0 && stage !== "countdown" && (
+  const printOptions = hasPrintOptions && (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" size="icon-lg" aria-label={`Print options: ${destinationName}`} />}>
         <SlidersHorizontal aria-hidden="true" />
@@ -218,14 +268,45 @@ export function CameraCapture({
       <DialogContent className="print-options-dialog" showCloseButton={false}>
         <DialogTitle>Print options</DialogTitle>
         <div className="print-settings-fields">
-          <Choice label="Recipients" value={personId} onChange={setPersonId}>
-            <option value="">Everyone in {destination.groupName}</option>
-            {destination.people.map((candidate) => (
-              <option key={candidate.userId} value={candidate.userId}>
-                {candidate.name}
-              </option>
-            ))}
-          </Choice>
+          {destination.kind === "standalone" && (destination.printers.length > 1 || destination.groups.length > 0) && (
+            <Choice
+              label="Destination"
+              value={selectedDestination}
+              onChange={(nextDestination) => {
+                setSelectedDestination(nextDestination);
+                setPersonId("");
+              }}
+            >
+              {destination.printers.length > 0 && (
+                <optgroup label="Your printers">
+                  {destination.printers.map((printer) => (
+                    <option key={printer.id} value={`printer:${printer.id}`}>
+                      {printer.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {destination.groups.length > 0 && (
+                <optgroup label="Groups">
+                  {destination.groups.map((group) => (
+                    <option key={group.id} value={`group:${group.id}`}>
+                      {group.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </Choice>
+          )}
+          {activeGroup && activeGroup.people.length > 0 && (
+            <Choice label="Recipients" value={personId} onChange={setPersonId}>
+              <option value="">Everyone in {activeGroup.name}</option>
+              {activeGroup.people.map((candidate) => (
+                <option key={candidate.userId} value={candidate.userId}>
+                  {candidate.name}
+                </option>
+              ))}
+            </Choice>
+          )}
         </div>
         <DialogClose render={<Button />}>Done</DialogClose>
       </DialogContent>
@@ -247,7 +328,19 @@ export function CameraCapture({
       </div>
       {stage === "capture" ? (
         <div className="camera-bar">
-          <div>
+          <div className="camera-bar-left">
+            {camera !== "unavailable" && (
+              <Button
+                variant="outline"
+                size="icon-lg"
+                aria-label="Choose a photo"
+                title="Choose a photo"
+                disabled={capture.pending}
+                onClick={() => fileInput.current?.click()}
+              >
+                <ImagePlus aria-hidden="true" />
+              </Button>
+            )}
             {camera === "live" && cameraCount > 1 && (
               <Button
                 variant="outline"
@@ -315,7 +408,11 @@ export function CameraCapture({
         </div>
       )}
       <p className="text-meta camera-destination">
-        {destination.kind === "printer" ? `Prints on ${destination.printerName}` : `To ${destinationName}`}
+        {activePrinter
+          ? `Prints on ${activePrinter.name}`
+          : activeGroup
+            ? `To ${destinationName}`
+            : "Join a printer to print photos."}
       </p>
       <input
         ref={fileInput}
