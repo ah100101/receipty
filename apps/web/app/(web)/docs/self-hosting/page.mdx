@@ -1,4 +1,4 @@
-import { DocCallout } from "@/components/docs/diagrams";
+import { DeployWithVercelCard, DocCallout } from "@/components/docs/diagrams";
 
 export const metadata = {
   title: "Deploy, flash & develop",
@@ -11,7 +11,13 @@ You can deploy Receipty on your own Vercel account in about 15 minutes, flash an
 
 ## 1. Deploy your own instance
 
-One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`.
+One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`. The fastest path is the one-click button below:
+
+<DeployWithVercelCard />
+
+### Manual setup or customizing environments
+
+If you prefer setting up separate preview/development Neon branches, Web Push notifications, or a dedicated Eve memory store:
 
 1. **Import the repository:** Fork or import [github.com/ah100101/receipty](https://github.com/ah100101/receipty) in Vercel with the repository root as the Root Directory. Leave **Secure Backend Access with OIDC Federation** enabled so the web app and Eve authenticate to each other and to AI Gateway automatically.
 2. **Create Neon Postgres branches:** Create a Neon database with three branches — `production`, `preview`, and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
@@ -28,8 +34,8 @@ One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`.
 | `RECEIPTY_SERVICE_ORIGIN` | Optional (Production) | Overrides the canonical public origin when serving on a dedicated production subdomain. |
 
 4. **Create private Vercel Blob stores:**
-   - In your Vercel project's **Storage** tab, create two **private** Blob stores with **Add a read-write token** unticked (OIDC writes `BLOB_STORE_ID`): `receipty-media` for Production, and `receipty-media-preview` for Preview and Development.
-   - Connect Eve's persistent memory store once from your linked local checkout:
+   - In your Vercel project's **Storage** tab, create a **private** Blob store (or two: `receipty-media` for Production and `receipty-media-preview` for Preview and Development). Both OIDC (`BLOB_STORE_ID`, with **Add a read-write token** unticked) and `BLOB_READ_WRITE_TOKEN` work.
+   - By default, Eve persists its personal and household memory files inside that same private Blob store under `{VERCEL_ENV}/eve/memory/file`. To isolate Eve's memory into its own dedicated Blob store instead, run once from your linked checkout:
 
 ```sh
 pnpm exec eve integration setup file-memory

@@ -1,6 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { PaperSlip } from "@/components/household/paper-slip";
-import { SitePage, projectRepositoryUrl } from "@/components/household/site-frame";
+import { SitePage, VercelMark, projectRepositoryUrl, vercelDeployUrl } from "@/components/household/site-frame";
 import { fullModeEnabled } from "@/lib/environment";
 import styles from "./about.module.css";
 
@@ -140,9 +140,16 @@ export default function About() {
         <section className={styles.open} aria-labelledby="open-title">
           <h2 id="open-title">Open source</h2>
           <p>Receipty is open source. Run your own network for your household, or join this one by invitation.</p>
-          <a className={styles.github} href={projectRepositoryUrl}>
-            View on GitHub <ArrowUpRight size={16} aria-hidden="true" />
-          </a>
+          <div className={styles.openActions}>
+            <a className={styles.deploy} href={vercelDeployUrl} rel="noopener noreferrer">
+              <VercelMark />
+              <span>Deploy with Vercel</span>
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </a>
+            <a className={styles.github} href={projectRepositoryUrl}>
+              View on GitHub <ArrowUpRight size={16} aria-hidden="true" />
+            </a>
+          </div>
         </section>
       </main>
     </SitePage>

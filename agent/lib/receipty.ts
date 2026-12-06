@@ -97,19 +97,42 @@ export function toolIdempotencyKey(ctx: { readonly session: { readonly id: strin
 }
 
 /**
- * Shared memory provider for personal and household memories. Production and preview deployments
- * require the dedicated EVE_MEMORY_BLOB store; only local development uses volatile in-memory storage.
+ * Resolves the Vercel Blob backend configuration for Eve's file memory.
+ * Prefers a dedicated EVE_MEMORY_BLOB_* store (preserving the default `eve/memory/file` prefix);
+ * otherwise falls back to the project's private Blob store under an environment-scoped prefix so
+ * one-click Vercel deploys work out of the box with a single private Blob store.
+ */
+export function resolveMemoryBlobConfig(env: NodeJS.ProcessEnv = process.env): {
+  storeId?: string;
+  token?: string;
+  prefix?: string;
+} {
+  const dedicatedStoreId = env.EVE_MEMORY_BLOB_STORE_ID;
+  const dedicatedToken = env.EVE_MEMORY_BLOB_READ_WRITE_TOKEN;
+  if (dedicatedStoreId || dedicatedToken) {
+    return { storeId: dedicatedStoreId, token: dedicatedToken };
+  }
+  const sharedStoreId = env.BLOB_STORE_ID;
+  const sharedToken = env.BLOB_READ_WRITE_TOKEN;
+  if (sharedStoreId || sharedToken) {
+    const scope = env.VERCEL_ENV || "production";
+    return { storeId: sharedStoreId, token: sharedToken, prefix: `${scope}/eve/memory/file` };
+  }
+  throw new Error(
+    "Eve's memory store is not connected. Connect a private Vercel Blob store or run `pnpm exec eve integration setup file-memory`.",
+  );
+}
+
+/**
+ * Shared memory provider for personal and household memories. Only local development uses volatile
+ * in-memory storage; preview and production persist to private Vercel Blob storage.
  */
 export function receiptyMemoryProvider() {
   const localDev =
     process.env.VERCEL_ENV === "development" ||
     (!process.env.VERCEL_ENV && process.env.NODE_ENV !== "production");
   if (localDev) return fileMemory({ backend: inMemory() });
-  const storeId = process.env.EVE_MEMORY_BLOB_STORE_ID;
-  const token = process.env.EVE_MEMORY_BLOB_READ_WRITE_TOKEN;
-  if (!storeId && !token)
-    throw new Error("Eve's memory store is not connected. Run `pnpm exec eve integration setup file-memory`.");
-  return fileMemory({ backend: vercelBlob({ storeId, token }) });
+  return fileMemory({ backend: vercelBlob(resolveMemoryBlobConfig()) });
 }
 
 const requestTimeoutMs = 30_000;

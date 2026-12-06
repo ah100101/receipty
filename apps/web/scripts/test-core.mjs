@@ -8,6 +8,7 @@ import {
   printDocumentSchema,
 } from "@receipty/shared/print-document";
 import { prepareAgentSlipForUpload } from "../../../agent/lib/slip-images.ts";
+import { resolveMemoryBlobConfig } from "../../../agent/lib/receipty.ts";
 import { sameUploadedSlipStructure } from "../lib/agent/slip-uploads.ts";
 import { normalizeAgentImage } from "../lib/media/media.ts";
 import {
@@ -976,4 +977,32 @@ test("appIconSvg renders rounded-tile favicons for Receipty and printers and rej
 
   assert.equal(appIconSvg("unknown-blue"), null);
   assert.equal(appIconSvg("pip-neon"), null);
+});
+
+test("resolveMemoryBlobConfig prefers dedicated Eve memory store and falls back to scoped shared Blob store", () => {
+  assert.deepEqual(
+    resolveMemoryBlobConfig({
+      EVE_MEMORY_BLOB_STORE_ID: "store_dedicated",
+      BLOB_STORE_ID: "store_shared",
+      VERCEL_ENV: "production",
+    }),
+    { storeId: "store_dedicated", token: undefined },
+  );
+
+  assert.deepEqual(
+    resolveMemoryBlobConfig({
+      BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_shared",
+      VERCEL_ENV: "preview",
+    }),
+    { storeId: undefined, token: "vercel_blob_rw_shared", prefix: "preview/eve/memory/file" },
+  );
+
+  assert.deepEqual(
+    resolveMemoryBlobConfig({
+      BLOB_STORE_ID: "store_shared",
+    }),
+    { storeId: "store_shared", token: undefined, prefix: "production/eve/memory/file" },
+  );
+
+  assert.throws(() => resolveMemoryBlobConfig({}), /Eve's memory store is not connected/);
 });

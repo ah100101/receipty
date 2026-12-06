@@ -387,6 +387,51 @@
   margin-bottom: 0;
 }
 
+.deployCard {
+  margin: 20px 0 24px;
+  padding: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  display: grid;
+  gap: 16px;
+}
+
+.deployCopy {
+  display: grid;
+  gap: 6px;
+}
+
+.deployCopy p {
+  margin: 0;
+}
+
+.deployButton {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.article .deployButton {
+  color: var(--ink-inverse);
+  text-decoration: none;
+}
+
+.deployButton:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--ink-inverse));
+}
+
 .diagramCard {
   margin: 24px 0;
   padding: 20px;

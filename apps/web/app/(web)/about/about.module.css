@@ -133,8 +133,32 @@
   color: var(--line);
 }
 
+.openActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.deploy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  border: 1px solid var(--ink-inverse);
+  background: var(--ink-inverse);
+  color: var(--ink);
+  transition: background-color 150ms ease;
+}
+
+.deploy:hover {
+  background: color-mix(in srgb, var(--ink-inverse) 88%, var(--ink));
+}
+
 .github {
-  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -158,6 +182,16 @@
 
 :global(html[data-theme="dark"]) .open p {
   color: var(--ink-muted);
+}
+
+:global(html[data-theme="dark"]) .deploy {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ink-inverse);
+}
+
+:global(html[data-theme="dark"]) .deploy:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--ink-inverse));
 }
 
 :global(html[data-theme="dark"]) .github {

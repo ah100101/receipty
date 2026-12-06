@@ -82,7 +82,7 @@ Eve is the built-in agent. In full mode each member has a private chat with each
 2. Open the chat and ask for a receipt. The page shows a folded **Print a receipt** preview and counts down five seconds. **Stop** keeps it off the paper.
 3. Ask Eve to send a receipt to a group, or to add tasks to a list. A receipt for other people waits on a card until you press **Send to N printers**.
 
-Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in a private Vercel Blob store. Create and connect that store once with `pnpm exec eve integration setup file-memory`.
+Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in private Vercel Blob storage — either in the project's main private Blob store under `{VERCEL_ENV}/eve/memory/file` automatically, or in a dedicated store created with `pnpm exec eve integration setup file-memory`.
 
 These settings shape Eve:
 
@@ -92,7 +92,7 @@ These settings shape Eve:
 | `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
 | `RECEIPTY_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
 | `BLOB_STORE_ID` | Written by Vercel when a photo store connects with OIDC. Production has its own store. Previews and development share one, each in its own folder. |
-| `EVE_MEMORY_BLOB_STORE_ID` / `EVE_MEMORY_BLOB_READ_WRITE_TOKEN` | Dedicated private Blob store for Eve's personal and household memory files in preview and production. |
+| `EVE_MEMORY_BLOB_STORE_ID` / `EVE_MEMORY_BLOB_READ_WRITE_TOKEN` | Optional dedicated private Blob store for Eve's personal and household memory files. When unset, Eve falls back to the main private Blob store under `{VERCEL_ENV}/eve/memory/file`. |
 | `VAPID_SUBJECT` | Optional public `https:` URL or `mailto:` contact for Web Push VAPID JWTs (defaults to the deployment's public HTTPS origin). |
 
 ## Print from a script

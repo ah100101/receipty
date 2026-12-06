@@ -1,7 +1,29 @@
 import type { ReactNode } from "react";
+import { ArrowUpRight } from "lucide-react";
 import type { PrintDocument } from "@receipty/shared/print-document";
 import { PaperSlip } from "@/components/household/paper-slip";
+import { VercelMark, vercelDeployUrl } from "@/components/household/site-frame";
 import styles from "./docs.module.css";
+
+export function DeployWithVercelCard() {
+  return (
+    <section className={styles.deployCard} aria-label="One-click deploy on Vercel">
+      <div className={styles.deployCopy}>
+        <p className={styles.calloutTitle}>One-click deploy on Vercel</p>
+        <p className={styles.calloutBody}>
+          Clones Receipty into your GitHub account, attaches Neon Postgres and a private Vercel Blob store, runs
+          database migrations during the first build, and deploys both the web app and Eve. You only enter{" "}
+          <code>BETTER_AUTH_SECRET</code> and a monthly AI allowance (pre-filled to <code>5</code>).
+        </p>
+      </div>
+      <a className={styles.deployButton} href={vercelDeployUrl} rel="noopener noreferrer">
+        <VercelMark />
+        <span>Deploy with Vercel</span>
+        <ArrowUpRight size={15} aria-hidden="true" />
+      </a>
+    </section>
+  );
+}
 
 export function DocCallout({ title, children }: { title: string; children: ReactNode }) {
   return (

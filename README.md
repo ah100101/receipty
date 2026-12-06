@@ -2,6 +2,8 @@
 
 Receipty connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The printer itself guides first-time setup, even before the board has internet access.
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fah100101%2Freceipty&project-name=receipty&repository-name=receipty&env=BETTER_AUTH_SECRET,RECEIPTY_MONTHLY_AI_ALLOWANCE_USD&envDefaults=%7B%22RECEIPTY_MONTHLY_AI_ALLOWANCE_USD%22%3A%225%22%7D&envDescription=BETTER_AUTH_SECRET%3A%20random%2032%2B%20character%20secret%20from%20openssl%20rand%20-base64%2032.%20RECEIPTY_MONTHLY_AI_ALLOWANCE_USD%3A%20monthly%20AI%20allowance%20per%20printer%20in%20USD.&envLink=https%3A%2F%2Fgithub.com%2Fah100101%2Freceipty%23deploy-your-own&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
+
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
 The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md) and [design language](docs/design.md).
@@ -70,12 +72,20 @@ The firmware application is shared across devices. The installer reads the chip 
 
 ## Deploy your own
 
-One Vercel project runs the web app and the Eve agent as two services, as `vercel.ts` describes. Set up a new one once:
+One Vercel project runs the web app and the Eve agent as two services, as `vercel.ts` describes.
+
+### One-click deploy
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fah100101%2Freceipty&project-name=receipty&repository-name=receipty&env=BETTER_AUTH_SECRET,RECEIPTY_MONTHLY_AI_ALLOWANCE_USD&envDefaults=%7B%22RECEIPTY_MONTHLY_AI_ALLOWANCE_USD%22%3A%225%22%7D&envDescription=BETTER_AUTH_SECRET%3A%20random%2032%2B%20character%20secret%20from%20openssl%20rand%20-base64%2032.%20RECEIPTY_MONTHLY_AI_ALLOWANCE_USD%3A%20monthly%20AI%20allowance%20per%20printer%20in%20USD.&envLink=https%3A%2F%2Fgithub.com%2Fah100101%2Freceipty%23deploy-your-own&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
+
+Clicking the button clones Receipty into your GitHub account, attaches **Neon Postgres** (`DATABASE_URL` + `DATABASE_URL_UNPOOLED`) and a **private Vercel Blob** store (`BLOB_READ_WRITE_TOKEN`, used for photos and Eve's memory), prompts for `BETTER_AUTH_SECRET` (any random 32+ character string, e.g. from `openssl rand -base64 32`) and `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` (pre-filled to `5`), runs database migrations on the first build, and deploys both the web app and Eve. After deployment, run [`pnpm flash-printer`](#add-a-printer) to enroll your first board, and optionally add VAPID keys later for push notifications.
+
+### Manual setup (separate preview/development branches & optional stores)
 
 1. Import the repository into Vercel with the repository root as the root directory. Leave Secure Backend Access with OIDC Federation on: the app and Eve use it to pass Vercel's login when they call their own deployment.
 2. In Neon, create a database with three branches: production, `preview` and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
 3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `RECEIPTY_VIRTUAL_PRINTERS=1` once for Preview and Development. For notifications, run `npx web-push generate-vapid-keys` and add the pair as `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (a secret) to Preview and Production, then a second pair to Development. Without them, the app offers no notifications.
-4. Create the stores. In the project's Storage tab, create two private Blob stores and leave **Add a read-write token** unticked, so each connects with OIDC and Vercel writes `BLOB_STORE_ID`: `receipty-media` for Production, and `receipty-media-preview` for Preview and Development. Then connect Eve's memory store with `pnpm exec eve integration setup file-memory`.
+4. Create the stores. In the project's Storage tab, create two private Blob stores and leave **Add a read-write token** unticked, so each connects with OIDC and Vercel writes `BLOB_STORE_ID`: `receipty-media` for Production, and `receipty-media-preview` for Preview and Development. Eve stores its memory in that same private Blob store under `{VERCEL_ENV}/eve/memory/file` automatically, or you can connect a dedicated memory store with `pnpm exec eve integration setup file-memory`.
 
 5. Deploy, then [add a printer](#add-a-printer). Each build migrates its own environment's database. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
 
