@@ -2,12 +2,12 @@ import { ArchitectureDiagram } from "@/components/docs/diagrams";
 
 export const metadata = {
   title: "Architecture & infrastructure",
-  description: "How Receipty connects an ESP32-S3 USB-host bridge, Next.js on Vercel, Neon Postgres, private Vercel Blob storage, Better Auth, and Eve.",
+  description: "How Receipty connects an ESP32-S3 USB-host bridge, Next.js on Vercel, Postgres, private Vercel Blob storage, Better Auth, and an agent service built on Eve.",
 };
 
 # Architecture & infrastructure
 
-Receipty runs as one open-source Vercel project deploying two services — the Next.js web app and the Eve agent — backed by Neon Postgres and private Vercel Blob storage, with an ESP32-S3 bridging each physical USB printer over outbound HTTPS.
+Receipty runs as one open-source Vercel project deploying two services — the Next.js web app and an agent service built on [Eve](https://eve.dev/docs) — backed by Postgres and private Vercel Blob storage, with an ESP32-S3 bridging each physical USB printer over outbound HTTPS.
 
 <ArchitectureDiagram />
 
@@ -17,15 +17,15 @@ Receipty runs as one open-source Vercel project deploying two services — the N
 | --- | --- | --- |
 | **Hardware bridge** | ESP32-S3 (`firmware/`, Arduino-ESP32 `espressif32@6.12.0`) | Drives the USB Printer Class interface over OTG, hosts the offline Wi-Fi captive portal, holds the board's P-256 signing key in flash, and polls `/api/device/*` over TLS using the embedded Mozilla root bundle. |
 | **Web app & APIs** | Next.js 16 App Router + React 19 (`apps/web/`) on Vercel | Serves the web UI, renders Print Documents into 576-dot ESC/POS raster bytes server-side (Satori + Sharp), authenticates users and MCP clients, and exposes the device, REST, and MCP APIs. |
-| **Database** | Neon Postgres + Drizzle ORM | Stores device registrations and public keys, ownership periods, households, groups, Notes, To-do lists, Better Auth sessions/passkeys, usage ledgers, and queued print jobs (including final ESC/POS bytes). Uses 3 branches: `production`, `preview`, and `development`. |
-| **Media & memory** | Private Vercel Blob (OIDC or token) | Stores Camera photos, Photo Booth keepsakes, agent receipt images, profile/group photos, and Eve's persistent memory files in private Blob storage (with an optional dedicated Blob store for Eve memory). |
+| **Database** | Postgres (e.g. Neon) + Drizzle ORM | Stores device registrations and public keys, ownership periods, households, groups, Notes, To-do lists, Better Auth sessions/passkeys, usage ledgers, and queued print jobs (including final ESC/POS bytes). |
+| **Media & memory** | Private Vercel Blob (OIDC or token) | Stores Camera photos, Photo Booth keepsakes, agent receipt images, profile/group photos, and persistent agent memory files in private Blob storage (with an optional dedicated Blob store for agent memory). |
 | **Identity & OAuth** | Better Auth (`passkey`, `oauth-provider`, `mcp`, `cimd`) | Passwordless WebAuthn passkeys for people and Client ID Metadata Document (CIMD) OAuth for external MCP clients (Dynamic Client Registration disabled). |
-| **Built-in agent** | [Eve](https://github.com/vercel/eve) (`agent/` + `vercel.ts`) | Deployed beside the web app at `/eve/v1/*`, bound privately via `EVE_INTERNAL_URL` with Vercel OIDC federation. See [Meet Eve](/docs/eve). |
+| **Agent framework** | [Eve](https://eve.dev/docs) (`agent/` + `vercel.ts`) | Powers each printer's custom persona as a durable service at `/eve/v1/*`, bound privately via `EVE_INTERNAL_URL` with Vercel OIDC federation. See [Built on Eve](/docs/eve). |
 | **Notifications** | Standard Web Push (VAPID) | Delivers alerts to installed phone PWAs and desktop browsers without a third-party push relay. |
 
 ## How a receipt reaches paper
 
-1. **Authorize and render on the server:** When a person, Eve, an MCP agent, or a script sends a receipt, the web app checks authorization first, validates the Print Document against its JSON Schema, renders the layout to final 576-dot ESC/POS bytes, and writes the print job and bytes to Neon Postgres in a single transaction.
+1. **Authorize and render on the server:** When a person, the printer's agent, an MCP client, or a script sends a receipt, the web app checks authorization first, validates the Print Document against its JSON Schema, renders the layout to final 576-dot ESC/POS bytes, and writes the print job and bytes to Postgres in a single transaction.
 2. **Board authenticates outbound:** The ESP32-S3 requests a challenge from `/api/device/*`, signs it with its on-board P-256 private key, and receives a 5-minute memory-only bearer token.
 3. **Poll and lease:** On each poll, the server checks token validity, revocation, and printer ownership. Empty polls return HTTP `204`. When work is waiting (and outside quiet hours), the server leases the oldest eligible job for **120 seconds** and streams the ESC/POS bytes over HTTPS.
 4. **Stream to USB and acknowledge:** The ESP32-S3 writes the bytes over USB bulk OUT to the receipt printer. Once USB accepts the complete transfer, the board acknowledges delivery and the job transitions to `usb_accepted`. Jobs expire automatically **7 days** after submission.
@@ -34,6 +34,6 @@ Receipty runs as one open-source Vercel project deploying two services — the N
 
 For a home or friend group running a handful of printers:
 
-- **Vercel & Neon:** Starter/Hobby tiers comfortably cover normal household traffic and three database branches.
+- **Vercel & Postgres:** Starter/Hobby tiers on Vercel and managed Postgres (such as Neon) comfortably cover normal household traffic.
 - **Vercel Blob:** Private thermal photos and text memory files stay small (with 30-day and 90-day automatic retention windows).
-- **AI Gateway (Eve):** Pay-as-you-go token usage plus metered `web_search` ($0.005/call) and sandbox `bash` ($0.002/run), strictly bounded per printer by `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD`.
+- **AI Gateway (built-in agent):** Pay-as-you-go token usage plus metered `web_search` ($0.005/call) and sandbox `bash` ($0.002/run), strictly bounded per printer by `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD`.

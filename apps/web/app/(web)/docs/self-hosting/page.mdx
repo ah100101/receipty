@@ -2,7 +2,7 @@ import { DeployWithVercelCard, DocCallout } from "@/components/docs/diagrams";
 
 export const metadata = {
   title: "Deploy, flash & develop",
-  description: "Deploy your own Receipty instance on Vercel and Neon, flash an ESP32-S3 bridge, and develop locally with virtual printers.",
+  description: "Deploy your own Receipty instance on Vercel with Postgres and Blob storage, flash an ESP32-S3 bridge, and develop locally with virtual printers.",
 };
 
 # Deploy, flash & develop
@@ -15,33 +15,33 @@ One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`. The fastes
 
 <DeployWithVercelCard />
 
-### Manual setup or customizing environments
+### Manual setup or custom infrastructure
 
-If you prefer setting up separate preview/development Neon branches, Web Push notifications, or a dedicated Eve memory store:
+If you prefer connecting your own Postgres database, adding Web Push notifications, or customizing how you separate environments:
 
-1. **Import the repository:** Fork or import [github.com/ah100101/receipty](https://github.com/ah100101/receipty) in Vercel with the repository root as the Root Directory. Leave **Secure Backend Access with OIDC Federation** enabled so the web app and Eve authenticate to each other and to AI Gateway automatically.
-2. **Create Neon Postgres branches:** Create a Neon database with three branches — `production`, `preview`, and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
+1. **Import the repository:** Fork or import [github.com/ah100101/receipty](https://github.com/ah100101/receipty) in Vercel with the repository root as the Root Directory. Leave **Secure Backend Access with OIDC Federation** enabled so the web app and the agent service (built on [Eve](https://eve.dev/docs)) authenticate to each other and to AI Gateway automatically.
+2. **Connect Postgres:** Provision any Postgres database (Neon via the Vercel Marketplace works cleanly, or bring your own host). Set `DATABASE_URL` for runtime queries and `DATABASE_URL_UNPOOLED` for migrations (if your database is not pooled, both can be the same URL). Separating production, preview, and development databases is optional and up to you.
 3. **Configure environment variables:**
 
-| Variable | Environments | Purpose |
+| Variable | Required | Purpose |
 | --- | --- | --- |
-| `BETTER_AUTH_SECRET` | All (unique random 32+ char value per env) | Signs passkey sessions and OAuth tokens. |
-| `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | All | Monthly AI budget in dollars per printer (required in full mode). |
+| `BETTER_AUTH_SECRET` | Required | Random 32+ character secret signing passkey sessions and OAuth tokens. |
+| `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Required in full mode | Monthly AI budget in dollars per printer. |
 | `RECEIPTY_AGENT_MODEL` | Optional | AI Gateway model ID (defaults to `anthropic/claude-sonnet-5.5`). |
-| `RECEIPTY_MODE` | Optional | Leave unset for full mode; set `service` to turn off Eve, groups, Photo Booth, Camera, Notes, and To-do. |
-| `RECEIPTY_VIRTUAL_PRINTERS` | Preview & Development (`1`) | Enables `/dev/printers` browser-based virtual printers. |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | All (separate pair for Development) | Generate with `npx web-push generate-vapid-keys` to enable push notifications. Optional `VAPID_SUBJECT` sets the contact URL/email. |
-| `RECEIPTY_SERVICE_ORIGIN` | Optional (Production) | Overrides the canonical public origin when serving on a dedicated production subdomain. |
+| `RECEIPTY_MODE` | Optional | Leave unset for full mode; set `service` to turn off the built-in agent, groups, Photo Booth, Camera, Notes, and To-do. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Optional | Generate with `npx web-push generate-vapid-keys` to enable push notifications. Optional `VAPID_SUBJECT` sets the contact URL/email. |
+| `RECEIPTY_VIRTUAL_PRINTERS` | Optional (`1`, non-prod only) | Enables `/dev/printers` browser-based virtual printers in Preview or Development (rejected in Production). |
+| `RECEIPTY_SERVICE_ORIGIN` | Optional | Overrides the canonical public origin when serving on a custom production domain. |
 
-4. **Create private Vercel Blob stores:**
-   - In your Vercel project's **Storage** tab, create a **private** Blob store (or two: `receipty-media` for Production and `receipty-media-preview` for Preview and Development). Both OIDC (`BLOB_STORE_ID`, with **Add a read-write token** unticked) and `BLOB_READ_WRITE_TOKEN` work.
-   - By default, Eve persists its personal and household memory files inside that same private Blob store under `{VERCEL_ENV}/eve/memory/file`. To isolate Eve's memory into its own dedicated Blob store instead, run once from your linked checkout:
+4. **Connect private Vercel Blob storage:**
+   - Attach a **private** Vercel Blob store in your project's **Storage** tab (both OIDC `BLOB_STORE_ID` and `BLOB_READ_WRITE_TOKEN` work). Files namespace automatically by environment, so a single store works fine — or attach separate stores per environment if you prefer.
+   - By default, your printer agent's personal and household memory files persist inside that same private Blob store under `{VERCEL_ENV}/eve/memory/file`. To isolate agent memory into its own dedicated Blob store instead, run once from your linked checkout:
 
 ```sh
 pnpm exec eve integration setup file-memory
 ```
 
-5. **Deploy:** Trigger a deployment. Each preview and production build runs `pnpm build && pnpm db:migrate` automatically.
+5. **Deploy:** Trigger a deployment. Each build runs `pnpm build && pnpm db:migrate` automatically.
 
 <DocCallout title="Domain changes and passkeys">
   <p>
@@ -74,7 +74,7 @@ Useful flags:
 
 ## 3. Develop locally with Virtual Printers
 
-You can build and test the full web app, Eve, MCP, and REST API without a physical printer. First link your local clone to your Vercel project once with `vercel login` and `vercel link`, then run:
+You can build and test the full web app, built-in agent, MCP, and REST API without a physical printer. First link your local clone to your Vercel project once with `vercel login` and `vercel link`, then run:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -87,10 +87,10 @@ pnpm dev
 2. Click **Print claim receipt**, then click **Open the link on this receipt** underneath the rendered paper to claim the virtual printer in your browser (scanning a `localhost` QR from a phone won't reach your laptop).
 3. Every receipt your app or agent sends renders on screen and downloads as a PNG. Use **Printer conditions** on `/dev/printers` to simulate going offline or holding `BOOT` for 30 seconds.
 
-<DocCallout title="Local Eve memory is volatile">
+<DocCallout title="Local agent memory is volatile">
   <p>
-    Under local <code>pnpm dev</code>, Eve keeps its personal and household memory files in process memory, so they clear
-    when you stop the dev server. Preview and production deployments persist memory in your private Vercel Blob store.
+    Under local <code>pnpm dev</code>, the agent service keeps personal and household memory files in process memory, so
+    they clear when you stop the dev server. Preview and production deployments persist memory in private Vercel Blob storage.
   </p>
 </DocCallout>
 

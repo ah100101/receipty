@@ -25,7 +25,7 @@ Every print request is checked server-side before bytes are rendered or queued. 
 
 | Relationship | How someone joins | What they can access |
 | --- | --- | --- |
-| **Household member (same printer)** | Printed **member invite** from **Printer settings** (single-use, expires in **30 minutes**) | Prints to that printer; shares household Notes, To-do lists, and household Eve memory. Cannot read your private Eve chats or personal memory. |
+| **Household member (same printer)** | Printed **member invite** from **Printer settings** (single-use, expires in **30 minutes**) | Prints to that printer; shares household Notes, To-do lists, and household agent memory. Cannot read your private agent chats or personal memory. |
 | **Group member (another printer)** | Printed **group invite QR** from a group (default **60-day** expiry, reusable) | Sends receipts to the group, chosen printers in the group, or one person, and replies on paper. Cannot see your private chats, personal lists, or non-group prints. |
 | **External MCP agent** | Passkey OAuth consent from **Connect an agent or a script** | Scoped to the single printer you select (`print` + `offline_access`). Can preview, print, check status, and cancel its own pending jobs until revoked. |
 | **Script token** | Created on **Connect an agent or a script** (shown once) | Scoped to one printer for REST API print jobs until revoked or until you leave the printer. |
@@ -40,7 +40,7 @@ Every print request is checked server-side before bytes are rendered or queued. 
 
 ## Private chats and memory
 
-In full mode, each member at a printer gets their own private conversation with Eve and their own personal memory file. Household members cannot view each other's chats.
+In full mode, each member at a printer gets their own private conversation with the printer's agent and their own personal memory file. Household members cannot view each other's chats.
 
 Separately, a printer has one **household memory** document for facts meant for everyone at that printer (such as bin night or a pet's feeding routine). Household memory belongs to the printer's current ownership period, so resetting a printer for a new household starts completely clean.
 
@@ -48,7 +48,7 @@ Separately, a printer has one **household memory** document for facts meant for 
 
 | Data | Retention | Notes |
 | --- | --- | --- |
-| **Private Eve chats** | **90 days** after last use | You can delete earlier chats at any time. The currently open active chat cannot be deleted early. |
+| **Private agent chats** | **90 days** after last use | You can delete earlier chats at any time. The currently open active chat cannot be deleted early. |
 | **Agent-printed receipt images** | **90 days** | Stored privately in Vercel Blob. |
 | **Camera photos & Photo Booth keepsakes** | **30 days** | Photo Booth guest QR links open unsigned for **48 hours**, then require sign-in until day 30. Personally addressed strips require sign-in from the start. |
 | **Profile & group photos** | Until replaced | Kept as long as the profile or group uses them. |

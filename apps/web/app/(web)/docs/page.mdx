@@ -10,13 +10,13 @@ export const metadata = {
 Receipty turns an 80 mm thermal receipt printer into a calm, physical paper agent for your home or desk. Use these docs whether you just plugged in a printer or want to build and self-host your own network.
 
 - **Have a printer?** Start with [Set up your printer](/docs/setup), then read [Access, groups & privacy](/docs/access-and-privacy) and [Passkeys, resets & help](/docs/help).
-- **Building your own?** Start with [What to buy](/docs/hardware), then walk through [Architecture & infrastructure](/docs/architecture), [Meet Eve](/docs/eve), and [Deploy, flash & develop](/docs/self-hosting).
+- **Building your own?** Start with [What to buy](/docs/hardware), then walk through [Architecture & infrastructure](/docs/architecture), [Built on Eve](/docs/eve), and [Deploy, flash & develop](/docs/self-hosting).
 
 ## Everyday ways to use your printer
 
-- **Chat and research on paper:** Each household member has a private chat with the printer's built-in agent, Eve. Ask questions, attach files, photos, or live Notes and To-do lists, and print anything worth keeping. Explicit print requests show a folded preview with a 5-second countdown you can stop before paper moves.
-- **Scheduled receipts and tasks:** Ask Eve to run recurring or one-off tasks in your time zone, such as printing a weekday morning briefing, checking snow conditions and printing only if it snows, or adding weekly chores to a shared list.
-- **Notes and To-do lists:** Keep personal lists and notes or share them with everyone at the same printer. Print any list on paper when you head out, or let Eve read and update them for you.
+- **Chat and research on paper:** Each household member has a private chat with your printer's built-in agent — you give your printer its own name and persona, and under the hood it is built on [Eve](https://eve.dev/docs). Ask questions, attach files, photos, or live Notes and To-do lists, and print anything worth keeping. Explicit print requests show a folded preview with a 5-second countdown you can stop before paper moves.
+- **Scheduled receipts and tasks:** Ask your agent to run recurring or one-off tasks in your time zone, such as printing a weekday morning briefing, checking snow conditions and printing only if it snows, or adding weekly chores to a shared list.
+- **Notes and To-do lists:** Keep personal lists and notes or share them with everyone at the same printer. Print any list on paper when you head out, or let your agent read and update them for you.
 - **Camera and Photo Booth:** Snap a single photo with Camera to print a dithered thermal copy with a QR code to the full-size color original, or shoot a 3-frame Photo Booth strip with captions and a color keepsake page.
 - **Groups and paper replies:** Link printers with friends and family through printed invite codes. Send receipts to a whole group, a few printers, or one person, and scan the reply QR code on paper to write back.
 - **Quiet hours and notifications:** Set overnight quiet hours in **Printer settings** so receipts wait quietly until morning, and install Receipty to your phone's Home Screen for push alerts.
@@ -43,7 +43,7 @@ Receipty turns an 80 mm thermal receipt printer into a calm, physical paper agen
 <DocCallout title="Full mode and service mode">
   <p>
     Self-hosted Receipty installations run in one of two modes. <strong>Full mode</strong> (the default) includes
-    everything above: Eve chat, scheduled tasks, Notes, To-do lists, Camera, Photo Booth, and Groups.{" "}
+    everything above: private agent chat, scheduled tasks, Notes, To-do lists, Camera, Photo Booth, and Groups.{" "}
     <strong>Service mode</strong> (<code>RECEIPTY_MODE=service</code>) runs a leaner print service with claims,
     passkeys, printer console, quiet hours, MCP connections, and the REST API without the built-in agent or social features.
   </p>

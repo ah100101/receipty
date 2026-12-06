@@ -1,25 +1,25 @@
 import { DocCallout } from "@/components/docs/diagrams";
 
 export const metadata = {
-  title: "Meet Eve",
-  description: "Overview of Eve, the open-source filesystem-first durable AI agent framework from Vercel powering Receipty's personal paper agent.",
+  title: "Built on Eve",
+  description: "How each Receipty printer's agent is built on Eve, the open-source durable AI agent framework from Vercel.",
 };
 
-# Meet Eve
+# Built on Eve
 
-Each Receipty printer's built-in agent is powered by **[Eve](https://github.com/vercel/eve)** — an open-source (Apache-2.0), filesystem-first framework from Vercel for building durable backend AI agents that run anywhere.
+You give each Receipty printer its own name, voice, and persona. Under the hood, that agent is built on **[Eve](https://eve.dev/docs)** — an open-source (Apache-2.0), filesystem-first framework from Vercel for building durable backend AI agents that run anywhere ([Eve documentation](https://eve.dev/docs) · [GitHub](https://github.com/vercel/eve)).
 
 ## What Eve is
 
-Eve lets you build a full backend AI agent by organizing plain TypeScript and Markdown files — tools, memory scopes, hooks, sandboxes, schedules, and instructions — without hand-rolling job queues, chat durability, or provider lock-in.
+Eve is the agent framework underneath Receipty, not the name of your printer. It lets builders author a full backend AI agent from plain TypeScript and Markdown files — tools, memory scopes, hooks, sandboxes, schedules, and instructions — without hand-rolling job queues, chat durability, or provider lock-in.
 
 - **Bring any LLM:** Eve routes models through Vercel AI Gateway (or any AI SDK provider). You can switch models across Anthropic, OpenAI, Google, and others without changing agent code.
 - **Connect any service:** Drop new tool files into `agent/tools/` or add custom channels and schedules to connect calendars, Home Assistant, Notion, Slack, email, RSS feeds, or internal APIs.
 - **Durable by default:** Conversations, tool approvals, file memory, and recurring schedules survive redeploys and cold starts instead of living in fragile request handlers.
 
-## How Receipty uses Eve
+## How Receipty builds on Eve
 
-In Receipty, one Vercel project deploys both the Next.js web app (`apps/web`) and the Eve agent (`agent/`) as two services wired together in `vercel.ts`:
+In Receipty, one Vercel project deploys both the Next.js web app (`apps/web`) and the agent service (`agent/`) built on Eve, wired together in `vercel.ts`:
 
 ```ts
 // vercel.ts
@@ -51,11 +51,18 @@ Inside `agent/`, each piece of behavior lives in its own small file:
 | `agent/hooks/record-usage.ts` | Listens to `usage.recorded` and `call.settled` events to report model token cost, `web_search` ($0.005), and sandbox `bash` ($0.002) back to the print service's monthly ledger. |
 | `agent/tools/` | Printer tools (`print_on_my_printer`, group receipts, Notes, To-do lists, and overrides for `web_search` and `bash`) sharing the same print renderer as `/mcp`. |
 
-<DocCallout title="Extending Eve on your own deployment">
+<DocCallout title="Extending your agent on your own deployment">
   <p>
-    Because <code>agent/</code> is standard TypeScript in your fork, you can point <code>RECEIPTY_AGENT_MODEL</code> at
-    any AI Gateway model ID, add tools in <code>agent/tools/</code> to talk to your own APIs, or use{" "}
-    <a href="https://github.com/vercel/eve">Eve</a> standalone to build an agent for completely different workflows
-    beyond paper printers.
+    Because <code>agent/</code> is standard TypeScript built on Eve, you can point <code>RECEIPTY_AGENT_MODEL</code> at
+    any AI Gateway model ID, add tools in <code>agent/tools/</code> to talk to your own services, or read the{" "}
+    <a href="https://eve.dev/docs" rel="noopener noreferrer">
+      Eve documentation
+    </a>{" "}
+    (and{" "}
+    <a href="https://github.com/vercel/eve" rel="noopener noreferrer">
+      github.com/vercel/eve
+    </a>
+    ) to build standalone agents for completely
+    different workflows.
   </p>
 </DocCallout>

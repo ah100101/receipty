@@ -12,8 +12,11 @@ export function DeployWithVercelCard() {
         <p className={styles.calloutTitle}>One-click deploy on Vercel</p>
         <p className={styles.calloutBody}>
           Clones Receipty into your GitHub account, attaches Neon Postgres and a private Vercel Blob store, runs
-          database migrations during the first build, and deploys both the web app and Eve. You only enter{" "}
-          <code>BETTER_AUTH_SECRET</code> and a monthly AI allowance (pre-filled to <code>5</code>).
+          database migrations during the first build, and deploys both the web app and the agent service (built on{" "}
+          <a href="https://eve.dev/docs" rel="noopener noreferrer">
+            Eve
+          </a>
+          ). You only enter <code>BETTER_AUTH_SECRET</code> and a monthly AI allowance (pre-filled to <code>5</code>).
         </p>
       </div>
       <a className={styles.deployButton} href={vercelDeployUrl} rel="noopener noreferrer">
@@ -232,7 +235,7 @@ export function ArchitectureDiagram() {
         viewBox="0 0 680 284"
         className={styles.diagramSvg}
         role="img"
-        aria-label="Receipty architecture: an 80 mm USB receipt printer connects to an ESP32-S3 bridge, which polls a Vercel Next.js web app over outbound HTTPS. The web app connects to Neon Postgres, private Vercel Blob storage, and the Eve agent service."
+        aria-label="Receipty architecture: an 80 mm USB receipt printer connects to an ESP32-S3 bridge, which polls a Vercel Next.js web app over outbound HTTPS. The web app connects to Postgres, private Vercel Blob storage, and the agent service built on Eve."
       >
         <defs>
           <marker
@@ -318,7 +321,7 @@ export function ArchitectureDiagram() {
         {/* Backing services column */}
         <rect x="490" y="20" width="174" height="72" rx="12" fill="var(--paper-deep)" stroke="var(--line-strong)" strokeWidth="1.5" />
         <text x="577" y="47" textAnchor="middle" fill="var(--ink)" fontFamily="var(--screen-family), sans-serif" fontSize="13" fontWeight="600">
-          Neon Postgres
+          Postgres
         </text>
         <text x="577" y="67" textAnchor="middle" fill="var(--ink-muted)" fontFamily="var(--screen-family), sans-serif" fontSize="11">
           Jobs, keys, groups, lists
@@ -329,12 +332,12 @@ export function ArchitectureDiagram() {
           Vercel Blob (private)
         </text>
         <text x="577" y="153" textAnchor="middle" fill="var(--ink-muted)" fontFamily="var(--screen-family), sans-serif" fontSize="11">
-          Photos, booth, Eve memory
+          Photos, booth, agent memory
         </text>
 
         <rect x="490" y="192" width="174" height="76" rx="12" fill="var(--paper-deep)" stroke="var(--ink)" strokeWidth="1.5" />
         <text x="577" y="218" textAnchor="middle" fill="var(--ink)" fontFamily="var(--screen-family), sans-serif" fontSize="13" fontWeight="600">
-          Eve agent service
+          Agent service (Eve)
         </text>
         <text x="577" y="237" textAnchor="middle" fill="var(--ink-muted)" fontFamily="var(--paper-family), monospace" fontSize="11">
           vercel.ts · agent/
@@ -344,8 +347,8 @@ export function ArchitectureDiagram() {
         </text>
       </svg>
       <figcaption className={styles.diagramCaption}>
-        One Vercel project deploys both the Next.js web app and the Eve agent service. Printers only ever open outbound
-        HTTPS connections, so home routers need no port forwarding.
+        One Vercel project deploys both the Next.js web app and the agent service built on Eve. Printers only ever open
+        outbound HTTPS connections, so home routers need no port forwarding.
       </figcaption>
     </figure>
   );

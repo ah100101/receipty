@@ -80,14 +80,13 @@ One Vercel project runs the web app and the Eve agent as two services, as `verce
 
 Clicking the button clones Receipty into your GitHub account, attaches **Neon Postgres** (`DATABASE_URL` + `DATABASE_URL_UNPOOLED`) and a **private Vercel Blob** store (`BLOB_READ_WRITE_TOKEN`, used for photos and Eve's memory), prompts for `BETTER_AUTH_SECRET` (any random 32+ character string, e.g. from `openssl rand -base64 32`) and `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` (pre-filled to `5`), runs database migrations on the first build, and deploys both the web app and Eve. After deployment, run [`pnpm flash-printer`](#add-a-printer) to enroll your first board, and optionally add VAPID keys later for push notifications.
 
-### Manual setup (separate preview/development branches & optional stores)
+### Manual setup
 
 1. Import the repository into Vercel with the repository root as the root directory. Leave Secure Backend Access with OIDC Federation on: the app and Eve use it to pass Vercel's login when they call their own deployment.
-2. In Neon, create a database with three branches: production, `preview` and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
-3. Add a different random `BETTER_AUTH_SECRET` of at least 32 characters to each environment. Add `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` once for all three, and `RECEIPTY_VIRTUAL_PRINTERS=1` once for Preview and Development. For notifications, run `npx web-push generate-vapid-keys` and add the pair as `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (a secret) to Preview and Production, then a second pair to Development. Without them, the app offers no notifications.
-4. Create the stores. In the project's Storage tab, create two private Blob stores and leave **Add a read-write token** unticked, so each connects with OIDC and Vercel writes `BLOB_STORE_ID`: `receipty-media` for Production, and `receipty-media-preview` for Preview and Development. Eve stores its memory in that same private Blob store under `{VERCEL_ENV}/eve/memory/file` automatically, or you can connect a dedicated memory store with `pnpm exec eve integration setup file-memory`.
-
-5. Deploy, then [add a printer](#add-a-printer). Each build migrates its own environment's database. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
+2. Connect any Postgres database (Neon via the Vercel Marketplace is the simplest option, or bring your own Postgres). Set `DATABASE_URL` for runtime queries and `DATABASE_URL_UNPOOLED` for migrations (the same URL works if your database is unpooled). Separating production, preview, and development databases is optional and up to you.
+3. Add a random `BETTER_AUTH_SECRET` of at least 32 characters and `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` (required in full mode). Optionally set `RECEIPTY_VIRTUAL_PRINTERS=1` in Preview/Development for `/dev/printers`, and add `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (from `npx web-push generate-vapid-keys`) if you want push notifications.
+4. In the project's Storage tab, attach a private Vercel Blob store (either via OIDC `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN`). Paths namespace by environment automatically, and Eve stores its memory there under `{VERCEL_ENV}/eve/memory/file` — or you can connect separate stores per environment or a dedicated Eve memory store with `pnpm exec eve integration setup file-memory`.
+5. Deploy, then [add a printer](#add-a-printer). Each build runs `pnpm build && pnpm db:migrate` automatically. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
 
 ## Add a printer
 

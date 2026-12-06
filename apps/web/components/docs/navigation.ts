@@ -46,12 +46,12 @@ export const docsSections: readonly DocSection[] = [
       {
         href: "/docs/architecture",
         title: "Architecture & infrastructure",
-        summary: "How the ESP32-S3 bridge, Next.js on Vercel, Neon, Vercel Blob, and Better Auth work together.",
+        summary: "How the ESP32-S3 bridge, Next.js on Vercel, Postgres, Vercel Blob, and Better Auth work together.",
       },
       {
         href: "/docs/eve",
-        title: "Meet Eve",
-        summary: "The open-source agent framework powering each printer and how to extend it.",
+        title: "Built on Eve",
+        summary: "How each printer's custom agent is built on the open-source Eve framework.",
       },
       {
         href: "/docs/self-hosting",

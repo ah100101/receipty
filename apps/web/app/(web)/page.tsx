@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { PrinterTile } from "@/components/household/identity";
 import { PaperSlip } from "@/components/household/paper-slip";
-import { SitePage } from "@/components/household/site-frame";
+import { SitePage, VercelMark, vercelDeployUrl } from "@/components/household/site-frame";
 import { signInDestination } from "@/lib/household/session";
 import { fullModeEnabled, virtualPrintersEnabled } from "@/lib/environment";
 import type { PrintDocument } from "@receipty/shared/print-document";
@@ -102,7 +102,7 @@ export default async function Home() {
           {fullModeEnabled() ? (
             <>
               <h1 id="welcome-title" className={styles.headline}>
-                A receipt printer with its own agent.
+                Your personal paper agent.
               </h1>
               <p className={styles.lede}>
                 Ask it for a shopping list, a riddle or tomorrow’s plan, and send paper receipts to friends and family.
@@ -116,11 +116,22 @@ export default async function Home() {
               <p className={styles.lede}>Print anything from an agent you connect over MCP, or from your own scripts.</p>
             </>
           )}
-          <Link className={styles.about} href="/about">
-            What is Receipty? <ChevronRight size={16} aria-hidden="true" />
-          </Link>
+          <div className={styles.actions}>
+            <Link className={styles.about} href="/about">
+              What is Receipty? <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+            <a className={styles.deploy} href={vercelDeployUrl} rel="noopener noreferrer">
+              <VercelMark />
+              <span>Deploy with Vercel</span>
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+          </div>
           <p className={styles.setup}>
-            <strong>New printer?</strong> Scan the QR code on its claim receipt.
+            <strong>New printer?</strong> Scan the QR code on its claim receipt, or{" "}
+            <Link className="text-link" href="/docs/setup">
+              follow the setup guide
+            </Link>{" "}
+            to get started.
           </p>
           {virtualPrintersEnabled() && (
             <p className={styles.setup}>

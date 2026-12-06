@@ -35,13 +35,20 @@
   text-wrap: pretty;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
 .about {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-height: 48px;
-  margin-top: 6px;
   padding-inline: 22px;
   border-radius: var(--radius-pill);
   background: var(--ink);
@@ -51,6 +58,25 @@
 
 .about:hover {
   background: color-mix(in srgb, var(--ink) 85%, var(--ink-inverse));
+}
+
+.deploy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-inline: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.deploy:hover {
+  background: var(--paper-deep);
+  border-color: var(--ink);
 }
 
 .setup {
