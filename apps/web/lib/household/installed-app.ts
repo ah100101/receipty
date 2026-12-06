@@ -78,7 +78,7 @@ export function appManifest(variant: string): MetadataRoute.Manifest | null {
     id: "/",
     name: "Receipty",
     short_name: "Receipty",
-    description: "Chat with your receipt printer and send paper slips to friends and family.",
+    description: "Chat with your receipt printer and send paper receipts to friends and family.",
     start_url: "/",
     display: "standalone",
     background_color: paper,

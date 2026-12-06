@@ -313,7 +313,7 @@ async function main() {
     const { deviceId, grant, grantExpiresAt } = registered.body;
     done(`Board ${deviceId.slice(0, 8)} registered. Its grant works once, until ${new Date(grantExpiresAt).toLocaleTimeString()}.`);
 
-    stage("Installing the firmware", "The installer erases what the board saved before, then writes the firmware, the service address, the grant and the Wi-Fi setup slip.");
+    stage("Installing the firmware", "The installer erases what the board saved before, then writes the firmware, the service address, the grant and the Wi-Fi setup receipt.");
     const installerArgs = [
       ...(protectedTarget ? ["--test-flash", origin] : ["--service-url", origin]),
       ...(caPem ? ["--ca-pem", caPem] : []),
@@ -326,8 +326,8 @@ async function main() {
     done("Firmware installed");
 
     stage("Getting the printer online", "The board registers once it reaches the internet through your Wi-Fi.");
-    note("1. Plug the printer into the board's left (printer) port and power both on. It prints a Wi-Fi setup slip.");
-    note("2. Scan the slip's QR code with your phone and join the network it names.");
+    note("1. Plug the printer into the board's left (printer) port and power both on. It prints a Wi-Fi setup receipt.");
+    note("2. Scan the receipt's QR code with your phone and join the network it names.");
     note("3. Enter your home Wi-Fi on the page that opens. The printer prints Connected to Wi-Fi.");
     const waitStart = Date.now();
     let lastReminder = waitStart;
@@ -341,14 +341,14 @@ async function main() {
       if (Date.now() > new Date(grantExpiresAt).getTime())
         fail("The board did not register before its grant expired.", "Run this again to register it afresh.");
       if (Date.now() - lastReminder > 60000) {
-        note(`… waiting for the board (${elapsed(waitStart)}). Is the printer on, and did it print the Wi-Fi slip?`);
+        note(`… waiting for the board (${elapsed(waitStart)}). Is the printer on, and did it print the Wi-Fi receipt?`);
         lastReminder = Date.now();
       }
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
     done(`Board ${deviceId.slice(0, 8)} is online and registered.`);
     note("The printer now prints Make this printer yours. Scan it and create a passkey to claim the printer.");
-    note("To start over, or to give it away, hold BOOT for 30 seconds. It forgets your Wi-Fi and your household, and prints the Wi-Fi slip.");
+    note("To start over, or to give it away, hold BOOT for 30 seconds. It forgets your Wi-Fi and your household, and prints the Wi-Fi receipt.");
 
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
     const again = (await prompt.question("\nAdd another printer with the same key? [y/N] ")).trim().toLowerCase();

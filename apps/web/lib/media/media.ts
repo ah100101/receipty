@@ -94,7 +94,7 @@ export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgen
   if (bytes.length > printDocumentLimits.maximumAgentImageBytes)
     return {
       ok: false,
-      reason: `Each slip image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
+      reason: `Each receipt image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
     };
   let format: string | undefined;
   try {
@@ -104,7 +104,7 @@ export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgen
     return { ok: false, reason: "The image could not be decoded. Save it as a valid PNG, JPEG, or WebP file." };
   }
   if (format === "svg")
-    return { ok: false, reason: "Slip images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first." };
+    return { ok: false, reason: "Receipt images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first." };
   if (!format || !allowedAgentImageFormats.has(format))
     return { ok: false, reason: `Unsupported image format (${format ?? "unknown"}). Save it as a PNG, JPEG, or WebP file.` };
   try {

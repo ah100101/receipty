@@ -3,7 +3,7 @@ import { GroupPersonScreen } from "@/components/household/group-screens";
 import { Workspace } from "@/components/household/page-frame";
 import { FeedSkeleton } from "@/components/household/skeletons";
 
-export const metadata = { title: "Slips with one person" };
+export const metadata = { title: "Receipts with one person" };
 
 type Route = PageProps<"/groups/[groupId]/people/[personId]">;
 

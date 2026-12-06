@@ -36,7 +36,7 @@ claude mcp add --transport http receipty "https://your-host.example/mcp"
 
 | Tool | What it does |
 | --- | --- |
-| `preview_document` | Validates and renders a Print Document without printing, returning the slip length and preview image. |
+| `preview_document` | Validates and renders a Print Document without printing, returning the receipt length and preview image. |
 | `print_document` | Validates, renders, and queues a Print Document to the authorized printer. |
 | `list_print_jobs` | Lists recent print jobs created by this MCP connection. |
 | `get_print_job` | Inspects one job's delivery status and sanitized document. |
@@ -83,4 +83,4 @@ Fetch `/api/v1/print-document-schema` for the exact machine-readable catalog. At
 - **Structure:** `list` (`bullet`, `numbered`, `checkbox`), `table` (`plain`, `ruled`, `boxed`, `dotted` leader), `meter` (`bar`, `blocks`, `stars`), `spacer`, `divider`, and `row` / `stack` containers.
 - **Marks & media:** `date`, `icon` (26 pixel icons), `image` (PNG/JPEG/WebP, thresholded or Floyd–Steinberg dithered), `qr`, and `hidden` (prints a QR link to `/s/{printJobId}` so members sign in to read the hidden note).
 
-Validation failures return `422` as `application/problem+json` with one entry per invalid field. The thermal slip font covers **Latin and Cyrillic characters only** (no emoji); unsupported characters return a clear error naming the exact element to edit.
+Validation failures return `422` as `application/problem+json` with one entry per invalid field. The thermal receipt font covers **Latin and Cyrillic characters only** (no emoji); unsupported characters return a clear error naming the exact element to edit.

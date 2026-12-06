@@ -21,7 +21,7 @@ Virtual printers are enabled by `RECEIPTY_VIRTUAL_PRINTERS=1`, which the Develop
 | Downloads | Send HTTP/1.0, retain wire headers, refuse redirects, check MIME, encoding, declared byte count and lease. Feed the printer complete writes of at most 1,024 bytes. Early EOF after 1,500 of 2,048 bytes leaves 1,024 accepted. |
 | Lost acknowledgments | Persist each accepted copy before acknowledgment. Drop the request and the original job can produce a second copy after the two-minute lease. Lose the response after the service accepted the acknowledgment and the next poll is empty. With the bridge offline a 60-second test job expires and a seven-day job remains. |
 | Paper | The interpreter supports the current initialization, unscaled GS v 0 rasters, printable ASCII, line feeds and full cut. Raster pixels are exact. Native text uses an approximate font and the view models feed distance. Unsupported commands report a byte offset. The transport may already have acknowledged an unsupported receipt. |
-| Hardware boundary | A full accepted short slip can wait behind an open lid or missing paper. USB enumeration, printer buffers across arbitrary power failures, cutter jams, darkness, Wi-Fi and OTA require the real device. Browser polling and outage timing do not certify firmware backoff or hardware uptime. |
+| Hardware boundary | A full accepted short receipt can wait behind an open lid or missing paper. USB enumeration, printer buffers across arbitrary power failures, cutter jams, darkness, Wi-Fi and OTA require the real device. Browser polling and outage timing do not certify firmware backoff or hardware uptime. |
 
 ## Run the end-to-end checks
 
@@ -29,6 +29,6 @@ With `pnpm dev` running, run `node scripts/verify-virtual-printer.mjs http://loc
 
 ## Reference receipts
 
-The source fixtures are the [eight-band raster](../firmware/fixtures/raster.escpos) and the [original marked QR slip](../apps/web/fixtures/hosted-qr.escpos). The latter is exactly 84,748 bytes, SHA-256 `56eea214140b6fab486087dfecf874192cc3e4a8b0a95dabccbb7cfdcd212c1e`. The end-to-end check compares accepted SHA-256, all 589,824 band pixels, the QR decoded by an independent reader, and the cut position. A hand-specified asymmetric raster checks bit order independently of the large fixture.
+The source fixtures are the [eight-band raster](../firmware/fixtures/raster.escpos) and the [original marked QR receipt](../apps/web/fixtures/hosted-qr.escpos). The latter is exactly 84,748 bytes, SHA-256 `56eea214140b6fab486087dfecf874192cc3e4a8b0a95dabccbb7cfdcd212c1e`. The end-to-end check compares accepted SHA-256, all 589,824 band pixels, the QR decoded by an independent reader, and the cut position. A hand-specified asymmetric raster checks bit order independently of the large fixture.
 
-Use virtual printers for app work. For receipt encoding, device protocol or firmware changes, send a slip through the installed board and inspect the paper.
+Use virtual printers for app work. For receipt encoding, device protocol or firmware changes, send a receipt through the installed board and inspect the paper.

@@ -27,7 +27,7 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
   if (!reader)
     return (
       <div className="content stack">
-        <h2>Sign in to reply from this slip.</h2>
+        <h2>Sign in to reply from this receipt.</h2>
         <PasskeySignIn staysOnPage />
       </div>
     );
@@ -44,7 +44,7 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
               Replies until <ClockTime instant={slip.closesAt} form="deadline" />
             </span>
           </p>
-          <Disclosure title="Original slip">
+          <Disclosure title="Original receipt">
             <PaperSlip document={state.document} printer={null} />
           </Disclosure>
         </>
@@ -58,12 +58,12 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
       )}
       {state.kind === "closed" && (
         <h2>
-          This slip’s replies closed at <ClockTime instant={slip.closesAt} form="deadline" />.
+          This receipt’s replies closed at <ClockTime instant={slip.closesAt} form="deadline" />.
         </h2>
       )}
       {state.kind === "sent-by-reader" && (
         <section className="stack">
-          <h2>You sent this slip.</h2>
+          <h2>You sent this receipt.</h2>
           <p>Replies print together on your printer once they close.</p>
         </section>
       )}
@@ -73,7 +73,7 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
         </h2>
       )}
       {state.kind === "not-at-a-destination" && (
-        <h2>This slip went to printers you are not part of. Only people at those printers can reply.</h2>
+        <h2>This receipt went to printers you are not part of. Only people at those printers can reply.</h2>
       )}
     </div>
   );

@@ -13,11 +13,11 @@ export async function GET(
 ) {
   const { printerId, printJobId } = await params;
   const session = await householdSession();
-  if (!session) return problem(401, "Unauthorized", { detail: "Sign in to follow this slip." });
+  if (!session) return problem(401, "Unauthorized", { detail: "Sign in to follow this receipt." });
   const delivery =
     isUuid(printerId) && isUuid(printJobId)
       ? await readDeliveryAsMember({ userId: session.user.id }, printerId, printJobId)
       : null;
-  if (!delivery) return problem(404, "Not Found", { detail: "None of your printers has this slip." });
+  if (!delivery) return problem(404, "Not Found", { detail: "None of your printers has this receipt." });
   return Response.json(delivery, { headers: noStore });
 }

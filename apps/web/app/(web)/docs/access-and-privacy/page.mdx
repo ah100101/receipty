@@ -7,7 +7,7 @@ export const metadata = {
 
 # Access, groups & privacy
 
-When a small printer sits in your kitchen and accepts slips from your phone, your agent, or friends across town, it should be obvious who is allowed to print and how that access is enforced.
+When a small printer sits in your kitchen and accepts receipts from your phone, your agent, or friends across town, it should be obvious who is allowed to print and how that access is enforced.
 
 ## How a printer proves who it is
 
@@ -26,13 +26,13 @@ Every print request is checked server-side before bytes are rendered or queued. 
 | Relationship | How someone joins | What they can access |
 | --- | --- | --- |
 | **Household member (same printer)** | Printed **member invite** from **Printer settings** (single-use, expires in **30 minutes**) | Prints to that printer; shares household Notes, To-do lists, and household Eve memory. Cannot read your private Eve chats or personal memory. |
-| **Group member (another printer)** | Printed **group invite QR** from a group (default **60-day** expiry, reusable) | Sends slips to the group, chosen printers in the group, or one person, and replies on paper. Cannot see your private chats, personal lists, or non-group prints. |
+| **Group member (another printer)** | Printed **group invite QR** from a group (default **60-day** expiry, reusable) | Sends receipts to the group, chosen printers in the group, or one person, and replies on paper. Cannot see your private chats, personal lists, or non-group prints. |
 | **External MCP agent** | Passkey OAuth consent from **Connect an agent or a script** | Scoped to the single printer you select (`print` + `offline_access`). Can preview, print, check status, and cancel its own pending jobs until revoked. |
 | **Script token** | Created on **Connect an agent or a script** (shown once) | Scoped to one printer for REST API print jobs until revoked or until you leave the printer. |
 
 <DocCallout title="Group invites cannot be revoked individually">
   <p>
-    A printed group invite QR stays usable until it expires (60 days by default), so treat printed group invite slips
+    A printed group invite QR stays usable until it expires (60 days by default), so treat printed group invite receipts
     like a door code. You can leave a group or remove a printer from Group settings at any time, and you can revoke
     any MCP agent or script token immediately from the printer's Connect page.
   </p>
@@ -49,8 +49,8 @@ Separately, a printer has one **household memory** document for facts meant for 
 | Data | Retention | Notes |
 | --- | --- | --- |
 | **Private Eve chats** | **90 days** after last use | You can delete earlier chats at any time. The currently open active chat cannot be deleted early. |
-| **Agent-printed slip images** | **90 days** | Stored privately in Vercel Blob. |
+| **Agent-printed receipt images** | **90 days** | Stored privately in Vercel Blob. |
 | **Camera photos & Photo Booth keepsakes** | **30 days** | Photo Booth guest QR links open unsigned for **48 hours**, then require sign-in until day 30. Personally addressed strips require sign-in from the start. |
 | **Profile & group photos** | Until replaced | Kept as long as the profile or group uses them. |
-| **Queued print jobs** | **7 days** from submission | An offline printer catches up on recent slips when it reconnects, never month-old backlogs. |
-| **Hidden slip messages** | Tied to the slip | A `hidden` element prints only a QR code and label; members (and group recipients, for group slips) sign in to read it at `/s/{printJobId}`. |
+| **Queued print jobs** | **7 days** from submission | An offline printer catches up on recent receipts when it reconnects, never month-old backlogs. |
+| **Hidden receipt messages** | Tied to the receipt | A `hidden` element prints only a QR code and label; members (and group recipients, for group receipts) sign in to read it at `/s/{printJobId}`. |

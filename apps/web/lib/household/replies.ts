@@ -148,12 +148,12 @@ export async function replyToMessage(
       .from(message)
       .where(and(eq(message.id, messageId), eq(message.replySecretHash, secretHash(replySecret))))
       .for("share");
-    if (!found) return refused("Scan the complete code on the slip to reply.");
-    if (found.senderUserId === actor.userId) return refused("You sent this slip.");
+    if (!found) return refused("Scan the complete code on the receipt to reply.");
+    if (found.senderUserId === actor.userId) return refused("You sent this receipt.");
     if (found.audience === "person" && found.addressedToUserId !== actor.userId)
       return refused("This message is for someone else. Only they can reply.");
-    if (!found.atADestination) return refused("This slip went to printers you are not part of.");
-    if (!found.open) return refused("Replies to this slip have closed.");
+    if (!found.atADestination) return refused("This receipt went to printers you are not part of.");
+    if (!found.open) return refused("Replies to this receipt have closed.");
     const saved = await transaction
       .insert(messageReply)
       .values({ messageId, authorUserId: actor.userId, body: words })
@@ -295,7 +295,7 @@ async function closeReplyWindow(messageId: string) {
     return;
   }
   const digestSecret = randomSecret();
-  const count = `${replyCount(replies.length)} to your slip`;
+  const count = `${replyCount(replies.length)} to your receipt`;
   const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
   // This runs after every poll, so nothing here may fail on words saved before they were checked.
   const [groupName, replyLines] = await Promise.all([printableGroupName(destination.groupName), printableReplyLines(replies)]);
@@ -360,7 +360,7 @@ export async function readReplyDigest(actor: { userId: string }, messageId: stri
   if (!found.atDigestPrinter) return { kind: "elsewhere" };
   const replies = await readReplies(database(), messageId);
   const readerIsSender = found.senderUserId === actor.userId;
-  const caption = `${replyCount(replies.length)} to ${readerIsSender ? "your" : `${found.senderName}’s`} slip`;
+  const caption = `${replyCount(replies.length)} to ${readerIsSender ? "your" : `${found.senderName}’s`} receipt`;
   return {
     kind: "readable",
     groupName: found.groupName,
@@ -388,7 +388,7 @@ export async function shareReplyDigest(
     .from(message)
     .where(and(eq(message.id, messageId), eq(message.digestSecretHash, secretHash(digestSecret))));
   if (!found) return refused("Scan the complete code on the digest to share it.");
-  if (found.senderUserId !== actor.userId) return refused("Only the person who sent the slip can share its replies.");
+  if (found.senderUserId !== actor.userId) return refused("Only the person who sent the receipt can share its replies.");
   const [group, replies] = await Promise.all([readGroup(actor, found.groupId), readReplies(database(), messageId)]);
   if (!group) return refused("You are no longer in this group.");
   if (!(await slipFontPrints(actor.name)))

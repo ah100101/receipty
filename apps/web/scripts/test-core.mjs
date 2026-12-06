@@ -404,7 +404,7 @@ test("MCP server exposes all six print tools and previews documents with dimensi
   assert.notEqual(preview.isError, true);
   assert.equal(preview.content.length, 2);
   assert.equal(preview.content[0].type, "text");
-  assert.match(preview.content[0].text, /^The slip is 72 mm wide and \d+ mm long\.$/);
+  assert.match(preview.content[0].text, /^The receipt is 72 mm wide and \d+ mm long\.$/);
   assert.equal(preview.content[1].type, "image");
   assert.equal(preview.content[1].mimeType, "image/png");
   assert.ok(Buffer.from(preview.content[1].data, "base64").length > 100);

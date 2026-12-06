@@ -12,7 +12,7 @@ type Groups = {
 
 export default defineTool({
   description:
-    "Lists the groups this person is in, with each group's printers and the people at each printer. Call it before sending a slip to a group or to someone in one, to find the IDs.",
+    "Lists the groups this person is in, with each group's printers and the people at each printer. Call it before sending a receipt to a group or to someone in one, to find the IDs.",
   inputSchema: z.object({}),
   label: {
     start: () => "Look up groups",

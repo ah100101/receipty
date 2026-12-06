@@ -23,7 +23,7 @@ const printerNotSaved = { reason: "Could not save this printer." };
  * Null when they can create it now. Otherwise why not.
  */
 export async function prepareSignup(id: string, secret: string, name: string): Promise<{ reason: string } | null> {
-  const unavailable = { reason: "This slip has expired or was already used. Get a new one from the printer, then scan it." };
+  const unavailable = { reason: "This receipt has expired or was already used. Get a new one from the printer, then scan it." };
   const displayName = cleanDisplayName(name);
   if (!displayName || !hasRandomSecretShape(secret) || typeof id !== "string") return unavailable;
   if (await householdSession()) return { reason: "You are already signed in. Reload the page to continue." };

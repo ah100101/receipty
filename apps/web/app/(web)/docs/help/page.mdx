@@ -15,14 +15,14 @@ Use the **BOOT** button on the ESP32-S3 board while the board is powered on and 
 
 | Hold duration | What happens | When to use it |
 | --- | --- | --- |
-| **5 seconds**, then release | Forgets home Wi-Fi, restarts, and prints the Wi-Fi setup slip. Keeps your household, chats, groups, and printer identity. | New router, moved to a different house, or changed Wi-Fi password. |
-| **30 seconds**, then release | Forgets home Wi-Fi, queues an ownership reset on the board, restarts, and prints the Wi-Fi setup slip. | Giving a printer away or starting over with a fresh household. |
+| **5 seconds**, then release | Forgets home Wi-Fi, restarts, and prints the Wi-Fi setup receipt. Keeps your household, chats, groups, and printer identity. | New router, moved to a different house, or changed Wi-Fi password. |
+| **30 seconds**, then release | Forgets home Wi-Fi, queues an ownership reset on the board, restarts, and prints the Wi-Fi setup receipt. | Giving a printer away or starting over with a fresh household. |
 
 <DocCallout title="When a 30-second reset closes ownership">
   <p>
     Holding <strong>BOOT</strong> for 30 seconds queues the reset locally on the ESP32-S3, because the board forgets
     Wi-Fi at the same time. Server-side ownership closes, pending print jobs cancel, and a fresh{" "}
-    <strong>Make this printer yours</strong> claim slip prints as soon as the board next connects to Wi-Fi and reports
+    <strong>Make this printer yours</strong> claim receipt prints as soon as the board next connects to Wi-Fi and reports
     the reset to the server. Bytes already buffered inside the receipt printer can still finish printing.
   </p>
 </DocCallout>
@@ -42,12 +42,12 @@ In full mode, each printer has a monthly AI allowance set by the host. The remai
 - **What counts toward the allowance:** Eve replies, `web_search` lookups ($0.005 per search), sandbox `bash` runs ($0.002 per run), scheduled task runs, and Photo Booth AI captions and titles.
 - **When it renews:** Automatically on the **1st of each month (UTC)**. Unused balance does not roll over.
 - **What happens when it runs out:** Scheduled tasks skip cleanly until renewal, Photo Booth continues printing strips without AI captions, and chat prints your own words directly on paper.
-- **Always unlimited:** Direct printing, Notes, To-do lists, Camera photos, Group slips, connected MCP agents, and REST script printing never use the AI allowance.
+- **Always unlimited:** Direct printing, Notes, To-do lists, Camera photos, Group receipts, connected MCP agents, and REST script printing never use the AI allowance.
 
 ## Troubleshooting
 
 - **Paper feeds out blank:** Thermal paper prints on one side only. Open the lid and flip the roll so paper feeds up from the underside of the roll.
 - **Entered the wrong Wi-Fi password:** Wait about **25 seconds** for the board to bring its setup network and form back up, then try again. Confirm the network is **2.4 GHz**.
-- **A slip prints with missing or rejected characters:** Receipty's thermal slip font covers Latin and Cyrillic characters, not emoji. Remove unsupported characters and try again.
-- **Slips stay in "Waiting to print":** Check whether **Quiet hours** are active in **Printer settings**, or check **Printer console** to see when the board last checked in. Also verify the printer cable is in the **left** port and power is in the **right** port on the ESP32-S3.
-- **Need to replace an expired claim or invite slip:** Member invites expire after 30 minutes; print a fresh one from **Printer settings**. For a fresh claim slip on an unclaimed board, hold **BOOT** for 5 seconds and reconnect Wi-Fi (or hold **BOOT** for 30 seconds to reset and re-enroll ownership).
+- **A receipt prints with missing or rejected characters:** Receipty's thermal receipt font covers Latin and Cyrillic characters, not emoji. Remove unsupported characters and try again.
+- **Receipts stay in "Waiting to print":** Check whether **Quiet hours** are active in **Printer settings**, or check **Printer console** to see when the board last checked in. Also verify the printer cable is in the **left** port and power is in the **right** port on the ESP32-S3.
+- **Need to replace an expired claim or invite receipt:** Member invites expire after 30 minutes; print a fresh one from **Printer settings**. For a fresh claim receipt on an unclaimed board, hold **BOOT** for 5 seconds and reconnect Wi-Fi (or hold **BOOT** for 30 seconds to reset and re-enroll ownership).

@@ -95,7 +95,7 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
       <div className="feed-caption">
         <p className="text-meta">
           <strong>{entry.senderName}</strong>{" "}
-          {entry.boothKeepsake ? "printed a booth strip" : entry.sharesDigest ? "shared a reply digest" : "sent a slip"}
+          {entry.boothKeepsake ? "printed a booth strip" : entry.sharesDigest ? "shared a reply digest" : "sent a receipt"}
           {entry.addressedToName ? " to " + entry.addressedToName : ""} ·{" "}
           <ClockTime instant={entry.createdAt} form="feed" />
         </p>
@@ -114,7 +114,7 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
                 <span className="deadline">
                   Replies until <ClockTime instant={entry.replyWindow.closesAt} form="deadline" />
                 </span>
-                . People reply from the paper slip.
+                . People reply from the paper receipt.
               </>
             ) : (
               `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`
@@ -185,13 +185,13 @@ function Feed({
           <p className="feed-paging text-meta">
             {showsEarlier && (
               <Link className="text-link" href={path}>
-                Latest slips
+                Latest receipts
               </Link>
             )}
             {showsEarlier && earlierHref && " · "}
             {earlierHref && (
               <Link className="text-link" href={earlierHref}>
-                Earlier slips
+                Earlier receipts
               </Link>
             )}
           </p>
@@ -356,7 +356,7 @@ export async function GroupInviteScreen({ address }: { address: Promise<{ groupI
       ) : (
         <>
           <h2>Claim a printer first</h2>
-          <p>Come back to this slip after joining your printer.</p>
+          <p>Come back to this receipt after joining your printer.</p>
         </>
       )}
     </TitledContent>

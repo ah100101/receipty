@@ -79,7 +79,7 @@ export function NotificationsSetting({ publicKey }: { publicKey: string }) {
 
   return (
     <>
-      <p>Get a notification on this device when someone sends you a slip.</p>
+      <p>Get a notification on this device when someone sends you a receipt.</p>
       {state.kind === "install-first" && (
         <p className="text-meta">
           On iPhone and iPad, add Receipty to your Home Screen first: tap Share, then Add to Home Screen. Open it from there and turn

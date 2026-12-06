@@ -16,7 +16,7 @@ export async function SlipPageContent({ address }: { address: Promise<{ slipId: 
   if (!session)
     return (
       <div className="content stack">
-        <h2>Sign in to open this slip.</h2>
+        <h2>Sign in to open this receipt.</h2>
         <PasskeySignIn staysOnPage />
       </div>
     );
@@ -24,8 +24,8 @@ export async function SlipPageContent({ address }: { address: Promise<{ slipId: 
   if (!slip)
     return (
       <div className="content stack">
-        <h2>This slip isn’t yours to open.</h2>
-        <p>Its code opens only for people who can see the slip in Receipty.</p>
+        <h2>This receipt isn’t yours to open.</h2>
+        <p>Its code opens only for people who can see the receipt in Receipty.</p>
       </div>
     );
   return (

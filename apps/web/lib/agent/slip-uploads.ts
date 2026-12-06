@@ -14,24 +14,24 @@ export function decodeSlipUploads(document: UploadedPrintDocument, uploads: read
   for (const element of document.elements) {
     if (element.type === "image" && element.uploadIndex !== undefined) {
       if (element.uploadIndex < 0 || element.uploadIndex >= uploads.length)
-        throw new PrintDocumentRenderError("An image upload referenced by this slip is missing.");
+        throw new PrintDocumentRenderError("An image upload referenced by this receipt is missing.");
       referenced.add(element.uploadIndex);
     }
   }
   if (referenced.size !== uploads.length)
-    throw new PrintDocumentRenderError("Uploaded image count does not match the slip document.");
+    throw new PrintDocumentRenderError("Uploaded image count does not match the receipt document.");
   const decoded: Buffer[] = [];
   let totalBytes = 0;
   for (const encoded of uploads) {
     const bytes = Buffer.from(encoded, "base64");
-    if (!bytes.length) throw new PrintDocumentRenderError("An uploaded slip image is empty.");
+    if (!bytes.length) throw new PrintDocumentRenderError("An uploaded receipt image is empty.");
     if (bytes.length > printDocumentLimits.maximumAgentImageBytes)
       throw new PrintDocumentRenderError(
-        `Each slip image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
+        `Each receipt image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
       );
     totalBytes += bytes.length;
     if (totalBytes > printDocumentLimits.maximumAgentUploadTotalBytes)
-      throw new PrintDocumentRenderError("The images on this slip exceed the total upload size limit.");
+      throw new PrintDocumentRenderError("The images on this receipt exceed the total upload size limit.");
     decoded.push(bytes);
   }
   return decoded;

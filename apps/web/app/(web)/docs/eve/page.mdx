@@ -43,13 +43,13 @@ Inside `agent/`, each piece of behavior lives in its own small file:
 | File | What it defines |
 | --- | --- |
 | `agent/agent.ts` | Calls `defineAgent` with `defineDynamic(() => process.env.RECEIPTY_AGENT_MODEL ?? "anthropic/claude-sonnet-5.5")`. Uses Vercel OIDC to reach AI Gateway with no static model API key. |
-| `agent/instructions.md` | The agent's system prompt and paper-formatting guidance so slips read cleanly at 80 mm width. |
+| `agent/instructions.md` | The agent's system prompt and paper-formatting guidance so receipts read cleanly at 80 mm width. |
 | `agent/sandbox.ts` | Opens an isolated sandbox (`idleTimeoutMs: 30_000`, `networkPolicy: "deny-all"`) so code execution stays offline and all web lookups go through SSRF-checked `web_search` and `web_fetch`. |
 | `agent/memory/personal.ts` | Private memory file scoped per person (`scope: byPrincipal`) for lasting individual preferences. |
 | `agent/memory/household.ts` | Shared memory file scoped to the printer's current `ownershipPeriodId` for household-wide facts; starts empty if the printer is reset for a new household. |
 | `agent/schedules/tasks.ts` | `defineDynamicSchedules({ id: "tasks" })` — powers plain-English recurring and one-off tasks in each member's local time zone, verifying membership and allowance before running. |
 | `agent/hooks/record-usage.ts` | Listens to `usage.recorded` and `call.settled` events to report model token cost, `web_search` ($0.005), and sandbox `bash` ($0.002) back to the print service's monthly ledger. |
-| `agent/tools/` | Printer tools (`print_on_my_printer`, group slips, Notes, To-do lists, and overrides for `web_search` and `bash`) sharing the same print renderer as `/mcp`. |
+| `agent/tools/` | Printer tools (`print_on_my_printer`, group receipts, Notes, To-do lists, and overrides for `web_search` and `bash`) sharing the same print renderer as `/mcp`. |
 
 <DocCallout title="Extending Eve on your own deployment">
   <p>

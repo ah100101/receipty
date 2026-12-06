@@ -98,7 +98,7 @@ const scheduleActivity = {
 
 /** Error-state copy for print tools whose running/completed labels come from Eve's tool definitions. */
 const failedPrintToolLabel: Readonly<Record<string, string>> = {
-  preview_document: "Could not check a slip",
+  preview_document: "Could not check a receipt",
   list_print_jobs: "Could not check print jobs",
   get_print_job: "Could not check a print job",
   get_printer_status: "Could not check printer status",
@@ -181,7 +181,7 @@ export function AgentToolPart({
             <TraceIcon>
               <PrinterIcon />
             </TraceIcon>
-            <TraceTitle>Print a slip</TraceTitle>
+            <TraceTitle>Print a receipt</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -304,9 +304,9 @@ function GroupMessageCall({
       signal: request.signal,
     })
       .then(async (response) => {
-        if (response.status === 401) throw new Error("Sign in again to check where this slip goes.");
+        if (response.status === 401) throw new Error("Sign in again to check where this receipt goes.");
         if (!response.ok && response.status !== 400 && response.status !== 422)
-          throw new Error("Where this slip goes could not be checked. Reload to try again.");
+          throw new Error("Where this receipt goes could not be checked. Reload to try again.");
         const body: unknown = await response.json();
         if (request.signal.aborted) return;
         const described = isRecord(body) && isRecord(body.destination) ? body.destination : null;
@@ -328,7 +328,7 @@ function GroupMessageCall({
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
         setDestination(null);
-        setDestinationFailure(error instanceof Error ? error.message : "Where this slip goes could not be checked. Reload to try again.");
+        setDestinationFailure(error instanceof Error ? error.message : "Where this receipt goes could not be checked. Reload to try again.");
       });
     return () => {
       request.abort();
@@ -343,9 +343,9 @@ function GroupMessageCall({
         </TraceIcon>
         <TraceTitle>
           {destination === null ? (
-            "Slip for a group"
+            "Receipt for a group"
           ) : (
-            <>Slip for {destination ? destination.groupName : <TextPlaceholder width="6em" />}</>
+            <>Receipt for {destination ? destination.groupName : <TextPlaceholder width="6em" />}</>
           )}
         </TraceTitle>
       </TraceLine>
@@ -366,10 +366,10 @@ function GroupMessageCall({
         <span className="text-meta">Not sent</span>
       ) : call.state === "failed" ? (
         // The transcript is a log, which announces what is added to it.
-        <span className="error">{call.error?.message ?? "This slip could not be sent."}</span>
+        <span className="error">{call.error?.message ?? "This receipt could not be sent."}</span>
       ) : !call.interaction ? null : destination === null ? (
         <div className="stack compact">
-          <p className="error">{destinationFailure || "This slip can no longer go there."}</p>
+          <p className="error">{destinationFailure || "This receipt can no longer go there."}</p>
           <Button
             variant="ghost"
             pending={denial.pending}
@@ -491,7 +491,7 @@ function PrintCallStatus({
   if (call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID)
     return <span className="text-meta">Print stopped</span>;
   // The transcript is a log, which announces what is added to it.
-  if (call.state === "failed") return <span className="error">{call.error?.message ?? "This slip could not be printed."}</span>;
+  if (call.state === "failed") return <span className="error">{call.error?.message ?? "This receipt could not be printed."}</span>;
   // The countdown appears once the slip is ready, and Print now spins until the print is queued.
   if (!call.interaction) return null;
   return (

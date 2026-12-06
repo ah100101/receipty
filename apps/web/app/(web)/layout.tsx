@@ -23,7 +23,7 @@ const metadataBase =
   process.env.VERCEL_ENV || process.env.RECEIPTY_SERVICE_ORIGIN ? new URL(serviceOrigin()) : undefined;
 
 const defaultDescription = fullModeEnabled()
-  ? "Your personal paper agent. Chat, keep lists and notes, and send thermal slips to friends and family."
+  ? "Your personal paper agent. Chat, keep lists and notes, and send paper receipts to friends and family."
   : "Print anything on your receipt printer from an agent over MCP or your own scripts.";
 
 export const metadata: Metadata = {

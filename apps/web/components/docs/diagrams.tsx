@@ -279,7 +279,7 @@ export function ArchitectureDiagram() {
           · Better Auth passkeys
         </text>
         <text x="270" y="174" fill="var(--ink)" fontFamily="var(--screen-family), sans-serif" fontSize="12">
-          · Slip raster renderer
+          · Receipt raster renderer
         </text>
         <text x="270" y="196" fill="var(--ink)" fontFamily="var(--screen-family), sans-serif" fontSize="12">
           · Device, REST & MCP APIs

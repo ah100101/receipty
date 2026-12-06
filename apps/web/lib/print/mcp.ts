@@ -25,8 +25,8 @@ import { submitPrintJob } from "./submit";
 
 const serverInstructions =
   "Receipty prints on one thermal receipt printer that its owner connected. " +
-  "A slip is 72 mm wide, black on white, and as long as its content. " +
-  "Paper cannot be taken back, so preview a slip first when its layout matters. " +
+  "A receipt is 72 mm wide, black on white, and as long as its content. " +
+  "Paper cannot be taken back, so preview a receipt first when its layout matters. " +
   "You can also check printer status, list or inspect print jobs created by this connection, and cancel a pending job before the printer downloads it.";
 
 const deliveryStateSchema = z
@@ -45,13 +45,13 @@ const printJobOutputSchema = z.object({
 });
 
 const printJobSummaryOutputSchema = printJobOutputSchema.extend({
-  title: z.string().describe("The slip's heading or first line of text."),
+  title: z.string().describe("The receipt's heading or first line of text."),
   delivery: deliveryStateSchema,
   quietEndsAt: z.string().nullable().describe("When quiet hours end, if delivery is napping."),
 });
 
 const printJobDetailOutputSchema = printJobSummaryOutputSchema.extend({
-  document: z.record(z.string(), z.unknown()).describe("The slip document stored for this job."),
+  document: z.record(z.string(), z.unknown()).describe("The receipt document stored for this job."),
 });
 
 const printerStatusOutputSchema = z.object({
@@ -60,7 +60,7 @@ const printerStatusOutputSchema = z.object({
     .describe("online: checking in and ready to print. offline: has not checked in recently. napping: online but in quiet hours."),
   lastSeenAt: z.string().nullable().describe("When the printer last checked in, or null if never."),
   quietEndsAt: z.string().nullable().describe("When quiet hours end, if state is napping."),
-  pendingJobCount: z.number().int().nonnegative().describe("How many unexpired pending slips from this caller are waiting."),
+  pendingJobCount: z.number().int().nonnegative().describe("How many unexpired pending receipts from this caller are waiting."),
 });
 
 function jsonResult<T extends Record<string, unknown>>(structuredContent: T) {
@@ -112,7 +112,7 @@ export function createPrintServer(caller: PrintCaller): McpServer {
   server.registerTool(
     "preview_document",
     {
-      title: "Preview a slip",
+      title: "Preview a receipt",
       description:
         "Renders a document exactly as the receipt printer would print it and returns its length and image. Nothing is printed or stored.",
       inputSchema: z.object({ document: printDocumentSchema }),
@@ -128,7 +128,7 @@ export function createPrintServer(caller: PrintCaller): McpServer {
         const lengthMm = Math.round(slip.heightDots / 8);
         return {
           content: [
-            { type: "text" as const, text: `The slip is ${widthMm} mm wide and ${lengthMm} mm long.` },
+            { type: "text" as const, text: `The receipt is ${widthMm} mm wide and ${lengthMm} mm long.` },
             { type: "image" as const, data: png.toString("base64"), mimeType: "image/png" },
           ],
         };
@@ -141,7 +141,7 @@ export function createPrintServer(caller: PrintCaller): McpServer {
   server.registerTool(
     "print_document",
     {
-      title: "Print a slip",
+      title: "Print a receipt",
       description:
         "Prints a document on the connected receipt printer and returns the print job. The job is accepted at once. " +
         "The printer collects it the next time it checks in, usually within seconds, or when it is next switched on.",
@@ -200,7 +200,7 @@ export function createPrintServer(caller: PrintCaller): McpServer {
     {
       title: "Get a print job",
       description:
-        "Returns the current state, delivery status, timestamps, and slip document of a print job created by this connection.",
+        "Returns the current state, delivery status, timestamps, and receipt document of a print job created by this connection.",
       inputSchema: z.object({ printJobId: z.uuid().describe("The print job's UUID.") }),
       outputSchema: printJobDetailOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },

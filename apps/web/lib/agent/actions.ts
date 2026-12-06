@@ -120,7 +120,7 @@ export async function printOwnWordsAction(
     });
     if (!result) return { outcome: "refused", reason: "You no longer have access to this printer." };
     if (result.outcome === "idempotency_key_reused")
-      return { outcome: "refused", reason: "This slip was already sent. Write a new one." };
+      return { outcome: "refused", reason: "This receipt was already sent. Write a new one." };
     return { outcome: "printed", printJobId: result.printJob.id };
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError)) throw error;

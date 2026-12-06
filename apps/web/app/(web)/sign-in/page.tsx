@@ -30,8 +30,8 @@ export default async function SignIn() {
           <h2 id="join-title">New here?</h2>
           <p>Joining this Receipty is by invitation only. You can join with:</p>
           <ul>
-            <li>an invite slip or link from someone already here, or</li>
-            <li>the claim slip your new printer prints.</li>
+            <li>an invite receipt or link from someone already here, or</li>
+            <li>the claim receipt your new printer prints.</li>
           </ul>
           <p className={styles.own}>
             Want your own?{" "}

@@ -10,20 +10,20 @@ import { assertPrintableMediaOwnedBy, encodePng, PrintDocumentRenderError, rende
 export async function POST(request: Request, { params }: RouteContext<"/api/printers/[printerId]/print-previews">) {
   if (!fullModeEnabled()) return new Response(null, { status: 404, headers: noStore });
   const { printerId } = await params;
-  if (!isUuid(printerId)) return Response.json({ outcome: "refused", reason: "This slip cannot be shown." }, { status: 400, headers: noStore });
+  if (!isUuid(printerId)) return Response.json({ outcome: "refused", reason: "This receipt cannot be shown." }, { status: 400, headers: noStore });
   const session = await householdSession();
-  if (!session) return Response.json({ outcome: "refused", reason: "Sign in again to preview this slip." }, { status: 401, headers: noStore });
+  if (!session) return Response.json({ outcome: "refused", reason: "Sign in again to preview this receipt." }, { status: 401, headers: noStore });
   const [printer] = await memberPrinters(session.user.id, printerId);
   if (!printer) return Response.json({ outcome: "refused", reason: "You no longer have access to this printer." }, { status: 403, headers: noStore });
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return Response.json({ outcome: "refused", reason: "This slip cannot be shown." }, { status: 400, headers: noStore });
+    return Response.json({ outcome: "refused", reason: "This receipt cannot be shown." }, { status: 400, headers: noStore });
   }
   const parsed = printDocumentSchema.safeParse(body);
   if (!parsed.success)
-    return Response.json({ outcome: "refused", reason: "This slip cannot be shown." }, { status: 422, headers: noStore });
+    return Response.json({ outcome: "refused", reason: "This receipt cannot be shown." }, { status: 422, headers: noStore });
   try {
     await assertPrintableMediaOwnedBy({ userId: session.user.id }, parsed.data);
     const png = await encodePng(await renderPrintDocument(parsed.data));

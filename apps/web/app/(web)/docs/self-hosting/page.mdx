@@ -57,7 +57,7 @@ pnpm flash-printer
 `pnpm flash-printer` automatically:
 
 - Reuses `RECEIPTY_PRINTER_ENROLLMENT_KEY` if set and accepted, or generates a fresh enrollment key, saves it as a sensitive Vercel environment variable, and redeploys.
-- Registers the board with your deployment and writes the checked-in `firmware/releases/v0.5/` bundle (including the embedded Mozilla TLS root bundle) plus a unique setup slip for that board's MAC address.
+- Registers the board with your deployment and writes the checked-in `firmware/releases/v0.5/` bundle (including the embedded Mozilla TLS root bundle) plus a unique setup receipt for that board's MAC address.
 - Waits while you move the board to your printer, join Wi-Fi from your phone, and print **Make this printer yours**.
 
 Useful flags:
@@ -78,8 +78,8 @@ pnpm dev
 `pnpm dev` runs `vercel dev`, starting both `apps/web` and `agent/` on `http://localhost:3000` with your Development database, Blob store, and AI Gateway OIDC token.
 
 1. Open `http://localhost:3000/dev/printers` and start a virtual printer.
-2. Click **Print claim slip**, then click **Open the link on this slip** underneath the rendered paper to claim the virtual printer in your browser (scanning a `localhost` QR from a phone won't reach your laptop).
-3. Every slip your app or agent sends renders on screen and downloads as a PNG. Use **Printer conditions** on `/dev/printers` to simulate going offline or holding `BOOT` for 30 seconds.
+2. Click **Print claim receipt**, then click **Open the link on this receipt** underneath the rendered paper to claim the virtual printer in your browser (scanning a `localhost` QR from a phone won't reach your laptop).
+3. Every receipt your app or agent sends renders on screen and downloads as a PNG. Use **Printer conditions** on `/dev/printers` to simulate going offline or holding `BOOT` for 30 seconds.
 
 <DocCallout title="Local Eve memory is volatile">
   <p>
@@ -97,4 +97,4 @@ pnpm lint
 pnpm verify:device-auth
 ```
 
-`pnpm test` runs the offline unit suite (virtual printer, slip renderer, Web Push cryptography, and validation). `pnpm verify:device-auth` builds Next.js and exercises two software printers against the real device routes over local HTTPS with a temporary PostgreSQL cluster.
+`pnpm test` runs the offline unit suite (virtual printer, receipt renderer, Web Push cryptography, and validation). `pnpm verify:device-auth` builds Next.js and exercises two software printers against the real device routes over local HTTPS with a temporary PostgreSQL cluster.

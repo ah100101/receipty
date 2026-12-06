@@ -55,7 +55,7 @@ export function MessageComposer({
       : printers;
   const label = person ? person.name : recipients === "printers" ? selected.map((printer) => printer.name).join(", ") : groupName;
   const defaultAudience = fixedRecipient?.name ?? groupName;
-  const copy = "Print " + selected.length + (selected.length === 1 ? " slip" : " slips");
+  const copy = "Print " + selected.length + (selected.length === 1 ? " receipt" : " receipts");
   const audience: MessageAudience = person
     ? { kind: "person", userId: person.userId }
     : recipients === "printers"
@@ -87,7 +87,7 @@ export function MessageComposer({
       setPhotoMediaId(null);
       if (latestSlipsPath) router.push(latestSlipsPath);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "This slip could not be printed. Try again.");
+      setNotice(error instanceof Error ? error.message : "This receipt could not be printed. Try again.");
     } finally {
       setSending(false);
     }
@@ -138,7 +138,7 @@ export function MessageComposer({
               event.preventDefault();
               setNotice("");
               if (!selected.length) setSettingsOpen(true);
-              else if (!body.trim() && !photoMediaId) setNotice("Write a slip or attach a photo.");
+              else if (!body.trim() && !photoMediaId) setNotice("Write a receipt or attach a photo.");
               else void send();
             }}
           >
@@ -151,12 +151,12 @@ export function MessageComposer({
             <Textarea
               rows={1}
               name="message"
-              aria-label="Slip text"
+              aria-label="Receipt text"
               maxLength={maximumMessageCharacters}
               value={body}
               disabled={sending}
               onChange={(event) => setBody(event.target.value)}
-              placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a slip…"}
+              placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a receipt…"}
             />
             <DialogTrigger
               render={<Button type="button" variant="ghost" size="icon" disabled={sending} aria-label="Print settings" title="Print settings" />}

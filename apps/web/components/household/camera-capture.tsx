@@ -228,7 +228,7 @@ export function CameraCapture({
     : activeGroup
       ? activeGroup.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId)).length
       : 0;
-  const printLabel = `Print ${slipCount} ${slipCount === 1 ? "slip" : "slips"}`;
+  const printLabel = `Print ${slipCount} ${slipCount === 1 ? "receipt" : "receipts"}`;
   const destinationName = activePrinter ? activePrinter.name : activeGroup ? (person?.name ?? activeGroup.name) : "";
 
   /** A print that fails stays in the countdown with its reason, for the person to try again or stop. */

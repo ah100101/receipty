@@ -27,7 +27,7 @@ export function ReplyForm({ messageId, senderName, groupName }: { messageId: str
       action={() =>
         run(async () => {
           if (!body.trim()) throw new Error("Write a reply first.");
-          const result = await replyToMessageAction(messageId, paperSecret("slip to reply"), body);
+          const result = await replyToMessageAction(messageId, paperSecret("receipt to reply"), body);
           if (result.outcome === "refused") throw new Error(result.reason);
         })
       }

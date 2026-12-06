@@ -124,7 +124,7 @@ function Paper({ receipt }: { receipt: ShownReceipt }) {
           <a href={image} download={`receipt-${receipt.id.slice(0, 8)}.png`}>
             <img alt="Virtual receipt" src={image} />
           </a>
-          {link && <p><a href={link}>Open the link on this slip</a></p>}
+          {link && <p><a href={link}>Open the link on this receipt</a></p>}
           <small>Native text uses an approximate font. {receipt.paper.cuts.length ? "Cut at row " + receipt.paper.cuts.join(",") : "No cut received"}</small>
         </>
       )}
@@ -200,7 +200,7 @@ export function PrinterStation() {
     act(async () => {
       if (claimRequest.current?.printer !== selected) claimRequest.current = { printer: selected, id: crypto.randomUUID() };
       const result = await cycle(selected, { action: "claim", requestId: claimRequest.current.id }, true);
-      if (result?.status === "Claim slip requested" || result?.status === "Printer already claimed") claimRequest.current = null;
+      if (result?.status === "Claim receipt requested" || result?.status === "Printer already claimed") claimRequest.current = null;
       return result?.status;
     });
   function changePaper(paperState: PaperState) {
@@ -230,12 +230,12 @@ export function PrinterStation() {
           <p role="status">{online ? printer.status : "Paused"} {message && "· " + message}</p>
           <button disabled={busy} onClick={() => queue("bands")}>Print eight bands</button>
           <button disabled={busy} onClick={() => queue("qr")}>Print QR receipt</button>
-          <button disabled={busy} onClick={requestClaimSlip}>Print claim slip</button>
+          <button disabled={busy} onClick={requestClaimSlip}>Print claim receipt</button>
           <details>
             <summary>Printer conditions</summary>
             <button disabled={busy} onClick={() => runAndShow({ action: "reset-ownership" })}>Hold the button 30 seconds</button>
-            <button disabled={busy} onClick={() => queue("short")}>Queue short slip</button>
-            <button disabled={busy} onClick={() => queue("expiring")}>Queue 60-second slip</button>
+            <button disabled={busy} onClick={() => queue("short")}>Queue short receipt</button>
+            <button disabled={busy} onClick={() => queue("expiring")}>Queue 60-second receipt</button>
             <br />
             <label>
               Printer state{" "}

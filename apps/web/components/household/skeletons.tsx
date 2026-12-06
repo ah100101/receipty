@@ -92,8 +92,8 @@ function ComposerBlock() {
           <Button variant="ghost" size="icon" disabled aria-label="Add">
             <Plus aria-hidden="true" />
           </Button>
-          <Textarea rows={1} disabled placeholder="Write a slip…" />
-          <Button variant="ghost" size="icon" disabled aria-label="Slip options">
+          <Textarea rows={1} disabled placeholder="Write a receipt…" />
+          <Button variant="ghost" size="icon" disabled aria-label="Receipt options">
             <SlidersHorizontal aria-hidden="true" />
           </Button>
           <Button size="icon" disabled aria-label="Print">
@@ -505,7 +505,7 @@ export function PrinterConsoleSkeleton() {
         · <TextPlaceholder width="4em" />
       </p>
       <section className="console-jobs">
-        <h2>Recent slips</h2>
+        <h2>Recent receipts</h2>
         <ul>
           {["9em", "12em", "7em"].map((width) => (
             <li className="job-row" key={width}>
@@ -614,7 +614,7 @@ export function AccountSkeleton({
         {notificationsEnabled && (
           <section className="account-section">
             <h2>Notifications</h2>
-            <p>Get a notification on this device when someone sends you a slip.</p>
+            <p>Get a notification on this device when someone sends you a receipt.</p>
           </section>
         )}
         <section className="account-section">
@@ -891,7 +891,7 @@ export function ReplySkeleton() {
       <p className="text-meta">
         From <TextPlaceholder width="4em" /> · Replies until <TextPlaceholder width="4em" />
       </p>
-      <DisclosureBlock title="Original slip" />
+      <DisclosureBlock title="Original receipt" />
       <div className="stack">
         <label className="field">
           Your reply

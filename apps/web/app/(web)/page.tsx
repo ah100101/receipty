@@ -18,7 +18,7 @@ export const instant = false;
 export const metadata = {
   title: { absolute: "Welcome to Receipty" },
   description: fullModeEnabled()
-    ? "Your personal paper agent. Chat, keep lists and notes, and send thermal slips to friends and family."
+    ? "Your personal paper agent. Chat, keep lists and notes, and send paper receipts to friends and family."
     : "Print anything on your receipt printer from an agent over MCP or your own scripts.",
 };
 
@@ -105,7 +105,7 @@ export default async function Home() {
                 A receipt printer with its own agent.
               </h1>
               <p className={styles.lede}>
-                Ask it for a shopping list, a riddle or tomorrow’s plan, and send paper slips to friends and family.
+                Ask it for a shopping list, a riddle or tomorrow’s plan, and send paper receipts to friends and family.
               </p>
             </>
           ) : (
@@ -120,7 +120,7 @@ export default async function Home() {
             What is Receipty? <ChevronRight size={16} aria-hidden="true" />
           </Link>
           <p className={styles.setup}>
-            <strong>New printer?</strong> Scan the QR code on its claim slip.
+            <strong>New printer?</strong> Scan the QR code on its claim receipt.
           </p>
           {virtualPrintersEnabled() && (
             <p className={styles.setup}>
@@ -132,7 +132,7 @@ export default async function Home() {
             </p>
           )}
         </section>
-        <div className={styles.stage} role="img" aria-label="Examples of slips Receipty prints">
+        <div className={styles.stage} role="img" aria-label="Examples of receipts Receipty prints">
           <div className={styles.machine} aria-hidden="true">
             <div className={styles.printer}>
               <span className={styles.printerName}>

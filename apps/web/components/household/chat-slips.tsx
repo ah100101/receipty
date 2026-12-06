@@ -23,7 +23,7 @@ async function checkDelivery(printerId: string, printJobId: string, signal: Abor
     const problem: unknown = await response.json();
     if (isRecord(problem) && typeof problem.detail === "string") return { problem: problem.detail };
   }
-  if (!response.ok) throw new Error("This slip could not be checked. Reload the page to try again.");
+  if (!response.ok) throw new Error("This receipt could not be checked. Reload the page to try again.");
   const answer: unknown = await response.json();
   if (!isRecord(answer)) throw new Error("The delivery route answered with something other than an object.");
   switch (answer.state) {
@@ -66,7 +66,7 @@ export function PrintJobStatus({ printerId, printJobId }: { printerId: string; p
           })
           .catch((error: unknown) => {
             if (request.signal.aborted) return;
-            setFailure(error instanceof Error ? error.message : "This slip could not be checked.");
+            setFailure(error instanceof Error ? error.message : "This receipt could not be checked.");
           });
       },
       checksLeft === checksPerJob ? 0 : 2000,
@@ -123,22 +123,22 @@ export function SlipPreview({ printerId, document }: { printerId: string; docume
           setSlip({ problem: result.reason });
           return;
         }
-        throw new Error("This slip could not be drawn. Try again.");
+        throw new Error("This receipt could not be drawn. Try again.");
       })
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
-        setSlip({ problem: error instanceof Error ? error.message : "This slip could not be drawn. Try again." });
+        setSlip({ problem: error instanceof Error ? error.message : "This receipt could not be drawn. Try again." });
       });
     return () => {
       request.abort();
     };
   }, [pendingWorkspaceImage, printerId, serialized]);
-  if (pendingWorkspaceImage) return <p className="text-meta">Preview will appear once this slip prints.</p>;
+  if (pendingWorkspaceImage) return <p className="text-meta">Preview will appear once this receipt prints.</p>;
   if (slip.problem) return <p className="error">{slip.problem}</p>;
   if (!slip.pngDataUrl) return <span className="placeholder slip-raster-placeholder" />;
   return (
     <div className="slip slip-raster">
-      <img src={slip.pngDataUrl} alt="Slip preview" />
+      <img src={slip.pngDataUrl} alt="Receipt preview" />
     </div>
   );
 }

@@ -751,7 +751,7 @@ async function imageRaster(
   try {
     bytes = await readImageBytes(image.mediaId);
   } catch {
-    throw new PrintDocumentRenderError("One of the images on this slip is unavailable or has expired.");
+    throw new PrintDocumentRenderError("One of the images on this receipt is unavailable or has expired.");
   }
   let raw: Buffer;
   let width: number;
@@ -760,7 +760,7 @@ async function imageRaster(
     const pipeline = sharp(bytes, { limitInputPixels: maximumImageInputPixels });
     const meta = await pipeline.metadata();
     if (meta.format === "svg")
-      throw new PrintDocumentRenderError("Slip images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first.");
+      throw new PrintDocumentRenderError("Receipt images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first.");
     const rendered = await sharp(bytes, { limitInputPixels: maximumImageInputPixels })
       .rotate()
       .flatten({ background: "#ffffff" })
@@ -773,7 +773,7 @@ async function imageRaster(
     height = rendered.info.height;
   } catch (error) {
     if (error instanceof PrintDocumentRenderError) throw error;
-    throw new PrintDocumentRenderError("One of the images on this slip could not be rendered.");
+    throw new PrintDocumentRenderError("One of the images on this receipt could not be rendered.");
   }
   let midTones = 0;
   for (let i = 0; i < raw.length; i++) {
@@ -861,14 +861,14 @@ export async function assertPrintableMediaOwnedBy(
   );
   if (!imageIds.length) return;
   if (!(await ownsAllPrintableMedia(actor, imageIds)))
-    throw new PrintDocumentRenderError("One of the images on this slip is unavailable or has expired.");
+    throw new PrintDocumentRenderError("One of the images on this receipt is unavailable or has expired.");
 }
 
 function slipTooLong(heightDots: number) {
   const linesToCut = Math.ceil((heightDots - maximumSlipHeightDots) / (bodyFontSizeDots * bodyLineHeight));
   return new PrintDocumentTooLongError(
-    `The slip would be ${Math.round(heightDots / dotsPerMillimeter)} mm long, and the most is ${maximumSlipHeightDots / dotsPerMillimeter} mm. ` +
-      `Cut about ${linesToCut} ${linesToCut === 1 ? "line" : "lines"} of text, or split it into two slips.`,
+    `The receipt would be ${Math.round(heightDots / dotsPerMillimeter)} mm long, and the most is ${maximumSlipHeightDots / dotsPerMillimeter} mm. ` +
+      `Cut about ${linesToCut} ${linesToCut === 1 ? "line" : "lines"} of text, or split it into two receipts.`,
   );
 }
 

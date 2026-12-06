@@ -21,7 +21,7 @@ export default function About() {
           <h1 id="about-title">What is Receipty?</h1>
           <p className={styles.lede}>
             {fullMode
-              ? "Receipty gives a small receipt printer a name, a face and its own agent. Ask it for anything worth keeping on paper and it prints the answer as a slip. Link printers with friends and family, and slips travel between kitchens."
+              ? "Receipty gives a small receipt printer a name, a face and its own agent. Ask it for anything worth keeping on paper and it prints the answer as a receipt. Link printers with friends and family, and receipts travel between kitchens."
               : "Receipty gives a small receipt printer a name and a face, and lets your agents and scripts print on it."}
           </p>
         </section>
@@ -32,19 +32,19 @@ export default function About() {
             <li>
               <span aria-hidden="true">1</span>
               <h3>Plug in a printer</h3>
-              <p>A Receipty printer is a USB receipt printer with a small Wi-Fi board. It prints its own setup slip to get online.</p>
+              <p>A Receipty printer is a USB receipt printer with a small Wi-Fi board. It prints its own setup receipt to get online.</p>
             </li>
             <li>
               <span aria-hidden="true">2</span>
               <h3>Make it yours</h3>
-              <p>Scan the code on its “Make this printer yours” slip. You sign in with a passkey, so there is no password to remember.</p>
+              <p>Scan the code on its “Make this printer yours” receipt. You sign in with a passkey, so there is no password to remember.</p>
             </li>
             <li>
               <span aria-hidden="true">3</span>
               {fullMode ? (
                 <>
                   <h3>Chat, then print</h3>
-                  <p>Ask its agent from your phone, and it writes the slip and prints it. You can also connect your own agent over MCP.</p>
+                  <p>Ask its agent from your phone, and it writes the receipt and prints it. You can also connect your own agent over MCP.</p>
                 </>
               ) : (
                 <>
@@ -90,7 +90,7 @@ export default function About() {
                   />
                 </div>
                 <h3>Notes to people</h3>
-                <p>Slips print on their printer. Quiet hours hold night-time slips until morning.</p>
+                <p>Receipts print on their printer. Quiet hours hold night-time receipts until morning.</p>
               </article>
             )}
             {fullMode && (

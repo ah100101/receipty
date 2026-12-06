@@ -56,7 +56,7 @@ export function QuietHoursForm({ printerId, quietHours }: { printerId: string; q
         </div>
         <p className="text-meta">
           Every day{end < start ? ", overnight" : ""}
-          {quietHours ? " · " + timeZoneLabel(quietHours.timeZone) : ""}. Slips wait and print when quiet hours end.
+          {quietHours ? " · " + timeZoneLabel(quietHours.timeZone) : ""}. Receipts wait and print when quiet hours end.
         </p>
         {save.feedback}
         {clear.feedback}

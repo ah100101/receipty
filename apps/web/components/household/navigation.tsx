@@ -256,7 +256,7 @@ export function Navigation({
               </div>
             );
           })}
-          {!printers.length && <p className="nav-text text-meta">Scan a claim slip to add a printer.</p>}
+          {!printers.length && <p className="nav-text text-meta">Scan a claim receipt to add a printer.</p>}
         </section>
         {groups && printers.length > 0 && item("/todo", "To-do", <ListTodo aria-hidden="true" />, destination === "/todo")}
         {groups && printers.length > 0 && item("/notes", "Notes", <StickyNote aria-hidden="true" />, destination === "/notes")}

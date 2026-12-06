@@ -5,7 +5,7 @@ import { ClaimContent } from "@/components/household/screens";
 
 export const metadata = {
   title: "Meet your printer",
-  description: "Scan or open your claim slip to name your personal paper agent and save a passkey.",
+  description: "Scan or open your claim receipt to name your personal paper agent and save a passkey.",
 };
 
 type Route = PageProps<"/claim/[claimCode]">;

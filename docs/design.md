@@ -1,19 +1,19 @@
 # Receipty design language: Paper Route
 
-This is the source of truth for how the Receipty web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [slip section](#slip).
+This is the source of truth for how the Receipty web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [receipt section](#receipt).
 
 ## The idea in one paragraph
 
-Receipty is a paper route: slips delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal slip. Every printer is a small character with its own colour and pixel icon, and that colour is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
+Receipty is a paper route: receipts delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal receipt. Every printer is a small character with its own colour and pixel icon, and that colour is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
 
 ## Principles
 
-1. **Paper is the hero.** The screen frames the slip. If something will print, show it as a slip. If it will not print, do not make it look like paper.
+1. **Paper is the hero.** The screen frames the receipt. If something will print, show it as a receipt. If it will not print, do not make it look like paper.
 2. **Colour means a printer.** Printer colours are the only bright colours on screen. The single exception is deadline red. Never use a printer colour for decoration, a heading or a general accent.
 3. **One font per job.** Figtree for the screen, IBM Plex Mono for paper, Silkscreen for printer names and the Receipty wordmark. No other fonts and no exceptions.
 4. **Say what the paper will do.** Status copy says what happens next in plain words: "Prints at 6:00 PM", "Held for quiet hours". Never claim more than the hardware knows.
 5. **Friendly, not cute.** Warm wording and rounded controls, but no emoji, mascots, illustrations, gradients or confetti.
-6. **Flat.** No shadows, glows, glass or gradients. Separate things with spacing first, then a dashed rule, then a solid rule. The one exception is the drawn printer on the signed-out homepage: its slips cast a soft shadow, so the paper looks real as it hangs and falls.
+6. **Flat.** No shadows, glows, glass or gradients. Separate things with spacing first, then a dashed rule, then a solid rule. The one exception is the drawn printer on the signed-out homepage: its receipts cast a soft shadow, so the paper looks real as it hangs and falls.
 7. **Print by default.** Every flow should end in paper without extra taps. Choose a sensible default, show it, and start a short countdown. The person can step in to change something or stop, but never has to. Prefer a countdown over a confirmation, and a confirmation over a form. Ask for an explicit approval only where the product scope requires one.
 
 ## Colour
@@ -22,22 +22,22 @@ All colours are CSS custom properties. Tailwind and shadcn/ui read them; compone
 
 ### Surfaces and ink
 
-The web app supports light and dark modes (defaulting to the device's `prefers-color-scheme`, overridden with a cookie before the first paint). Physical thermal slips (`--slip`, `--slip-draft`, `--slip-ink`, `--rule-slip`) stay unchanged in both modes so slips on screen always match real paper.
+The web app supports light and dark modes (defaulting to the device's `prefers-color-scheme`, overridden with a cookie before the first paint). Physical thermal receipts (`--slip`, `--slip-draft`, `--slip-ink`, `--rule-slip`) stay unchanged in both modes so receipts on screen always match real paper.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `--paper` | `#F1EDE4` | `#151412` | Page background |
 | `--paper-deep` | `#E7E2D7` | `#1F1D1A` | Hover fills and inactive controls |
 | `--surface` | `#FFFDF8` | `#23211E` | Composer, inputs, dialogs and sheets |
-| `--slip` | `#FFFDF8` | `#FFFDF8` | Printable thermal slips (always real paper) |
-| `--slip-ink` | `#1C1B18` | `#1C1B18` | Text and rules inside thermal slips |
-| `--slip-deadline` | `#B3311B` | `#B3311B` | Deadline copy inside thermal slips |
+| `--slip` | `#FFFDF8` | `#FFFDF8` | Printable thermal receipts (always real paper) |
+| `--slip-ink` | `#1C1B18` | `#1C1B18` | Text and rules inside thermal receipts |
+| `--slip-deadline` | `#B3311B` | `#B3311B` | Deadline copy inside thermal receipts |
 | `--ink` | `#1C1B18` | `#EFECE5` | Body text and selected navigation |
 | `--ring` | `rgb(28 27 24 / 0.55)` | `rgb(239 236 229 / 0.45)` | Keyboard focus rings |
 | `--ink-inverse` | `#FFFDF8` | `#151412` | Text and icons on `--ink` fills |
 | `--ink-muted` | `#5F5B52` | `#A8A295` | Meta text, labels, placeholders (5.7:1+ on paper) |
 | `--rule` | `#CFC8B9` | `#3A3731` | Dashed dividers between regions |
-| `--rule-slip` | `#B9B2A3` | `#B9B2A3` | Dashed rules inside slips |
+| `--rule-slip` | `#B9B2A3` | `#B9B2A3` | Dashed rules inside receipts |
 | `--line` | `#D6CFC0` | `#36332D` | Borders on pills, inputs and cards |
 | `--line-strong` | `#B9B2A3` | `#4D483F` | Secondary button borders and link underlines |
 | `--deadline` | `#B3311B` | `#EE6E57` | Reply deadlines, errors and invalid borders (`#C43820` destructive fill in dark) |
@@ -73,7 +73,7 @@ Three families, each with exactly one job:
 | Family | Job | Weights |
 | --- | --- | --- |
 | **Figtree** | All screen text: headings, body, buttons, inputs, status | 400, 600 |
-| **IBM Plex Mono** | Only text that represents paper (inside slips and slip previews), plus commands and tokens a person copies | 400, 600 |
+| **IBM Plex Mono** | Only text that represents paper (inside receipts and receipt previews), plus commands and tokens a person copies | 400, 600 |
 | **Silkscreen** | Only printer names, always lowercase, and the Receipty wordmark | 400 |
 
 Load them with `next/font/google`. Do not load other weights.
@@ -89,7 +89,7 @@ These are the only text styles. Do not invent sizes.
 | `body` | 15 / 22 px | 400, 600 for names | Messages, buttons, inputs, navigation |
 | `meta` | 13 / 18 px, `--ink-muted` | 400, 600 for a deadline | Timestamps, delivery status, helper text, labels |
 | `printer` | Silkscreen 12 / 16 px, tracking 0.02em | 400 | Printer names everywhere, including inside sentences |
-| `slip` | Plex Mono 13 / 20 px | 400, 600 for the slip's first line | Everything inside a slip |
+| `slip` | Plex Mono 13 / 20 px | 400, 600 for the receipt's first line | Everything inside a receipt |
 
 Rules:
 
@@ -111,21 +111,21 @@ Rules:
 | `--radius-tile` | 6 px at 20 px, 8 px at 24 px, 9 px at 28 px | Printer tiles. About a third of the tile size |
 | `--radius-card` | 20 px | Dialogs and the camera viewfinder |
 | `--radius-pill` | 999 px | Buttons, chips, inputs on phone |
-| Slips | 0 | Slips have square tops and a torn bottom |
+| Receipts | 0 | Receipts have square tops and a torn bottom |
 
 **Layout**
 
-The public pages (home, About, Docs and sign-in) share one header and footer. The header has the app mark and the Receipty wordmark, linking home, with About, Docs and Sign in (swapped to Open app when a signed-in person visits About or Docs) on the right. The footer says Receipty is open source, to host your own or join this one by invitation, and links About, Docs and GitHub. The header already names Receipty, so the homepage's headline says what it is, and What is Receipty? is its one ink button, as wide as its words. Sign-in lives only in the header: people who are not signed in have nothing to do here, so no page repeats it as a call to action. Beside the greeting, or below it on phones, a drawn printer prints example slips. On phones the setup instruction sits above the printer, and the printer's area is only as tall as a hanging slip: a falling slip drops over the footer and off the page, rather than adding space to scroll. The sign-in page holds the passkey button and says joining is by invitation only, with an invite slip or link or a new printer's claim slip.
+The public pages (home, About, Docs and sign-in) share one header and footer. The header has the app mark and the Receipty wordmark, linking home, with About, Docs and Sign in (swapped to Open app when a signed-in person visits About or Docs) on the right. The footer says Receipty is open source, to host your own or join this one by invitation, and links About, Docs and GitHub. The header already names Receipty, so the homepage's headline says what it is, and What is Receipty? is its one ink button, as wide as its words. Sign-in lives only in the header: people who are not signed in have nothing to do here, so no page repeats it as a call to action. Beside the greeting, or below it on phones, a drawn printer prints example receipts. On phones the setup instruction sits above the printer, and the printer's area is only as tall as a hanging receipt: a falling receipt drops over the footer and off the page, rather than adding space to scroll. The sign-in page holds the passkey button and says joining is by invitation only, with an invite receipt or link or a new printer's claim receipt.
 
-Below 1024 px, use the single reading column and navigation drawer. Every page header starts with the app mark, a pixel slip on an ink tile, which links home: the person's printer chat, or Account when they have several printers. A fine rule sets it apart from the page's title. Groups and DMs then show their identity beside the title, and a printer chat goes by its name alone, to leave the name room beside the chat's buttons. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
+Below 1024 px, use the single reading column and navigation drawer. Every page header starts with the app mark, a pixel receipt on an ink tile, which links home: the person's printer chat, or Account when they have several printers. A fine rule sets it apart from the page's title. Groups and DMs then show their identity beside the title, and a printer chat goes by its name alone, to leave the name room beside the chat's buttons. Detail pages place the parent link above the heading. Phone composers stay within thumb reach.
 
-At 1024 px and wider, the toggle inside the sidebar switches between names and a narrow icon rail. Group mosaics and people’s avatars stay interactive, with names on hover and keyboard focus. Remember this preference on reload. The sidebar and phone drawer use the same navigation tree. Within a printer, keep Printer settings and Printer console directly under its name, in that order. Manage connections belongs to Printer console. Open Group settings from the group header. Give Group settings, Printer settings and Manage connections a single desktop title and an icon-only parent link on phones. Highlight the current destination. Group and DM history use a keyboard-selectable slip list beside the paper and its delivery details. Keep the composer below the list. Center the agent transcript and composer in one reading column, with the person's messages on the right. Each print call keeps its slip preview folded until opened, at every width, so the slip is a surprise on paper. A Chats button beside New chat opens a sheet of earlier chats, with each chat's first words and when it was last used. An earlier chat reads like the transcript, with Continue in the composer's place. Give the booth a large live stage with its controls beside it. Give the job list, booth stage and settings editor the primary area, with connected agents, controls or preferences in a right-hand column. Use the full workspace for these tools and center single-purpose forms. Give personal and shared lists equal columns.
+At 1024 px and wider, the toggle inside the sidebar switches between names and a narrow icon rail. Group mosaics and people’s avatars stay interactive, with names on hover and keyboard focus. Remember this preference on reload. The sidebar and phone drawer use the same navigation tree. Within a printer, keep Printer settings and Printer console directly under its name, in that order. Manage connections belongs to Printer console. Open Group settings from the group header. Give Group settings, Printer settings and Manage connections a single desktop title and an icon-only parent link on phones. Highlight the current destination. Group and DM history use a keyboard-selectable receipt list beside the paper and its delivery details. Keep the composer below the list. Center the agent transcript and composer in one reading column, with the person's messages on the right. Each print call keeps its receipt preview folded until opened, at every width, so the receipt is a surprise on paper. A Chats button beside New chat opens a sheet of earlier chats, with each chat's first words and when it was last used. An earlier chat reads like the transcript, with Continue in the composer's place. Give the booth a large live stage with its controls beside it. Give the job list, booth stage and settings editor the primary area, with connected agents, controls or preferences in a right-hand column. Use the full workspace for these tools and center single-purpose forms. Give personal and shared lists equal columns.
 
 On the private agent screen, place the pixel token symbol and the numeric monthly limit (5) together in the header. Use the same token symbol for balances and usage. Tapping the amount opens a dialog with usage, remaining balance and the next renewal.
 
-Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed slip.
+Give each action one visible entry point per screen. Reserve a secondary line for information that changes a decision, such as which printer will receive a photo. Let whitespace separate sections. Use a fine border for an editable field and the dashed rule on the printed receipt.
 
-On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On phones and desktops, center the empty agent prompt and its note and lunch suggestions within the conversation pane. Ordinary messages receive conversational replies. Explicit print requests appear as tool calls with a folded preview, countdown and delivery state. When Eve asks a question with choices, show the question as plain text with each choice as a small outline button below it; after an answer, one muted line says which was chosen. Typing a message instead also answers. Scheduling a slip and saving to memory appear as one-line activity rows, like a web search. The Account page has a Notifications section for this device: one line of explanation, then **Turn on notifications**, or "On for this device" with **Turn off**. Where the browser cannot notify, say why in one meta line, and on an iPhone or iPad that has not added Receipty to the Home Screen, say how. Replies render Markdown. Keep the composer usable throughout. Keep review tools and printer options available at either width.
+On phones, keep the composer at the bottom with room for the safe area. Use 44 px touch targets. On phones and desktops, center the empty agent prompt and its note and lunch suggestions within the conversation pane. Ordinary messages receive conversational replies. Explicit print requests appear as tool calls with a folded preview, countdown and delivery state. When Eve asks a question with choices, show the question as plain text with each choice as a small outline button below it; after an answer, one muted line says which was chosen. Typing a message instead also answers. Scheduling a receipt and saving to memory appear as one-line activity rows, like a web search. The Account page has a Notifications section for this device: one line of explanation, then **Turn on notifications**, or "On for this device" with **Turn off**. Where the browser cannot notify, say why in one meta line, and on an iPhone or iPad that has not added Receipty to the Home Screen, say how. Replies render Markdown. Keep the composer usable throughout. Keep review tools and printer options available at either width.
 
 ## Components
 
@@ -134,24 +134,24 @@ On phones, keep the composer at the bottom with room for the safe area. Use 44 p
 A rounded square filled with the printer colour, holding the printer's white 8 by 8 pixel icon drawn with crisp edges. Sizes are 20, 24, 28 and 40 px. Next to a tile, the printer name is in Silkscreen.
 
 - **Held, quiet or offline:** a transparent tile with a 1.5 px dashed border in the printer colour, and the icon drawn in the printer colour. The words beside it say why: "Napping, prints at 6:00 PM", "Offline since 2:14 PM".
-- Each printer's pixel icon is generated or chosen at claim time and also prints on its slips.
+- Each printer's pixel icon is generated or chosen at claim time and also prints on its receipts.
 
-### Slip
+### Receipt
 
 The core component. A `--slip` rectangle with a torn bottom edge made by a CSS mask of 14 px teeth. Inside: Plex Mono 13 / 20, 16 to 18 px padding and 28 px at the bottom to clear the teeth.
 
-- Line 1 is 600 weight and names the slip ("From Jane", "Photo Booth", "Saturday market"). The sender printer's tile sits on the right.
+- Line 1 is 600 weight and names the receipt ("From Jane", "Photo Booth", "Saturday market"). The sender printer's tile sits on the right.
 - Line 2 is the audience or mode ("To Friday Friends", "Roast mode").
 - Sections are separated by dashed `--rule-slip` rules.
-- A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the slip accepts replies.
-- Feed slips use up to 290 px on desktop and 280 px on phones.
+- A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the receipt accepts replies.
+- Feed receipts use up to 290 px on desktop and 280 px on phones.
 - On paper, the tile prints as the black pixel icon. Colour exists only on screen.
-- Checklists use `[ ]` and `[x]` inside slips. Do not use checkbox widgets on a slip. Editable lists on screen use real checkboxes.
-- A slip that has not been sent yet uses `--paper-deep` instead of `--slip`, so it reads as a draft.
+- Checklists use `[ ]` and `[x]` inside receipts. Do not use checkbox widgets on a receipt. Editable lists on screen use real checkboxes.
+- A receipt that has not been sent yet uses `--paper-deep` instead of `--slip`, so it reads as a draft.
 
 ### Feed item
 
-Each slip has one caption with the author, action and time. Put it beneath the slip on phones and alongside it on wider screens. A short delivery summary expands to show individual printers and timings. Give group events one line.
+Each receipt has one caption with the author, action and time. Put it beneath the receipt on phones and alongside it on wider screens. A short delivery summary expands to show individual printers and timings. Give group events one line.
 
 ### Delivery line
 
@@ -164,17 +164,17 @@ One row per printer: tile, printer name in a 64 px column, meta status. Use only
 | Queue retention ended | "Expired after 7 days" |
 | No check-in for 3 minutes | "Offline, will print when back" |
 | Quiet hours | "Napping, prints at 6:00 PM" |
-| Anything else, including a slip the board is fetching | "Waiting to print" |
+| Anything else, including a receipt the board is fetching | "Waiting to print" |
 
-There is no failed state, because the board never reports a failure, and an expired lease can mean the slip printed but its acknowledgment was lost. Add "Didn't print the first time" when the firmware reports failures.
+There is no failed state, because the board never reports a failure, and an expired lease can mean the receipt printed but its acknowledgment was lost. Add "Didn't print the first time" when the firmware reports failures.
 
 "Printed" means USB accepted the bytes. Never say "seen", "read" or "delivered to Jo".
 
 ### Composer
 
-Keep the additions menu, text field and primary send or print action on one line. Let the field grow as the author writes. The primary action has an accessible name that describes the outcome, such as “Print 4 slips”.
+Keep the additions menu, text field and primary send or print action on one line. Let the field grow as the author writes. The primary action has an accessible name that describes the outcome, such as “Print 4 receipts”.
 
-The `+` menu contains media actions, each with a labelled Lucide icon. Group authors use the sliders button for recipients, the reply window and the slip preview. To-do opens from navigation. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
+The `+` menu contains media actions, each with a labelled Lucide icon. Group authors use the sliders button for recipients, the reply window and the receipt preview. To-do opens from navigation. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
 
 The mobile print-settings sheet aligns its two native selectors to the same edges. Reveal individual printer checkboxes when a sender chooses a subset. A direct message retains its recipient. Show one focus indicator for keyboard navigation.
 
@@ -212,17 +212,17 @@ A button whose work is under way keeps its label, is disabled, and shows a spinn
 
 ### Dialogs and confirmations
 
-A `--slip` card with a 20 px radius on a `rgba(28,27,24,0.4)` scrim. Use dialogs for focused composer settings, slip previews and confirmations. Name the consequence in the title: "Remove fig from Friday Friends?" Then name who loses access: "Riley will lose group access through fig." The destructive button repeats the verb: "Remove fig".
+A `--slip` card with a 20 px radius on a `rgba(28,27,24,0.4)` scrim. Use dialogs for focused composer settings, receipt previews and confirmations. Name the consequence in the title: "Remove fig from Friday Friends?" Then name who loses access: "Riley will lose group access through fig." The destructive button repeats the verb: "Remove fig".
 
 ### Print countdown
 
 Use the 5-second countdown only when printing is triggered automatically by another action (where the person did not explicitly press a Print button): Photo Booth right after its three poses finish, and Eve's own-printer print calls. When the person explicitly clicks a Print button (To-do, Notes, Camera review, Messages, or printing a stopped Photo Booth strip), print immediately without a countdown.
 
-- Show the slip preview, the audience as printer tiles, and a meta line naming what will print and where ("6 slips · 3 strips at biscuit").
+- Show the receipt preview, the audience as printer tiles, and a meta line naming what will print and where ("6 receipts · 3 strips at biscuit").
 - A countdown bar in the accent colour, 5 seconds by default, with the label "Printing in 5". Use tabular numbers.
 - Touching any choice, such as the audience, mode or party printer, pauses the countdown and changes the label to "Paused". The primary button becomes "Print now".
 - There are two exits: "Print now" (primary) and "Stop" (secondary). Stop keeps the capture so nothing is lost.
-- When the countdown ends, the flow returns to the feed and the new slip appears there with its delivery lines.
+- When the countdown ends, the flow returns to the feed and the new receipt appears there with its delivery lines.
 - With `prefers-reduced-motion`, the bar does not animate. The number still counts down.
 
 ### Camera
@@ -230,7 +230,7 @@ Use the 5-second countdown only when printing is triggered automatically by anot
 - The camera fills the screen's height: a 3:4 portrait viewfinder with the card radius, then the shutter bar under it.
 - The bar holds a round 72 px shutter in the middle, the switch to the other camera on its left (only when there are two), and for a group, the sliders button for recipients on its right. A meta line under it names where the photo goes.
 - The viewfinder shows exactly the crop that is saved, printed and shown in the feed. Only the front camera's live picture is mirrored.
-- Each slip from the camera prints a code under the photo. It opens the slip's page, where the full-size photo shows with **Download full size** for 30 days.
+- Each receipt from the camera prints a code under the photo. It opens the receipt's page, where the full-size photo shows with **Download full size** for 30 days.
 
 ### Photo Booth
 
@@ -249,9 +249,9 @@ Show the three photographs together during the print countdown. Reveal captions 
 - Address people by name and printers by their printer name. "Pip printed it", not "Your device received the job".
 - Say what will happen on paper and when: "Prints at 6:00 PM", "Prints everyone's answers at 4:00 PM".
 - Quiet hours are "napping" in status lines and "Quiet hours" in settings.
-- Replies happen on paper. The hub never shows a reply button. It says "People reply from the paper slip."
-- Errors give the cause, then the fix: "This slip's replies closed at 4:00 PM." "This message is for Morgan. Only Morgan can reply."
-- No exclamation marks in interface text, except the welcome slip, which the product scope specifies.
+- Replies happen on paper. The hub never shows a reply button. It says "People reply from the paper receipt."
+- Errors give the cause, then the fix: "This receipt's replies closed at 4:00 PM." "This message is for Morgan. Only Morgan can reply."
+- No exclamation marks in interface text, except the welcome receipt, which the product scope specifies.
 - Do not use em dashes in interface copy. Use a full stop or the middle dot `·` to separate meta fields.
 - Show times in the viewer's own locale and time zone. A feed time is the time within 12 hours, then the weekday, then the date after a week. A reply deadline 12 hours or more away adds the weekday, or the date after 6 days.
 
@@ -259,19 +259,19 @@ Show the three photographs together during the print countdown. Reveal captions 
 
 Never show a loading message. Show the frame, fixed page titles ("Printer settings"), section headings, fixed copy and static controls at once. The navigation, back links, titles that are names and every data region stream in behind their own boundaries, because they need the session or the address.
 
-Static buttons, icon buttons and empty-by-default composers render immediately as real disabled controls (for example, a disabled **New chat** button or **Save changes** button) rather than blank blocks. Reserve plain `--paper-deep` placeholders strictly for unknown dynamic data — names, counts, saved input values, identities and slips. Never make placeholders slip-shaped, so nothing looks like a draft, and never shimmer, pulse or fade them.
+Static buttons, icon buttons and empty-by-default composers render immediately as real disabled controls (for example, a disabled **New chat** button or **Save changes** button) rather than blank blocks. Reserve plain `--paper-deep` placeholders strictly for unknown dynamic data — names, counts, saved input values, identities and receipts. Never make placeholders receipt-shaped, so nothing looks like a draft, and never shimmer, pulse or fade them.
 
-Each page's skeleton mirrors that page box for box: the same sections, headings, fields and button rows, at the same sizes and positions, so nothing moves when the data arrives. A skeleton that cannot know a count, such as the number of slips, shows a typical one.
+Each page's skeleton mirrors that page box for box: the same sections, headings, fields and button rows, at the same sizes and positions, so nothing moves when the data arrives. A skeleton that cannot know a count, such as the number of receipts, shows a typical one.
 
 ## Motion
 
 Default to stillness. Allowed motion:
 
-- A new slip slides down 8 px and fades in over 200 ms when it joins the feed, the way paper leaves a printer.
+- A new receipt slides down 8 px and fades in over 200 ms when it joins the feed, the way paper leaves a printer.
 - A delivery state changes by cross-fading its text over 150 ms.
 - Photo Booth may use its own capture motion, because the product scope specifies it.
 - A pending button's spinner turns until its work finishes.
-- The signed-out homepage's printer loops four example slips, seven seconds each: a slip feeds out of the slot in steps, sways a little while it hangs to be read, tears off with a small tug and falls out of view. With reduced motion, one slip hangs still.
+- The signed-out homepage's printer loops four example receipts, seven seconds each: a receipt feeds out of the slot in steps, sways a little while it hangs to be read, tears off with a small tug and falls out of view. With reduced motion, one receipt hangs still.
 
 Apart from that spinner, the homepage's printer, and Eve's subtle thinking indicator while a chat turn is active, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.
 
@@ -281,7 +281,7 @@ Apart from that spinner, the homepage's printer, and Eve's subtle thinking indic
 - Colour is never the only signal. Every printer tile sits next to its name, and every status has words.
 - Use semantic HTML: `nav`, `main`, `aside`, `header`, one `h1` per screen, real `button` and `a` elements, and a `label` on every input. Icon-only buttons need an `aria-label`.
 - Pixel icons are `aria-hidden`, because the printer name beside them carries the meaning.
-- Focus rings are a 2 px `--ring` outline offset by 1 px (inset on scroll regions and inputs), visible on paper and slip surfaces in both light and dark modes.
+- Focus rings are a 2 px `--ring` outline offset by 1 px (inset on scroll regions and inputs), visible on paper and receipt surfaces in both light and dark modes.
 
 ## Implementation with Next.js, Tailwind, shadcn/ui and AI Elements
 
@@ -297,8 +297,8 @@ Apart from that spinner, the homepage's printer, and Eve's subtle thinking indic
 
 - Use a fourth font, all caps, bold body text or sizes outside the type roles.
 - Colour text, headings or backgrounds with printer colours.
-- Make something look like a slip when it will not print, or show a printable item without a slip preview.
+- Make something look like a receipt when it will not print, or show a printable item without a receipt preview.
 - Add shadows, gradients, glass, emoji, illustrations, stock photos or decorative icons.
 - Use green dots or traffic-light status.
 - Show reply buttons in the hub, history or Eve.
-- Claim that someone saw a slip.
+- Claim that someone saw a receipt.

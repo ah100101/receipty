@@ -5,7 +5,7 @@ import { ReplyContent } from "@/components/household/reply-screens";
 
 export const metadata = {
   title: "Reply",
-  description: "Send a reply from a printed Receipty slip.",
+  description: "Send a reply from a printed Receipty receipt.",
 };
 
 export default function Page({ params }: PageProps<"/reply/[messageId]">) {

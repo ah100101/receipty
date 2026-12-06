@@ -66,7 +66,7 @@ export async function prepareAgentSlipForUpload(
       totalBytes += bytes.byteLength;
       if (totalBytes > printDocumentLimits.maximumAgentUploadTotalBytes) {
         throw new Error(
-          `The images on this slip exceed the total upload size limit (${(printDocumentLimits.maximumAgentUploadTotalBytes / 1_000_000).toFixed(1)} MB).`,
+          `The images on this receipt exceed the total upload size limit (${(printDocumentLimits.maximumAgentUploadTotalBytes / 1_000_000).toFixed(1)} MB).`,
         );
       }
       uploadIndex = uploads.length;

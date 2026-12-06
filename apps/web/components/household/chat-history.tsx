@@ -63,7 +63,7 @@ export function SavedTurnMessages({
                       <TraceIcon>
                         <PrinterIcon />
                       </TraceIcon>
-                      <TraceTitle>Print a slip</TraceTitle>
+                      <TraceTitle>Print a receipt</TraceTitle>
                     </TraceLine>
                   </TraceCollapsibleTrigger>
                   <TraceCollapsibleContent>
@@ -170,7 +170,7 @@ function EarlierChatRow({
         trigger="Delete"
         triggerLabel={`Delete “${chat.title}”`}
         title="Delete this chat?"
-        description="Its words and replies go for good. Slips it printed stay on paper."
+        description="Its words and replies go for good. Receipts it printed stay on paper."
         confirm="Delete chat"
         pending={pending}
         onConfirm={() =>

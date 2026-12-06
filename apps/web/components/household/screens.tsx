@@ -82,8 +82,8 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
     );
   if (row.claim.replacedAt || row.claim.expiresAt <= new Date())
     return (
-      <ClaimState title={invitation ? "This invitation expired" : "This claim slip expired"}>
-        <p>{invitation ? askForInvite : "Use the newest claim slip from this printer."}</p>
+      <ClaimState title={invitation ? "This invitation expired" : "This claim receipt expired"}>
+        <p>{invitation ? askForInvite : "Use the newest claim receipt from this printer."}</p>
       </ClaimState>
     );
   if (invitation && member)
@@ -182,7 +182,7 @@ export async function PrinterConsoleContent({ address }: { address: PrinterAddre
         <PrinterName name={printer.name} /> · <PrinterStatusWords status={status} />
       </p>
       <section className="console-jobs">
-        <h2>Recent slips</h2>
+        <h2>Recent receipts</h2>
         {recentJobs.length ? (
           <ul>
             {recentJobs.map((job) => (
@@ -353,7 +353,7 @@ export async function McpConnectionConsentScreen({ signedOAuthQuery }: { signedO
     return (
       <TitledContent title="No printer to connect">
         <p>
-          Scan a claim slip or a member invitation to join a printer, then connect your agent again. Deny tells{" "}
+          Scan a claim receipt or a member invitation to join a printer, then connect your agent again. Deny tells{" "}
           {request.clientName} to stop waiting.
         </p>
         <McpConnectionDenyForm signedOAuthQuery={signedOAuthQuery} clientName={request.clientName} />
@@ -416,7 +416,7 @@ export async function AccountContent() {
               <ChevronRight aria-hidden="true" />
             </Link>
           ))}
-          {!printers.length && <p>Scan a claim slip or a member invitation to join a printer.</p>}
+          {!printers.length && <p>Scan a claim receipt or a member invitation to join a printer.</p>}
         </section>
       </div>
       <div className="account-exit">

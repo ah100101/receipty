@@ -184,7 +184,7 @@ export async function sendMessage(
       groupId,
       printerIds: destinations.map((printer) => printer.id),
       addressedToUserId: addressedTo?.userId ?? null,
-      what: photo ? "a photo" : "a slip",
+      what: photo ? "a photo" : "a receipt",
     });
   return { outcome: "sent" };
 }

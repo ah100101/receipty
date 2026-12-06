@@ -12,7 +12,7 @@ type SlipPreviewOutput = {
 
 export default defineTool({
   description:
-    "Checks that a slip can print, reports its length and shows you a picture of it exactly as it will print. Nothing is printed. Use it when the layout matters, then fix what looks wrong before printing.",
+    "Checks that a receipt can print, reports its length and shows you a picture of it exactly as it will print. Nothing is printed. Use it when the layout matters, then fix what looks wrong before printing.",
   inputSchema: z.object({ document: agentPrintDocumentSchema }),
   async execute({ document }, ctx): Promise<SlipPreviewOutput> {
     const prepared = await prepareAgentSlipForUpload(document, () => ctx.getSandbox(), ctx.abortSignal);
@@ -29,12 +29,12 @@ export default defineTool({
     };
   },
   label: {
-    start: () => "Checking a slip",
-    complete: (_input, output: SlipPreviewOutput) => `Checked a slip · ${output.lengthMillimeters} mm long`,
+    start: () => "Checking a receipt",
+    complete: (_input, output: SlipPreviewOutput) => `Checked a receipt · ${output.lengthMillimeters} mm long`,
   },
   toModelOutput(output) {
     return toolOutput.content([
-      toolOutputPart.text(`The slip is ${output.widthMillimeters} mm wide and ${output.lengthMillimeters} mm long:`),
+      toolOutputPart.text(`The receipt is ${output.widthMillimeters} mm wide and ${output.lengthMillimeters} mm long:`),
       toolOutputPart.file(output.pngBase64, { mediaType: "image/png" }),
     ]);
   },

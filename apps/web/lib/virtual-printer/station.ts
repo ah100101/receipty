@@ -158,11 +158,11 @@ export async function runPrinterCycle(
     // Like the board, ask for the next household's claim slip straight away.
     const claim = await call("claim", { replacementRequest: randomUUID() }, token);
     if (claim.status !== 204) throw new Error("Claim after an ownership reset returned HTTP " + claim.status);
-    return finish("Ownership reset. Claim slip requested");
+    return finish("Ownership reset. Claim receipt requested");
   }
   if (claimRequest) {
     const result = await call("claim", { replacementRequest: claimRequest }, token);
-    if (result.status === 204) return finish("Claim slip requested");
+    if (result.status === 204) return finish("Claim receipt requested");
     if (result.status === 409) return finish("Printer already claimed");
     if (result.status !== 401) throw new Error("Claim request returned HTTP " + result.status);
     next.sessionToken = null;

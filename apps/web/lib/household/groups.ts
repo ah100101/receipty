@@ -321,7 +321,7 @@ export async function joinGroup(
   if (!invite || !printer) return { outcome: "refused" };
   const [notice, welcome] = await Promise.all([
     renderSlip(slip(`${printer.name} joined ${invite.groupName}`, `${actor.name} joined through ${printer.name}.`)),
-    renderSlip(slip(`Welcome to ${invite.groupName}, ${printer.name}!`, "Your first group slip.")),
+    renderSlip(slip(`Welcome to ${invite.groupName}, ${printer.name}!`, "Your first group receipt.")),
   ]);
   return database().transaction(async (transaction) => {
     const joined = await transaction

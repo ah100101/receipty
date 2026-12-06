@@ -31,7 +31,7 @@ export default defineDynamicSchedules({
         .min(1)
         .max(1000)
         .describe(
-          "What to do each time, as an instruction to yourself, including whether (or when) to print a slip. For example: \"Search the top renewable-energy news, read the key articles, and print a short briefing\" or \"Add weekly chores to the House to-do list without printing.\"",
+          "What to do each time, as an instruction to yourself, including whether (or when) to print a receipt. For example: \"Search the top renewable-energy news, read the key articles, and print a short briefing\" or \"Add weekly chores to the House to-do list without printing.\"",
         ),
     })
     .strict(),

@@ -6,13 +6,13 @@ import { actingMember, printServiceJson, toolIdempotencyKey } from "../lib/recei
 
 export default defineTool({
   description:
-    "Sends a slip from this person to a group they are in: to every printer in it, to some of its printers, or to one person in it. Each destination printer prints it, and the group's feed shows it. The app shows the person the exact words and where they go, and nothing is sent until they approve. Write it as the person would, in their voice.",
+    "Sends a receipt from this person to a group they are in: to every printer in it, to some of its printers, or to one person in it. Each destination printer prints it, and the group's feed shows it. The app shows the person the exact words and where they go, and nothing is sent until they approve. Write it as the person would, in their voice.",
   inputSchema: z.object({
     groupId: z.uuid().describe("From list_my_groups."),
-    text: z.string().min(1).max(maximumMessageCharacters).describe("The words on the slip. Plain text."),
+    text: z.string().min(1).max(maximumMessageCharacters).describe("The words on the receipt. Plain text."),
     audience: messageAudienceSchema.describe("everyone: every printer in the group. printers: the printers named. person: every printer that person is at."),
   }),
-  label: { start: () => "Draft a slip for a group" },
+  label: { start: () => "Draft a receipt for a group" },
   // A slip for other people always waits for this person's own decision, so a scheduled run,
   // which nobody watches, may not send one.
   approval: ({ session }) =>

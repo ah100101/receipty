@@ -252,7 +252,7 @@ const dividerElementSchema = z
         "dashed (the default), solid, double, thick (heavy bar), dotted, stars (centered * * *), wave (zigzag tear line), or checker (1-bit pattern bar).",
       ),
   })
-  .describe("A decorative rule or section break across the slip.");
+  .describe("A decorative rule or section break across the receipt.");
 
 const singleElementSchemas = [
   headingElementSchema,
@@ -298,7 +298,7 @@ const imageElementSchema = z
       .max(printDocumentLimits.maximumCharactersPerImageAlt)
       .describe("Short description of the image."),
   })
-  .describe("An image printed across the slip in black and white.");
+  .describe("An image printed across the receipt in black and white.");
 
 const agentImageElementSchema = z
   .strictObject({
@@ -321,7 +321,7 @@ const agentImageElementSchema = z
       .describe("Short description of the image."),
   })
   .describe(
-    "An image printed across the slip in black and white. Provide either path (a PNG, JPEG, or WebP file in /workspace) or mediaId.",
+    "An image printed across the receipt in black and white. Provide either path (a PNG, JPEG, or WebP file in /workspace) or mediaId.",
   );
 
 const uploadedImageElementSchema = z.strictObject({
@@ -335,7 +335,7 @@ export const slipFrameSchema = z
   .enum(["none", "solid", "double", "ticket", "corner-marks"])
   .optional()
   .describe(
-    "Optional outer border around the slip: none (default), solid (poster frame), double (certificate/menu border), ticket (notched stub style), or corner-marks (editorial crop brackets).",
+    "Optional outer border around the receipt: none (default), solid (poster frame), double (certificate/menu border), ticket (notched stub style), or corner-marks (editorial crop brackets).",
   );
 export type SlipFrame = Exclude<z.infer<typeof slipFrameSchema>, undefined>;
 
@@ -406,7 +406,7 @@ function withDocumentLimits<ElementSchema extends z.ZodType<{ type: string }>>(e
   return z
     .strictObject({
       version: z.literal(1),
-      theme: z.literal("message").describe("The visual style of the slip."),
+      theme: z.literal("message").describe("The visual style of the receipt."),
       frame: slipFrameSchema,
       elements: z.array(elementSchema).min(1).max(printDocumentLimits.maximumElementCount),
     })

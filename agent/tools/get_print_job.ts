@@ -4,7 +4,7 @@ import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
-    "Inspects one visible print job on this printer, returning its state, delivery status, timestamps, and sanitized slip document.",
+    "Inspects one visible print job on this printer, returning its state, delivery status, timestamps, and sanitized receipt document.",
   inputSchema: z.object({
     printJobId: z.uuid().describe("The print job's UUID from list_print_jobs or print_on_my_printer."),
   }),

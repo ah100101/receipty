@@ -99,7 +99,7 @@ export function ClaimForm({
       action={() =>
         run(async () => {
           const code = location.hash.slice(1);
-          if (!hasRandomSecretShape(code)) throw new Error("Scan the complete QR code on your slip.");
+          if (!hasRandomSecretShape(code)) throw new Error("Scan the complete QR code on your receipt.");
           if (!authenticated) {
             if (existing) check(await auth.signIn.passkey());
             else {
@@ -117,7 +117,7 @@ export function ClaimForm({
           throw new Error(
             invitation
               ? "This invite has expired or was already used. Ask someone at the printer to print a new one."
-              : "This claim slip has expired or was already used. To start the printer over, hold the button on its board for 30 seconds, then follow the slips it prints.",
+              : "This claim receipt has expired or was already used. To start the printer over, hold the button on its board for 30 seconds, then follow the receipts it prints.",
           );
         })
       }
@@ -488,7 +488,7 @@ export function McpConnectionConsentForm({
         ))}
       </Choice>
       <p>
-        {clientName} can preview slips, print and read the status of its own prints at{" "}
+        {clientName} can preview receipts, print and read the status of its own prints at{" "}
         <PrinterName name={printer.name} />.
       </p>
       <div className="actions">

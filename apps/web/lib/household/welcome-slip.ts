@@ -19,7 +19,7 @@ export function welcomeSlipDocument(
     : [
         "Connect an agent over MCP from Manage connections.",
         "Create a script token to print from curl, cron, or webhooks.",
-        "Check live status and recent slips in Printer console.",
+        "Check live status and recent receipts in Printer console.",
         "Set quiet hours in Printer settings so paper waits overnight.",
       ];
 

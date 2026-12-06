@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (result.outcome === "unauthorized") return notAMember();
   if (result.outcome === "not_found")
     return problem(404, "Not Found", {
-      detail: "No cancelable print job with that ID was found among your slips on this printer.",
+      detail: "No cancelable print job with that ID was found among your receipts on this printer.",
     });
   if (result.outcome === "already_dispatched") return problem(409, "Conflict", { detail: alreadyDispatchedReason });
   if (result.outcome === "not_cancelable")

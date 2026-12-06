@@ -95,7 +95,7 @@ function slipTitle(document: PrintDocument): string {
   if (firstMeter && firstMeter.type === "meter" && firstMeter.label) return firstLine(firstMeter.label);
   const firstImage = elements.find((element) => element.type === "image");
   if (firstImage) return firstLine(firstImage.alt);
-  return elements.some((element) => element.type === "photo") ? "Photo" : "Slip";
+  return elements.some((element) => element.type === "photo") ? "Photo" : "Receipt";
 }
 
 export type PrinterPrintJobSummary = {

@@ -247,7 +247,7 @@ function Thread({
     const text = prompt.trim();
     const attached = allowanceExhausted ? [] : attachments;
     if (!text && !attached.length) {
-      setFailure(allowanceExhausted ? "Write a slip first." : "Write a message or attach something first.");
+      setFailure(allowanceExhausted ? "Write a receipt first." : "Write a message or attach something first.");
       promptField.current?.focus();
       return;
     }
@@ -543,7 +543,7 @@ function Thread({
               name="prompt"
               value={prompt}
               disabled={resuming}
-              placeholder={allowanceExhausted ? "Write a slip…" : "Message " + printerName + "…"}
+              placeholder={allowanceExhausted ? "Write a receipt…" : "Message " + printerName + "…"}
               onChange={(event) => setPrompt(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {

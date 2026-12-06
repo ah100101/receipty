@@ -38,7 +38,7 @@ function configureAuth() {
         if (ctx.path !== "/passkey/verify-registration" || ctx.body?.createSession !== true) return;
         // Resolve eligibility before the adapter opens its transaction and reserves a DB connection.
         const pending = await activeAttempt(ctx.getCookie(attemptCookie) ?? undefined);
-        if (!pending) throw new APIError("FORBIDDEN", { message: "Reopen a valid claim slip." });
+        if (!pending) throw new APIError("FORBIDDEN", { message: "Reopen a valid claim receipt." });
         return { context: { context: { householdSignup: pending } } };
       }),
     },
@@ -57,7 +57,7 @@ function configureAuth() {
           async resolveUser({ ctx, context }) {
             const pending = await activeAttempt(ctx.getCookie(attemptCookie) ?? undefined);
             if (context !== "claim" || !pending)
-              throw new APIError("FORBIDDEN", { message: "Open a valid claim slip first." });
+              throw new APIError("FORBIDDEN", { message: "Open a valid claim receipt first." });
             return { id: pending.userId, name: pending.displayName, displayName: pending.displayName };
           },
           async afterVerification({ ctx, context, user }) {
@@ -77,7 +77,7 @@ function configureAuth() {
               }
             ).householdSignup;
             if (!pending || pending.userId !== user.id || !ctx.body?.createSession)
-              throw new APIError("FORBIDDEN", { message: "Reopen the claim slip and try again." });
+              throw new APIError("FORBIDDEN", { message: "Reopen the claim receipt and try again." });
             // Better Auth requires a unique email field. This reserved address has no delivery or sign-in role.
             const created = await ctx.context.internalAdapter.createUser(
               {

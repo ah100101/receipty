@@ -46,7 +46,7 @@ export function MessageFeed({
         <section className="history-index" aria-labelledby="history-title">
           <h2 id="history-title">Print history</h2>
           <fieldset>
-            <legend className="sr-only">Select a slip to read</legend>
+            <legend className="sr-only">Select a receipt to read</legend>
             {entries.map((entry) =>
               entry.kind === "event" ? (
                 <p className="history-event" key={entry.id}>
@@ -86,7 +86,7 @@ export function MessageFeed({
         className="content feed-history"
         tabIndex={0}
         role="region"
-        aria-label="Printed slips"
+        aria-label="Printed receipts"
       >
         {entries.length ? (
           entries.map((entry) =>
@@ -101,7 +101,7 @@ export function MessageFeed({
             ),
           )
         ) : (
-          <p className="empty-feed">No slips yet.</p>
+          <p className="empty-feed">No receipts yet.</p>
         )}
         {paging}
       </div>

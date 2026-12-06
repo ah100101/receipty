@@ -4,14 +4,14 @@ import { SlipPageSkeleton } from "@/components/household/skeletons";
 import { SlipPageContent } from "@/components/household/slip-screens";
 
 export const metadata = {
-  title: "Slip",
-  description: "Open a printed Receipty slip.",
+  title: "Receipt",
+  description: "Open a printed Receipty receipt.",
 };
 
 export default function Page({ params }: PageProps<"/s/[slipId]">) {
   return (
     <Workspace>
-      <PageHeader title="Slip" />
+      <PageHeader title="Receipt" />
       <Suspense fallback={<SlipPageSkeleton />}>
         <SlipPageContent address={params} />
       </Suspense>

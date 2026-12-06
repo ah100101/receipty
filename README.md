@@ -20,7 +20,7 @@ The device token is a short-lived bearer credential. Anyone holding a copy could
 
 ## Develop with a virtual printer
 
-Run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference slip. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printers.md)
+Run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference receipt. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printers.md)
 
 ## Print from a script
 
@@ -32,11 +32,11 @@ In full mode each member has a private chat with their printer. The agent, Eve, 
 
 ## Print from your own agent
 
-The same page shows the installation's MCP address. Add it to Claude, ChatGPT or another agent, sign in with your passkey and choose a printer. The agent can then preview slips, print them and check on its own prints. [Steps](docs/workflows.md#print-from-your-own-agent)
+The same page shows the installation's MCP address. Add it to Claude, ChatGPT or another agent, sign in with your passkey and choose a printer. The agent can then preview receipts, print them and check on its own prints. [Steps](docs/workflows.md#print-from-your-own-agent)
 
 ## Groups, photos and lists
 
-In full mode, printers join groups through printed invites. Members send a slip to a whole group, some of its printers or one person, and people reply on paper from the slip's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the colour photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
+In full mode, printers join groups through printed invites. Members send a receipt to a whole group, some of its printers or one person, and people reply on paper from the receipt's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the colour photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
 
 ## Bring your own hardware
 
@@ -56,17 +56,17 @@ From the repository root with Python package manager `uv` installed, run:
 uv run scripts/flash.py
 ```
 
-Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.5 images (which embed the standard Mozilla TLS root bundle), and generates a private setup slip for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. Every install also erases what the board saved for its household, including the home Wi-Fi, so a reinstalled board always starts from its Wi-Fi setup slip.
+Use the current checkout of main for the prebuilt installer. The first run downloads the pinned Python flashing tools via uv. The standard install verifies and writes the checked-in v0.5 images (which embed the standard Mozilla TLS root bundle), and generates a private setup receipt for the connected board. Connect one board by UART, or pass `--port PORT` to select one. Without `--service-url`, the board sets up Wi-Fi and prints locally. To connect it to a deployment, use [`pnpm flash-printer`](#add-a-printer). A person with a new board should back up any existing firmware or filesystem they want to keep. The installer rewrites the bootloader, partition table, boot selection, app0 and a 64 KiB provisioning partition. Every install also erases what the board saved for its household, including the home Wi-Fi, so a reinstalled board always starts from its Wi-Fi setup receipt.
 
 The firmware application is shared across devices. The installer reads the chip MAC, generates the setup password and pre-renders the matching paper instructions. Each board gets its own provisioning data. A Wi-Fi reset removes the saved home network and preserves that provisioning data.
 
 ## Go from a box of parts to a receipt
 
-1. Load paper, close the lid and power on the printer. Plug the printer cable into the bridge's **left / printer** port, then power its **right / power** port. A board without saved home Wi-Fi prints an instruction slip.
-2. Scan the QR with the phone camera and join the printed network. If the form does not open automatically, stay on that network and open `http://192.168.4.1`. The slip includes the setup network name and password for manual entry.
+1. Load paper, close the lid and power on the printer. Plug the printer cable into the bridge's **left / printer** port, then power its **right / power** port. A board without saved home Wi-Fi prints an instruction receipt.
+2. Scan the QR with the phone camera and join the printed network. If the form does not open automatically, stay on that network and open `http://192.168.4.1`. The receipt includes the setup network name and password for manual entry.
 3. Enter the home Wi-Fi name and password. After a wrong password, wait about 25 seconds for the form to return, then try again. On success, the board saves the network and prints **Connected to Wi-Fi** locally.
 4. Power-cycle the board. With home Wi-Fi available it reconnects quietly.
-5. **While the board is running**, hold **BOOT**, then release. After **5 seconds**, the board forgets the home Wi-Fi and keeps its household: use this for a new router or password. After **30 seconds**, it starts over: it forgets the Wi-Fi and its household, and a new claim slip prints once it is back online. Either way it restarts and prints its setup slip. Repeat from step 2. A short press does nothing.
+5. **While the board is running**, hold **BOOT**, then release. After **5 seconds**, the board forgets the home Wi-Fi and keeps its household: use this for a new router or password. After **30 seconds**, it starts over: it forgets the Wi-Fi and its household, and a new claim receipt prints once it is back online. Either way it restarts and prints its setup receipt. Repeat from step 2. A short press does nothing.
 
 ## Deploy your own
 
@@ -91,7 +91,7 @@ If `RECEIPTY_PRINTER_ENROLLMENT_KEY` is set in your shell and accepted by the de
 
 ## Repository scope
 
-The Next.js app in `apps/web` serves the start page with passkey sign-in, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm test` for fast offline unit tests (virtual printer, slip renderer, Web Push crypto, validation) and `pnpm verify:device-auth` to exercise the device routes locally over HTTPS with two software printers. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally)
+The Next.js app in `apps/web` serves the start page with passkey sign-in, the household console, the REST print API, the health check, and the device enrollment, session, poll, download and acknowledgment routes. Run `pnpm test` for fast offline unit tests (virtual printer, receipt renderer, Web Push crypto, validation) and `pnpm verify:device-auth` to exercise the device routes locally over HTTPS with two software printers. [Local auth workflow](docs/workflows.md#verify-device-authentication-locally)
 
 The same app serves the MCP endpoint, the full household app and the internal routes for Eve, the built-in agent in `agent/`, which deploys beside it. The ESP32 installation and local setup work independently of the web app. The hosted security model is in the [device and household access design](docs/hosted-access.md).
 
