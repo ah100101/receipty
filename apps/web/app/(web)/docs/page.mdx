@@ -7,20 +7,32 @@ export const metadata = {
 
 # What you can do with Receipty
 
-Receipty turns an 80 mm thermal receipt printer into a calm, physical paper agent for your home or desk. Use these docs whether you just plugged in a printer or want to build and self-host your own network.
+Receipty turns an 80 mm thermal receipt printer into a calm, physical paper agent for your home or desk. Use these docs whether you just unboxed a printer or want to build and self-host your own network.
 
 - **Have a printer?** Start with [Set up your printer](/docs/setup), then read [Access, groups & privacy](/docs/access-and-privacy) and [Passkeys, resets & help](/docs/help).
 - **Building your own?** Start with [What to buy](/docs/hardware), then walk through [Architecture & infrastructure](/docs/architecture), [Built on Eve](/docs/eve), and [Deploy, flash & develop](/docs/self-hosting).
 
-## Everyday ways to use your printer
+## Your personal paper agent
 
-- **Chat and research on paper:** Each household member has a private chat with your printer's built-in agent — you give your printer its own name and persona, and under the hood it is built on [Eve](https://eve.dev/docs). Ask questions, attach files, photos, or live Notes and To-do lists, and print anything worth keeping. Explicit print requests show a folded preview with a 5-second countdown you can stop before paper moves.
-- **Scheduled receipts and tasks:** Ask your agent to run recurring or one-off tasks in your time zone, such as printing a weekday morning briefing, checking snow conditions and printing only if it snows, or adding weekly chores to a shared list.
-- **Notes and To-do lists:** Keep personal lists and notes or share them with everyone at the same printer. Print any list on paper when you head out, or let your agent read and update them for you.
-- **Camera and Photo Booth:** Snap a single photo with Camera to print a dithered thermal copy with a QR code to the full-size color original, or shoot a 3-frame Photo Booth strip with captions and a color keepsake page.
-- **Groups and paper replies:** Link printers with friends and family through printed invite codes. Send receipts to a whole group, a few printers, or one person, and scan the reply QR code on paper to write back.
-- **Quiet hours and notifications:** Set overnight quiet hours in **Printer settings** so receipts wait quietly until morning, and install Receipty to your phone's Home Screen for push alerts.
-- **External agents and scripts:** Connect Claude, ChatGPT, or another MCP client from **Printer console** → **Connect an agent or a script**, or trigger prints from your own scripts with a REST token.
+You give each printer its own name, voice, and persona. Under the hood, your printer's agent is built on the open-source **[Eve](https://eve.dev/docs)** framework, so every printer inherits durable backend agent capabilities out of the box — not just a chat window wired to paper:
+
+- **Private chat and custom receipt design:** Each household member has a private conversation with the printer (saved for 90 days and continuable anytime). Ask questions, brainstorm, or ask for paper — your agent can lay out checklists, tables, frames, meters, pixel icons, QR codes, custom graphics, and hidden QR answers, showing a folded preview with a 5-second countdown you can stop before paper moves.
+- **Live web research and attachments:** Your agent searches the web and reads live pages with citations for current facts, local weather, or recipes, and accepts uploaded photos, PDFs, text files, or live Notes and To-do lists attached straight into chat.
+- **Isolated code and data sandbox:** Backed by [Eve sandboxes](https://eve.dev/docs/sandbox), your agent can run offline scripts (`bash`, file tools, `glob`, and `grep`) to crunch numbers, parse attachments, build puzzles or schedules, and render custom PNG illustrations to print on paper.
+- **Personal and household memory:** Your agent remembers lasting facts across conversations in two separate files — a private personal memory for your own preferences, and a shared household memory for everyone at that printer (such as bin days, house rules, or pet routines).
+- **Scheduled tasks and recurring briefings:** Backed by [Eve schedules](https://eve.dev/docs/schedules), ask in plain English for one-off or recurring runs in your time zone — a weekday morning briefing, a snow check that prints only when it snows, or weekly chores added to a shared list. Each unattended run saves its summary and any printed receipts back to your Chats.
+- **Interactive choices and approvals:** Built with [Eve human-in-the-loop tools](https://eve.dev/docs/tools/human-in-the-loop), your agent asks quick multiple-choice questions as clickable buttons when a choice matters, and always waits for your explicit approval before sending a receipt to a group or canceling a queued print.
+- **Printer awareness:** Ask what printed recently, check whether your printer is online or napping in quiet hours, reprint an earlier receipt, or cancel a pending print before the board downloads it.
+
+For how these capabilities are wired in code — and how to add your own [Eve tools](https://eve.dev/docs/tools) or models — see [Built on Eve](/docs/eve).
+
+## Around the home and with friends
+
+- **Notes and To-do lists:** Keep personal lists and notes or share them with everyone at the same printer. Print any list or note with a QR code linking back to the live screen version, or let your agent read, update, and check off items for you.
+- **Camera and Photo Booth:** Snap a single photo with Camera to print a dithered thermal copy with a QR code to the full-size color original, or shoot a 3-frame Photo Booth strip with AI captions and a shareable color keepsake page.
+- **Groups and paper replies:** Link printers with friends and family through printed invite codes. Send receipts to a whole group, selected printers, or one person, with optional reply windows so recipients can scan the printed QR code and reply back into a printed digest.
+- **Quiet hours and notifications:** Set overnight quiet hours in **Printer settings** so receipts wait quietly until morning, and install Receipty to your phone's Home Screen for Web Push alerts.
+- **External agents and scripts:** Connect Claude, Claude Code, ChatGPT, or another MCP client from **Printer console** → **Connect an agent or a script**, or trigger prints from your own scripts and webhooks with the REST API.
 
 <DocSlipExample
   document={{
