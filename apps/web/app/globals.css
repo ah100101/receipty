@@ -333,7 +333,7 @@ html[data-theme="dark"] .theme-show-in-light {
 html[data-theme="dark"] .theme-show-in-dark {
   display: inline;
 }
-.nav-theme-toggle {
+.nav-footer-action {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -346,7 +346,7 @@ html[data-theme="dark"] .theme-show-in-dark {
   color: var(--ink-muted);
   transition: background-color 150ms ease, color 150ms ease;
 }
-.nav-theme-toggle:hover {
+.nav-footer-action:hover {
   background: var(--paper-deep);
   color: var(--ink);
 }
@@ -2734,12 +2734,12 @@ button.allowance-trigger[data-size] {
     .nav-footer > .nav-item {
       flex: none;
     }
-    .nav-theme-toggle {
+    .nav-footer-action {
       width: 44px;
       height: 42px;
       margin-inline: auto;
     }
-    .nav-theme-toggle:hover {
+    .nav-footer-action:hover {
       background: var(--surface);
     }
   }
@@ -2774,11 +2774,11 @@ button.allowance-trigger[data-size] {
     background: var(--ink);
     color: var(--ink-inverse);
   }
-  .desktop-sidebar .nav-theme-toggle {
+  .desktop-sidebar .nav-footer-action {
     width: 38px;
     height: 38px;
   }
-  .desktop-sidebar .nav-theme-toggle:hover {
+  .desktop-sidebar .nav-footer-action:hover {
     background: var(--surface);
   }
   .workspace {

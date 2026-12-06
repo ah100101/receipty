@@ -1,0 +1,52 @@
+import { DocCallout } from "@/components/docs/diagrams";
+
+export const metadata = {
+  title: "What to buy",
+  description: "Tested hardware list for building a Receipty printer: 80 mm USB receipt printer, Freenove ESP32-S3-WROOM Board Lite (FNK0099 N8R8), cables, and paper.",
+};
+
+# What to buy
+
+A complete Receipty printer build costs roughly **$60 to $80** in off-the-shelf hardware with no soldering required.
+
+## Tested parts list
+
+| Part | Tested model | Links & notes |
+| --- | --- | --- |
+| **80 mm USB receipt printer** | **Rongta RP326** (USB interface `0fe6:811e`, 576-dot thermal head, auto cutter, own 24 V supply) | [Rongta Global Store](https://rongtaglobal.com/products/rongta-pos-thermal-receipt-printer-80mm-rp326) · [Rongta Tech specs](https://www.rongtatech.com/products-386.html). Buy a USB model, not a Bluetooth-only or LAN-only variant. |
+| **ESP32-S3 Wi-Fi bridge** | **Freenove ESP32-S3-WROOM Board Lite** (`FNK0099`, **N8R8 · 8 MB flash**) | [Freenove Store](https://store.freenove.com) · [FNK0099 guide](https://freenove.com/fnk0099) · [Freenove GitHub](https://github.com/Freenove/Freenove_ESP32_S3_WROOM_Board_Lite). Widely stocked on Amazon by searching `FNK0099`. |
+| **Printer data cable** | **USB-C to USB-B data cable** | Plugs into the ESP32-S3's **left** USB-C socket (`Printer`) and the printer's USB-B port. Must carry data, not power only. |
+| **Bridge power & flashing** | **5 V USB-C charger and USB-C cable** | Plugs into the ESP32-S3's **right** USB-C socket (`Power`). Use a USB-C data cable to your computer when flashing firmware. |
+| **Thermal paper** | **80 mm (3 1/8 in) thermal paper rolls** | Standard direct-thermal receipt rolls (BPA-free). No ink cartridges needed. |
+
+<DocCallout title="Why this specific ESP32-S3 board matters">
+  <p>
+    Not every ESP32 board can drive a USB receipt printer. Receipty relies on four specific hardware traits on the{" "}
+    <strong>Freenove ESP32-S3-WROOM Board Lite (FNK0099 N8R8)</strong>:
+  </p>
+  <ul>
+    <li>
+      <strong>ESP32-S3 native USB-OTG host:</strong> standard ESP32 and ESP32-C3 chips lack USB host support for talking
+      to a USB printer, and the board must supply VBUS over its host port.
+    </li>
+    <li>
+      <strong>Dual USB-C ports:</strong> one dedicated to USB-OTG (printer) and a second separate UART port for 5 V power
+      and flashing from your computer.
+    </li>
+    <li>
+      <strong>8 MB flash (N8R8):</strong> the prebuilt <code>v0.5</code> firmware installer targets this 8 MB partition
+      table. FNK0099 is sold in both 8 MB (N8R8) and 16 MB (N16R8) variants — choose <strong>N8R8 (8 MB)</strong> if you
+      want to use the prebuilt flasher out of the box.
+    </li>
+    <li>
+      <strong>Active-low BOOT button on GPIO0:</strong> powers the 5-second Wi-Fi reset and 30-second ownership reset.
+    </li>
+  </ul>
+</DocCallout>
+
+## Using a different 80 mm printer or board
+
+- **Alternative receipt printers:** Any 80 mm thermal printer should work if it supports standard **ESC/POS text**, **GS v 0** raster graphics, the **GS V** cutter command, and exposes a **USB Printer Class interface** (protocol 1 or 2) with a bulk OUT endpoint. Verify printable width (576 dots) and cutter behavior on the actual unit.
+- **Alternative ESP32-S3 boards:** Compatible boards must expose the ESP32-S3 native USB host pins with VBUS output, provide a separate UART flashing port, include an active-low `BOOT` button on `GPIO0`, and match the 8 MB flash partition layout (or be built from source with `uv run scripts/build_firmware.py`).
+
+For port orientation and button placement, see the wiring diagram in [Set up your printer](/docs/setup).

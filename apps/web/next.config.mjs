@@ -1,7 +1,17 @@
 // The reference raster is shared with the ESP32 bench outside the Next.js app.
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import createMDX from "@next/mdx";
+
+const require = createRequire(import.meta.url);
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: [require.resolve("remark-gfm")],
+  },
+});
 
 const nextConfig = {
+  pageExtensions: ["ts", "tsx", "md", "mdx"],
   agentRules: false,
   cacheComponents: true,
   partialPrefetching: true,
@@ -34,4 +44,4 @@ const nextConfig = {
   }
 };
 
-export default nextConfig;
+export default withMDX(nextConfig);

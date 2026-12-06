@@ -1,0 +1,86 @@
+import { DocCallout } from "@/components/docs/diagrams";
+
+export const metadata = {
+  title: "External agents & REST API",
+  description: "Connect Claude, ChatGPT, or custom MCP clients over OAuth, or print directly from scripts using the Receipty REST API and Print Document schema.",
+};
+
+# External agents & REST API
+
+Whether you run Receipty in full mode or `RECEIPTY_MODE=service`, every printer supports external MCP agents over OAuth and direct printing from scripts over REST.
+
+## Connect an external agent over MCP
+
+Any agent that speaks MCP over HTTP can connect — including Claude, Claude Code, and ChatGPT. The `/mcp` endpoint supports MCP revision `2026-07-28` as well as stateless `2025` clients.
+
+1. Sign in, open **Printer console** → **Connect an agent or a script**, and copy the server's `/mcp` address under **Your agent**.
+2. Add it to your client as an HTTP MCP server. For Claude Code:
+
+```sh
+claude mcp add --transport http receipty "https://your-host.example/mcp"
+```
+
+3. Your client opens a browser window. Sign in with your passkey, pick a single printer, and click **Allow access**.
+4. Disconnect at any time from the same page; the agent's next tool call is refused immediately.
+
+<DocCallout title="OAuth and Deployment Protection">
+  <p>
+    Receipty identifies MCP clients using <strong>Client ID Metadata Documents (CIMD)</strong> with Dynamic Client
+    Registration turned off, granting scopes <code>print</code> and <code>offline_access</code> scoped to one printer.
+    Because external MCP clients cannot sign in to Vercel, Vercel Deployment Protection must be off on the public domain
+    you connect them to.
+  </p>
+</DocCallout>
+
+### Available MCP tools
+
+| Tool | What it does |
+| --- | --- |
+| `preview_document` | Validates and renders a Print Document without printing, returning the slip length and preview image. |
+| `print_document` | Validates, renders, and queues a Print Document to the authorized printer. |
+| `list_print_jobs` | Lists recent print jobs created by this MCP connection. |
+| `get_print_job` | Inspects one job's delivery status and sanitized document. |
+| `get_printer_status` | Reports online/offline state, quiet-hours status, and pending job count. |
+| `cancel_print_job` | Cancels a pending job before the printer downloads it. |
+
+## Print from a script (REST API)
+
+1. Open **Printer console** → **Connect an agent or a script**, name a token under **Your scripts**, and copy it immediately (it is shown once).
+2. Store it as `RECEIPTY_TOKEN` and send a JSON Print Document with an `Idempotency-Key`:
+
+```sh
+curl -X POST "https://your-host.example/api/v1/print-jobs" \
+  -H "Authorization: Bearer $RECEIPTY_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "version": 1,
+    "theme": "message",
+    "elements": [
+      { "type": "heading", "text": "Morning check" },
+      { "type": "text", "text": "Printed from a script." }
+    ]
+  }'
+```
+
+A new job returns HTTP `201` with `id`, `state`, `createdAt`, `expiresAt`, and `usbAcceptedAt`. Retrying the same `Idempotency-Key` with the identical body returns HTTP `200` with the original job instead of printing twice; reusing the key with a different body returns `409`.
+
+### REST endpoints
+
+| Method & path | Auth | Behavior |
+| --- | --- | --- |
+| `POST /api/v1/print-jobs` | `Bearer <token>` | Queues a Print Document (requires `Idempotency-Key`). Transitions `pending` → `sending` → `usb_accepted` (or `expired` after 7 days). |
+| `GET /api/v1/print-jobs/:id` | `Bearer <token>` | Returns the current state and timestamps for a job created on that printer. |
+| `POST /api/v1/print-previews` | `Bearer <token>` | Renders the Print Document body directly to a PNG image without queuing or storing anything. |
+| `GET /api/v1/print-document-schema` | Public | Returns the live JSON Schema describing every supported element, style, and constraint. |
+
+## Print Document format and limits
+
+Fetch `/api/v1/print-document-schema` for the exact machine-readable catalog. At a glance, documents support:
+
+- **Frames:** `none`, `solid`, `double`, `ticket`, or `corner-marks`.
+- **Text:** `heading` (`plain`, `boxed`, `inverted`, `banner`, `underlined`, `ribbon`), `text` (`plain`, `boxed`, `ruled`, `inverted`, `quote`, `dashed`, `double`), `caption`, `tag` (`outline`, `solid`, `dashed`), and `emphasis` (`medium`, `large`, `huge`).
+- **Structure:** `list` (`bullet`, `numbered`, `checkbox`), `table` (`plain`, `ruled`, `boxed`, `dotted` leader), `meter` (`bar`, `blocks`, `stars`), `spacer`, `divider`, and `row` / `stack` containers.
+- **Marks & media:** `date`, `icon` (26 pixel icons), `image` (PNG/JPEG/WebP, thresholded or Floyd–Steinberg dithered), `qr`, and `hidden` (prints a QR link to `/s/{printJobId}` so members sign in to read the hidden note).
+
+Validation failures return `422` as `application/problem+json` with one entry per invalid field. The thermal slip font covers **Latin and Cyrillic characters only** (no emoji); unsupported characters return a clear error naming the exact element to edit.

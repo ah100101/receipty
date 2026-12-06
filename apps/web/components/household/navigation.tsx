@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Camera, Images, ListTodo, Menu, Plus, Printer as PrinterIcon, Settings, StickyNote } from "lucide-react";
+import { BookOpen, Camera, Images, ListTodo, Menu, Plus, Printer as PrinterIcon, Settings, StickyNote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Sidebar, SidebarMenuButton, SidebarTrigger } from "@/components/ui/sidebar";
@@ -166,6 +166,15 @@ function useCollapsed(placement: Placement) {
   return placement === "sidebar" && collapsed;
 }
 
+function DocsFooterLink({ collapsed }: { collapsed: boolean }) {
+  const link = (
+    <Link href="/docs" className="nav-footer-action" aria-label="Docs" title={collapsed ? undefined : "Docs"}>
+      <BookOpen size={18} aria-hidden="true" />
+    </Link>
+  );
+  return collapsed ? <SidebarMenuButton tooltip="Docs" render={link} /> : link;
+}
+
 /** A signed-in person's printers, to-do lists, groups and the people in them, then their account. */
 export function Navigation({
   placement,
@@ -297,6 +306,7 @@ export function Navigation({
       </div>
       <div className="nav-footer">
         {item("/account", personName, <Avatar name={personName} color={printers[0]?.color} photoMediaId={personPhotoMediaId} />)}
+        <DocsFooterLink collapsed={collapsed} />
         <ThemeToggle variant="nav" collapsed={collapsed} />
       </div>
     </NavigationFrame>
@@ -310,6 +320,7 @@ export function GuestNavigation({ placement }: { placement: Placement }) {
     <NavigationFrame placement={placement} heading={<span translate="no">Receipty</span>} signedOut>
       {placement === "sidebar" && <ViewerAccent color={null} />}
       <div className="nav-footer">
+        <DocsFooterLink collapsed={collapsed} />
         <ThemeToggle variant="nav" collapsed={collapsed} />
       </div>
     </NavigationFrame>
@@ -383,6 +394,7 @@ export function NavigationSkeleton({ placement, fullMode }: { placement: Placeme
             <TextPlaceholder width="4em" />
           </span>
         </span>
+        <DocsFooterLink collapsed={collapsed} />
         <ThemeToggle variant="nav" collapsed={collapsed} />
       </div>
     </NavigationFrame>

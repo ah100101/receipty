@@ -103,7 +103,7 @@ export function ThemeToggle({
   const button = (
     <button
       type="button"
-      className={className ? `nav-theme-toggle ${className}` : "nav-theme-toggle"}
+      className={className ? `nav-footer-action ${className}` : "nav-footer-action"}
       onClick={toggleTheme}
       aria-label={label}
       title={collapsed ? undefined : tooltip}

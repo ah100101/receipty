@@ -48,9 +48,15 @@ function readCookie(name: string): string | null {
   return null;
 }
 
-/** Remembers the viewer's accent for the next full load. Null forgets it, for someone signed out. The head script ignores a colour it doesn't know. */
+/** Remembers the viewer's accent for the next full load and keeps <html data-accent> in sync across SPA navigations. */
 export function rememberViewerAccent(color: string | null) {
   writeCookie(accentCookie, color);
+  if (typeof document === "undefined") return;
+  if (color && (printerColors as readonly string[]).includes(color)) {
+    document.documentElement.dataset.accent = color;
+  } else {
+    delete document.documentElement.dataset.accent;
+  }
 }
 
 export function sidebarRemembersCollapsed() {

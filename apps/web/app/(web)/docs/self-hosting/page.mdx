@@ -1,0 +1,100 @@
+import { DocCallout } from "@/components/docs/diagrams";
+
+export const metadata = {
+  title: "Deploy, flash & develop",
+  description: "Deploy your own Receipty instance on Vercel and Neon, flash an ESP32-S3 bridge, and develop locally with virtual printers.",
+};
+
+# Deploy, flash & develop
+
+You can deploy Receipty on your own Vercel account in about 15 minutes, flash an ESP32-S3 board with one command, or develop locally without owning any hardware using Virtual Printers.
+
+## 1. Deploy your own instance
+
+One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`.
+
+1. **Import the repository:** Fork or import [github.com/ah100101/receipty](https://github.com/ah100101/receipty) in Vercel with the repository root as the Root Directory. Leave **Secure Backend Access with OIDC Federation** enabled so the web app and Eve authenticate to each other and to AI Gateway automatically.
+2. **Create Neon Postgres branches:** Create a Neon database with three branches — `production`, `preview`, and `development`. Add each branch's pooled `DATABASE_URL` and direct `DATABASE_URL_UNPOOLED` to the matching Vercel environment.
+3. **Configure environment variables:**
+
+| Variable | Environments | Purpose |
+| --- | --- | --- |
+| `BETTER_AUTH_SECRET` | All (unique random 32+ char value per env) | Signs passkey sessions and OAuth tokens. |
+| `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | All | Monthly AI budget in dollars per printer (required in full mode). |
+| `RECEIPTY_AGENT_MODEL` | Optional | AI Gateway model ID (defaults to `anthropic/claude-sonnet-5.5`). |
+| `RECEIPTY_MODE` | Optional | Leave unset for full mode; set `service` to turn off Eve, groups, Photo Booth, Camera, Notes, and To-do. |
+| `RECEIPTY_VIRTUAL_PRINTERS` | Preview & Development (`1`) | Enables `/dev/printers` browser-based virtual printers. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | All (separate pair for Development) | Generate with `npx web-push generate-vapid-keys` to enable push notifications. Optional `VAPID_SUBJECT` sets the contact URL/email. |
+| `RECEIPTY_SERVICE_ORIGIN` | Optional (Production) | Overrides the canonical public origin when serving on a dedicated production subdomain. |
+
+4. **Create private Vercel Blob stores:**
+   - In your Vercel project's **Storage** tab, create two **private** Blob stores with **Add a read-write token** unticked (OIDC writes `BLOB_STORE_ID`): `receipty-media` for Production, and `receipty-media-preview` for Preview and Development.
+   - Connect Eve's persistent memory store once from your linked local checkout:
+
+```sh
+pnpm exec eve integration setup file-memory
+```
+
+5. **Deploy:** Trigger a deployment. Each preview and production build runs `pnpm build && pnpm db:migrate` automatically.
+
+<DocCallout title="Domain changes and passkeys">
+  <p>
+    WebAuthn passkeys and device auth signatures bind to your deployment's origin. Set up your final production domain
+    before claiming physical printers so existing passkeys and enrolled boards keep matching.
+  </p>
+</DocCallout>
+
+## 2. Flash and enroll an ESP32-S3 board
+
+Prerequisites on your workstation: **Node 24**, **pnpm**, and **[uv](https://docs.astral.sh/uv/)** (which installs pinned Python, `esptool 5.6.0`, the Espressif NVS generator, and `qrcode` automatically).
+
+Connect the ESP32-S3's **right (`Power`)** USB-C socket to your computer with a USB data cable, then run from the repository root:
+
+```sh
+pnpm flash-printer
+```
+
+`pnpm flash-printer` automatically:
+
+- Reuses `RECEIPTY_PRINTER_ENROLLMENT_KEY` if set and accepted, or generates a fresh enrollment key, saves it as a sensitive Vercel environment variable, and redeploys.
+- Registers the board with your deployment and writes the checked-in `firmware/releases/v0.5/` bundle (including the embedded Mozilla TLS root bundle) plus a unique setup slip for that board's MAC address.
+- Waits while you move the board to your printer, join Wi-Fi from your phone, and print **Make this printer yours**.
+
+Useful flags:
+
+- `pnpm flash-printer --preview` — enroll against your current Git branch's Vercel preview URL.
+- `pnpm flash-printer --origin https://your-host.example` — enroll against a non-Vercel host.
+- `uv run scripts/flash.py` — flash the offline Wi-Fi bundle locally without enrolling to a server (add `--verify-only` to validate checksums without touching USB).
+
+## 3. Develop locally with Virtual Printers
+
+You can build and test the full web app, Eve, MCP, and REST API without a physical printer. First link your local clone to your Vercel project once with `vercel login` and `vercel link`, then run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+`pnpm dev` runs `vercel dev`, starting both `apps/web` and `agent/` on `http://localhost:3000` with your Development database, Blob store, and AI Gateway OIDC token.
+
+1. Open `http://localhost:3000/dev/printers` and start a virtual printer.
+2. Click **Print claim slip**, then click **Open the link on this slip** underneath the rendered paper to claim the virtual printer in your browser (scanning a `localhost` QR from a phone won't reach your laptop).
+3. Every slip your app or agent sends renders on screen and downloads as a PNG. Use **Printer conditions** on `/dev/printers` to simulate going offline or holding `BOOT` for 30 seconds.
+
+<DocCallout title="Local Eve memory is volatile">
+  <p>
+    Under local <code>pnpm dev</code>, Eve keeps its personal and household memory files in process memory, so they clear
+    when you stop the dev server. Preview and production deployments persist memory in your private Vercel Blob store.
+  </p>
+</DocCallout>
+
+## Tests and checks
+
+```sh
+pnpm test
+pnpm typecheck
+pnpm lint
+pnpm verify:device-auth
+```
+
+`pnpm test` runs the offline unit suite (virtual printer, slip renderer, Web Push cryptography, and validation). `pnpm verify:device-auth` builds Next.js and exercises two software printers against the real device routes over local HTTPS with a temporary PostgreSQL cluster.

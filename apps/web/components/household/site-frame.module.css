@@ -30,6 +30,7 @@
   align-items: center;
   gap: 10px;
   min-height: 44px;
+  white-space: nowrap;
 }
 
 .home:hover :global(.app-mark) {
@@ -53,6 +54,7 @@
   min-height: 44px;
   padding-inline: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .links a[aria-current="page"] {
@@ -72,6 +74,18 @@
   background: var(--paper-deep);
 }
 
+.links .showWhenSignedIn {
+  display: none;
+}
+
+:global(html[data-accent]) .links .showWhenSignedOut {
+  display: none;
+}
+
+:global(html[data-accent]) .links .showWhenSignedIn {
+  display: inline-flex;
+}
+
 .footer {
   border-top: 1px solid var(--line);
 }
@@ -89,8 +103,9 @@
 
 .footerLinks {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 4px 18px;
 }
 
 .footerLinks a {
@@ -127,11 +142,30 @@
 
 @media (max-width: 46rem) {
   .header {
-    padding: 10px 12px 10px 14px;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .home {
+    gap: 8px;
+  }
+
+  .name {
+    font-size: 0.9375rem;
+  }
+
+  .links {
+    gap: 2px;
   }
 
   .links a:not(.signIn) {
-    padding-inline: 10px;
+    padding-inline: 7px;
+    font-size: 0.875rem;
+  }
+
+  .links .signIn {
+    padding-inline: 11px;
+    font-size: 0.875rem;
   }
 
   .footer > div {

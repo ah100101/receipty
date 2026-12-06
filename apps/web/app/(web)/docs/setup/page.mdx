@@ -1,0 +1,54 @@
+import { DocCallout, Esp32BoardDiagram } from "@/components/docs/diagrams";
+
+export const metadata = {
+  title: "Set up your printer",
+  description: "Plug in your receipt printer and ESP32-S3 bridge, connect to 2.4 GHz Wi-Fi, and claim your printer with a passkey.",
+};
+
+# Set up your printer
+
+A Receipty printer prints its own instructions before it ever touches the internet. Plan about five minutes with your phone nearby.
+
+## 1. Plug in the printer and bridge
+
+1. Open the printer lid, drop in an **80 mm thermal paper roll** so paper feeds up from the bottom of the roll, pull a short tail past the cutter, and close the lid.
+2. Plug in the printer's 24 V power adapter and switch the printer on.
+3. Connect the USB-C to USB-B data cable between the printer and the **left** USB-C socket on the ESP32-S3 board.
+4. Plug a 5 V USB-C charger into the **right** USB-C socket on the ESP32-S3 board.
+
+<Esp32BoardDiagram />
+
+## 2. Join home Wi-Fi
+
+When a fresh bridge powers on without saved Wi-Fi, the printer prints an offline setup slip with a QR code.
+
+1. Point your phone camera at the Wi-Fi QR code on the slip and tap to join the temporary setup network.
+2. A setup page opens automatically. If it does not appear, stay connected to that setup network and open `http://192.168.4.1` in your browser.
+3. Select or type your **2.4 GHz** home Wi-Fi name and password, then submit.
+4. If you enter the wrong password, wait about **25 seconds** for the setup network and form to return, then try again.
+
+Once the bridge joins your home Wi-Fi, it saves the network and prints **Connected to Wi-Fi.**
+
+<DocCallout title="2.4 GHz Wi-Fi required">
+  <p>
+    The ESP32-S3 supports 2.4 GHz Wi-Fi using a personal password (WPA/WPA2) or an open network. 5 GHz-only networks
+    and captive-portal hotel/enterprise logins are not supported.
+  </p>
+</DocCallout>
+
+## 3. Claim your printer
+
+Right after joining Wi-Fi, the bridge contacts your Receipty server and prints **Make this printer yours**.
+
+1. Scan the QR code on the claim slip within **30 minutes**.
+2. Enter your name and choose **Create passkey and claim** (or sign in with your existing passkey if you already have an account).
+3. Give your printer a name, colour, and pixel icon. Your printer finishes setup and is ready to use.
+
+After claiming, power-cycling the board reconnects quietly to home Wi-Fi without printing the setup slip again.
+
+## 4. Install on your phone for notifications
+
+Receipty sends push notifications through standard Web Push.
+
+- **iPhone or iPad:** Open Receipty in Safari, tap **Share** → **Add to Home Screen**, open the installed app, then go to **Account** → **Turn on notifications**.
+- **Android or desktop:** Install the app from your browser menu (or allow notifications directly in the browser), then go to **Account** → **Turn on notifications**.
