@@ -43,26 +43,44 @@ function check(result: { error?: { message?: string; code?: string } | null }) {
 }
 
 /** `staysOnPage` is for a page a person reached by scanning paper, which continues where they are once signed in. */
-export function PasskeySignIn({ staysOnPage = false }: { staysOnPage?: boolean }) {
+export function PasskeySignIn({
+  staysOnPage = false,
+  className,
+  children,
+}: {
+  staysOnPage?: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
   const { pending, run, feedback } = useOperation();
   const router = useRouter();
+  const button = (
+    <Button
+      pending={pending}
+      onClick={() =>
+        run(async () => {
+          check(await auth.signIn.passkey());
+          // When an agent's sign-in request is in the address, Better Auth is already sending the browser on to it.
+          if (new URLSearchParams(window.location.search).has("sig")) return;
+          if (staysOnPage) router.refresh();
+          else await openStartPage();
+        })
+      }
+    >
+      <KeyRound aria-hidden />
+      Sign in with a passkey
+    </Button>
+  );
   return (
-    <div>
-      <Button
-        pending={pending}
-        onClick={() =>
-          run(async () => {
-            check(await auth.signIn.passkey());
-            // When an agent's sign-in request is in the address, Better Auth is already sending the browser on to it.
-            if (new URLSearchParams(window.location.search).has("sig")) return;
-            if (staysOnPage) router.refresh();
-            else await openStartPage();
-          })
-        }
-      >
-        <KeyRound aria-hidden />
-        Sign in with a passkey
-      </Button>
+    <div className={className}>
+      {children ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {button}
+          {children}
+        </div>
+      ) : (
+        button
+      )}
       {feedback}
     </div>
   );

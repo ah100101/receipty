@@ -36,31 +36,18 @@
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
   margin-top: 6px;
 }
 
-.about {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.actions [data-slot="button"] {
   min-height: 48px;
   padding-inline: 22px;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--ink-inverse);
-  font-weight: 600;
 }
 
-.about:hover {
-  background: color-mix(in srgb, var(--ink) 85%, var(--ink-inverse));
-}
-
-.deploy {
+.about {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -74,7 +61,7 @@
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-.deploy:hover {
+.about:hover {
   background: var(--paper-deep);
   border-color: var(--ink);
 }

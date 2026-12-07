@@ -6,8 +6,8 @@ import { ThemeToggle } from "./theme-toggle";
 import styles from "./site-frame.module.css";
 
 // The frame of the public pages: home, About, Docs, and sign-in. Its header keeps the mark
-// as the link home, as the app's own header does, with About, Docs, and Sign in (or Open app
-// when a signed-in person visits About or Docs) beside it.
+// as the link home, as the app's own header does, with About, Docs, and (on About and Docs,
+// which do not have their own sign-in button) Sign in or Open app beside it.
 
 export const projectRepositoryUrl = "https://github.com/ah100101/receipty";
 
@@ -54,15 +54,20 @@ export function VercelMark() {
   );
 }
 
-export function SitePage({ current, children }: { current?: "about" | "docs" | "sign-in"; children: ReactNode }) {
-  const swapActionForSignedIn = current === "about" || current === "docs";
+export function SitePage({ current, children }: { current: "home" | "about" | "docs" | "sign-in"; children: ReactNode }) {
+  const showHeaderSignIn = current === "about" || current === "docs";
   return (
     <div className={styles.page}>
       <a className="skip" href="#main">
         Skip to content
       </a>
       <header className={styles.header}>
-        <Link className={styles.home} href="/" aria-label="Receipty home">
+        <Link
+          className={styles.home}
+          href="/"
+          aria-label="Receipty home"
+          aria-current={current === "home" ? "page" : undefined}
+        >
           <AppMark />
           <span className={styles.name} translate="no">
             Receipty
@@ -75,19 +80,14 @@ export function SitePage({ current, children }: { current?: "about" | "docs" | "
           <Link href="/docs" aria-current={current === "docs" ? "page" : undefined}>
             Docs
           </Link>
-          {current !== "sign-in" && (
+          {showHeaderSignIn && (
             <>
-              <Link
-                className={swapActionForSignedIn ? `${styles.signIn} ${styles.showWhenSignedOut}` : styles.signIn}
-                href="/sign-in"
-              >
+              <Link className={`${styles.signIn} ${styles.showWhenSignedOut}`} href="/sign-in">
                 Sign in
               </Link>
-              {swapActionForSignedIn && (
-                <Link className={`${styles.signIn} ${styles.showWhenSignedIn}`} href="/">
-                  Open app
-                </Link>
-              )}
+              <Link className={`${styles.signIn} ${styles.showWhenSignedIn}`} href="/">
+                Open app
+              </Link>
             </>
           )}
         </nav>
