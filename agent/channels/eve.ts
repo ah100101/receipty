@@ -47,13 +47,14 @@ export default eveChannel({
   async onMessage(ctx) {
     const auth = defaultEveAuth(ctx);
     const ownershipPeriodId = auth?.attributes.ownershipPeriodId;
-    if (typeof ownershipPeriodId === "string") {
-      const allowance = await printServiceJson<{ exhausted: boolean }>("allowance", { ownershipPeriodId });
-      if (allowance.exhausted)
-        throw new TooManyRequestsError({ message: "This printer has used its AI allowance for the month." });
+    const personName = auth?.attributes.personName;
+    if (!auth || typeof ownershipPeriodId !== "string" || typeof personName !== "string") {
+      throw new Error("Authenticated eve message is missing required ownershipPeriodId or personName attributes.");
     }
-    const personName = typeof auth?.attributes.personName === "string" ? auth.attributes.personName : "The person";
-    const timeZone = auth?.attributes.timeZone;
+    const allowance = await printServiceJson<{ exhausted: boolean }>("allowance", { ownershipPeriodId });
+    if (allowance.exhausted)
+      throw new TooManyRequestsError({ message: "This printer has used its AI allowance for the month." });
+    const timeZone = auth.attributes.timeZone;
     const localNow = formatLocalNow(timeZone);
     return {
       auth,

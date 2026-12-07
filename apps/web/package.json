@@ -4,14 +4,13 @@
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/prepare-booth-runtime.mjs",
-    "prebuild": "node scripts/prepare-booth-runtime.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "node --import ./scripts/ts-test-hooks.mjs --test scripts/test-virtual-printer.mjs scripts/test-core.mjs",
-    "test:printers": "node --test scripts/test-virtual-printer.mjs",
+    "test:printers": "node --import ./scripts/ts-test-hooks.mjs --test scripts/test-virtual-printer.mjs",
     "verify:device-auth": "next build && node scripts/verify-device-auth.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs"
@@ -29,7 +28,6 @@
     "@receipty/shared": "workspace:*",
     "@shadcn/react": "^0.3.1",
     "@vercel/blob": "2.9.0",
-    "@vercel/oidc": "catalog:",
     "ai": "catalog:",
     "better-auth": "1.7.29",
     "class-variance-authority": "^0.7.1",
@@ -42,7 +40,6 @@
     "next": "16.4.6",
     "postgres": "3.4.9",
     "qrcode": "1.5.4",
-    "qrcode.react": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "remark-gfm": "^4.0.1",
@@ -62,7 +59,6 @@
     "embedded-postgres": "18.7.0-beta.19",
     "eslint": "catalog:",
     "eslint-config-next": "16.4.6",
-    "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
     "typescript": "catalog:"
   }

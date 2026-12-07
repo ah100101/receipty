@@ -12,6 +12,9 @@ registerHooks({
       const index = new URL(specifier.slice(2) + "/index.ts", webRoot);
       if (existsSync(fileURLToPath(index))) return nextResolve(index.href, context);
     }
+    if (/^next\/[a-z-]+$/.test(specifier)) {
+      return nextResolve(`${specifier}.js`, context);
+    }
     if (
       (specifier.startsWith("./") || specifier.startsWith("../")) &&
       !/\.[a-z0-9]+$/i.test(specifier) &&

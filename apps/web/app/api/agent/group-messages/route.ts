@@ -5,7 +5,7 @@ import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { maximumMessageCharacters } from "@receipty/shared/message-limits";
 import { idempotencyKeySchema } from "@receipty/shared/print-document";
 import { sendMessage } from "@/lib/household/messages";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 const groupMessageRequestSchema = actingMemberSchema.extend({
   groupId: z.uuid(),

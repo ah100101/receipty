@@ -3,7 +3,7 @@ import { ChevronRight, StickyNote } from "lucide-react";
 import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { listNotes, readNote, type NoteSummary } from "@/lib/household/notes";
 import { requireFullModePerson } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { ClockTime } from "./clock-time";
 import { PrinterName, PrinterTile } from "./identity";
 import { NewNoteDialog, NoteEditor } from "./note-controls";

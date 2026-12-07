@@ -1,6 +1,6 @@
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { readPrinterQueueStatus, serializePrinterStatus } from "@/lib/print/delivery";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 import { memberPrintCaller } from "@/lib/print/jobs";
 
 /** Checks online/offline/quiet-hours status and pending queue count for the built-in agent. */

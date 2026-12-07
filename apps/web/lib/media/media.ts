@@ -5,7 +5,8 @@ import { alias } from "drizzle-orm/pg-core";
 import sharp from "sharp";
 import { media } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
+import { blobScope } from "@receipty/shared/deployment";
 import { printDocumentLimits, type PhotoElement } from "@receipty/shared/print-document";
 
 // Photos and short clips people take, and the photos people choose for themselves and their groups.
@@ -27,12 +28,19 @@ const maximumPhotoSide = 1280;
 export const maximumOriginalBytes = 4_000_000;
 export const maximumOriginalSide = 4096;
 
+export class MediaBlobMissingError extends Error {
+  constructor(mediaId: string) {
+    super(`Media ${mediaId} is missing from Blob storage.`);
+    this.name = "MediaBlobMissingError";
+  }
+}
+
 function mediaPathname(mediaId: string) {
-  return `${process.env.VERCEL_ENV ?? "development"}/media/${mediaId}`;
+  return `${blobScope()}/media/${mediaId}`;
 }
 
 function originalPathname(mediaId: string) {
-  return `${process.env.VERCEL_ENV ?? "development"}/media/originals/${mediaId}`;
+  return `${blobScope()}/media/originals/${mediaId}`;
 }
 
 /** Media still kept: unexpired, or a photo in use as a person's or a group's picture. */
@@ -329,14 +337,14 @@ export async function listOwnPhotos(actor: { userId: string }): Promise<OwnPhoto
 /** The bytes of a stored file, for printing. Throws when the file is gone, because a slip cannot leave it out. */
 export async function readMediaBytes(mediaId: string): Promise<Buffer> {
   const stored = await get(mediaPathname(mediaId), { access: "private" });
-  if (stored?.statusCode !== 200) throw new Error(`Media ${mediaId} is missing from Blob storage.`);
+  if (stored?.statusCode !== 200) throw new MediaBlobMissingError(mediaId);
   return Buffer.from(await new Response(stored.stream).arrayBuffer());
 }
 
 /** The file as a response, for someone the caller has already allowed to see it. */
 export async function mediaFileResponse(mediaId: string): Promise<Response> {
   const stored = await get(mediaPathname(mediaId), { access: "private" });
-  if (stored?.statusCode !== 200) return new Response(null, { status: 404 });
+  if (stored?.statusCode !== 200) throw new MediaBlobMissingError(mediaId);
   return new Response(stored.stream, {
     headers: {
       "Content-Type": stored.blob.contentType,

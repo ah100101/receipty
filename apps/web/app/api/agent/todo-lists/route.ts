@@ -1,7 +1,7 @@
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { serviceOrigin } from "@/lib/environment";
 import { readAllTodoLists } from "@/lib/household/todos";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 
 /** Every list the person may open, with its tasks and the address that opens it live. */
 export async function POST(request: Request) {

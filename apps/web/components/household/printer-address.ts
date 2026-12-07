@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { householdSession, signInPath } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 
 export type PrinterAddress = Promise<{ printerId: string }>;
 

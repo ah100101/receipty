@@ -346,7 +346,6 @@ export const printElementSchema = z.discriminatedUnion("type", [
 ]);
 export type ImageElement = z.infer<typeof imageElementSchema>;
 type CatalogElement = z.infer<typeof printElementSchema>;
-export type ListItem = z.infer<typeof listItem>;
 
 /** The words an element puts on paper, so they can be counted and checked against the slip font. */
 export function printedTextsOf(element: CatalogElement | PhotoElement | { type: "image" }): string[] {

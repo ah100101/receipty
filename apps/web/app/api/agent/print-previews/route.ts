@@ -3,7 +3,8 @@ import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/a
 import { resolvePreviewSlip } from "@/lib/agent/slip-uploads";
 import { memberPrinters } from "@/lib/household/membership";
 import { uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
-import { noStore, renderProblem } from "@/lib/print/http";
+import { renderProblem } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 import { encodePng, paperWidthDots, renderPrintDocument } from "@/lib/print/render";
 
 const previewRequestSchema = actingMemberSchema.extend({

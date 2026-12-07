@@ -3,7 +3,7 @@ import { Download } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { readSlipPage } from "@/lib/household/slip-pages";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { ClockTime } from "./clock-time";
 import { PrinterName } from "./identity";
 import { PasskeySignIn } from "./household-controls";

@@ -11,7 +11,8 @@ import {
   saveNormalizedAgentImage,
 } from "@/lib/media/media";
 import { idempotencyKeySchema, uploadedPrintDocumentSchema } from "@receipty/shared/print-document";
-import { noStore, problem, renderProblem } from "@/lib/print/http";
+import { renderProblem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 import { isCallerAuthorized, memberPrintCaller, serializeJobView } from "@/lib/print/jobs";
 import { assertPrintableMediaOwnedBy, PrintDocumentRenderError } from "@/lib/print/render";
 import { findMemberPrintJobByKey, submitPrintJobAsMember, type SubmitPrintJobResult } from "@/lib/print/submit";

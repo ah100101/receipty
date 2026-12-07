@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { readPrinterPrintJob, serializeJobDetail } from "@/lib/print/delivery";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 import { memberPrintCaller } from "@/lib/print/jobs";
 
 const readJobRequestSchema = actingMemberSchema.extend({

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { todoTaskInputSchema } from "@receipty/shared/todo-schemas";
 import { addTodoTasks } from "@/lib/household/todos";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 const addTasksRequestSchema = actingMemberSchema.extend({
   listId: z.uuid(),

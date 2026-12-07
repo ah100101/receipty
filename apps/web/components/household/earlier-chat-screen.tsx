@@ -2,7 +2,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { readChat } from "@/lib/agent/chats";
 import { requireFullModePerson } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { ContinueChat, SavedTurnMessages } from "./chat-history";
 import { ClockTime } from "./clock-time";
 import type { BackLinkTarget } from "./page-frame";

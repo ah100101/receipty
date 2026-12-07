@@ -9,7 +9,8 @@ import {
   serializeJobSummary,
   serializePrinterStatus,
 } from "./delivery";
-import { maximumPrintRequestBytes, noStore } from "./http";
+import { noStore } from "@/lib/http";
+import { maximumPrintRequestBytes } from "./http";
 import {
   alreadyDispatchedReason,
   cancelPrinterPrintJob,

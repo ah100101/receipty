@@ -1,5 +1,6 @@
 import { idempotencyKeyPattern } from "@receipty/shared/print-document";
-import { authorizeRequest, noStore, problem, readPrintDocument, renderProblem } from "@/lib/print/http";
+import { authorizeRequest, readPrintDocument, renderProblem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 import { submitPrintJob, type SubmitPrintJobResult } from "@/lib/print/submit";
 
 /** Prints a document on the token's printer. Retry with the same Idempotency-Key to get the same job back. */

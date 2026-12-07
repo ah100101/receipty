@@ -233,9 +233,18 @@ export async function continueChat(actor: { userId: string; name: string }, prin
       await tx.update(agentChat).set({ eveSessionId, lastActiveAt: sql`now()` }).where(eq(agentChat.id, chatId));
     });
   } catch (error) {
-    await endEveSession(actor, printer, eveSessionId).catch(() => undefined);
+    await endEveSession(actor, printer, eveSessionId).catch((cleanupError: unknown) => {
+      console.error("Failed to clean up Eve session after chat-continue DB rollback", { eveSessionId, error: cleanupError });
+    });
     throw error;
   }
-  if (thread) await endEveSession(actor, printer, thread.eveSessionId).catch(() => undefined);
+  if (thread) {
+    await endEveSession(actor, printer, thread.eveSessionId).catch((cleanupError: unknown) => {
+      console.error("Failed to end replaced Eve session after continuing chat", {
+        eveSessionId: thread.eveSessionId,
+        error: cleanupError,
+      });
+    });
+  }
   return true;
 }

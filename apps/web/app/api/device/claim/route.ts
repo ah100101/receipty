@@ -1,6 +1,6 @@
 import { authenticatedDeviceId } from "@/lib/device-auth";
 import { issueClaim } from "@/lib/household/claim-paper";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 
 export async function POST(request: Request) {
   const deviceId = await authenticatedDeviceId(request);

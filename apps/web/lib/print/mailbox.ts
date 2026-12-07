@@ -6,7 +6,7 @@ import { authenticatedDeviceId } from "@/lib/device-auth";
 import { recordCheckIn } from "./check-in";
 import { heldByQuietHours } from "./quiet-hours";
 import { queueDueReplyDigests } from "@/lib/household/replies";
-import { uuidPattern } from "@/lib/household/store";
+import { uuidPattern } from "@/lib/uuid";
 import { randomSecretPattern } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
 

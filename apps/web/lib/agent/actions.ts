@@ -5,7 +5,7 @@ import { memberPrinters } from "@/lib/household/membership";
 import { listNotes } from "@/lib/household/notes";
 import { validTimeZone } from "@receipty/shared/printer-identity";
 import { fullModeMember, householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { readAllTodoLists } from "@/lib/household/todos";
 import { printDocumentLimits, printDocumentSchema, type PrintDocument } from "@receipty/shared/print-document";
 import { PrintDocumentRenderError } from "@/lib/print/render";

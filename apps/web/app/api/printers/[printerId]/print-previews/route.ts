@@ -1,9 +1,9 @@
 import { fullModeEnabled } from "@/lib/environment";
 import { memberPrinters } from "@/lib/household/membership";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { printDocumentSchema } from "@receipty/shared/print-document";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 import { assertPrintableMediaOwnedBy, encodePng, PrintDocumentRenderError, renderPrintDocument } from "@/lib/print/render";
 
 /** Renders a chat slip preview for a signed-in member of this printer. Nothing is stored or printed. */
@@ -26,13 +26,19 @@ export async function POST(request: Request, { params }: RouteContext<"/api/prin
     return Response.json({ outcome: "refused", reason: "This receipt cannot be shown." }, { status: 422, headers: noStore });
   try {
     await assertPrintableMediaOwnedBy({ userId: session.user.id }, parsed.data);
-    const png = await encodePng(await renderPrintDocument(parsed.data));
+    const rendered = await renderPrintDocument(parsed.data);
+    const png = await encodePng(rendered);
     return Response.json(
-      { outcome: "rendered", pngDataUrl: "data:image/png;base64," + png.toString("base64") },
+      {
+        outcome: "rendered",
+        pngDataUrl: "data:image/png;base64," + png.toString("base64"),
+        widthDots: rendered.widthDots,
+        heightDots: rendered.heightDots,
+      },
       { headers: noStore },
     );
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError)) throw error;
-    return Response.json({ outcome: "refused", reason: error.message }, { headers: noStore });
+    return Response.json({ outcome: "refused", reason: error.message }, { status: 422, headers: noStore });
   }
 }

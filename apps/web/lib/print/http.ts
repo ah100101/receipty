@@ -1,28 +1,12 @@
 import { printDocumentSchema, type PrintDocument } from "@receipty/shared/print-document";
+import { problem } from "@/lib/http";
 import { authorizeScriptToken, type PrinterGrantAuthority } from "./grants";
 import { PrintDocumentRenderError } from "./render";
 
-// Shared pieces of the REST print API: errors, the bearer token check and reading a document.
-
-export const noStore = { "Cache-Control": "no-store" };
+// Shared pieces of the REST print API: bearer token check and reading a print document.
 
 // Shared across REST and MCP: a text-only document at every limit is well under 128 KiB.
 export const maximumPrintRequestBytes = 128 * 1024;
-
-type ProblemExtras = {
-  detail?: string;
-  /** One entry per bad field. The pointer is a JSON Pointer into the request body. */
-  errors?: { pointer: string; detail: string }[];
-  headers?: Record<string, string>;
-};
-
-/** An error response in RFC 9457 problem details form. */
-export function problem(status: number, title: string, { detail, errors, headers }: ProblemExtras = {}): Response {
-  return Response.json(
-    { type: "about:blank", title, status, detail, errors },
-    { status, headers: { "Content-Type": "application/problem+json", ...noStore, ...headers } },
-  );
-}
 
 /** The grant behind the request's bearer token, or the 401 to send back. */
 export async function authorizeRequest(request: Request): Promise<PrinterGrantAuthority | Response> {

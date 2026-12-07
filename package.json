@@ -23,7 +23,6 @@
   },
   "dependencies": {
     "@receipty/shared": "workspace:*",
-    "@vercel/oidc": "catalog:",
     "ai": "catalog:",
     "eve": "catalog:",
     "zod": "catalog:"

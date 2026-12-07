@@ -2,8 +2,8 @@ import { fullModeEnabled } from "@/lib/environment";
 import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { describeMessageAudience } from "@/lib/household/messages";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
-import { noStore } from "@/lib/print/http";
+import { isUuid } from "@/lib/uuid";
+import { noStore } from "@/lib/http";
 
 /** Describes where an Eve group-message draft would go, for the approval card in private chat. */
 export async function POST(request: Request, { params }: RouteContext<"/api/groups/[groupId]/describe-audience">) {

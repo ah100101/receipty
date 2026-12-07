@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { noteBodySchema, noteTitleSchema } from "@receipty/shared/note-schemas";
 import { updateNote } from "@/lib/household/notes";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 const editRequestSchema = actingMemberSchema.extend({
   noteId: z.uuid(),

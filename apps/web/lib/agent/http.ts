@@ -3,7 +3,7 @@ import { z } from "zod";
 import { deviceRegistration, householdUser, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { fullModeEnabled } from "@/lib/environment";
-import { problem } from "@/lib/print/http";
+import { problem } from "@/lib/http";
 import { fromAgentService } from "./credentials";
 
 // The internal routes under /api/agent. Only the agent service calls them. It has already

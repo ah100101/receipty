@@ -2,7 +2,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { fullModeMember } from "./session";
-import { isUuid } from "./store";
+import { isUuid } from "@/lib/uuid";
 import { createNote, deleteNote, printNote, updateNote, type PrintNoteResult } from "./notes";
 
 export type NoteSaveResult = { outcome: "saved"; updatedAt: string } | { outcome: "refused"; reason: string };

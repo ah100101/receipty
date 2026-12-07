@@ -7,7 +7,7 @@ import {
   agentAccessTokenSecret,
   agentServiceSecret,
 } from "@receipty/shared/agent-credentials";
-import { ownDeploymentHeaders, serviceOrigin } from "@receipty/shared/deployment";
+import { blobScope, ownDeploymentHeaders, serviceOrigin } from "@receipty/shared/deployment";
 import { z } from "zod";
 
 // How the agent reaches the Receipty app, which signs people in and owns the print service.
@@ -38,13 +38,17 @@ export async function verifiedAccessToken(request: Request): Promise<AccessToken
     secret: agentAccessTokenSecret(),
   });
   if (!verified.ok) return null;
+  let raw: unknown;
   try {
-    const raw: unknown = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
-    const parsed = accessTokenClaimsSchema.safeParse(raw);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
+    raw = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+  } catch (error) {
+    throw new Error("Verified Receipty access token carried malformed JSON payload", { cause: error });
   }
+  const parsed = accessTokenClaimsSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(`Verified Receipty access token claims failed schema validation: ${parsed.error.message}`);
+  }
+  return parsed.data;
 }
 
 /** Who a session acts for, as eve records it. Tools and hooks read it back with actingMember(). */
@@ -115,8 +119,7 @@ export function resolveMemoryBlobConfig(env: NodeJS.ProcessEnv = process.env): {
   const sharedStoreId = env.BLOB_STORE_ID;
   const sharedToken = env.BLOB_READ_WRITE_TOKEN;
   if (sharedStoreId || sharedToken) {
-    const scope = env.VERCEL_ENV || "production";
-    return { storeId: sharedStoreId, token: sharedToken, prefix: `${scope}/eve/memory/file` };
+    return { storeId: sharedStoreId, token: sharedToken, prefix: `${blobScope(env)}/eve/memory/file` };
   }
   throw new Error(
     "Eve's memory store is not connected. Connect a private Vercel Blob store or run `pnpm exec eve integration setup file-memory`.",

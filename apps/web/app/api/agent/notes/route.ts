@@ -1,7 +1,7 @@
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { serviceOrigin } from "@/lib/environment";
 import { listNotes } from "@/lib/household/notes";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 
 export async function POST(request: Request) {
   return withAgentMember(request, actingMemberSchema, async (_member, person) => {

@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { deviceRegistration, householdUser, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { actingMemberSchema, readAgentServiceRequest } from "@/lib/agent/http";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 /**
  * Before each scheduled task runs, the agent asks whether the person who set it up may still use

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { readAgentServiceRequest } from "@/lib/agent/http";
 import { readAiAllowance } from "@/lib/agent/usage";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 
 const allowanceRequestSchema = z.object({ ownershipPeriodId: z.uuid() });
 

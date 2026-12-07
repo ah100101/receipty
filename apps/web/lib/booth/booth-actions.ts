@@ -5,7 +5,7 @@ import { aiAllowanceTag } from "@/lib/cache-tags";
 import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { fullModeMember } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import type { BoothTone } from "./captions";

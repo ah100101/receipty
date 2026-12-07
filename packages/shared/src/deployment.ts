@@ -65,3 +65,21 @@ export async function ownDeploymentHeaders(): Promise<Record<string, string>> {
     throw new Error("This deployment has no Vercel OIDC token. Turn on Secure Backend Access with OIDC Federation in the Vercel project.");
   return { "x-vercel-trusted-oidc-idp-token": token };
 }
+
+const knownBlobScopes = new Set(["production", "preview", "development"]);
+
+/**
+ * Environment prefix for private Vercel Blob paths shared across the web app and Eve service.
+ * Uses VERCEL_ENV on Vercel; outside Vercel, maps NODE_ENV==="production" to "production" and
+ * everything else to "development". Fails fast on unrecognized VERCEL_ENV values.
+ */
+export function blobScope(env: NodeJS.ProcessEnv = process.env): string {
+  const vercelEnv = env.VERCEL_ENV;
+  if (vercelEnv !== undefined && vercelEnv !== "") {
+    if (!knownBlobScopes.has(vercelEnv)) {
+      throw new Error(`VERCEL_ENV must be production, preview, or development (got "${vercelEnv}")`);
+    }
+    return vercelEnv;
+  }
+  return env.NODE_ENV === "production" ? "production" : "development";
+}

@@ -1,7 +1,7 @@
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { readDeliveryAsMember } from "@/lib/print/delivery";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 /**
  * Where a slip the agent printed has got to, for the chat that polls it. A Route Handler rather than a

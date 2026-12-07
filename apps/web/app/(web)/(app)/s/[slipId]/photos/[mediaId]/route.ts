@@ -1,6 +1,6 @@
 import { readSlipPage } from "@/lib/household/slip-pages";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { originalFileResponse } from "@/lib/media/media";
 
 /** The full-size original of a photo on a slip, for someone who may open the slip's page. Anyone else gets 404. */

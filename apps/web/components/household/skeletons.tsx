@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   Aperture,
   ArrowUp,
+  Bell,
   Camera,
   ChevronDown,
   ChevronRight,
@@ -615,6 +616,12 @@ export function AccountSkeleton({
           <section className="account-section">
             <h2>Notifications</h2>
             <p>Get a notification on this device when someone sends you a receipt.</p>
+            <div>
+              <Button variant="outline" disabled>
+                <Bell aria-hidden="true" />
+                Turn on notifications
+              </Button>
+            </div>
           </section>
         )}
         <section className="account-section">

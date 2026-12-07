@@ -2,7 +2,7 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { createScriptToken, maximumGrantLabelCharacters, revokePrinterGrant } from "./grants";
 import { approveMcpConnection, declineMcpConnection } from "./mcp-connection";
 

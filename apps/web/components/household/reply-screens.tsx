@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { fullModeEnabled } from "@/lib/environment";
 import { readReplyDigest, readReplySlip } from "@/lib/household/replies";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { ClockTime } from "./clock-time";
 import { Disclosure } from "./disclosure";
 import { PasskeySignIn } from "./household-controls";

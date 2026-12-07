@@ -2,7 +2,7 @@ import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { props, type HeadProp } from "./head-props";
 
 export function shuffledProps(): HeadProp[] {
-  const order: HeadProp[] = props.map((prop) => prop.id);
+  const order: HeadProp[] = [...props];
   for (let index = order.length - 1; index > 0; index--) {
     const other = Math.floor(Math.random() * (index + 1));
     [order[index], order[other]] = [order[other], order[index]];

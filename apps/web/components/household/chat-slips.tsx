@@ -101,7 +101,7 @@ function hasPendingWorkspaceImage(document: unknown): boolean {
 /** The slip exactly as the printer will print it. */
 export function SlipPreview({ printerId, document }: { printerId: string; document: unknown }) {
   const pendingWorkspaceImage = hasPendingWorkspaceImage(document);
-  const [slip, setSlip] = useState<{ pngDataUrl?: string; problem?: string }>({});
+  const [slip, setSlip] = useState<{ pngDataUrl?: string; widthDots?: number; heightDots?: number; problem?: string }>({});
   const serialized = JSON.stringify(document);
   useEffect(() => {
     if (pendingWorkspaceImage) return;
@@ -116,7 +116,11 @@ export function SlipPreview({ printerId, document }: { printerId: string; docume
         const result: unknown = await response.json().catch(() => null);
         if (request.signal.aborted) return;
         if (isRecord(result) && result.outcome === "rendered" && typeof result.pngDataUrl === "string") {
-          setSlip({ pngDataUrl: result.pngDataUrl });
+          setSlip({
+            pngDataUrl: result.pngDataUrl,
+            widthDots: typeof result.widthDots === "number" ? result.widthDots : undefined,
+            heightDots: typeof result.heightDots === "number" ? result.heightDots : undefined,
+          });
           return;
         }
         if (isRecord(result) && typeof result.reason === "string") {
@@ -138,7 +142,7 @@ export function SlipPreview({ printerId, document }: { printerId: string; docume
   if (!slip.pngDataUrl) return <span className="placeholder slip-raster-placeholder" />;
   return (
     <div className="slip slip-raster">
-      <img src={slip.pngDataUrl} alt="Receipt preview" />
+      <img src={slip.pngDataUrl} width={slip.widthDots} height={slip.heightDots} alt="Receipt preview" />
     </div>
   );
 }

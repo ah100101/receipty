@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
-import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
+import { createDecipheriv, createECDH, generateKeyPairSync, hkdfSync, randomBytes, sign } from "node:crypto";
 import test from "node:test";
+import { SignJWT } from "jose";
 import sharp from "sharp";
 import { z } from "zod";
+import { agentAccessTokenAudience } from "@receipty/shared/agent-credentials";
 import {
   agentPrintDocumentSchema,
   printDocumentSchema,
 } from "@receipty/shared/print-document";
 import { prepareAgentSlipForUpload } from "../../../agent/lib/slip-images.ts";
-import { resolveMemoryBlobConfig } from "../../../agent/lib/receipty.ts";
+import { resolveMemoryBlobConfig, verifiedAccessToken } from "../../../agent/lib/receipty.ts";
+import { signAgentAccessToken } from "../lib/agent/credentials.ts";
 import { sameUploadedSlipStructure } from "../lib/agent/slip-uploads.ts";
-import { normalizeAgentImage } from "../lib/media/media.ts";
+import { FacePropAssignments } from "../lib/booth/face-prop-assignments.ts";
+import { guestKeepsakeIds, signGuestCookieValue } from "../lib/booth/keepsakes.ts";
+import { validProof } from "../lib/device-auth.ts";
+import { MediaBlobMissingError, normalizeAgentImage } from "../lib/media/media.ts";
 import {
   encryptWebPushPayload,
   isAllowedPushEndpoint,
@@ -28,8 +34,8 @@ import {
   unprintableTextRefusal,
 } from "../lib/print/render.ts";
 import { renderPaper } from "../lib/virtual-printer/paper.ts";
-import { serviceOrigin } from "@receipty/shared/deployment";
-import { defaultPrinterVoice, normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
+import { blobScope, serviceOrigin } from "@receipty/shared/deployment";
+import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import {
   chatTitleSourceFromTurnText,
@@ -37,7 +43,6 @@ import {
   parseAttachedContextText,
 } from "../lib/agent/attachment-blocks.ts";
 import { claimSlipDocument, memberInviteSlipDocument } from "../lib/household/claim-paper.ts";
-import { appIconSvg } from "../lib/household/installed-app.ts";
 import { noteDocument } from "../lib/household/notes.ts";
 import { welcomeSlipDocument } from "../lib/household/welcome-slip.ts";
 import { formatInstant } from "../lib/household/clock-time.ts";
@@ -443,7 +448,6 @@ test("Print document schemas validate image elements and limits cleanly", () => 
     }).success,
     true,
   );
-  assert.equal(defaultPrinterVoice, "Thoughtful, nice, but very sarcastic.");
   // Rejects nesting an image inside a row.
   assert.equal(
     printDocumentSchema.safeParse({
@@ -539,31 +543,97 @@ test("renderPrintDocument renders line-art and shaded image elements into 576-do
     ["00000000-0000-4000-8000-000000000022", gradientPng],
   ]);
 
-  const slip = await renderPrintDocument(
+  const lineArtSlip = await renderPrintDocument(
     {
       version: 1,
       theme: "message",
-      elements: [
-        { type: "heading", text: "Heist diagram" },
-        { type: "image", mediaId: "00000000-0000-4000-8000-000000000021", alt: "Line drawing" },
-        { type: "image", mediaId: "00000000-0000-4000-8000-000000000022", alt: "Shaded illustration" },
-      ],
+      elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000021", alt: "Line drawing" }],
     },
     undefined,
     undefined,
     async (id) => {
       const buf = images.get(id);
-      if (!buf) throw new Error("missing");
+      if (!buf) throw new MediaBlobMissingError(id);
       return buf;
     },
   );
+  assert.equal(lineArtSlip.widthDots, paperWidthDots);
+  const countBlackInRow = (raster, row) => {
+    let black = 0;
+    for (let column = 0; column < paperWidthDots; column++) {
+      if (raster.dots[row * paperWidthDots + column] === 0) black++;
+    }
+    return black;
+  };
+  const midRow = Math.floor(lineArtSlip.heightDots / 2);
+  // Crisp thresholding: solid black horizontal band in the center, pure white rows above and below.
+  assert.ok(countBlackInRow(lineArtSlip, midRow) > 350, "expected solid black stripe across center row");
+  assert.equal(countBlackInRow(lineArtSlip, Math.max(0, midRow - 120)), 0, "expected pure white band above stripe");
 
-  assert.equal(slip.widthDots, paperWidthDots);
-  assert.ok(slip.heightDots > 250);
-  const escpos = encodeEscpos(slip);
+  const gradientSlip = await renderPrintDocument(
+    {
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000022", alt: "Shaded illustration" }],
+    },
+    undefined,
+    undefined,
+    async (id) => {
+      const buf = images.get(id);
+      if (!buf) throw new MediaBlobMissingError(id);
+      return buf;
+    },
+  );
+  assert.equal(gradientSlip.widthDots, paperWidthDots);
+  const gradMidRow = Math.floor(gradientSlip.heightDots / 2);
+  let leftBlack = 0;
+  let rightBlack = 0;
+  let midTransitions = 0;
+  for (let col = 40; col < 160; col++) if (gradientSlip.dots[gradMidRow * paperWidthDots + col] === 0) leftBlack++;
+  for (let col = 416; col < 536; col++) if (gradientSlip.dots[gradMidRow * paperWidthDots + col] === 0) rightBlack++;
+  for (let col = 200; col < 376; col++) {
+    if (gradientSlip.dots[gradMidRow * paperWidthDots + col] !== gradientSlip.dots[gradMidRow * paperWidthDots + col - 1])
+      midTransitions++;
+  }
+  assert.ok(leftBlack > rightBlack * 3, `expected darker left (${leftBlack}) than right (${rightBlack})`);
+  assert.ok(midTransitions >= 20, `expected Floyd-Steinberg halftone transitions in midtones, got ${midTransitions}`);
+
+  // MediaBlobMissingError turns into PrintDocumentRenderError (422), while unexpected storage errors fail fast.
+  await assert.rejects(
+    renderPrintDocument(
+      {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000099", alt: "Missing" }],
+      },
+      undefined,
+      undefined,
+      async (id) => {
+        throw new MediaBlobMissingError(id);
+      },
+    ),
+    PrintDocumentRenderError,
+  );
+  await assert.rejects(
+    renderPrintDocument(
+      {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000099", alt: "Outage" }],
+      },
+      undefined,
+      undefined,
+      async () => {
+        throw new Error("Blob store 503 outage");
+      },
+    ),
+    (error) => error instanceof Error && !(error instanceof PrintDocumentRenderError) && /503 outage/.test(error.message),
+  );
+
+  const escpos = encodeEscpos(gradientSlip);
   const paper = await renderPaper(escpos);
   assert.equal(paper.cuts.length, 1);
-  assert.ok(paper.height >= slip.heightDots);
+  assert.ok(paper.height >= gradientSlip.heightDots);
   assert.ok(paper.png.length > 500);
 });
 
@@ -964,22 +1034,162 @@ test("onboarding claim, member invite, and welcome slips render through Satori a
   }
 });
 
-test("appIconSvg renders rounded-tile favicons for Receipty and printers and rejects unknown variants", () => {
-  const receiptySvg = appIconSvg("receipty");
-  assert.ok(receiptySvg);
-  assert.match(receiptySvg, /viewBox="0 0 32 32"/);
-  assert.match(receiptySvg, /rx="9\.5"/);
-  assert.match(receiptySvg, /fill="#1c1b18"/);
+test("validProof enforces P-256 curve, canonical SPKI, origin binding, and operation domain separation", () => {
+  const prevOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  delete process.env.VERCEL_ENV;
+  process.env.RECEIPTY_SERVICE_ORIGIN = "https://receipty.example";
+  try {
+    const deviceId = "00000000-0000-4000-8000-000000000101";
+    const nonce = randomBytes(32).toString("base64url");
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const spki = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+    const signMessage = (origin, operation, id = deviceId, challenge = nonce) =>
+      sign("sha256", Buffer.from(["receipty-v1", origin, operation, id, challenge].join("\n")), privateKey).toString("base64url");
 
-  const printerSvg = appIconSvg("pip-blue");
-  assert.ok(printerSvg);
-  assert.match(printerSvg, /fill="#3451d1"/);
+    const enrollSig = signMessage("https://receipty.example", "enroll");
+    assert.equal(validProof(spki, enrollSig, "enroll", deviceId, nonce), true);
+    assert.equal(validProof(spki, enrollSig, "session", deviceId, nonce), false, "operation domain separation");
+    assert.equal(validProof(spki, enrollSig, "enroll", deviceId, nonce + "x"), false, "nonce binding");
+    assert.equal(validProof(spki, signMessage("https://other.example", "enroll"), "enroll", deviceId, nonce), false, "origin binding");
 
-  assert.equal(appIconSvg("unknown-blue"), null);
-  assert.equal(appIconSvg("pip-neon"), null);
+    // Non-P-256 curve must be rejected even if validly signed.
+    const p384 = generateKeyPairSync("ec", { namedCurve: "secp384r1" });
+    const p384Spki = p384.publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+    const p384Sig = sign("sha256", Buffer.from(["receipty-v1", "https://receipty.example", "enroll", deviceId, nonce].join("\n")), p384.privateKey).toString("base64url");
+    assert.equal(validProof(p384Spki, p384Sig, "enroll", deviceId, nonce), false);
+  } finally {
+    if (prevOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = prevOrigin;
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+  }
 });
 
-test("resolveMemoryBlobConfig prefers dedicated Eve memory store and falls back to scoped shared Blob store", () => {
+test("guestKeepsakeIds accepts valid HMAC cookies and rejects tampered IDs, timestamps, or malformed values", () => {
+  const prevSecret = process.env.BETTER_AUTH_SECRET;
+  process.env.BETTER_AUTH_SECRET = "a".repeat(48);
+  try {
+    const keepsakeId = "00000000-0000-4000-8000-000000000202";
+    const until = Date.now() + 3_600_000;
+    const validValue = signGuestCookieValue(keepsakeId, until);
+
+    assert.deepEqual(
+      guestKeepsakeIds([
+        { name: `receipty_keepsake_${keepsakeId}`, value: validValue },
+        { name: "unrelated_cookie", value: "abc" },
+        { name: "receipty_keepsake_other-id", value: validValue },
+        { name: `receipty_keepsake_${keepsakeId}`, value: `${until + 1}.${validValue.split(".")[1]}` },
+        { name: `receipty_keepsake_${keepsakeId}`, value: "not-a-number.sig" },
+      ]),
+      [keepsakeId],
+    );
+  } finally {
+    if (prevSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+    else process.env.BETTER_AUTH_SECRET = prevSecret;
+  }
+});
+
+test("agent access tokens round-trip via HS256, reject bad signatures, and fail fast on signed schema drift", async () => {
+  const prevSecret = process.env.BETTER_AUTH_SECRET;
+  const prevOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  delete process.env.VERCEL_ENV;
+  process.env.BETTER_AUTH_SECRET = "b".repeat(48);
+  process.env.RECEIPTY_SERVICE_ORIGIN = "https://receipty.example";
+  try {
+    const printerId = "00000000-0000-4000-8000-000000000303";
+    const token = await signAgentAccessToken({
+      userId: "user_1",
+      personName: "Alex",
+      ownershipPeriodId: printerId,
+      printerName: "Kitchen",
+      printerVoice: "Dry",
+      eveSessionId: "sess_1",
+      timeZone: "America/Chicago",
+    });
+    const verified = await verifiedAccessToken(
+      new Request("https://receipty.example/eve/v1/session/sess_1", { headers: { authorization: `Bearer ${token}` } }),
+    );
+    assert.equal(verified?.sub, "user_1");
+    assert.equal(verified?.printer, printerId);
+    assert.equal(verified?.eve_session, "sess_1");
+
+    const tampered = await verifiedAccessToken(
+      new Request("https://receipty.example/eve/v1/session/sess_1", { headers: { authorization: `Bearer ${token}x` } }),
+    );
+    assert.equal(tampered, null);
+
+    // Valid HMAC signature from our own secret with malformed claims must throw (contract drift, not silent 401).
+    const { agentAccessTokenSecret } = await import("@receipty/shared/agent-credentials");
+    const drifted = await new SignJWT({ printer: "not-a-uuid" })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuer("https://receipty.example")
+      .setAudience(agentAccessTokenAudience)
+      .setSubject("user_1")
+      .setIssuedAt()
+      .setExpirationTime("5 minutes")
+      .sign(new TextEncoder().encode(agentAccessTokenSecret()));
+    await assert.rejects(
+      verifiedAccessToken(
+        new Request("https://receipty.example/eve/v1/session/sess_1", { headers: { authorization: `Bearer ${drifted}` } }),
+      ),
+      /schema validation/,
+    );
+  } finally {
+    if (prevSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+    else process.env.BETTER_AUTH_SECRET = prevSecret;
+    if (prevOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = prevOrigin;
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+  }
+});
+
+test("FacePropAssignments assigns left-to-right, preserves identity across reorders, handles occlusion, and fails fast", () => {
+  const makeFace = (centerX, centerY, eyeSpan = 0.1) => {
+    const landmarks = [];
+    landmarks[33] = { x: centerX - eyeSpan / 2, y: centerY, z: 0 };
+    landmarks[263] = { x: centerX + eyeSpan / 2, y: centerY, z: 0 };
+    return landmarks;
+  };
+  const tracker = new FacePropAssignments(["sunglasses", "crown", "party"]);
+
+  // Detector returns right face first; slots should still allocate left-to-right.
+  const frame1 = tracker.update([makeFace(0.75, 0.5), makeFace(0.25, 0.5)], 1000, "sunglasses");
+  assert.equal(frame1[0].slot, 1);
+  assert.equal(frame1[1].slot, 0);
+  assert.equal(frame1[1].headProp, "sunglasses");
+  assert.equal(frame1[0].headProp, "crown");
+
+  // Swapped order + small movement retains the same slots.
+  const frame2 = tracker.update([makeFace(0.27, 0.51), makeFace(0.74, 0.49)], 1200, "sunglasses");
+  assert.equal(frame2[0].slot, 0);
+  assert.equal(frame2[1].slot, 1);
+
+  // Brief occlusion (< 2000ms) retains slot 1 so reappearance keeps it.
+  tracker.update([makeFace(0.27, 0.51)], 2000, "sunglasses");
+  const frame4 = tracker.update([makeFace(0.27, 0.51), makeFace(0.74, 0.49)], 2900, "sunglasses");
+  assert.equal(frame4[1].slot, 1);
+
+  // After >= 2000ms absent, slot 1 expires and a newly arriving face can claim it cleanly.
+  tracker.update([makeFace(0.27, 0.51)], 5500, "sunglasses");
+  const frame6 = tracker.update([makeFace(0.27, 0.51), makeFace(0.5, 0.5)], 5600, "crown");
+  assert.equal(frame6[0].headProp, "crown");
+  assert.equal(frame6[1].slot, 1);
+  assert.equal(frame6[1].headProp, "party");
+
+  assert.throws(() => tracker.update([[]], 5700, "sunglasses"), /incomplete/);
+  assert.throws(() => tracker.update([makeFace(0.27, 0.51)], 5700, "nonexistent"), /unavailable/);
+});
+
+test("blobScope and resolveMemoryBlobConfig resolve consistent scopes and fail fast on invalid VERCEL_ENV", () => {
+  assert.equal(blobScope({ VERCEL_ENV: "production" }), "production");
+  assert.equal(blobScope({ VERCEL_ENV: "preview" }), "preview");
+  assert.equal(blobScope({ NODE_ENV: "production" }), "production");
+  assert.equal(blobScope({ NODE_ENV: "development" }), "development");
+  assert.throws(() => blobScope({ VERCEL_ENV: "staging" }), /VERCEL_ENV must be/);
+
   assert.deepEqual(
     resolveMemoryBlobConfig({
       EVE_MEMORY_BLOB_STORE_ID: "store_dedicated",
@@ -1000,6 +1210,7 @@ test("resolveMemoryBlobConfig prefers dedicated Eve memory store and falls back 
   assert.deepEqual(
     resolveMemoryBlobConfig({
       BLOB_STORE_ID: "store_shared",
+      NODE_ENV: "production",
     }),
     { storeId: "store_shared", token: undefined, prefix: "production/eve/memory/file" },
   );

@@ -1,20 +1,20 @@
 import type { FaceLandmarker, NormalizedLandmark } from "@mediapipe/tasks-vision";
 
 export const props = [
-  { id: "sunglasses", name: "Movie star" },
-  { id: "party", name: "Party people" },
-  { id: "tophat", name: "Very important" },
-  { id: "crown", name: "Royal company" },
-  { id: "aviators", name: "Cleared for takeoff" },
-  { id: "hearts", name: "Love at first sight" },
-  { id: "stars", name: "Seeing stars" },
-  { id: "fedora", name: "On the case" },
-  { id: "cowboy", name: "Howdy, partner" },
-  { id: "pirate", name: "Aye, captain" },
-  { id: "bunny", name: "Some bunny" },
-  { id: "cat", name: "Cat person" },
+  "sunglasses",
+  "party",
+  "tophat",
+  "crown",
+  "aviators",
+  "hearts",
+  "stars",
+  "fedora",
+  "cowboy",
+  "pirate",
+  "bunny",
+  "cat",
 ] as const;
-export type HeadProp = (typeof props)[number]["id"];
+export type HeadProp = (typeof props)[number];
 
 export async function createHeadTracker(): Promise<FaceLandmarker> {
   const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");

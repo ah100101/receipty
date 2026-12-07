@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { deleteTodoTask } from "@/lib/household/todos";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 const deletionRequestSchema = actingMemberSchema.extend({ taskId: z.uuid() });
 

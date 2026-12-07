@@ -8,7 +8,7 @@ import { replyToMessage, shareReplyDigest, type ReplyResult, type ShareDigestRes
 import { isPhotoChoice, type PhotoChoice } from "@/lib/media/media";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { fullModeMember } from "./session";
-import { isUuid } from "./store";
+import { isUuid } from "@/lib/uuid";
 
 const unavailable = { outcome: "refused", reason: "This could not be done." } as const;
 

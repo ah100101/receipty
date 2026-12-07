@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { readGroup, readMemberGroups, otherPeopleInGroup } from "@/lib/household/groups";
 import { requireFullModePerson } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { listOwnPhotos, type OwnPhoto } from "@/lib/media/media";
 import { CameraCapture } from "./camera-capture";
 import { ClockTime } from "./clock-time";

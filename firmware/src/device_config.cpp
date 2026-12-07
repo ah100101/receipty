@@ -29,11 +29,20 @@ void loadDeviceConfig() {
                 ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
         }
         // Optional CA override for local/self-signed benches. When omitted, TLS uses esp_crt_bundle.
-        deviceRootPem = factory.isKey("ca") ? factory.getString("ca") : String();
+        if (factory.isKey("ca")) {
+            deviceRootPem = factory.getString("ca");
+            if (deviceRootPem.isEmpty()) {
+                ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
+            }
+        } else {
+            deviceRootPem = String();
+        }
         deviceId = factory.getString("device_id");
         if (!deviceServiceUrl.startsWith("https://") || !deviceTransportUrl.startsWith("https://") || deviceId.isEmpty()) {
             ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
         }
+    } else if (factory.isKey("device_id") || factory.isKey("ca") || factory.isKey("bench_url") || factory.isKey("bench_bypass")) {
+        ESP_ERROR_CHECK(ESP_ERR_INVALID_STATE);
     }
     factory.end();
 }

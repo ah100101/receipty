@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
 import { listPrinterPrintJobs, serializeJobSummary } from "@/lib/print/delivery";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 import { memberPrintCaller } from "@/lib/print/jobs";
 import { printJobStateSchema } from "@receipty/shared/print-document";
 

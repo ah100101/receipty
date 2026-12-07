@@ -2,7 +2,6 @@ import { Client, SessionNotActiveError } from "eve/client";
 import { and, eq } from "drizzle-orm";
 import { agentThread } from "@/db/schema";
 import { database } from "@/lib/database";
-import { cachedMemberPrinter } from "@/lib/cached-reads";
 import { memberPrinters } from "@/lib/household/membership";
 import type { PrintDocument } from "@receipty/shared/print-document";
 import { signAgentAccessToken } from "./credentials";
@@ -104,9 +103,11 @@ export async function endEveSession(actor: { userId: string; name: string }, pri
 export async function openAgentThread(
   actor: { userId: string; name: string },
   ownershipPeriodId: string,
+  findPrinter: (userId: string, periodId: string) => Promise<AgentThread["printer"] | undefined> = (userId, periodId) =>
+    memberPrinters(userId, periodId).then(([printer]) => printer),
 ): Promise<AgentThread | null> {
   const [printer, [existing]] = await Promise.all([
-    cachedMemberPrinter(actor.userId, ownershipPeriodId),
+    findPrinter(actor.userId, ownershipPeriodId),
     findThread(actor.userId, ownershipPeriodId),
   ]);
   if (!printer) return null;
@@ -119,7 +120,11 @@ export async function openAgentThread(
   // Two tabs can open the chat at once. Both use the row that was saved first, and the loser ends its unused session.
   const [saved] = await findThread(actor.userId, ownershipPeriodId);
   if (!saved) throw new Error("An agent thread was saved and then could not be read");
-  if (saved.eveSessionId !== eveSessionId) await endEveSession(actor, printer, eveSessionId).catch(() => undefined);
+  if (saved.eveSessionId !== eveSessionId) {
+    await endEveSession(actor, printer, eveSessionId).catch((error: unknown) => {
+      console.error("Failed to end displaced Eve session", { eveSessionId, error });
+    });
+  }
   return { eveSessionId: saved.eveSessionId, printer };
 }
 
@@ -139,8 +144,11 @@ export async function restartAgentThread(
     .insert(agentThread)
     .values({ userId: actor.userId, ownershipPeriodId, eveSessionId })
     .onConflictDoUpdate({ target: [agentThread.userId, agentThread.ownershipPeriodId], set: { eveSessionId } });
-  if (previous && previous.eveSessionId !== eveSessionId)
-    await endEveSession(actor, printer, previous.eveSessionId).catch(() => undefined);
+  if (previous && previous.eveSessionId !== eveSessionId) {
+    await endEveSession(actor, printer, previous.eveSessionId).catch((error: unknown) => {
+      console.error("Failed to end previous Eve session during restart", { eveSessionId: previous.eveSessionId, error });
+    });
+  }
   return { eveSessionId, printer };
 }
 

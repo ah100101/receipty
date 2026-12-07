@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { PrinterName, PrinterTile } from "./identity";
 import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { requireFullModePerson } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { listTodoLists, readTodoList, type TodoListSummary } from "@/lib/household/todos";
 import { TitledContent } from "./page-frame";
 import { NewTodoListDialog, TodoListEditor } from "./todo-controls";

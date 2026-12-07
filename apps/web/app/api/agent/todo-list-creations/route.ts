@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { todoListNameSchema } from "@receipty/shared/todo-schemas";
 import { createTodoList } from "@/lib/household/todos";
-import { noStore, problem } from "@/lib/print/http";
+import { noStore, problem } from "@/lib/http";
 
 const creationRequestSchema = actingMemberSchema.extend({
   name: todoListNameSchema,

@@ -1,7 +1,27 @@
 import { PrinterTile } from "./identity";
-import { QRCodeSVG } from "qrcode.react";
+import QRCode from "qrcode";
 import { slipIconPaths, stampedDate, type PrintDocument, type PrintElement } from "@receipty/shared/print-document";
 import { MotionPhoto } from "./motion-photo";
+
+function QrCodeGraphic({ value, size, marginSize }: { value: string; size: number; marginSize: number }) {
+  const { modules } = QRCode.create(value, { errorCorrectionLevel: "M" });
+  const totalModules = modules.size + marginSize * 2;
+  let pathData = "";
+  for (let row = 0; row < modules.size; row++) {
+    for (let column = 0; column < modules.size; column++) {
+      if (!modules.get(row, column)) continue;
+      let runLength = 1;
+      while (column + runLength < modules.size && modules.get(row, column + runLength)) runLength++;
+      pathData += `M${column + marginSize},${row + marginSize}h${runLength}v1h-${runLength}z`;
+      column += runLength - 1;
+    }
+  }
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${totalModules} ${totalModules}`} shapeRendering="crispEdges" aria-hidden="true">
+      <path d={pathData} fill="currentColor" />
+    </svg>
+  );
+}
 
 // A print document drawn as paper on screen, for feeds. It follows the slip's content, not its
 // exact dots. The chat's preview pane shows the exact raster before a print.
@@ -169,7 +189,7 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
         return (
           <div key={index} className="paper-qr" data-align={element.align}>
             {/* Every slip link is absolute, as the printer prints it. */}
-            <QRCodeSVG value={element.href} size={58} marginSize={2} bgColor="transparent" fgColor="currentColor" aria-hidden="true" />
+            <QrCodeGraphic value={element.href} size={58} marginSize={2} />
             <span>{element.label}</span>
           </div>
         );

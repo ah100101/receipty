@@ -6,7 +6,7 @@ import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { fullModeEnabled } from "@/lib/environment";
 import { otherPeopleInGroup, readMemberGroups } from "@/lib/household/groups";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { BoothCapture } from "./booth-capture";
 import { BoothKeepsake } from "./booth-keepsake";
 import { groupCapturePlace } from "./camera-screens";

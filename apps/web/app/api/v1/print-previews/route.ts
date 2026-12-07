@@ -1,4 +1,5 @@
-import { authorizeRequest, noStore, readPrintDocument, renderProblem } from "@/lib/print/http";
+import { authorizeRequest, readPrintDocument, renderProblem } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 import { assertPrintableMediaOwnedBy, encodePng, renderPrintDocument } from "@/lib/print/render";
 
 /** Renders a document exactly as it would print and returns the image. Nothing is stored or printed. */

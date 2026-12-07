@@ -1,6 +1,6 @@
 "use server";
 import { fullModeMember } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { printPhotoOnOwnPrinter, type PrintPhotoResult } from "./camera";
 import { isPhotoChoice, isPhotoKind, savePhoto, saveClip, type PhotoChoice } from "./media";
 

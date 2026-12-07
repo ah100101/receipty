@@ -13,7 +13,7 @@ import {
   saveGroupNameAndPhoto,
 } from "./groups";
 import { fullModeMember } from "./session";
-import { isUuid } from "./store";
+import { isUuid } from "@/lib/uuid";
 
 // Groups are part of full mode. Every action acts as the signed-in person. The navigation lists each
 // person's groups with their printers' colours, so every change to a group refreshes the page.

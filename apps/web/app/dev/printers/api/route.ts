@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serviceOrigin, virtualPrintersEnabled } from "@/lib/environment";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { paperStates, queueFixture, runPrinterCycle, startPrinter, type VirtualPrinter } from "@/lib/virtual-printer/station";
 

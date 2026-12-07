@@ -109,15 +109,18 @@ export async function printBoothStrip(
     if ((await readAiAllowance(startingPrinterId)).exhausted)
       notice = "The printer's AI allowance is used up this month, so the strip printed without captions.";
     else {
+      let written: Awaited<ReturnType<typeof writeBoothWords>> | null = null;
       try {
-        const written = await writeBoothWords(await Promise.all(shots.map((shot) => readMediaBytes(shot.mediaId))), tone, Boolean(partyPrinter));
+        written = await writeBoothWords(await Promise.all(shots.map((shot) => readMediaBytes(shot.mediaId))), tone, Boolean(partyPrinter));
+      } catch (error) {
+        // The photos still print when caption generation fails. The server log keeps the cause.
+        console.error("The booth's captions failed", error);
+        notice = "The captions could not be written this time, so the strip printed without them.";
+      }
+      if (written) {
         await recordAiUsage({ eventIdempotencyKey: `booth:${keepsakeId}`, ownershipPeriodId: startingPrinterId, costUsd: written.costUsd });
         options?.onUsageRecorded?.(startingPrinterId);
         words = written.words;
-      } catch (error) {
-        // The photos still print. The server log keeps the cause, and the keepsake says what happened.
-        console.error("The booth's captions failed", error);
-        notice = "The captions could not be written this time, so the strip printed without them.";
       }
     }
   }
@@ -230,6 +233,10 @@ function guestSignature(keepsakeId: string, until: number) {
   return createHmac("sha256", key).update(`${keepsakeId}.${until}`).digest("base64url");
 }
 
+export function signGuestCookieValue(keepsakeId: string, until: number): string {
+  return `${until}.${guestSignature(keepsakeId, until)}`;
+}
+
 export type GuestCookie = { name: string; value: string; expires: Date };
 
 /** The cookie for someone holding the paper, when the secret is right and the 48 hours are not up. */
@@ -247,7 +254,7 @@ export async function claimGuestAccess(keepsakeId: string, secret: string): Prom
     );
   if (!found) return null;
   const until = found.guestAccessUntil.getTime();
-  return { name: guestCookiePrefix + keepsakeId, value: `${until}.${guestSignature(keepsakeId, until)}`, expires: found.guestAccessUntil };
+  return { name: guestCookiePrefix + keepsakeId, value: signGuestCookieValue(keepsakeId, until), expires: found.guestAccessUntil };
 }
 
 /**

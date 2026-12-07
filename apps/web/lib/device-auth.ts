@@ -3,7 +3,7 @@ import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { deviceRegistration as registration } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { retireEarlierRegistrations } from "@/lib/printer-enrollment";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
@@ -27,7 +27,7 @@ async function readDeviceRequest(request: Request): Promise<DeviceRequest | null
   return data;
 }
 
-function validProof(publicKey: unknown, signature: unknown, operation: string, deviceId: string, nonce: string) {
+export function validProof(publicKey: unknown, signature: unknown, operation: string, deviceId: string, nonce: string) {
   if (typeof publicKey !== "string" || !/^[A-Za-z0-9_-]{122}$/.test(publicKey)) return false;
   if (typeof signature !== "string" || !/^[A-Za-z0-9_-]{10,96}$/.test(signature)) return false;
   const origin = serviceOrigin();

@@ -1,5 +1,5 @@
 import { boardEnrolled, hasPrinterEnrollmentKey } from "@/lib/printer-enrollment";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 
 /** Whether a board registered by `pnpm flash-printer` has joined Wi-Fi and enrolled its own key. */
 export async function GET(request: Request, { params }: RouteContext<"/api/printer-enrollments/[deviceId]">) {

@@ -14,7 +14,8 @@ import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
 import { expiredPictureRefusal } from "@/lib/media/media";
 import { saveProfile } from "./profile";
 import { finishWelcome } from "./welcome";
-import { attemptCookie, isUuid, leaveMembership, redeemClaim, startSignup } from "./store";
+import { attemptCookie, leaveMembership, redeemClaim, startSignup } from "./store";
+import { isUuid } from "@/lib/uuid";
 
 const printerNotSaved = { reason: "Could not save this printer." };
 

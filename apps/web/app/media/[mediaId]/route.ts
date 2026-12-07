@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { guestKeepsakeIds } from "@/lib/booth/keepsakes";
 import { householdSession } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { mayViewMedia } from "@/lib/media/access";
 import { mediaFileResponse } from "@/lib/media/media";
 

@@ -11,9 +11,8 @@ import {
 import { database } from "@/lib/database";
 import { cancelPendingPrintJobs } from "@/lib/print/jobs";
 import { randomSecret, secretHash } from "@/lib/secrets";
+import { uuidPattern } from "@/lib/uuid";
 
-export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-export const isUuid = (value: unknown): value is string => typeof value === "string" && uuidPattern.test(value);
 const claimDetails = {
   id: claim.id,
   digest: claim.digest,

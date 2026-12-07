@@ -1,6 +1,6 @@
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
 import { readMemberGroups } from "@/lib/household/groups";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 
 /** The groups a person is in, with each group's printers and the people at them, for Eve to address a message. */
 export async function POST(request: Request) {

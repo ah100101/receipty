@@ -20,7 +20,3 @@ export function userProfileTag(userId: string): string {
 export function aiAllowanceTag(ownershipPeriodId: string): string {
   return `ai-allowance:${ownershipPeriodId}`;
 }
-
-export function earlierTurnsTag(eveSessionId: string): string {
-  return `earlier-turns:${eveSessionId}`;
-}

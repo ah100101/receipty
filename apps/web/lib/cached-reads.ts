@@ -4,7 +4,6 @@ import { earlierTurnsOfOpenChat, type SavedChatTurn } from "@/lib/agent/chats";
 import { readAiAllowance, type AiAllowance } from "@/lib/agent/usage";
 import {
   aiAllowanceTag,
-  earlierTurnsTag,
   groupTag,
   memberPrintersTag,
   printerTag,
@@ -78,7 +77,6 @@ async function remoteEarlierTurnsOfOpenChat(
   "use cache: remote";
   // Turns from sessions before `eveSessionId` are immutable once continued.
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
-  cacheTag(earlierTurnsTag(eveSessionId));
   return earlierTurnsOfOpenChat({ userId }, printerId, eveSessionId);
 }
 

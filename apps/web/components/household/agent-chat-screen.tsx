@@ -62,7 +62,7 @@ export async function AgentChatBody({ address }: { address: PrinterAddress }) {
   if (!fullModeEnabled()) notFound();
   const actor = { userId: session.user.id, name: session.user.name };
   const [thread, allowance, cookieStore] = await Promise.all([
-    openAgentThread(actor, id),
+    openAgentThread(actor, id, cachedMemberPrinter),
     cachedAiAllowance(id),
     cookies(),
   ]);

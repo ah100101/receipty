@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import satori from "satori";
 import sharp from "sharp";
 import { serviceOrigin } from "@/lib/environment";
-import { maximumImageInputPixels, ownsAllPrintableMedia, readMediaBytes } from "@/lib/media/media";
+import { maximumImageInputPixels, MediaBlobMissingError, ownsAllPrintableMedia, readMediaBytes } from "@/lib/media/media";
 import {
   printedTextsOf,
   slipIconPaths,
@@ -734,6 +734,7 @@ async function photoRaster(photo: PhotoElement, contentWidthDots: number): Promi
     .normalise()
     .raw()
     .toBuffer({ resolveWithObject: true });
+  if (info.channels !== 1) throw new Error(`Expected 1-channel photo raster, got ${info.channels} channels`);
   return ditherGreyscale(data, info.width, info.height);
 }
 
@@ -750,8 +751,11 @@ async function imageRaster(
   let bytes: Buffer;
   try {
     bytes = await readImageBytes(image.mediaId);
-  } catch {
-    throw new PrintDocumentRenderError("One of the images on this receipt is unavailable or has expired.");
+  } catch (error) {
+    if (error instanceof MediaBlobMissingError) {
+      throw new PrintDocumentRenderError("One of the images on this receipt is unavailable or has expired.");
+    }
+    throw error;
   }
   let raw: Buffer;
   let width: number;
@@ -771,6 +775,9 @@ async function imageRaster(
     raw = rendered.data;
     width = rendered.info.width;
     height = rendered.info.height;
+    if (rendered.info.channels !== 1) {
+      throw new Error(`Expected 1-channel image raster, got ${rendered.info.channels} channels`);
+    }
   } catch (error) {
     if (error instanceof PrintDocumentRenderError) throw error;
     throw new PrintDocumentRenderError("One of the images on this receipt could not be rendered.");
@@ -782,8 +789,15 @@ async function imageRaster(
   if (raw.length > 0 && midTones / raw.length < 0.15) {
     return thresholdGreyscale(raw, width, height);
   }
-  const normalized = await sharp(raw, { raw: { width, height, channels: 1 } }).normalise().raw().toBuffer();
-  return ditherGreyscale(normalized, width, height);
+  const normalized = await sharp(raw, { raw: { width, height, channels: 1 } })
+    .toColourspace("b-w")
+    .normalise()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  if (normalized.info.channels !== 1) {
+    throw new Error(`Expected 1-channel normalised image raster, got ${normalized.info.channels} channels`);
+  }
+  return ditherGreyscale(normalized.data, width, height);
 }
 
 /** Draws an outer frame directly onto the 1-bit raster so text and image slips frame seamlessly. */

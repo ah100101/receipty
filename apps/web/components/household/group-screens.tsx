@@ -18,7 +18,7 @@ import { groupInviteLifetimeDays } from "@/lib/household/group-limits";
 import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
-import { isUuid } from "@/lib/household/store";
+import { isUuid } from "@/lib/uuid";
 import { GroupEntry, GroupInviteControls, GroupJoinForm, GroupNameAndPhotoForm, GroupPrinterList } from "./group-controls";
 import { ClockTime } from "./clock-time";
 import { ChangingWords } from "./changing-words";

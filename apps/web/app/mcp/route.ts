@@ -2,7 +2,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { mcpEndpoint, serviceOrigin } from "@/lib/environment";
 import { householdAuth, mcpPrintScope } from "@/lib/household/auth";
 import { authorizeMcpClient } from "@/lib/print/grants";
-import { noStore } from "@/lib/print/http";
+import { noStore } from "@/lib/http";
 import type { PrintCaller } from "@/lib/print/jobs";
 import { jsonRpcError, printMcpHandler, readSingleJsonRpcBody } from "@/lib/print/mcp";
 
