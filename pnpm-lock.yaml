@@ -35,6 +35,9 @@ importers:
       '@receipty/shared':
         specifier: workspace:*
         version: link:packages/shared
+      '@vercel/oidc':
+        specifier: 'catalog:'
+        version: 4.0.9
       ai:
         specifier: 'catalog:'
         version: 7.0.185(zod@4.6.7)
