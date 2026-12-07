@@ -51,7 +51,7 @@ export function PrinterHero({ printer }: { printer: { name: string; color: strin
     </div>
   );
 }
-/** The group's photo, or a mosaic of its printers' colours, repeating them when it has fewer than four. */
+/** The group's photo, or a mosaic of its printers' colors, repeating them when it has fewer than four. */
 export function GroupMosaic({ printerColors, photoMediaId }: { printerColors: string[]; photoMediaId: string | null }) {
   if (photoMediaId) return <img className="mosaic" alt="" width="28" height="28" src={`/media/${photoMediaId}`} />;
   return (
@@ -62,7 +62,7 @@ export function GroupMosaic({ printerColors, photoMediaId }: { printerColors: st
     </span>
   );
 }
-/** The person's photo, or their initial in their printer's colour. */
+/** The person's photo, or their initial in their printer's color. */
 export function Avatar({ name, color, photoMediaId }: { name: string; color?: string; photoMediaId: string | null }) {
   return photoMediaId ? (
     <img className="avatar" alt="" width="28" height="28" src={`/media/${photoMediaId}`} />

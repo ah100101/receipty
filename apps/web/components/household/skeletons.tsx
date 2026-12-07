@@ -393,7 +393,7 @@ export function NoteDetailSkeleton() {
   );
 }
 
-/** The name, colour, icon and voice form that printer settings and the welcome step share. */
+/** The name, color, icon and voice form that printer settings and the welcome step share. */
 function IdentityFormBlock({ welcome, fullMode }: { welcome: boolean; fullMode: boolean }) {
   return (
     <div className={welcome ? "identity-form printer-accent" : "identity-form"}>
@@ -420,7 +420,7 @@ function IdentityFormBlock({ welcome, fullMode }: { welcome: boolean; fullMode: 
       </div>
       <div className="identity-fields">
         <fieldset className="identity-choices">
-          <legend>Printer colour</legend>
+          <legend>Printer color</legend>
           <div className="palette">
             {printerColors.map((color) => (
               <label key={color}>

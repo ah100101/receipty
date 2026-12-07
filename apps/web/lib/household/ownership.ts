@@ -6,7 +6,7 @@ import { defaultPrinterVoice, printerColors, printerIcons, printerNameIdeas } fr
 const randomChoice = <Choice>(choices: readonly Choice[]) => choices[Math.floor(Math.random() * choices.length)];
 
 /**
- * Starts a printer's ownership period with a generated name, icon and colour, so its welcome says
+ * Starts a printer's ownership period with a generated name, icon and color, so its welcome says
  * "Meet pebble". The name is one no open printer uses, or once all are taken, one with a number added.
  */
 export async function openOwnershipPeriod(transaction: DatabaseTransaction, deviceId: string) {

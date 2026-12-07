@@ -85,7 +85,7 @@ export async function leavePrinter(periodId: string): Promise<void> {
 }
 
 /**
- * Saves a printer's name, icon, colour and voice for one of its members. Null when saved. Otherwise why
+ * Saves a printer's name, icon, color and voice for one of its members. Null when saved. Otherwise why
  * not. The navigation shows them, so the page refreshes.
  */
 export async function savePrinterIdentityAction(printerId: string, identity: PrinterIdentity): Promise<{ reason: string } | null> {

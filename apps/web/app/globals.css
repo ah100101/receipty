@@ -155,7 +155,7 @@ html[data-theme="dark"] {
 [data-color="slate"] {
   --identity: var(--printer-slate);
 }
-/* The accent is the viewer's first printer colour. <html> carries the one remembered from the last visit
+/* The accent is the viewer's first printer color. <html> carries the one remembered from the last visit
    until the navigation arrives and says whose it is. A signed-out navigation says "blue". */
 body:has([data-viewer-color="blue"]) {
   --accent: var(--printer-blue);
@@ -1926,7 +1926,7 @@ ol.paper-list {
   line-height: 2.5rem;
   overflow-wrap: anywhere;
 }
-/* On an element with data-color, the primary button takes that printer's colour. */
+/* On an element with data-color, the primary button takes that printer's color. */
 .printer-accent {
   --accent: var(--identity);
 }

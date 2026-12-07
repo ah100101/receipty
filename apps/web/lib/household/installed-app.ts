@@ -7,7 +7,7 @@ import { appMarkPath, printerColors, printerIconPaths, printerIcons } from "@rec
 // icon, and anyone else gets Receipty's mark. Next's progressive web app guide describes the manifest:
 // https://nextjs.org/docs/app/guides/progressive-web-apps
 
-/** The printer colours as globals.css defines them. A home-screen icon needs them as values. */
+/** The printer colors as globals.css defines them. A home-screen icon needs them as values. */
 const printerColorValues: Record<(typeof printerColors)[number], string> = {
   blue: "#3451d1",
   amber: "#b45309",
@@ -25,12 +25,12 @@ const slip = "#fffdf8";
 /** The icon sizes, in pixels: Apple's home screen takes 180, and the manifest lists 192 and 512. */
 export const appIconSizes = [180, 192, 512] as const;
 
-/** Names an app icon in its address: "receipty", or a printer's icon and colour, such as "pip-blue". */
+/** Names an app icon in its address: "receipty", or a printer's icon and color, such as "pip-blue". */
 export function printerAppIconVariant(printer: { icon: string; color: string }) {
   return `${printer.icon}-${printer.color}`;
 }
 
-/** The colours and pixels an app icon variant draws, or null for a name that is not one. */
+/** The colors and pixels an app icon variant draws, or null for a name that is not one. */
 function appIconDrawing(variant: string) {
   if (variant === "receipty") return { background: ink, foreground: slip, path: appMarkPath, gridCells: 7 };
   const [icon, color, ...rest] = variant.split("-");

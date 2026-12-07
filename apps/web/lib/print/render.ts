@@ -790,7 +790,7 @@ async function imageRaster(
     return thresholdGreyscale(raw, width, height);
   }
   const normalized = await sharp(raw, { raw: { width, height, channels: 1 } })
-    .toColourspace("b-w")
+    .toColorspace("b-w")
     .normalise()
     .raw()
     .toBuffer({ resolveWithObject: true });

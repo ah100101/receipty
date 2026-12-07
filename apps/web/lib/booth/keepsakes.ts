@@ -18,7 +18,7 @@ import { writeBoothWords, type BoothTone, type BoothWords } from "./captions";
 import { notifySlipRecipients } from "@/lib/household/push-notifications";
 
 // Photo Booth keepsakes. A strip prints three photos with their captions and a code to the
-// keepsake: the colour photos and their clips. The code opens it for 48 hours to whoever holds
+// keepsake: the color photos and their clips. The code opens it for 48 hours to whoever holds
 // the paper, unless the strip was for one person, who must sign in. After 48 hours only people
 // who may see the strip can open it, and after 30 days no one can.
 

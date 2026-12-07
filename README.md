@@ -38,7 +38,7 @@ The same page shows the installation's MCP address. Add it to Claude, ChatGPT or
 
 ## Groups, photos and lists
 
-In full mode, printers join groups through printed invites. Members send a receipt to a whole group, some of its printers or one person, and people reply on paper from the receipt's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the colour photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
+In full mode, printers join groups through printed invites. Members send a receipt to a whole group, some of its printers or one person, and people reply on paper from the receipt's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the color photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
 
 ## Bring your own hardware
 

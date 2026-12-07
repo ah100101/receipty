@@ -19,7 +19,7 @@ import { StatusLine } from "./common";
 import { useOperation } from "./use-operation";
 
 /**
- * Edits a printer's name, colour, icon and voice. Settings save in place. The welcome step, right
+ * Edits a printer's name, color, icon and voice. Settings save in place. The welcome step, right
  * after claiming, shows the printer as it changes, then opens the printer. Its first slip prints when
  * the person saves or skips, and the page never shows it, so the paper is a surprise.
  */
@@ -133,7 +133,7 @@ export function PrinterIdentityForm({
       </span>
       <div className="identity-fields">
         <fieldset className="identity-choices">
-          <legend>Printer colour</legend>
+          <legend>Printer color</legend>
           <div className="palette">
             {printerColors.map((value) => (
               <label key={value} title={value}>

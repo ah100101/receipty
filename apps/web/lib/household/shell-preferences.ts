@@ -1,6 +1,6 @@
 import { printerColors } from "@receipty/shared/printer-identity";
 
-// The accent colour, collapsed sidebar and theme are remembered in cookies, so a full load paints
+// The accent color, collapsed sidebar and theme are remembered in cookies, so a full load paints
 // them before React hydrates. Those stay client-only so static shells remain prerendered; the
 // browser's time zone is also remembered in a cookie so dynamic chat renders can mint a ready token.
 // Next's guide: Preventing flash before hydration, "Storing the theme in a cookie".
@@ -85,7 +85,7 @@ export function rememberTheme(theme: Theme) {
   writeCookie(themeCookie, theme);
 }
 
-/** Keeps the browser chrome / PWA status bar colour aligned with the active theme. */
+/** Keeps the browser chrome / PWA status bar color aligned with the active theme. */
 export function syncThemeColorMeta(theme: Theme) {
   const color = theme === "dark" ? darkThemeColor : lightThemeColor;
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {

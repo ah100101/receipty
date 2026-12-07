@@ -5,7 +5,7 @@ import { memberGroups } from "./groups";
 import { memberPrinters } from "./membership";
 
 export type NavigationPrinter = { id: string; name: string; icon: string; color: string };
-/** `printerColors` lists the colours of the group's printers, ordered by printer name, for its mosaic. */
+/** `printerColors` lists the colors of the group's printers, ordered by printer name, for its mosaic. */
 export type NavigationGroup = { id: string; name: string; photoMediaId: string | null; printerColors: string[] };
 /** Someone at a printer in one of the reader's groups. `groupIds` lists the groups they share, in sidebar order. */
 export type NavigationPerson = { userId: string; name: string; photoMediaId: string | null; color: string; groupIds: string[] };
@@ -64,7 +64,7 @@ export async function loadWorkspaceNavigation(
   }));
   const people = new Map<string, NavigationPerson>();
   for (const row of sharedMembers) {
-    // Rows arrive ordered by printer name, so a person's colour is that of their first printer in a shared group.
+    // Rows arrive ordered by printer name, so a person's color is that of their first printer in a shared group.
     const person = people.get(row.userId) ?? {
       userId: row.userId,
       name: row.name,

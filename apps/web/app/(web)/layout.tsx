@@ -62,7 +62,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: { title: "Receipty" },
 };
-// The browser's own bar takes the page's paper colour, matching light and dark modes.
+// The browser's own bar takes the page's paper color, matching light and dark modes.
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: lightThemeColor },

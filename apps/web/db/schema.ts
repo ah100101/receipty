@@ -536,7 +536,7 @@ export const printerGroup = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
-    // The group's photo, a `group` media kept until it is replaced. Without one, the group shows its printers' colours.
+    // The group's photo, a `group` media kept until it is replaced. Without one, the group shows its printers' colors.
     imageMediaId: uuid("image_media_id").references((): AnyPgColumn => media.id, { onDelete: "set null" }),
   },
   // Who may see a photo looks it up by its media ID.

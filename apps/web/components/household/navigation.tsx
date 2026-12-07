@@ -154,7 +154,7 @@ function NavigationFrame({
 
 /**
  * Tells the stylesheet whose accent to use, and remembers it for the next full load. Primary buttons take
- * the colour of the person's first printer: docs/design.md, "Colour". Someone signed out gets the default.
+ * the color of the person's first printer: docs/design.md, "Color". Someone signed out gets the default.
  */
 function ViewerAccent({ color }: { color: string | null }) {
   useEffect(() => rememberViewerAccent(color), [color]);

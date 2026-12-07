@@ -15,7 +15,7 @@ import { PasskeySignIn } from "./household-controls";
 import { DeleteKeepsakeButton, KeepsakeGuestGate } from "./keepsake-controls";
 
 // The Photo Booth prints a strip of three photos for a group, someone in it, or standalone to any of
-// the person's printers or groups, and keeps the colour photos as a keepsake the strip's code opens.
+// the person's printers or groups, and keeps the color photos as a keepsake the strip's code opens.
 
 export async function GroupBoothContent({
   address,
@@ -92,7 +92,7 @@ export async function StandaloneBoothContent() {
   );
 }
 
-/** Where a strip's code lands: the colour photos, their clips and captions, for whoever may see them. */
+/** Where a strip's code lands: the color photos, their clips and captions, for whoever may see them. */
 export async function KeepsakeContent({ address }: { address: Promise<{ keepsakeId: string }> }) {
   const { keepsakeId } = await address;
   if (!fullModeEnabled() || !isUuid(keepsakeId)) notFound();

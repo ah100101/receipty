@@ -4,21 +4,21 @@ This is the source of truth for how the Receipty web app looks, reads and behave
 
 ## The idea in one paragraph
 
-Receipty is a paper route: receipts delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal receipt. Every printer is a small character with its own colour and pixel icon, and that colour is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
+Receipty is a paper route: receipts delivered from house to house. The screen is flat, warm paper. Anything that will print looks like a torn thermal receipt. Every printer is a small character with its own color and pixel icon, and that color is how people recognise a destination at a glance. Everything else stays quiet: one sans-serif, a short type scale, no decoration. The design is inspired by Vercel's restraint, with warmth added on purpose.
 
 ## Principles
 
 1. **Paper is the hero.** The screen frames the receipt. If something will print, show it as a receipt. If it will not print, do not make it look like paper.
-2. **Colour means a printer.** Printer colours are the only bright colours on screen. The single exception is deadline red. Never use a printer colour for decoration, a heading or a general accent.
+2. **Color means a printer.** Printer colors are the only bright colors on screen. The single exception is deadline red. Never use a printer color for decoration, a heading or a general accent.
 3. **One font per job.** Figtree for the screen, IBM Plex Mono for paper, Silkscreen for printer names and the Receipty wordmark. No other fonts and no exceptions.
 4. **Say what the paper will do.** Status copy says what happens next in plain words: "Prints at 6:00 PM", "Held for quiet hours". Never claim more than the hardware knows.
 5. **Friendly, not cute.** Warm wording and rounded controls, but no emoji, mascots, illustrations, gradients or confetti.
 6. **Flat.** No shadows, glows, glass or gradients. Separate things with spacing first, then a dashed rule, then a solid rule. The one exception is the drawn printer on the signed-out homepage: its receipts cast a soft shadow, so the paper looks real as it hangs and falls.
 7. **Print by default.** Every flow should end in paper without extra taps. Choose a sensible default, show it, and start a short countdown. The person can step in to change something or stop, but never has to. Prefer a countdown over a confirmation, and a confirmation over a form. Ask for an explicit approval only where the product scope requires one.
 
-## Colour
+## Color
 
-All colours are CSS custom properties. Tailwind and shadcn/ui read them; components never use raw hex.
+All colors are CSS custom properties. Tailwind and shadcn/ui read them; components never use raw hex.
 
 ### Surfaces and ink
 
@@ -42,9 +42,9 @@ The web app supports light and dark modes (defaulting to the device's `prefers-c
 | `--line-strong` | `#B9B2A3` | `#4D483F` | Secondary button borders and link underlines |
 | `--deadline` | `#B3311B` | `#EE6E57` | Reply deadlines, errors and invalid borders (`#C43820` destructive fill in dark) |
 
-### Printer colours
+### Printer colors
 
-Each printer gets one colour when it is claimed. The owner can change it in printer settings. All eight pass 4.5:1 with white text and differ in lightness as well as hue. Dark mode gently lifts them so dashed offline tiles also stay legible on `#151412`.
+Each printer gets one color when it is claimed. The owner can change it in printer settings. All eight pass 4.5:1 with white text and differ in lightness as well as hue. Dark mode gently lifts them so dashed offline tiles also stay legible on `#151412`.
 
 | Token | Light | Dark | First assigned to |
 | --- | --- | --- | --- |
@@ -59,10 +59,10 @@ Each printer gets one colour when it is claimed. The owner can change it in prin
 
 Rules:
 
-- A printer's colour fills its **tile**, which holds its white pixel icon. People inherit the colour of their printer for their round avatar. A person with two printers uses their first.
-- **Your printer's colour is your action colour.** The primary button on every screen ("Print", "Send reply", "Create group") uses the signed-in person's printer colour. Alex and Morgan on Pip see blue. Jo and Sam on Biscuit see amber. Store it in `--accent` per session.
-- Never colour text with a printer colour. Printer names are always ink or muted ink.
-- A group's image defaults to a 2 by 2 mosaic of its first four printers' colours until someone uploads an image.
+- A printer's color fills its **tile**, which holds its white pixel icon. People inherit the color of their printer for their round avatar. A person with two printers uses their first.
+- **Your printer's color is your action color.** The primary button on every screen ("Print", "Send reply", "Create group") uses the signed-in person's printer color. Alex and Morgan on Pip see blue. Jo and Sam on Biscuit see amber. Store it in `--accent` per session.
+- Never color text with a printer color. Printer names are always ink or muted ink.
+- A group's image defaults to a 2 by 2 mosaic of its first four printers' colors until someone uploads an image.
 - Never use green for "online". Status is words, not traffic lights.
 - Deadline red marks only time limits, errors and destructive confirmations.
 
@@ -131,9 +131,9 @@ On phones, keep the composer at the bottom with room for the safe area. Use 44 p
 
 ### Printer tile
 
-A rounded square filled with the printer colour, holding the printer's white 8 by 8 pixel icon drawn with crisp edges. Sizes are 20, 24, 28 and 40 px. Next to a tile, the printer name is in Silkscreen.
+A rounded square filled with the printer color, holding the printer's white 8 by 8 pixel icon drawn with crisp edges. Sizes are 20, 24, 28 and 40 px. Next to a tile, the printer name is in Silkscreen.
 
-- **Held, quiet or offline:** a transparent tile with a 1.5 px dashed border in the printer colour, and the icon drawn in the printer colour. The words beside it say why: "Napping, prints at 6:00 PM", "Offline since 2:14 PM".
+- **Held, quiet or offline:** a transparent tile with a 1.5 px dashed border in the printer color, and the icon drawn in the printer color. The words beside it say why: "Napping, prints at 6:00 PM", "Offline since 2:14 PM".
 - Each printer's pixel icon is generated or chosen at claim time and also prints on its receipts.
 
 ### Receipt
@@ -145,7 +145,7 @@ The core component. A `--slip` rectangle with a torn bottom edge made by a CSS m
 - Sections are separated by dashed `--rule-slip` rules.
 - A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the receipt accepts replies.
 - Feed receipts use up to 290 px on desktop and 280 px on phones.
-- On paper, the tile prints as the black pixel icon. Colour exists only on screen.
+- On paper, the tile prints as the black pixel icon. Color exists only on screen.
 - Checklists use `[ ]` and `[x]` inside receipts. Do not use checkbox widgets on a receipt. Editable lists on screen use real checkboxes.
 - A receipt that has not been sent yet uses `--paper-deep` instead of `--slip`, so it reads as a draft.
 
@@ -192,7 +192,7 @@ A native disclosure has a full-width keyboard-focusable row, a trailing chevron 
 
 ### Printer settings
 
-Show the printer tile beside its editable name. Keep colour, icon and voice visible together. A shuffled suggestion stays in the draft until saved. The tile previews the selected colour and pixel icon. Quiet hours use daily start and end times in the printer’s local time zone and may span midnight.
+Show the printer tile beside its editable name. Keep color, icon and voice visible together. A shuffled suggestion stays in the draft until saved. The tile previews the selected color and pixel icon. Quiet hours use daily start and end times in the printer’s local time zone and may span midnight.
 
 ### Buttons
 
@@ -219,7 +219,7 @@ A `--slip` card with a 20 px radius on a `rgba(28,27,24,0.4)` scrim. Use dialogs
 Use the 5-second countdown only when printing is triggered automatically by another action (where the person did not explicitly press a Print button): Photo Booth right after its three poses finish, and Eve's own-printer print calls. When the person explicitly clicks a Print button (To-do, Notes, Camera review, Messages, or printing a stopped Photo Booth strip), print immediately without a countdown.
 
 - Show the receipt preview, the audience as printer tiles, and a meta line naming what will print and where ("6 receipts · 3 strips at biscuit").
-- A countdown bar in the accent colour, 5 seconds by default, with the label "Printing in 5". Use tabular numbers.
+- A countdown bar in the accent color, 5 seconds by default, with the label "Printing in 5". Use tabular numbers.
 - Touching any choice, such as the audience, mode or party printer, pauses the countdown and changes the label to "Paused". The primary button becomes "Print now".
 - There are two exits: "Print now" (primary) and "Stop" (secondary). Stop keeps the capture so nothing is lost.
 - When the countdown ends, the flow returns to the feed and the new receipt appears there with its delivery lines.
@@ -236,7 +236,7 @@ Use the 5-second countdown only when printing is triggered automatically by anot
 
 Keep the shared back link and menu around the booth. Inside, use the app's own tokens, type roles and controls, with no decoration of its own:
 
-- Roast / Compliment and Nice / Silly are pill-shaped pairs just above the viewfinder. The chosen option fills with the printer colour.
+- Roast / Compliment and Nice / Silly are pill-shaped pairs just above the viewfinder. The chosen option fills with the printer color.
 - The choices, the viewfinder and the camera's bar stay together as one group, centred in the space under the header. Spare height goes above and below the group, never between its parts.
 - The viewfinder is a square with the card radius on the page background.
 - Under it sits the camera's bar: the switch to the other camera, the camera's round shutter at thumb height, and the same Print options button and dialog as the camera.
@@ -278,7 +278,7 @@ Apart from that spinner, the homepage's printer, and Eve's subtle thinking indic
 ## Accessibility
 
 - Contrast is WCAG AA at minimum. Every token pair above has been checked. Do not put muted ink on `--paper-deep` below 13 px.
-- Colour is never the only signal. Every printer tile sits next to its name, and every status has words.
+- Color is never the only signal. Every printer tile sits next to its name, and every status has words.
 - Use semantic HTML: `nav`, `main`, `aside`, `header`, one `h1` per screen, real `button` and `a` elements, and a `label` on every input. Icon-only buttons need an `aria-label`.
 - Pixel icons are `aria-hidden`, because the printer name beside them carries the meaning.
 - Focus rings are a 2 px `--ring` outline offset by 1 px (inset on scroll regions and inputs), visible on paper and receipt surfaces in both light and dark modes.
@@ -296,7 +296,7 @@ Apart from that spinner, the homepage's printer, and Eve's subtle thinking indic
 ## Don't
 
 - Use a fourth font, all caps, bold body text or sizes outside the type roles.
-- Colour text, headings or backgrounds with printer colours.
+- Color text, headings or backgrounds with printer colors.
 - Make something look like a receipt when it will not print, or show a printable item without a receipt preview.
 - Add shadows, gradients, glass, emoji, illustrations, stock photos or decorative icons.
 - Use green dots or traffic-light status.

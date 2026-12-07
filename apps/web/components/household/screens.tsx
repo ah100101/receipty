@@ -94,7 +94,7 @@ export async function ClaimContent({ id, invitedPrinterId }: { id: string; invit
       </ClaimState>
     );
   return (
-    // The primary button takes the printer's colour.
+    // The primary button takes the printer's color.
     <div className="content stack claim-content printer-accent" data-color={printer.color}>
       {invitation ? (
         <>

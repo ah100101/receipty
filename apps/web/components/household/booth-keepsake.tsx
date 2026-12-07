@@ -72,7 +72,7 @@ async function downloadStrip(moments: Moment[], surface: HTMLElement) {
 }
 
 /**
- * A booth keepsake: the colour photos, their clips when motion is on, the captions and a download.
+ * A booth keepsake: the color photos, their clips when motion is on, the captions and a download.
  * `deleteControl` sits under the strip, in its column, for the person who may delete it.
  */
 export function BoothKeepsake({

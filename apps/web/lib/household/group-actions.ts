@@ -16,7 +16,7 @@ import { fullModeMember } from "./session";
 import { isUuid } from "@/lib/uuid";
 
 // Groups are part of full mode. Every action acts as the signed-in person. The navigation lists each
-// person's groups with their printers' colours, so every change to a group refreshes the page.
+// person's groups with their printers' colors, so every change to a group refreshes the page.
 
 /** No photo, or the media ID of one the person uploaded for the group. */
 const isPhotoChoice = (value: unknown): value is string | null => value === null || isUuid(value);

@@ -39,7 +39,7 @@ export async function readPrinterSettings(
     .where(and(eq(printerOwnership.id, ownershipPeriodId), exists(memberPrinters(actor.userId, ownershipPeriodId))));
   if (!printer) return null;
   if (!printerIcons.includes(printer.icon) || !printerColors.includes(printer.color))
-    throw new Error(`Printer ${printer.id} has icon "${printer.icon}" and colour "${printer.color}", which the app does not know.`);
+    throw new Error(`Printer ${printer.id} has icon "${printer.icon}" and color "${printer.color}", which the app does not know.`);
   const { quietStart, quietEnd, timeZone, ...identity } = printer;
   return {
     ...identity,
@@ -57,7 +57,7 @@ function updateAsMember(actor: { userId: string }, ownershipPeriodId: string, ch
 }
 
 /**
- * Saves the printer's name, icon, colour and voice. Null when saved. Otherwise why not: the printer
+ * Saves the printer's name, icon, color and voice. Null when saved. Otherwise why not: the printer
  * cannot print the name, the person is not a member, or a value is not allowed.
  */
 export async function savePrinterIdentity(
