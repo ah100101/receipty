@@ -141,12 +141,12 @@ export default function About() {
           <h2 id="open-title">Open source</h2>
           <p>Receipty is open source. Run your own network for your household, or join this one by invitation.</p>
           <div className={styles.openActions}>
-            <a className={styles.deploy} href={vercelDeployUrl} rel="noopener noreferrer">
+            <a className={styles.deploy} href={vercelDeployUrl} target="_blank" rel="noopener noreferrer">
               <VercelMark />
               <span>Deploy with Vercel</span>
               <ArrowUpRight size={16} aria-hidden="true" />
             </a>
-            <a className={styles.github} href={projectRepositoryUrl}>
+            <a className={styles.github} href={projectRepositoryUrl} target="_blank" rel="noopener noreferrer">
               View on GitHub <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </div>

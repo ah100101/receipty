@@ -35,7 +35,7 @@ export default async function SignIn() {
           </ul>
           <p className={styles.own}>
             Want your own?{" "}
-            <a href={projectRepositoryUrl}>
+            <a href={projectRepositoryUrl} target="_blank" rel="noopener noreferrer">
               Host your own Receipty <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           </p>

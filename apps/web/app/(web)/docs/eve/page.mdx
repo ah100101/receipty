@@ -11,7 +11,7 @@ You give each Receipty printer its own name, voice, and persona. Under the hood,
 
 ## What Eve is
 
-Eve is the agent framework underneath Receipty, not the name of your printer. It lets builders author a full backend AI agent from plain TypeScript and Markdown files — tools, memory scopes, hooks, sandboxes, schedules, and instructions — without hand-rolling job queues, chat durability, or provider lock-in.
+Eve is the agent framework underneath Receipty. It lets builders author a full backend AI agent from plain TypeScript and Markdown files — tools, memory scopes, hooks, sandboxes, schedules, and instructions — without hand-rolling job queues, chat durability, or provider lock-in.
 
 - **Bring any LLM:** Eve routes models through Vercel AI Gateway (or any AI SDK provider). You can switch models across Anthropic, OpenAI, Google, and others without changing agent code.
 - **Connect any service:** Drop new tool files into `agent/tools/` or add custom channels and schedules to connect calendars, Home Assistant, Notion, Slack, email, RSS feeds, or internal APIs.
@@ -52,17 +52,7 @@ Inside `agent/`, each piece of behavior lives in its own small file:
 | `agent/tools/` | Printer tools (`print_on_my_printer`, group receipts, Notes, To-do lists, and overrides for `web_search` and `bash`) sharing the same print renderer as `/mcp`. |
 
 <DocCallout title="Extending your agent on your own deployment">
-  <p>
-    Because <code>agent/</code> is standard TypeScript built on Eve, you can point <code>RECEIPTY_AGENT_MODEL</code> at
-    any AI Gateway model ID, add tools in <code>agent/tools/</code> to talk to your own services, or read the{" "}
-    <a href="https://eve.dev/docs" rel="noopener noreferrer">
-      Eve documentation
-    </a>{" "}
-    (and{" "}
-    <a href="https://github.com/vercel/eve" rel="noopener noreferrer">
-      github.com/vercel/eve
-    </a>
-    ) to build standalone agents for completely
-    different workflows.
-  </p>
+
+Because `agent/` is standard TypeScript built on Eve, you can point `RECEIPTY_AGENT_MODEL` at any AI Gateway model ID, add tools in `agent/tools/` to talk to your own services, or read the [Eve documentation](https://eve.dev/docs) and [github.com/vercel/eve](https://github.com/vercel/eve) to build standalone agents for completely different workflows.
+
 </DocCallout>

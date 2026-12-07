@@ -366,10 +366,11 @@
   border-radius: 14px;
   background: var(--surface);
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
-.calloutTitle {
+.callout .calloutTitle,
+.deployCopy .calloutTitle {
   margin: 0;
   font-size: 0.9375rem;
   line-height: 1.4;
@@ -377,13 +378,21 @@
   color: var(--ink);
 }
 
-.calloutBody {
+.calloutBody,
+.deployCopy .calloutBody {
   font-size: 0.875rem;
   line-height: 1.6;
   color: var(--ink-muted);
 }
 
-.calloutBody > p:last-child {
+.calloutBody p,
+.calloutBody ul,
+.calloutBody ol {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.calloutBody > :last-child {
   margin-bottom: 0;
 }
 

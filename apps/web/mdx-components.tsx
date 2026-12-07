@@ -16,7 +16,7 @@ function MdxAnchor({ href, children, ...rest }: ComponentPropsWithoutRef<"a">) {
   }
   if (href.startsWith("http://") || href.startsWith("https://")) {
     return (
-      <a href={href} className={styles.externalLink} rel="noopener noreferrer" {...rest}>
+      <a href={href} className={styles.externalLink} target="_blank" rel="noopener noreferrer" {...rest}>
         <span>{children}</span>
         <ArrowUpRight size={14} aria-hidden="true" />
       </a>

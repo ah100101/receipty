@@ -20,28 +20,14 @@ A complete Receipty printer build costs roughly **$60 to $80** in off-the-shelf 
 | **Thermal paper** | **80 mm (3 1/8 in) thermal paper rolls** | Standard direct-thermal receipt rolls (BPA-free). No ink cartridges needed. |
 
 <DocCallout title="Why this specific ESP32-S3 board matters">
-  <p>
-    Not every ESP32 board can drive a USB receipt printer. Receipty relies on four specific hardware traits on the{" "}
-    <strong>Freenove ESP32-S3-WROOM Board Lite (FNK0099 N8R8)</strong>:
-  </p>
-  <ul>
-    <li>
-      <strong>ESP32-S3 native USB-OTG host:</strong> standard ESP32 and ESP32-C3 chips lack USB host support for talking
-      to a USB printer, and the board must supply VBUS over its host port.
-    </li>
-    <li>
-      <strong>Dual USB-C ports:</strong> one dedicated to USB-OTG (printer) and a second separate UART port for 5 V power
-      and flashing from your computer.
-    </li>
-    <li>
-      <strong>8 MB flash (N8R8):</strong> the prebuilt <code>v0.5</code> firmware installer targets this 8 MB partition
-      table. FNK0099 is sold in both 8 MB (N8R8) and 16 MB (N16R8) variants — choose <strong>N8R8 (8 MB)</strong> if you
-      want to use the prebuilt flasher out of the box.
-    </li>
-    <li>
-      <strong>Active-low BOOT button on GPIO0:</strong> powers the 5-second Wi-Fi reset and 30-second ownership reset.
-    </li>
-  </ul>
+
+Not every ESP32 board can drive a USB receipt printer. Receipty relies on four specific hardware traits on the **Freenove ESP32-S3-WROOM Board Lite (FNK0099 N8R8)**:
+
+- **ESP32-S3 native USB-OTG host:** standard ESP32 and ESP32-C3 chips lack USB host support for talking to a USB printer, and the board must supply VBUS over its host port.
+- **Dual USB-C ports:** one dedicated to USB-OTG (printer) and a second separate UART port for 5 V power and flashing from your computer.
+- **8 MB flash (N8R8):** the prebuilt `v0.5` firmware installer targets this 8 MB partition table. FNK0099 is sold in both 8 MB (N8R8) and 16 MB (N16R8) variants — choose **N8R8 (8 MB)** if you want to use the prebuilt flasher out of the box.
+- **Active-low BOOT button on GPIO0:** powers the 5-second Wi-Fi reset and 30-second ownership reset.
+
 </DocCallout>
 
 ## Using a different 80 mm printer or board

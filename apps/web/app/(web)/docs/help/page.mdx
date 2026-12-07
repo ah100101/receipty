@@ -19,12 +19,9 @@ Use the **BOOT** button on the ESP32-S3 board while the board is powered on and 
 | **30 seconds**, then release | Forgets home Wi-Fi, queues an ownership reset on the board, restarts, and prints the Wi-Fi setup receipt. | Giving a printer away or starting over with a fresh household. |
 
 <DocCallout title="When a 30-second reset closes ownership">
-  <p>
-    Holding <strong>BOOT</strong> for 30 seconds queues the reset locally on the ESP32-S3, because the board forgets
-    Wi-Fi at the same time. Server-side ownership closes, pending print jobs cancel, and a fresh{" "}
-    <strong>Make this printer yours</strong> claim receipt prints as soon as the board next connects to Wi-Fi and reports
-    the reset to the server. Bytes already buffered inside the receipt printer can still finish printing.
-  </p>
+
+Holding **BOOT** for 30 seconds queues the reset locally on the ESP32-S3, because the board forgets Wi-Fi at the same time. Server-side ownership closes, pending print jobs cancel, and a fresh **Make this printer yours** claim receipt prints as soon as the board next connects to Wi-Fi and reports the reset to the server. Bytes already buffered inside the receipt printer can still finish printing.
+
 </DocCallout>
 
 ## Backup passkeys and second devices

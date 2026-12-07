@@ -13,13 +13,14 @@ export function DeployWithVercelCard() {
         <p className={styles.calloutBody}>
           Clones Receipty into your GitHub account, attaches Neon Postgres and a private Vercel Blob store, runs
           database migrations during the first build, and deploys both the web app and the agent service (built on{" "}
-          <a href="https://eve.dev/docs" rel="noopener noreferrer">
-            Eve
+          <a href="https://eve.dev/docs" className={styles.externalLink} target="_blank" rel="noopener noreferrer">
+            <span>Eve</span>
+            <ArrowUpRight size={14} aria-hidden="true" />
           </a>
           ). You only enter <code>BETTER_AUTH_SECRET</code> and a monthly AI allowance (pre-filled to <code>5</code>).
         </p>
       </div>
-      <a className={styles.deployButton} href={vercelDeployUrl} rel="noopener noreferrer">
+      <a className={styles.deployButton} href={vercelDeployUrl} target="_blank" rel="noopener noreferrer">
         <VercelMark />
         <span>Deploy with Vercel</span>
         <ArrowUpRight size={15} aria-hidden="true" />

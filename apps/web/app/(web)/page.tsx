@@ -120,7 +120,7 @@ export default async function Home() {
             <Link className={styles.about} href="/about">
               What is Receipty? <ChevronRight size={16} aria-hidden="true" />
             </Link>
-            <a className={styles.deploy} href={vercelDeployUrl} rel="noopener noreferrer">
+            <a className={styles.deploy} href={vercelDeployUrl} target="_blank" rel="noopener noreferrer">
               <VercelMark />
               <span>Deploy with Vercel</span>
               <ArrowUpRight size={15} aria-hidden="true" />

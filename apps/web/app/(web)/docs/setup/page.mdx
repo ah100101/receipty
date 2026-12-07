@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { DocCallout, Esp32BoardDiagram } from "@/components/docs/diagrams";
 
 export const metadata = {
@@ -11,19 +10,11 @@ export const metadata = {
 Unbox, plug in, and claim your printer in about five minutes. A Receipty printer prints its own Wi-Fi instructions before it ever touches the internet, so keep your phone nearby.
 
 <DocCallout title="Before you start">
-  <ul>
-    <li>
-      <strong>Have a pre-flashed printer?</strong> Start at Step 1 below with everything unplugged.
-    </li>
-    <li>
-      <strong>Building your own?</strong> Pick up the parts in <Link href="/docs/hardware">What to buy</Link> and flash
-      your bridge in <Link href="/docs/self-hosting">Deploy, flash &amp; develop</Link> first.
-    </li>
-    <li>
-      <strong>Joining someone else's printer?</strong> Skip these steps and scan the printed member invite they share
-      from <strong>Printer settings</strong>.
-    </li>
-  </ul>
+
+- **Have a pre-flashed printer?** Start at Step 1 below with everything unplugged.
+- **Building your own?** Pick up the parts in [What to buy](/docs/hardware) and flash your bridge in [Deploy, flash & develop](/docs/self-hosting) first.
+- **Joining someone else's printer?** Skip these steps and scan the printed member invite they share from **Printer settings**.
+
 </DocCallout>
 
 ## 1. Plug in the printer and bridge
@@ -47,10 +38,9 @@ When a fresh bridge powers on without saved Wi-Fi, the printer prints an offline
 Once the bridge joins your home Wi-Fi, it saves the network and prints **Connected to Wi-Fi.**
 
 <DocCallout title="2.4 GHz Wi-Fi required">
-  <p>
-    The ESP32-S3 supports 2.4 GHz Wi-Fi using a personal password (WPA/WPA2) or an open network. 5 GHz-only networks
-    and captive-portal hotel/enterprise logins are not supported.
-  </p>
+
+The ESP32-S3 supports 2.4 GHz Wi-Fi using a personal password (WPA/WPA2) or an open network. 5 GHz-only networks and captive-portal hotel/enterprise logins are not supported.
+
 </DocCallout>
 
 ## 3. Claim your printer

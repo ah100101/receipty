@@ -99,7 +99,7 @@ export function SitePage({ current, children }: { current?: "about" | "docs" | "
           <nav aria-label="Footer" className={styles.footerLinks}>
             <Link href="/about">About</Link>
             <Link href="/docs">Docs</Link>
-            <a href={projectRepositoryUrl}>
+            <a href={projectRepositoryUrl} target="_blank" rel="noopener noreferrer">
               GitHub <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <ThemeToggle variant="footer" className={styles.themeToggle} />

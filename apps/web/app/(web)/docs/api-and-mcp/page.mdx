@@ -24,12 +24,9 @@ claude mcp add --transport http receipty "https://your-host.example/mcp"
 4. Disconnect at any time from the same page; the agent's next tool call is refused immediately.
 
 <DocCallout title="OAuth and Deployment Protection">
-  <p>
-    Receipty identifies MCP clients using <strong>Client ID Metadata Documents (CIMD)</strong> with Dynamic Client
-    Registration turned off, granting scopes <code>print</code> and <code>offline_access</code> scoped to one printer.
-    Because external MCP clients cannot sign in to Vercel, Vercel Deployment Protection must be off on the public domain
-    you connect them to.
-  </p>
+
+Receipty identifies MCP clients using **Client ID Metadata Documents (CIMD)** with Dynamic Client Registration turned off, granting scopes `print` and `offline_access` scoped to one printer. Because external MCP clients cannot sign in to Vercel, Vercel Deployment Protection must be off on the public domain you connect them to.
+
 </DocCallout>
 
 ### Available MCP tools

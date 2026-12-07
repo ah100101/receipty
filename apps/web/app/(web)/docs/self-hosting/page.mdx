@@ -44,10 +44,9 @@ pnpm exec eve integration setup file-memory
 5. **Deploy:** Trigger a deployment. Each build runs `pnpm build && pnpm db:migrate` automatically.
 
 <DocCallout title="Domain changes and passkeys">
-  <p>
-    WebAuthn passkeys and device auth signatures bind to your deployment's origin. Set up your final production domain
-    before claiming physical printers so existing passkeys and enrolled boards keep matching.
-  </p>
+
+WebAuthn passkeys and device auth signatures bind to your deployment's origin. Set up your final production domain before claiming physical printers so existing passkeys and enrolled boards keep matching.
+
 </DocCallout>
 
 ## 2. Flash and enroll an ESP32-S3 board
@@ -88,10 +87,9 @@ pnpm dev
 3. Every receipt your app or agent sends renders on screen and downloads as a PNG. Use **Printer conditions** on `/dev/printers` to simulate going offline or holding `BOOT` for 30 seconds.
 
 <DocCallout title="Local agent memory is volatile">
-  <p>
-    Under local <code>pnpm dev</code>, the agent service keeps personal and household memory files in process memory, so
-    they clear when you stop the dev server. Preview and production deployments persist memory in private Vercel Blob storage.
-  </p>
+
+Under local `pnpm dev`, the agent service keeps personal and household memory files in process memory, so they clear when you stop the dev server. Preview and production deployments persist memory in private Vercel Blob storage.
+
 </DocCallout>
 
 ## Tests and checks
