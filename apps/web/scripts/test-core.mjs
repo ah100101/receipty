@@ -16,7 +16,7 @@ import { sameUploadedSlipStructure } from "../lib/agent/slip-uploads.ts";
 import { FacePropAssignments } from "../lib/booth/face-prop-assignments.ts";
 import { guestKeepsakeIds, signGuestCookieValue } from "../lib/booth/keepsakes.ts";
 import { validProof } from "../lib/device-auth.ts";
-import { MediaBlobMissingError, normalizeAgentImage } from "../lib/media/media.ts";
+import { hasValidClipSignature, MediaBlobMissingError, normalizeAgentImage } from "../lib/media/media.ts";
 import {
   encryptWebPushPayload,
   isAllowedPushEndpoint,
@@ -1216,4 +1216,18 @@ test("blobScope and resolveMemoryBlobConfig resolve consistent scopes and fail f
   );
 
   assert.throws(() => resolveMemoryBlobConfig({}), /Eve's memory store is not connected/);
+});
+
+test("hasValidClipSignature accepts valid WebM/MP4 headers and rejects spoofed or truncated payloads", () => {
+  assert.equal(hasValidClipSignature(Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42]), "video/webm"), true);
+  assert.equal(hasValidClipSignature(Buffer.from("<html><script>alert(1)</script></html>"), "video/webm"), false);
+  assert.equal(hasValidClipSignature(Buffer.from([0x1a, 0x45, 0xdf]), "video/webm"), false);
+
+  assert.equal(
+    hasValidClipSignature(Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]), "video/mp4"),
+    true,
+  );
+  assert.equal(hasValidClipSignature(Buffer.from("<html><body>not mp4</body></html>"), "video/mp4"), false);
+  assert.equal(hasValidClipSignature(Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]), "video/mp4"), false);
+  assert.equal(hasValidClipSignature(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), "text/html"), false);
 });

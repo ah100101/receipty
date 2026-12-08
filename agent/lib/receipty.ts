@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { extractBearerToken, verifyJwtHmac } from "eve/channels/auth";
-import { fileMemory, inMemory } from "eve/memory/file";
+import { fileMemory, inMemory, type MemoryDocumentBackend } from "eve/memory/file";
 import { vercelBlob } from "eve/memory/file/vercel";
 import {
   agentAccessTokenAudience,
@@ -135,7 +135,14 @@ export function receiptyMemoryProvider() {
     process.env.VERCEL_ENV === "development" ||
     (!process.env.VERCEL_ENV && process.env.NODE_ENV !== "production");
   if (localDev) return fileMemory({ backend: inMemory() });
-  return fileMemory({ backend: vercelBlob(resolveMemoryBlobConfig()) });
+  let resolved: MemoryDocumentBackend | undefined;
+  const backend = (): MemoryDocumentBackend => (resolved ??= vercelBlob(resolveMemoryBlobConfig()));
+  return fileMemory({
+    backend: {
+      read: (input) => backend().read(input),
+      write: (input) => backend().write(input),
+    },
+  });
 }
 
 const requestTimeoutMs = 30_000;

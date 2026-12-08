@@ -11,7 +11,7 @@ You can deploy Receipty on your own Vercel account in about 15 minutes, flash an
 
 ## 1. Deploy your own instance
 
-One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`. The fastest path is the one-click button below:
+One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`. Full mode uses Vercel AI Gateway (requires AI Gateway credits/billing on your Vercel account), Vercel Sandbox, and Vercel Schedules alongside Postgres and private Vercel Blob. The fastest path is the one-click button below:
 
 <DeployWithVercelCard />
 
@@ -31,7 +31,7 @@ If you prefer connecting your own Postgres database, adding Web Push notificatio
 | `RECEIPTY_MODE` | Optional | Leave unset for full mode; set `service` to turn off the built-in agent, groups, Photo Booth, Camera, Notes, and To-do. |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Optional | Generate with `npx web-push generate-vapid-keys` to enable push notifications. Optional `VAPID_SUBJECT` sets the contact URL/email. |
 | `RECEIPTY_VIRTUAL_PRINTERS` | Optional (`1`, non-prod only) | Enables `/dev/printers` browser-based virtual printers in Preview or Development (rejected in Production). |
-| `RECEIPTY_SERVICE_ORIGIN` | Optional | Overrides the canonical public origin when serving on a custom production domain. |
+| `RECEIPTY_SERVICE_ORIGIN` | Optional on Vercel; required outside Vercel | Overrides the canonical public origin on custom production domains on Vercel, and supplies the origin when running outside Vercel. |
 
 4. **Connect private Vercel Blob storage:**
    - Attach a **private** Vercel Blob store in your project's **Storage** tab (both OIDC `BLOB_STORE_ID` and `BLOB_READ_WRITE_TOKEN` work). Files namespace automatically by environment, so a single store works fine — or attach separate stores per environment if you prefer.
@@ -53,7 +53,17 @@ WebAuthn passkeys and device auth signatures bind to your deployment's origin. S
 
 Prerequisites on your workstation: **Node 24**, **pnpm**, and **[uv](https://docs.astral.sh/uv/)** (which installs pinned Python, `esptool 5.6.0`, the Espressif NVS generator, and `qrcode` automatically).
 
-Connect the ESP32-S3's **right (`Power`)** USB-C socket to your computer with a USB data cable, then run from the repository root:
+First clone the repository you deployed, install dependencies, and link it to your Vercel project once:
+
+```sh
+git clone https://github.com/<your-user>/receipty.git
+cd receipty
+pnpm install --frozen-lockfile
+pnpm exec vercel login
+pnpm exec vercel link
+```
+
+Then connect the ESP32-S3's **right (`Power`)** USB-C socket to your computer with a USB data cable and run from the repository root:
 
 ```sh
 pnpm flash-printer
@@ -73,7 +83,7 @@ Useful flags:
 
 ## 3. Develop locally with Virtual Printers
 
-You can build and test the full web app, built-in agent, MCP, and REST API without a physical printer. First link your local clone to your Vercel project once with `vercel login` and `vercel link`, then run:
+You can build and test the full web app, built-in agent, MCP, and REST API without a physical printer. Make sure your clone is linked to your Vercel project (`pnpm exec vercel login` and `pnpm exec vercel link`) and add `RECEIPTY_VIRTUAL_PRINTERS=1` to your Vercel project's **Development** environment (one-click deploy leaves it unset because it is forbidden in production), then run:
 
 ```sh
 pnpm install --frozen-lockfile

@@ -6,7 +6,7 @@ Receipty connects a USB receipt printer to home Wi-Fi through an ESP32-S3. The p
 
 For first-time installation, development, custom builds and release packaging, follow the [commands by scenario](docs/workflows.md).
 
-The approved design ships one standalone print service with REST, MCP and a small printer console. Full mode adds the conversation-first web app and Eve. Both modes support people who only use their own agent. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md) and [design language](docs/design.md).
+Receipty ships a standalone print service with REST, MCP, and a printer console, and defaults to full mode with the conversation-first web app, Notes, To-do lists, Camera, Photo Booth, Groups, and Eve. Both modes support external agents over MCP. See the [architecture and system diagram](docs/architecture.md), [product scope](docs/product-scope.md) and [design language](docs/design.md).
 
 ## How a receipt reaches the printer
 
@@ -22,11 +22,11 @@ The device token is a short-lived bearer credential. Anyone holding a copy could
 
 ## Develop with a virtual printer
 
-Run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with the project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference receipt. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printers.md)
+Clone your repository, link it once (`pnpm install --frozen-lockfile && pnpm exec vercel login && pnpm exec vercel link`), set `RECEIPTY_VIRTUAL_PRINTERS=1` in your Vercel project's **Development** environment, then run `pnpm dev` and open `http://localhost:3000/dev/printers`. It runs the web app and Eve with your project's development settings and database ([Develop the web app](docs/workflows.md#develop-the-web-app)). Start a printer and print the QR reference receipt. The virtual bridge signs in to the actual device API, polls for print jobs and saves the accepted receipt before acknowledging. The receipt image opens as a downloadable PNG. [Setup, tests and limitations](docs/virtual-printers.md)
 
 ## Print from a script
 
-A member creates a token on the printer's **Connect** page and posts a document to the REST API. A retried request with the same `Idempotency-Key` returns the first job instead of printing twice. [Commands](docs/workflows.md#print-from-a-script)
+A member creates a token on **Printer console** → **Manage connections** (under **Script token**) and posts a document to the REST API. A retried request with the same `Idempotency-Key` returns the first job instead of printing twice. [Commands](docs/workflows.md#print-from-a-script)
 
 ## Chat with the built-in agent
 
@@ -36,16 +36,16 @@ In full mode each member has a private chat with their printer. The agent, Eve, 
 
 The same page shows the installation's MCP address. Add it to Claude, ChatGPT or another agent, sign in with your passkey and choose a printer. The agent can then preview receipts, print them and check on its own prints. [Steps](docs/workflows.md#print-from-your-own-agent)
 
-## Groups, photos and lists
+## Groups, photos, notes and lists
 
-In full mode, printers join groups through printed invites. Members send a receipt to a whole group, some of its printers or one person, and people reply on paper from the receipt's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the color photos. Each member also keeps to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
+In full mode, printers join groups through printed invites. Members send a receipt to a whole group, some of its printers or one person, and people reply on paper from the receipt's code. The Camera and the Photo Booth print photos, the booth with captions and a keepsake of the color photos. Each member also keeps notes and to-do lists, alone or with everyone at a printer, and Eve can send to groups and keep notes and lists too. [Product scope](docs/product-scope.md#people-printers-and-groups)
 
 ## Bring your own hardware
 
 | Component | Tested or required for this profile |
 | --- | --- |
 | Printer and paper | Tested on the Rongta 80 mm USB receipt printer, 576-dot head, with auto cutter, paper and its own 24 V supply. Other printers need ESC/POS text, GS v 0 raster, the GS V cut command and a USB Printer Class interface (protocol 1 or 2) with bulk OUT. Check receipt width and cutter behavior on the actual unit. |
-| Bridge | Tested on the Freenove ESP32-S3-WROOM Board Lite, 8 MB flash. Compatible boards need the S3's native USB host pins, a host-capable connection supplying VBUS, a separate UART flashing connection and an active-low BOOT button on GPIO0. The installer targets this 8 MB flash layout. |
+| Bridge | Tested on the Freenove ESP32-S3-WROOM Board Lite (8 MB N8R8 or 16 MB N16R8). Compatible boards need the S3's native USB host pins, a host-capable connection supplying VBUS, a separate UART flashing connection and an active-low BOOT button on GPIO0. The prebuilt installer flashes the 8 MB partition layout onto both 8 MB and 16 MB chips. |
 | Printer cable | USB-C to standard USB-B data cable. On the Freenove, orient the metal shield up with both sockets toward you. The left socket goes to the printer. |
 | Board power | 5 V USB charger and cable into the right socket, below BOOT / IO0. For flashing, connect this same socket to your computer with a USB data cable. |
 | Phone and network | A camera that can scan a Wi-Fi QR code and a 2.4 GHz home network using a personal password or open access. The setup hotspot works before the home network is available. |
@@ -78,7 +78,7 @@ One Vercel project runs the web app and the Eve agent as two services, as `verce
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fah100101%2Freceipty&project-name=receipty&repository-name=receipty&env=BETTER_AUTH_SECRET,RECEIPTY_MONTHLY_AI_ALLOWANCE_USD&envDefaults=%7B%22RECEIPTY_MONTHLY_AI_ALLOWANCE_USD%22%3A%225%22%7D&envDescription=BETTER_AUTH_SECRET%3A%20random%2032%2B%20character%20secret%20from%20openssl%20rand%20-base64%2032.%20RECEIPTY_MONTHLY_AI_ALLOWANCE_USD%3A%20monthly%20AI%20allowance%20per%20printer%20in%20USD.&envLink=https%3A%2F%2Fgithub.com%2Fah100101%2Freceipty%23deploy-your-own&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%2C%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
 
-Clicking the button clones Receipty into your GitHub account, attaches **Neon Postgres** (`DATABASE_URL` + `DATABASE_URL_UNPOOLED`) and a **private Vercel Blob** store (`BLOB_READ_WRITE_TOKEN`, used for photos and Eve's memory), prompts for `BETTER_AUTH_SECRET` (any random 32+ character string, e.g. from `openssl rand -base64 32`) and `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` (pre-filled to `5`), runs database migrations on the first build, and deploys both the web app and Eve. After deployment, run [`pnpm flash-printer`](#add-a-printer) to enroll your first board, and optionally add VAPID keys later for push notifications.
+Clicking the button clones Receipty into your GitHub account, attaches **Neon Postgres** (`DATABASE_URL` + `DATABASE_URL_UNPOOLED`) and a **private Vercel Blob** store (`BLOB_READ_WRITE_TOKEN`, used for photos and Eve's memory), prompts for `BETTER_AUTH_SECRET` (any random 32+ character string, e.g. from `openssl rand -base64 32`) and `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` (pre-filled to `5`), runs database migrations on the first build, and deploys both the web app and Eve. Full mode also uses Vercel AI Gateway (requires AI Gateway credits/billing on your Vercel account), Vercel Sandbox, and Vercel Schedules. After deployment, clone your new repo, run `pnpm install --frozen-lockfile && pnpm exec vercel login && pnpm exec vercel link`, then run [`pnpm flash-printer`](#add-a-printer) to enroll your first board. Optionally add VAPID keys later for push notifications.
 
 ### Manual setup
 
@@ -90,7 +90,17 @@ Clicking the button clones Receipty into your GitHub account, attaches **Neon Po
 
 ## Add a printer
 
-With a board connected by USB-C and the repository linked to your Vercel project, run:
+Clone your deployed repository, install dependencies, and link it to your Vercel project once:
+
+```sh
+git clone https://github.com/<your-user>/receipty.git
+cd receipty
+pnpm install --frozen-lockfile
+pnpm exec vercel login
+pnpm exec vercel link
+```
+
+Then connect the ESP32-S3 board by USB-C (right `Power` port) and run:
 
 ```sh
 pnpm flash-printer
@@ -106,4 +116,4 @@ The same app serves the MCP endpoint, the full household app and the internal ro
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for checked-in third-party binary assets.

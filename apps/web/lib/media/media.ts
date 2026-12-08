@@ -54,19 +54,27 @@ export function isPhotoKind(value: unknown): value is PhotoKind {
   return value === "photo" || value === "profile" || value === "group";
 }
 
-/** Stores a photo as a JPEG without its metadata, such as where it was taken. Returns its ID. */
-export async function savePhoto(actor: { userId: string }, upload: Blob, kind: PhotoKind): Promise<string | null> {
-  if (!upload.size || upload.size > maximumUploadBytes || !upload.type.startsWith("image/")) return null;
-  let jpeg: Buffer;
+const allowedPhotoFormats = new Set(["jpeg", "png", "webp", "avif", "heif"]);
+
+async function decodeRasterPhoto(bytes: Buffer, maxSide: number, quality: number): Promise<Buffer | null> {
   try {
-    jpeg = await sharp(Buffer.from(await upload.arrayBuffer()))
+    const metadata = await sharp(bytes, { limitInputPixels: maximumImageInputPixels }).metadata();
+    if (!metadata.format || !allowedPhotoFormats.has(metadata.format)) return null;
+    return await sharp(bytes, { limitInputPixels: maximumImageInputPixels })
       .rotate()
-      .resize({ width: maximumPhotoSide, height: maximumPhotoSide, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 82 })
+      .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality })
       .toBuffer();
   } catch {
     return null;
   }
+}
+
+/** Stores a photo as a JPEG without its metadata, such as where it was taken. Returns its ID. */
+export async function savePhoto(actor: { userId: string }, upload: Blob, kind: PhotoKind): Promise<string | null> {
+  if (!upload.size || upload.size > maximumUploadBytes || !upload.type.startsWith("image/")) return null;
+  const jpeg = await decodeRasterPhoto(Buffer.from(await upload.arrayBuffer()), maximumPhotoSide, 82);
+  if (!jpeg) return null;
   const mediaId = randomUUID();
   await put(mediaPathname(mediaId), jpeg, {
     access: "private",
@@ -179,10 +187,23 @@ export async function ownsAllPrintableMedia(actor: { userId: string }, mediaIds:
 /** Browsers record clips as WebM, or as MP4 on Safari. Neither carries sound here. */
 const clipContentTypes = ["video/webm", "video/mp4"];
 
+/** Checks container magic bytes so untrusted uploads cannot store arbitrary content under a video MIME type. */
+export function hasValidClipSignature(bytes: Buffer, contentType: string): boolean {
+  if (contentType === "video/webm") {
+    return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  }
+  if (contentType === "video/mp4") {
+    return bytes.length >= 12 && bytes.subarray(4, 8).toString("ascii") === "ftyp";
+  }
+  return false;
+}
+
 /** Stores the short silent clip taken around one of the person's photos. Returns its ID. */
 export async function saveClip(actor: { userId: string }, photoMediaId: string, upload: Blob): Promise<string | null> {
   const contentType = upload.type.split(";")[0];
   if (!upload.size || upload.size > maximumUploadBytes || !clipContentTypes.includes(contentType)) return null;
+  const bytes = Buffer.from(await upload.arrayBuffer());
+  if (!hasValidClipSignature(bytes, contentType)) return null;
   if (!(await ownUnexpiredPhoto(actor, { mediaId: photoMediaId, clipMediaId: null }))) return null;
   const [existingClip] = await database()
     .select({ id: media.id })
@@ -190,7 +211,6 @@ export async function saveClip(actor: { userId: string }, photoMediaId: string, 
     .where(eq(media.clipOfMediaId, photoMediaId));
   if (existingClip) return null;
   const mediaId = randomUUID();
-  const bytes = Buffer.from(await upload.arrayBuffer());
   await put(mediaPathname(mediaId), bytes, { access: "private", contentType, addRandomSuffix: false, ttlDays: mediaLifetimeDays + 1 });
   try {
     await database()
@@ -234,16 +254,8 @@ export async function saveOriginal(actor: { userId: string }, photoMediaId: stri
       ),
     );
   if (!photo) return false;
-  let jpeg: Buffer;
-  try {
-    jpeg = await sharp(upload)
-      .rotate()
-      .resize({ width: maximumOriginalSide, height: maximumOriginalSide, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 90 })
-      .toBuffer();
-  } catch {
-    return false;
-  }
+  const jpeg = await decodeRasterPhoto(upload, maximumOriginalSide, 90);
+  if (!jpeg) return false;
   await put(originalPathname(photoMediaId), jpeg, {
     access: "private",
     contentType: "image/jpeg",
@@ -274,6 +286,8 @@ export async function originalFileResponse(mediaId: string, fileName: string): P
       "Content-Length": String(stored.blob.size),
       "Content-Disposition": `inline; filename="${fileName}"`,
       "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
     },
   });
 }
@@ -351,6 +365,8 @@ export async function mediaFileResponse(mediaId: string): Promise<Response> {
       "Content-Length": String(stored.blob.size),
       // The file never changes, but who may see it can, so only the viewer's own browser keeps it.
       "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
     },
   });
 }

@@ -128,9 +128,13 @@ async function findClaimByRequest(runner: QueryRunner, periodId: string, request
   return existing ?? null;
 }
 
-async function findActiveClaim(runner: QueryRunner, periodId: string) {
+async function findOpenClaim(runner: QueryRunner, periodId: string) {
   const [current] = await runner
-    .select({ id: claim.id, printJobId: claim.printJobId })
+    .select({
+      id: claim.id,
+      printJobId: claim.printJobId,
+      unexpired: sql<boolean>`${claim.expiresAt} > now()`,
+    })
     .from(claim)
     .where(and(eq(claim.periodId, periodId), isNull(claim.invitedBy), isNull(claim.replacedAt)));
   return current ?? null;
@@ -195,7 +199,7 @@ export async function issueClaim(deviceId: string, replacementRequest?: string) 
   if (openPeriod) {
     if (replacementRequest) {
       if (await findClaimByRequest(db, openPeriod.id, replacementRequest)) return true;
-    } else if (await findActiveClaim(db, openPeriod.id)) {
+    } else if ((await findOpenClaim(db, openPeriod.id))?.unexpired) {
       return true;
     }
   }
@@ -209,8 +213,8 @@ export async function issueClaim(deviceId: string, replacementRequest?: string) 
     const ownership = (await findOpenOwnershipPeriod(tx, deviceId, { lock: true })) ?? (await openOwnershipPeriod(tx, deviceId));
     if (ownership.firstMember) return false;
     if (replacementRequest && (await findClaimByRequest(tx, ownership.id, replacementRequest))) return true;
-    const current = await findActiveClaim(tx, ownership.id);
-    if (current && !replacementRequest) return true;
+    const current = await findOpenClaim(tx, ownership.id);
+    if (current?.unexpired && !replacementRequest) return true;
     if (current) {
       await tx.update(claim).set({ replacedAt: sql`now()` }).where(eq(claim.id, current.id));
       if (current.printJobId) await cancelPendingPrintJobs(tx, [current.printJobId]);

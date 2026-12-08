@@ -1,6 +1,12 @@
 {
   "name": "@receipty/shared",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ah100101/receipty.git",
+    "directory": "packages/shared"
+  },
   "type": "module",
   "exports": {
     "./agent-credentials": "./src/agent-credentials.ts",

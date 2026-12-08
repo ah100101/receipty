@@ -13,5 +13,8 @@ next-env.d.ts
 /.eve/
 /.output/
 
+# local factory tooling
+/.factory/
+
 .env*
 !.env.example

@@ -13,7 +13,7 @@ import { randomSecret, secretHash } from "@/lib/secrets";
 export type PrinterGrantAuthority = { printerGrantId: string; ownershipPeriodId: string; userId: string };
 
 export const maximumGrantLabelCharacters = 60;
-const scriptTokenPattern = /^ps_[A-Za-z0-9_-]{43}$/;
+const scriptTokenPattern = /^rcpt_[A-Za-z0-9_-]{43}$/;
 
 /** Returns the new token once. Only its hash is stored. Null when the person is not a member of the printer. */
 export async function createScriptToken(
@@ -25,7 +25,7 @@ export async function createScriptToken(
     throw new Error(`A grant label needs 1 to ${maximumGrantLabelCharacters} characters`);
   const [printer] = await memberPrinters(actor.userId, ownershipPeriodId);
   if (!printer) return null;
-  const scriptToken = "ps_" + randomSecret();
+  const scriptToken = "rcpt_" + randomSecret();
   const [grant] = await database()
     .insert(printerGrant)
     .values({ ownershipPeriodId, userId: actor.userId, displayLabel, scriptTokenHash: secretHash(scriptToken) })

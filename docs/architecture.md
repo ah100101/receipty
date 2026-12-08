@@ -7,7 +7,7 @@ Receipty is one self-hostable print service in a Next.js app, with one Vercel pr
 | Who | Path from setup to first print |
 | --- | --- |
 | Gift recipient using Receipty | Follow the offline Wi-Fi receipt, scan the online claim receipt, register a passkey and open a private conversation with the named printer. A group is optional. |
-| Person bringing their own agent | Use the same claim or join an existing printer. Choose **Connect my agent**, add the installation's MCP URL in the client, authorize one printer and ask the client to print. This path exists in both deployment modes. |
+| Person bringing their own agent | Use the same claim or join an existing printer. Open **Printer console** → **Manage connections**, add the installation's MCP URL in the client, authorize one printer and ask the client to print. This path exists in both deployment modes. |
 | Independent operator | Deploy their own instance, configure its origin and database, and flash supported boards using the prebuilt installer and an enrollment grant from that instance. Each installation controls its own users, grants and devices. |
 
 The operator selects the deployment mode. Each person selects their own client.
@@ -15,7 +15,7 @@ The operator selects the deployment mode. Each person selects their own client.
 | Server setting | Routes and dependencies |
 | --- | --- |
 | `RECEIPTY_MODE=service` | The root opens a small printer console for claims, passkeys, connections, revocation, printer status and recent jobs. REST, remote MCP, the renderer and device routes operate with zero AI credentials. Full-mode routes are disabled on the server. |
-| Full mode, the default (`RECEIPTY_MODE` unset) | Serves the same console and APIs alongside private Eve chats, people and group feeds, Photo Booth, Camera and To-dos. Changing an installation to full mode on the same origin and database preserves claims and grants. |
+| Full mode, the default (`RECEIPTY_MODE` unset) | Serves the same console and APIs alongside private Eve chats, people and group feeds, Photo Booth, Camera, Notes and To-dos. Changing an installation to full mode on the same origin and database preserves claims and grants. |
 
 ## Data flow
 
@@ -66,7 +66,7 @@ The household routes use Better Auth's passkey plugin. Passkeys and each board's
 
 ## Full-mode experience
 
-The navigation drawer selects **private chats, people, groups or To-do**. The composer carries the destination into its `+` actions. Eve runs as its own service beside the Next.js app, at `/eve/v1` on the same origin. The same receipt card can appear as an Eve tool result or a feed item and resolves current status from its job.
+The navigation drawer selects **private chats, To-do, Notes, Camera, Photo Booth, groups or people**. The composer carries the destination into its `+` actions. Eve runs as its own service beside the Next.js app, at `/eve/v1` on the same origin. The same receipt card can appear as an Eve tool result or a feed item and resolves current status from its job.
 
 | Destination | Behavior |
 | --- | --- |
@@ -78,4 +78,4 @@ See the [product scope](product-scope.md) for invitations, retention, themes and
 
 ## Where things stand
 
-The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, paper replies with digests, to-do lists, Eve's tools for groups and lists, photos in messages, the Camera, the Photo Booth with its keepsakes, Web Push notifications, and ownership transfer are built. The checked-in `v0.5` firmware bundle ships the signed device protocol, embedded Mozilla TLS root bundle, Paper Route Wi-Fi captive portal, and 30-second ownership reset, and local virtual printers exercise the same device routes. [Virtual printers](virtual-printers.md)
+The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, paper replies with digests, Notes, to-do lists, Eve's tools for groups, notes and lists, photos in messages, the Camera, the Photo Booth with its keepsakes, Web Push notifications, and ownership transfer are built. The checked-in `v0.5` firmware bundle ships the signed device protocol, embedded Mozilla TLS root bundle, Paper Route Wi-Fi captive portal, and 30-second ownership reset, and local virtual printers exercise the same device routes. [Virtual printers](virtual-printers.md)

@@ -30,7 +30,13 @@ const nextConfig = {
       {
         // Exclude /api/device/* (fixed 2048-byte ESP32 HTTP header buffer) and /sw.js.
         source: "/((?!api/device(?:/|$)|sw\\.js$).*)",
-        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }],
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Permissions-Policy", value: "geolocation=(), microphone=(), payment=(), usb=()" },
+        ],
       },
       {
         source: "/sw.js",

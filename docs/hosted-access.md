@@ -1,20 +1,20 @@
 # Hosted access and printer ownership
 
-This is the proposed design for Receipty on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and authenticated polling, receipt download and acknowledgment against print jobs held in Postgres. Two software printers and the release-counter-4 ESP32 bench candidate have authenticated over local HTTPS. The shipped firmware release uses this signed device protocol. The offline setup receipt, local Wi-Fi confirmation and BOOT-button Wi-Fi reset already work. [Current installer and workflows](workflows.md)
+This document describes Receipty's hosted access and device authentication model on Vercel. The Next.js app implements enrollment, challenge exchange, session issuance, and authenticated polling, receipt download and acknowledgment against print jobs held in Postgres. The shipped `v0.5` firmware release uses this signed device protocol alongside the offline setup receipt, local Wi-Fi confirmation, and BOOT-button resets. [Current installer and workflows](workflows.md)
 
-## Hosted testing and production access
+## Protected previews and production access
 
-Every request to a protected preview deployment includes the Vercel automation bypass. Keep Deployment Protection enabled for preview URLs. For direct hardware tests against a protected preview, the explicit test flash provisions a dedicated bypass for one HTTPS destination. The board can restart unattended, and the HTTP client refuses redirects. The normal installer omits the bypass. The shared application binary contains no bypass value. [Desk-board installer](workflows.md#flash-the-desk-board-for-protected-vercel-tests)
+Every request to a protected preview deployment includes a Vercel automation bypass. Keep Deployment Protection enabled for preview URLs. For direct hardware tests against a protected deployment, `pnpm flash-printer` (or `--test-flash` in `scripts/flash.py`) provisions a dedicated bypass for one HTTPS destination so the board can restart unattended while the HTTP client still refuses redirects. Unprotected production installs omit the bypass, and the shared firmware binary contains no bypass value. [Desk-board installer](workflows.md#flash-the-desk-board-for-protected-vercel-tests)
 
-Removing the bypass dependency is a **production rollout step**. During testing, keep the existing project and protected URLs. At production rollout, the device API must accept the printer’s own enrollment and session credentials. Household and group access to submit jobs remains an application-level permission check.
+Production installations with Deployment Protection disabled rely solely on the printer’s own enrollment and session credentials on `/api/device/*`. Household and group access to submit jobs remains an application-level permission check.
 
 ## Who gets access
 
-The printer console, claims and external-client authorization are available in both planned deployment modes. The operator enables Eve and social features in full mode. See the [approved architecture](architecture.md#identity-and-authorization) for grant lifetimes, client onboarding and the relationship between the two modes.
+The printer console, claims and external-client authorization are available in both deployment modes (`service` and full mode). The operator enables Eve and social features in full mode (the default). See the [architecture](architecture.md#identity-and-authorization) for grant lifetimes, client onboarding and the relationship between the two modes.
 
 | Principal | How it gains access | Permitted actions |
 | --- | --- | --- |
-| Installer or Swarm admin | Authenticated admin session for this service | Enroll approved boards, replace or revoke a device identity |
+| Installer or operator admin | Enrollment key (`RECEIPTY_PRINTER_ENROLLMENT_KEY`) or operator DB CLI | Enroll approved boards, replace or revoke a device identity |
 | Enrolled printer | Proof of possession of its registered private key | Poll, fetch and acknowledge its own jobs and check compatible firmware. An unclaimed device can request its own claim receipt. |
 | Person making the first claim | Redeem the printer's first claim and register a passkey | Join the printer, manage their connections and use the console. In full mode they can also use the social features and invite or join groups. |
 | Person joining a shared printer | Redeem a printer-member invitation and authenticate | Use the same mode-specific features as the first person and manage their own connections. |
@@ -40,7 +40,7 @@ To start a printer over, anyone at the running board can hold BOOT for 30 second
 
 ## Local device protocol
 
-The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for the installer. Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after every successful build, against that environment's database. Production has its own, and all previews share one. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `RECEIPTY_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
+The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for manual installs (while `pnpm flash-printer` uses `POST /api/printer-enrollments` to mint a one-hour grant). Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after every successful build, against that environment's database. Production has its own, and all previews share one. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `RECEIPTY_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
 
 | POST path under `/api/device/` | Request | Success |
 | --- | --- | --- |

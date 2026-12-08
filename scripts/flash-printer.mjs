@@ -13,7 +13,7 @@ const preview = process.argv.includes("--preview");
 const rotateKey = process.argv.includes("--rotate-key");
 const environment = preview ? "preview" : "production";
 const keyName = "RECEIPTY_PRINTER_ENROLLMENT_KEY";
-const boardBypassNote = "Receipty printers until launch";
+const boardBypassNote = "Receipty printers";
 let currentStep = 0;
 
 class Stop extends Error {}
@@ -230,8 +230,12 @@ async function main() {
     await verifyCanonicalOrigin(origin, apiOrigin, false);
     done("The printer will connect to " + origin);
     const protection = project.ssoProtection?.deploymentType;
-    protectedTarget = preview ? Boolean(protection) : protection === "all";
-    if (protectedTarget) note("This deployment is behind Vercel's login, so the board also gets a bypass that lets it through until launch.");
+    const ssoBlocksTarget = preview
+      ? Boolean(protection)
+      : protection === "all" || (protection === "all_except_custom_domains" && origin.endsWith(".vercel.app"));
+    protectedTarget = ssoBlocksTarget || Boolean(project.passwordProtection);
+    if (protectedTarget)
+      note("This deployment has Vercel Deployment Protection enabled, so the board also receives a bypass secret.");
 
     let keyAccepted = false;
     if (enrollmentKey && !rotateKey) {

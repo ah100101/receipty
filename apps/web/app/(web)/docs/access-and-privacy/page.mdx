@@ -27,12 +27,12 @@ Every print request is checked server-side before bytes are rendered or queued. 
 | --- | --- | --- |
 | **Household member (same printer)** | Printed **member invite** from **Printer settings** (single-use, expires in **30 minutes**) | Prints to that printer; shares household Notes, To-do lists, and household agent memory. Cannot read your private agent chats or personal memory. |
 | **Group member (another printer)** | Printed **group invite QR** from a group (default **60-day** expiry, reusable) | Sends receipts to the group, chosen printers in the group, or one person, and replies on paper. Cannot see your private chats, personal lists, or non-group prints. |
-| **External MCP agent** | Passkey OAuth consent from **Connect an agent or a script** | Scoped to the single printer you select (`print` + `offline_access`). Can preview, print, check status, and cancel its own pending jobs until revoked. |
-| **Script token** | Created on **Connect an agent or a script** (shown once) | Scoped to one printer for REST API print jobs until revoked or until you leave the printer. |
+| **External MCP agent** | Passkey OAuth consent from **Printer console** → **Manage connections** | Scoped to the single printer you select (`print` + `offline_access`). Can preview, print, check status, and cancel its own pending jobs until revoked. |
+| **Script token** | Created under **Manage connections** → **Script token** (shown once) | Scoped to one printer for REST API print jobs until revoked or until you leave the printer. |
 
 <DocCallout title="Group invites cannot be revoked individually">
 
-A printed group invite QR stays usable until it expires (60 days by default), so treat printed group invite receipts like a door code. You can leave a group or remove a printer from Group settings at any time, and you can revoke any MCP agent or script token immediately from the printer's Connect page.
+A printed group invite QR stays usable until it expires (60 days by default), so treat printed group invite receipts like a door code. You can leave a group or remove a printer from **Group settings** at any time, and you can click **Revoke** on any MCP agent or script token immediately from **Manage connections**.
 
 </DocCallout>
 

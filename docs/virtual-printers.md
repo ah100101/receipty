@@ -11,7 +11,7 @@ A virtual printer is a software board for local development and for previews. It
 
 The app runs in full mode, so you can also claim a virtual printer, create a script token and print through the REST API.
 
-Virtual printers are enabled by `RECEIPTY_VIRTUAL_PRINTERS=1`, which the Development and Preview environments set. They can enroll devices without an operator, so the service refuses to start them in production. On a preview they are at `/dev/printers` on the branch URL. [Test a pull request on its preview](workflows.md#test-a-pull-request-on-its-preview)
+Virtual printers are enabled by setting `RECEIPTY_VIRTUAL_PRINTERS=1` in your Vercel project's **Development** and **Preview** environments (one-click deploy leaves it unset because it is forbidden in production). They can enroll devices without an operator, so the service refuses to start them in production. On a preview they are at `/dev/printers` on the branch URL. [Test a pull request on its preview](workflows.md#test-a-pull-request-on-its-preview)
 
 ## What matches the board
 

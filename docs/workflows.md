@@ -27,7 +27,7 @@ Device auth handlers live under `apps/web/app/api/device/`. The prebuilt firmwar
 ## Install or reinstall a prebuilt release
 
 1. Clone the repository from its Git remote, enter `receipty`, and run `uv run scripts/flash.py --verify-only`. This checks SHA-256, required images, partition layout and flash bounds without touching USB. For a local clone, use `git clone /path/to/receipty receipty-clean` and enter that directory.
-2. Back up anything you want to keep on the board before installation. Connect the supported 8 MB ESP32-S3 by UART. Run `uv run scripts/flash.py`. If several serial devices are available, use `uv run scripts/flash.py --port PORT` with the board's port, such as `COM4` or `/dev/cu.usbmodem…`. Provisioning uses the actual board MAC.
+2. Back up anything you want to keep on the board before installation. Connect the supported 8 MB (`N8R8`) or 16 MB (`N16R8`) ESP32-S3 by UART. Run `uv run scripts/flash.py`. If several serial devices are available, use `uv run scripts/flash.py --port PORT` with the board's port, such as `COM4` or `/dev/cu.usbmodem…`. Provisioning uses the actual board MAC.
 3. Connect the powered receipt printer to OTG and power the board. Follow the printed receipt. Check that the setup page accepts Wi-Fi and the local confirmation receipt prints. A connected print service is optional.
 4. For a reinstall, use the same flash command. It regenerates the setup-receipt password and erases the saved home Wi-Fi, so onboarding repeats from the setup receipt.
 5. For a service-enabled install, run `pnpm flash-printer` instead. It registers the board with your deployment, installs this same bundle and waits until the board is online. [Add a printer](../README.md#add-a-printer)
@@ -38,7 +38,7 @@ A developer who already uses the pnpm workspace can run `pnpm flash` with the sa
 
 Use a blank spare if available. For a deliberately destructive test on a backed-up bench board, identify its UART port and MAC with `uvx --from esptool==5.6.0 esptool --chip esp32s3 --port PORT flash-id`. After confirming the physical target, run `uvx --from esptool==5.6.0 esptool --chip esp32s3 --port PORT erase-flash`. A full erase removes the current firmware, Wi-Fi settings and provisioning.
 
-From a fresh clone, install the prebuilt firmware with `uv run scripts/flash.py --port PORT`. A passing run produces the QR receipt on the first boot with the printer attached. Enter a wrong home Wi-Fi password once, wait about 25 seconds, then enter the right password and check the confirmation receipt. Power-cycle for quiet reconnection, then reset with BOOT and repeat setup. Mac USB power is fine for this walkthrough. Record the actual board, printer, power source and outcome in the bench notes.
+From a fresh clone, install the prebuilt firmware with `uv run scripts/flash.py --port PORT`. A passing run produces the QR receipt on the first boot with the printer attached. Enter a wrong home Wi-Fi password once, wait about 25 seconds, then enter the right password and check the confirmation receipt. Power-cycle for quiet reconnection, then reset with BOOT and repeat setup. USB power from your computer is fine for this walkthrough.
 
 ## Develop the web app
 
@@ -70,9 +70,9 @@ For a two-person test on one Mac, use a second browser profile, which keeps its 
 
 To start a printer over, or hand it to a new household, hold its button for 30 seconds while the board is running. The board forgets its Wi-Fi and prints the setup receipt. Once it is back online, the current household loses the printer and everything that came with it, and a new claim receipt prints. Reinstalling with `pnpm flash-printer` ends the same way, and the board's earlier printer leaves its household when the board comes back online. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**.
 
-A signed-in member can choose **Print invitation** from the printer console. Each receipt admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
+A signed-in member can print a member invite from **Printer settings** → **People at this printer** → **Print a member invite**. Each receipt admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 
-The claim lives for 30 minutes. A replacement invalidates the earlier receipt. The source firmware requests the first household receipt after the installer clears Wi-Fi and the enrolled board reconnects. The physical action for requesting a replacement depends on the final enclosure.
+The claim lives for 30 minutes. A replacement invalidates the earlier receipt. The firmware requests a fresh claim receipt after an unclaimed board reconnects to Wi-Fi once an earlier claim expires (e.g. after a 5-second BOOT hold), or after a 30-second BOOT ownership reset.
 
 ## Chat with Eve
 
@@ -97,7 +97,7 @@ These settings shape Eve:
 
 ## Print from a script
 
-1. Sign in, open the printer console and choose **Connect an agent or a script**. Under **Your scripts**, name a token and create it. Copy the token then, because it is shown once. Save it as `RECEIPTY_TOKEN` in your shell.
+1. Sign in, open **Printer console** → **Manage connections**. Under **Script token**, name a token and create it. Copy the token then, because it is shown once. Save it as `RECEIPTY_TOKEN` in your shell.
 2. Send a document. The token decides which printer it prints on.
 
    ```sh
@@ -117,7 +117,7 @@ The document format is published as JSON Schema at `/api/v1/print-document-schem
 - **Frames:** optional `frame` on the document (`none`, `solid`, `double`, `ticket`, or `corner-marks`).
 - **Text:** `heading` (plain, boxed, inverted, banner, underlined or ribbon; small, medium or large), `text` (plain, boxed, ruled, inverted, quote, dashed or double), `caption`, `tag` (outline, solid or dashed) and `emphasis` (one big word or number: medium, large or huge; plain, boxed or inverted).
 - **Structure:** `list` (bullet, numbered or checkbox), `table` (plain, ruled, boxed or dotted leader), `meter` (bar, blocks or stars), `spacer` (small, medium or large), `divider` (dashed, solid, double, thick, dotted, stars, wave or checker), and `row` and `stack` containers (plain, boxed, dashed, double or ruled).
-- **Marks & images:** `date` (stamp, inverted or plain), `icon` (26 pixel icons in small, medium or large), `image` (PNG/JPEG/WebP graphics auto-thresholded or Floyd–Steinberg dithered), `qr`, and `hidden`.
+- **Marks & images:** `date` (stamp, inverted or plain), `icon` (26 pixel icons in small, medium or large), `image` (references an existing printable `mediaId` you own, rendered auto-thresholded or Floyd–Steinberg dithered; local image uploads are exclusive to the built-in agent sandbox), `qr`, and `hidden`.
 - Most elements take `align: "center"`.
 
 A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in. A photo from the app's camera prints a code to the same page, where its full-size original downloads for 30 days. For a group message, the people who may read it in the group can open the page too.
@@ -130,7 +130,7 @@ For a deployment behind Vercel Deployment Protection, replace `curl` with `pnpm 
 
 Any agent that speaks MCP over HTTP can print: Claude, Claude Code, ChatGPT and others.
 
-1. Sign in, open the printer console and choose **Connect an agent or a script**. Copy the address under **Your agent**. It is the service origin followed by `/mcp`.
+1. Sign in, open **Printer console** → **Manage connections**. Copy the MCP command or URL under **Connect with MCP**. It uses the service origin followed by `/mcp`.
 2. Add that address to the agent as an MCP server. In Claude Code:
 
    ```sh
@@ -139,7 +139,7 @@ Any agent that speaks MCP over HTTP can print: Claude, Claude Code, ChatGPT and 
 
 3. The agent opens a browser. Sign in with your passkey, choose a printer and choose **Allow access**.
 4. Ask the agent to print something or check its jobs. It has six tools: `preview_document` returns the receipt's length and image, `print_document` prints it, `list_print_jobs` lists recent jobs created by that connection, `get_print_job` inspects one job's status and sanitized document, `get_printer_status` checks online/offline/quiet-hours status and pending count, and `cancel_print_job` cancels a pending job before the printer downloads it.
-5. To stop it, choose **Disconnect** on the same page. Its next call is refused. Connecting again asks which printer again.
+5. To stop it, click **Revoke** under **Connections** on the same page. Its next call is refused. Connecting again asks which printer again.
 
 An agent identifies itself with a Client ID Metadata Document, which is how Claude, Claude Code and ChatGPT sign in today. Dynamic Client Registration is off. The endpoint answers MCP revision 2026-07-28 and, without sessions, clients that still speak a 2025 revision.
 
@@ -220,6 +220,6 @@ After boot or power loss the board reads its desk bypass from the provisioning p
 | Build your modified source | `uv run scripts/build_firmware.py --output dist/my-firmware` |
 | Validate a custom build | `uv run scripts/flash.py --bundle dist/my-firmware --verify-only` |
 | Install the custom build | `uv run scripts/flash.py --bundle dist/my-firmware --port PORT`. Add service arguments for a connected device. |
-| Prepare the next maintainer release | Build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.5`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and tag the release. |
+| Prepare the next maintainer release | Build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.6`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and tag the release. |
 
 Keep custom build output in ignored `dist/`. The packaging command requires a new output directory so an accidental rebuild cannot replace a tested release. SHA-256 detects missing or changed release files relative to the checked-in manifest. Release authenticity relies on obtaining the repository from a trusted source.

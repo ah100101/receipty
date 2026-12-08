@@ -1,6 +1,12 @@
 {
   "name": "@receipty/web",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ah100101/receipty.git",
+    "directory": "apps/web"
+  },
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/prepare-booth-runtime.mjs",

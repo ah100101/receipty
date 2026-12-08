@@ -39,15 +39,16 @@ export async function readSlipPage(actor: { userId: string }, printJobId: string
     .innerJoin(printerOwnership, eq(printerOwnership.id, printJob.ownershipPeriodId))
     .where(and(eq(printJob.id, printJobId), isNotNull(printJob.document)));
   if (!slip?.document) return null;
-  const [atThePrinter] = await memberPrinters(actor.userId, slip.ownershipPeriodId);
-  const readsTheMessage =
-    !atThePrinter &&
-    slip.messageId !== null &&
-    (await database()
-      .select({ id: message.id })
-      .from(message)
-      .where(and(eq(message.id, slip.messageId), messageReadableBy(actor.userId)))).length > 0;
-  if (!atThePrinter && !readsTheMessage) return null;
+  const allowed =
+    slip.messageId !== null
+      ? (
+          await database()
+            .select({ id: message.id })
+            .from(message)
+            .where(and(eq(message.id, slip.messageId), messageReadableBy(actor.userId)))
+        ).length > 0
+      : (await memberPrinters(actor.userId, slip.ownershipPeriodId)).length > 0;
+  if (!allowed) return null;
   const hiddenMessages = hiddenMessagesIn(slip.document.elements);
   const linkedPhotos = slip.document.elements.flatMap((element) =>
     element.type === "photo" && element.fullSizeLink ? [{ mediaId: element.mediaId, description: element.description }] : [],
