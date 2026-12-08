@@ -1,9 +1,9 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Figtree, IBM_Plex_Mono, Silkscreen } from "next/font/google";
 import type { ReactNode } from "react";
 import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import { clockTimeHeadScript } from "@/lib/household/clock-time";
-import { darkThemeColor, lightThemeColor, shellPreferencesScript } from "@/lib/household/shell-preferences";
+import { shellPreferencesScript } from "@/lib/household/shell-preferences";
 import "../globals.css";
 
 const screen = Figtree({ subsets: ["latin"], variable: "--screen-family", display: "swap" });
@@ -61,13 +61,6 @@ export const metadata: Metadata = {
     apple: "/app-icons/receipty/180",
   },
   appleWebApp: { title: "Receipty" },
-};
-// The browser's own bar takes the page's paper color, matching light and dark modes.
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: lightThemeColor },
-    { media: "(prefers-color-scheme: dark)", color: darkThemeColor },
-  ],
 };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

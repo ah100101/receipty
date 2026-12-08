@@ -5,6 +5,6 @@ export async function GET(_request: Request, { params }: RouteContext<"/app-mani
   const manifest = appManifest((await params).variant);
   if (!manifest) return new Response("No such app manifest.", { status: 404 });
   return Response.json(manifest, {
-    headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=86400" },
+    headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=300" },
   });
 }

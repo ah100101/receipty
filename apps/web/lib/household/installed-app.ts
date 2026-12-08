@@ -82,7 +82,6 @@ export function appManifest(variant: string): MetadataRoute.Manifest | null {
     start_url: "/",
     display: "standalone",
     background_color: paper,
-    theme_color: paper,
     icons: [
       { src: `/app-icons/${variant}/192`, sizes: "192x192", type: "image/png", purpose: "any" },
       { src: `/app-icons/${variant}/512`, sizes: "512x512", type: "image/png", purpose: "any" },

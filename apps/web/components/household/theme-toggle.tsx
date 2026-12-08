@@ -57,6 +57,7 @@ function useActiveTheme(): Theme | null {
     // React development remounts can clear attributes set by the head script; restore them cleanly.
     const expected = resolvedThemePreference();
     if (readDomTheme() !== expected) applyTheme(expected);
+    else syncThemeColorMeta(expected);
   }, []);
   return useSyncExternalStore(subscribeToTheme, readDomTheme, () => null);
 }

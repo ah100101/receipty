@@ -189,8 +189,11 @@ body:has([data-viewer-color="slate"]) {
   --accent: var(--printer-slate);
 }
 @layer base {
+  html,
   body {
     background: var(--paper);
+  }
+  body {
     color: var(--ink);
     font:
       400 0.9375rem/1.375rem var(--screen-family),

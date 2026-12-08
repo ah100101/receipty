@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, generateKeyPairSync, hkdfSync, randomBytes, sign } from "node:crypto";
 import test from "node:test";
+import vm from "node:vm";
 import { SignJWT } from "jose";
 import sharp from "sharp";
 import { z } from "zod";
@@ -46,6 +47,13 @@ import { claimSlipDocument, memberInviteSlipDocument } from "../lib/household/cl
 import { noteDocument } from "../lib/household/notes.ts";
 import { welcomeSlipDocument } from "../lib/household/welcome-slip.ts";
 import { formatInstant } from "../lib/household/clock-time.ts";
+import { appManifest } from "../lib/household/installed-app.ts";
+import {
+  darkThemeColor,
+  lightThemeColor,
+  shellPreferencesScript,
+  syncThemeColorMeta,
+} from "../lib/household/shell-preferences.ts";
 import { maximumPrintRequestBytes } from "../lib/print/http.ts";
 import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
 import { printMcpHandler, readSingleJsonRpcBody } from "../lib/print/mcp.ts";
@@ -1230,4 +1238,131 @@ test("hasValidClipSignature accepts valid WebM/MP4 headers and rejects spoofed o
   assert.equal(hasValidClipSignature(Buffer.from("<html><body>not mp4</body></html>"), "video/mp4"), false);
   assert.equal(hasValidClipSignature(Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]), "video/mp4"), false);
   assert.equal(hasValidClipSignature(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), "text/html"), false);
+});
+
+test("appManifest preserves Android WebAPK install invariants while omitting static theme_color", () => {
+  for (const variant of ["receipty", "pip-blue"]) {
+    const manifest = appManifest(variant);
+    assert.ok(manifest, variant);
+    assert.equal(manifest.id, "/");
+    assert.equal(manifest.start_url, "/");
+    assert.equal(manifest.display, "standalone");
+    assert.equal(manifest.name, "Receipty");
+    assert.equal(manifest.short_name, "Receipty");
+    assert.equal(manifest.background_color, lightThemeColor);
+    assert.equal("theme_color" in manifest, false);
+    assert.deepEqual(manifest.icons, [
+      { src: `/app-icons/${variant}/192`, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: `/app-icons/${variant}/512`, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: `/app-icons/${variant}/512`, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ]);
+  }
+  assert.equal(appManifest("not-a-variant"), null);
+});
+
+test("shellPreferencesScript and syncThemeColorMeta maintain single unconditional theme-color and color-scheme tags", () => {
+  const createMockHead = (initialMetas = []) => {
+    const nodes = [];
+    const makeMeta = ({ name = "", content = "", media = null } = {}) => {
+      const attrs = new Map();
+      if (name) attrs.set("name", name);
+      if (content) attrs.set("content", content);
+      if (media !== null) attrs.set("media", media);
+      const node = {
+        get name() {
+          return attrs.get("name") ?? "";
+        },
+        set name(v) {
+          attrs.set("name", v);
+        },
+        get content() {
+          return attrs.get("content") ?? "";
+        },
+        set content(v) {
+          attrs.set("content", v);
+        },
+        getAttribute(k) {
+          return attrs.has(k) ? attrs.get(k) : null;
+        },
+        setAttribute(k, v) {
+          attrs.set(k, String(v));
+        },
+        hasAttribute(k) {
+          return attrs.has(k);
+        },
+        remove() {
+          const i = nodes.indexOf(node);
+          if (i >= 0) nodes.splice(i, 1);
+        },
+      };
+      return node;
+    };
+    for (const init of initialMetas) nodes.push(makeMeta(init));
+    return {
+      nodes,
+      makeMeta,
+      head: {
+        querySelectorAll(selector) {
+          const match = selector.match(/^meta\[name="([^"]+)"\]$/);
+          if (!match) return [];
+          return nodes.filter((n) => n.name === match[1]);
+        },
+        appendChild(node) {
+          nodes.push(node);
+          return node;
+        },
+      },
+    };
+  };
+
+  for (const scenario of [
+    { cookie: "", osDark: false, expected: "light", color: lightThemeColor },
+    { cookie: "", osDark: true, expected: "dark", color: darkThemeColor },
+    { cookie: "receipty.theme=light", osDark: true, expected: "light", color: lightThemeColor },
+    { cookie: "receipty.theme=dark", osDark: false, expected: "dark", color: darkThemeColor },
+  ]) {
+    const { head, makeMeta } = createMockHead([
+      { name: "theme-color", content: "#000000", media: "(prefers-color-scheme: dark)" },
+    ]);
+    const htmlAttrs = new Map();
+    const document = {
+      cookie: scenario.cookie,
+      documentElement: { setAttribute: (k, v) => htmlAttrs.set(k, String(v)) },
+      head,
+      createElement: () => makeMeta(),
+    };
+    const window = {
+      matchMedia: (q) => ({ matches: q === "(prefers-color-scheme: dark)" && scenario.osDark }),
+    };
+    vm.runInNewContext(shellPreferencesScript, { document, window, Intl, encodeURIComponent });
+
+    assert.equal(htmlAttrs.get("data-theme"), scenario.expected);
+    const themeMetas = head.querySelectorAll('meta[name="theme-color"]');
+    const schemeMetas = head.querySelectorAll('meta[name="color-scheme"]');
+    assert.equal(themeMetas.length, 1);
+    assert.equal(themeMetas[0].getAttribute("content"), scenario.color);
+    assert.equal(themeMetas[0].hasAttribute("media"), false);
+    assert.equal(schemeMetas.length, 1);
+    assert.equal(schemeMetas[0].getAttribute("content"), scenario.expected);
+  }
+
+  // syncThemeColorMeta updates a single clean tag in-place (preserving node identity for atomic Blink IPC).
+  const { head, makeMeta } = createMockHead([
+    { name: "theme-color", content: lightThemeColor },
+    { name: "color-scheme", content: "light" },
+  ]);
+  const originalThemeNode = head.querySelectorAll('meta[name="theme-color"]')[0];
+  const prevDocument = globalThis.document;
+  globalThis.document = { head, createElement: () => makeMeta() };
+  try {
+    syncThemeColorMeta("dark");
+    const updated = head.querySelectorAll('meta[name="theme-color"]');
+    assert.equal(updated.length, 1);
+    assert.equal(updated[0], originalThemeNode);
+    assert.equal(updated[0].getAttribute("content"), darkThemeColor);
+    assert.equal(head.querySelectorAll('meta[name="color-scheme"]')[0].getAttribute("content"), "dark");
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
 });

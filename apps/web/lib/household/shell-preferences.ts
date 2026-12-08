@@ -29,8 +29,11 @@ export const shellPreferencesScript =
   `if(btz&&encodeURIComponent(btz)!==tz)document.cookie=${JSON.stringify(timeZoneCookie)}+"="+encodeURIComponent(btz)+"; path=/; max-age=${oneYearInSeconds}; SameSite=Lax";` +
   'var r=t||(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");' +
   'h.setAttribute("data-theme",r);' +
-  `if(t){var c=r==="dark"?${JSON.stringify(darkThemeColor)}:${JSON.stringify(lightThemeColor)};` +
-  'document.querySelectorAll(\'meta[name="theme-color"]\').forEach(function(m){m.setAttribute("content",c)})}' +
+  `var c=r==="dark"?${JSON.stringify(darkThemeColor)}:${JSON.stringify(lightThemeColor)};` +
+  'var setMeta=function(n,v){var es=document.head.querySelectorAll(\'meta[name="\'+n+\'"]\');' +
+  'if(es.length===1&&!es[0].hasAttribute("media")){es[0].setAttribute("content",v);return}' +
+  'es.forEach(function(m){m.remove()});var m=document.createElement("meta");m.name=n;m.content=v;document.head.appendChild(m)};' +
+  'setMeta("theme-color",c);setMeta("color-scheme",r)' +
   "}catch(e){}})()";
 
 function writeCookie(name: string, value: string | null) {
@@ -85,10 +88,21 @@ export function rememberTheme(theme: Theme) {
   writeCookie(themeCookie, theme);
 }
 
-/** Keeps the browser chrome / PWA status bar color aligned with the active theme. */
-export function syncThemeColorMeta(theme: Theme) {
-  const color = theme === "dark" ? darkThemeColor : lightThemeColor;
-  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
-    meta.setAttribute("content", color);
+function syncHeadMeta(name: string, content: string) {
+  const existing = document.head.querySelectorAll(`meta[name="${name}"]`);
+  if (existing.length === 1 && !existing[0].hasAttribute("media")) {
+    if (existing[0].getAttribute("content") !== content) existing[0].setAttribute("content", content);
+    return;
   }
+  for (const meta of existing) meta.remove();
+  const next = document.createElement("meta");
+  next.name = name;
+  next.content = content;
+  document.head.appendChild(next);
+}
+
+/** Keeps the browser chrome / PWA status bar aligned with the active theme. */
+export function syncThemeColorMeta(theme: Theme) {
+  syncHeadMeta("theme-color", theme === "dark" ? darkThemeColor : lightThemeColor);
+  syncHeadMeta("color-scheme", theme);
 }
