@@ -1240,7 +1240,7 @@ test("hasValidClipSignature accepts valid WebM/MP4 headers and rejects spoofed o
   assert.equal(hasValidClipSignature(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), "text/html"), false);
 });
 
-test("appManifest preserves Android WebAPK install invariants while omitting static theme_color", () => {
+test("appManifest preserves Android WebAPK install invariants", () => {
   for (const variant of ["receipty", "pip-blue"]) {
     const manifest = appManifest(variant);
     assert.ok(manifest, variant);
@@ -1250,7 +1250,7 @@ test("appManifest preserves Android WebAPK install invariants while omitting sta
     assert.equal(manifest.name, "Receipty");
     assert.equal(manifest.short_name, "Receipty");
     assert.equal(manifest.background_color, lightThemeColor);
-    assert.equal("theme_color" in manifest, false);
+    assert.equal(manifest.theme_color, darkThemeColor);
     assert.deepEqual(manifest.icons, [
       { src: `/app-icons/${variant}/192`, sizes: "192x192", type: "image/png", purpose: "any" },
       { src: `/app-icons/${variant}/512`, sizes: "512x512", type: "image/png", purpose: "any" },

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import sharp from "sharp";
 import { appMarkPath, printerColors, printerIconPaths, printerIcons } from "@receipty/shared/printer-identity";
+import { darkThemeColor } from "./shell-preferences";
 
 // What a phone or computer shows when someone installs Receipty from the browser: the web app
 // manifest and the home-screen icon. A person with one printer gets that printer's tile as the
@@ -82,6 +83,7 @@ export function appManifest(variant: string): MetadataRoute.Manifest | null {
     start_url: "/",
     display: "standalone",
     background_color: paper,
+    theme_color: darkThemeColor,
     icons: [
       { src: `/app-icons/${variant}/192`, sizes: "192x192", type: "image/png", purpose: "any" },
       { src: `/app-icons/${variant}/512`, sizes: "512x512", type: "image/png", purpose: "any" },
