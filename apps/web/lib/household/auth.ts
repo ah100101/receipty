@@ -108,3 +108,10 @@ function configureAuth() {
 }
 let instance: ReturnType<typeof configureAuth> | undefined;
 export const householdAuth = () => (instance ??= configureAuth());
+
+export function browserNavigationAuthorizeRequest(request: Request): Request {
+  const headers = new Headers(request.headers);
+  headers.set("accept", "text/html");
+  headers.set("sec-fetch-mode", "navigate");
+  return new Request(request.url, { method: request.method, headers });
+}

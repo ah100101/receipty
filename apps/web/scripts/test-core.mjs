@@ -56,6 +56,10 @@ import {
 } from "../lib/household/shell-preferences.ts";
 import { maximumPrintRequestBytes } from "../lib/print/http.ts";
 import { sanitizePrintDocumentForRead } from "../lib/print/jobs.ts";
+import { betterAuth } from "better-auth/minimal";
+import { jwt } from "better-auth/plugins/jwt";
+import { mcp } from "@better-auth/mcp";
+import { browserNavigationAuthorizeRequest } from "../lib/household/auth.ts";
 import { printMcpHandler, readSingleJsonRpcBody } from "../lib/print/mcp.ts";
 
 test("Web Push endpoint allowlist accepts major push services and blocks SSRF targets", () => {
@@ -1364,5 +1368,117 @@ test("shellPreferencesScript and syncThemeColorMeta maintain single unconditiona
   } finally {
     if (prevDocument === undefined) delete globalThis.document;
     else globalThis.document = prevDocument;
+  }
+});
+
+test("browserNavigationAuthorizeRequest forces HTTP 302 redirects on /oauth2/authorize regardless of Accept or Sec-Fetch-Mode", async () => {
+  const auth = betterAuth({
+    appName: "Receipty",
+    secret: randomBytes(32).toString("hex"),
+    baseURL: "https://receipty.example",
+    trustedOrigins: ["https://receipty.example"],
+    advanced: { cookiePrefix: "receipty" },
+    emailAndPassword: { enabled: true },
+    plugins: [
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        loginPage: "/connect/sign-in",
+        consentPage: "/connect/consent",
+        resource: "https://receipty.example/mcp",
+        scopes: ["print", "offline_access"],
+        grantTypes: ["authorization_code", "refresh_token"],
+      }),
+    ],
+  });
+
+  const ctx = await auth.$context;
+  const clientId = "https://claude.ai/oauth/claude-code-client-metadata";
+  await ctx.adapter.create({
+    model: "oauthClient",
+    data: {
+      clientId,
+      name: "Claude Code",
+      redirectUris: ["http://localhost/callback"],
+      grantTypes: ["authorization_code", "refresh_token"],
+      responseTypes: ["code"],
+      scopes: ["print", "offline_access"],
+      public: true,
+      tokenEndpointAuthMethod: "none",
+      type: "native",
+      applicationType: "native",
+      skipConsent: false,
+      disabled: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  });
+  await ctx.adapter.create({
+    model: "oauthClientResource",
+    data: {
+      clientId,
+      resourceId: "https://receipty.example/mcp",
+      createdAt: new Date(),
+    },
+  });
+
+  const signup = await auth.api.signUpEmail({
+    body: { name: "Alex", email: "alex@example.com", password: "correct-horse-battery-staple" },
+    returnHeaders: true,
+  });
+  const sessionCookie = signup.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(sessionCookie, "expected session cookie from signup");
+
+  const authorizeUrl =
+    "https://receipty.example/api/auth/oauth2/authorize?" +
+    new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: "http://localhost:60567/callback",
+      scope: "print offline_access",
+      state: "state-123",
+      prompt: "consent",
+      code_challenge: "lDrl-UOgXMFr8eClPuzeuAr374Ugf7CtABA3dU2_CTY",
+      code_challenge_method: "S256",
+      resource: "https://receipty.example/mcp",
+    }).toString();
+
+  // Without normalization, Accept mentioning application/json causes Better Auth to return 200 JSON instead of 302.
+  const rawResponse = await auth.handler(
+    new Request(authorizeUrl, {
+      method: "GET",
+      headers: {
+        cookie: sessionCookie,
+        accept: "text/html,application/xhtml+xml,application/json;q=0.8,*/*;q=0.8",
+        "sec-fetch-mode": "navigate",
+      },
+    }),
+  );
+  assert.equal(rawResponse.status, 200);
+  const rawBody = await rawResponse.json();
+  assert.equal(rawBody.redirect, true);
+  assert.match(rawBody.url, /^\/connect\/consent\?/);
+
+  // With browserNavigationAuthorizeRequest, every problematic header combination gets a clean 302 redirect.
+  for (const headers of [
+    {
+      cookie: sessionCookie,
+      accept: "text/html,application/xhtml+xml,application/json;q=0.8,*/*;q=0.8",
+      "sec-fetch-mode": "navigate",
+    },
+    {
+      cookie: sessionCookie,
+      accept: "application/json",
+      "sec-fetch-mode": "cors",
+    },
+    {
+      cookie: sessionCookie,
+    },
+  ]) {
+    const normalized = browserNavigationAuthorizeRequest(new Request(authorizeUrl, { method: "GET", headers }));
+    assert.equal(normalized.headers.get("cookie"), sessionCookie);
+    const response = await auth.handler(normalized);
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get("location") ?? "", /^\/connect\/consent\?/);
+    assert.equal(await response.text(), "");
   }
 });
