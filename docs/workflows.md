@@ -30,7 +30,7 @@ Device auth handlers live under `apps/web/app/api/device/`. The prebuilt firmwar
 2. Back up anything you want to keep on the board before installation. Connect the supported 8 MB (`N8R8`) or 16 MB (`N16R8`) ESP32-S3 by UART. Run `uv run scripts/flash.py`. If several serial devices are available, use `uv run scripts/flash.py --port PORT` with the board's port, such as `COM4` or `/dev/cu.usbmodem…`. Provisioning uses the actual board MAC.
 3. Connect the powered receipt printer to OTG and power the board. Follow the printed receipt. Check that the setup page accepts Wi-Fi and the local confirmation receipt prints. A connected print service is optional.
 4. For a reinstall, use the same flash command. It regenerates the setup-receipt password and erases the saved home Wi-Fi, so onboarding repeats from the setup receipt.
-5. For a service-enabled install, run `pnpm flash-printer` instead. It registers the board with your deployment, installs this same bundle and waits until the board is online. [Add a printer](../README.md#add-a-printer)
+5. For a service-enabled install, run `pnpm flash-printer` instead. It authenticates with your Vercel project login, flashes this same bundle with a unique permanent P-256 key, and registers the board immediately with no expiration—ready to use now or box for later. [Add a printer](../README.md#add-a-printer)
 
 A developer who already uses the pnpm workspace can run `pnpm flash` with the same arguments. Firmware users can skip the web dependencies entirely.
 
@@ -68,7 +68,7 @@ Open http://localhost:3000 for the welcome page and http://localhost:3000/dev/pr
 
 For a two-person test on one Mac, use a second browser profile, which keeps its own passkeys. Print a member invitation from the printer's Settings, then open the link under that receipt in the second profile.
 
-To start a printer over, or hand it to a new household, hold its button for 30 seconds while the board is running. The board forgets its Wi-Fi and prints the setup receipt. Once it is back online, the current household loses the printer and everything that came with it, and a new claim receipt prints. Reinstalling with `pnpm flash-printer` ends the same way, and the board's earlier printer leaves its household when the board comes back online. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**.
+To start a printer over, or hand it to a new household, hold its button for 30 seconds while the board is running. The board forgets its Wi-Fi and prints the setup receipt. Once it is back online, the current household loses the printer and everything that came with it, and a new claim receipt prints. Reinstalling with `pnpm flash-printer` ends the same way, retiring the board's earlier printer and household immediately once the board's new key is registered. On a virtual printer, open **Printer conditions** and choose **Hold the button 30 seconds**.
 
 A signed-in member can print a member invite from **Printer settings** → **People at this printer** → **Print a member invite**. Each receipt admits one person within 30 minutes. **Leave printer** ends that person’s access and invalidates their outstanding invitations. The account and its passkeys remain available.
 

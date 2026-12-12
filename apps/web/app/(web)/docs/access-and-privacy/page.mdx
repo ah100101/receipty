@@ -13,7 +13,7 @@ When a small printer sits in your kitchen and accepts receipts from your phone, 
 
 Receipty does not expose your printer to the internet or put shared passwords on the device.
 
-1. **Hardware key generated on the board:** When an administrator enrolls a board with a one-time grant, the ESP32-S3 generates a **P-256 key pair** on-device and stores the private key in its flash. The private key never leaves the board. The server stores only the public key against that device ID.
+1. **Unique permanent hardware key per board:** When an administrator flashes a board with `pnpm flash-printer`, it proves Vercel project ownership via OIDC, generates a unique **ECDSA P-256 key pair** for that board, writes the private key into the board's flash over USB, and stores only the public key in Postgres. Each board's key is permanent (no expiration) and independent of every other printer.
 2. **Outbound HTTPS only:** The ESP32-S3 initiates every connection to the server over TLS. Your home router needs no open ports or dynamic DNS.
 3. **Signed challenges and short-lived tokens:** When the board comes online, it requests a one-time challenge and signs it with its private key (covering the challenge, device ID, and service origin). The server verifies the signature and issues a **5-minute bearer token** kept only in the board's memory.
 4. **Per-printer job verification:** On every poll, download, and delivery acknowledgment, the server checks the token's expiry, device revocation status, and printer ownership. Even if printer A learned printer B's job ID, the server refuses to let printer A download or acknowledge it.

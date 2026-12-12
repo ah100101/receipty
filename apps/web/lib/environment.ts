@@ -1,6 +1,12 @@
-import { ownDeploymentHeaders, serviceOrigin } from "@receipty/shared/deployment";
+import {
+  ownDeploymentHeaders,
+  serviceOrigin,
+  verifyOperatorOidcToken,
+  type OperatorOidcStatus,
+  type VerifyOidcTokenFn,
+} from "@receipty/shared/deployment";
 
-export { ownDeploymentHeaders, serviceOrigin };
+export { ownDeploymentHeaders, serviceOrigin, verifyOperatorOidcToken, type OperatorOidcStatus, type VerifyOidcTokenFn };
 
 /** The address an agent connects to. MCP access tokens are issued for exactly this address. */
 export function mcpEndpoint(): string {

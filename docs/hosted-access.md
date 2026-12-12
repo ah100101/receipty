@@ -14,7 +14,7 @@ The printer console, claims and external-client authorization are available in b
 
 | Principal | How it gains access | Permitted actions |
 | --- | --- | --- |
-| Installer or operator admin | Enrollment key (`RECEIPTY_PRINTER_ENROLLMENT_KEY`) or operator DB CLI | Enroll approved boards, replace or revoke a device identity |
+| Installer or operator admin | Vercel project login (`vercel login`, verified via OIDC) or operator DB CLI | Enroll approved boards, replace or revoke a device identity |
 | Enrolled printer | Proof of possession of its registered private key | Poll, fetch and acknowledge its own jobs and check compatible firmware. An unclaimed device can request its own claim receipt. |
 | Person making the first claim | Redeem the printer's first claim and register a passkey | Join the printer, manage their connections and use the console. In full mode they can also use the social features and invite or join groups. |
 | Person joining a shared printer | Redeem a printer-member invitation and authenticate | Use the same mode-specific features as the first person and manage their own connections. |
@@ -29,8 +29,8 @@ For group removal, verify that the acting person currently participates through 
 
 ## What the installer and device do
 
-1. An authorized installer obtains a short-lived, single-use enrollment grant for one board on the intended service. Publishing the source and firmware gives self-hosters the same software. Each service operator controls admission to their own instance.
-2. The board generates a random signing key pair and retains the private key in ordinary device flash. Over authenticated HTTPS it presents the grant, public key and proof of possession. The service consumes the grant atomically and registers the public key. The chip MAC is useful for inventory. Possession of a MAC supplies no proof of identity.
+1. An authorized Vercel operator runs `pnpm flash-printer`, which exchanges their Vercel CLI OIDC token for an audience pinned to `<origin>/api/printer-enrollments` and verifies project ownership against `VERCEL_PROJECT_ID`. Publishing the source and firmware gives everyone the same binaries, while each Vercel project controls admission to its own instance.
+2. During USB flashing, the installer generates a unique random ECDSA P-256 key pair for the board, writes the private key into the board's `provision` flash partition, and calls `POST /api/printer-enrollments` with the device ID, chip ID, public key, and a `direct-enroll` proof signature. The service saves the public key permanently (no expiration) and retires any earlier registration for that chip ID. (The manual DB CLI `device-admin.ts grant` and `/api/device/enroll` one-time grant path also remain available for local verification and virtual printers.) The chip MAC is useful for inventory and reflash cleanup; possession of a MAC supplies no proof of identity.
 3. At startup or when its session expires, the device signs a fresh server challenge bound to that device and service. Verify the signature, expiry and single use before issuing a short-lived device token. Use a maintained crypto implementation. Keep the token in RAM and renew automatically.
 4. Every device route validates the token, its intended use and the device's current enabled status. Revocation takes effect on the next request, including one made with a previously issued token. A copied bearer token can exercise its limited permissions while it remains valid. Exclude grants, tokens, private keys and claim URLs from application logs and analytics.
 
@@ -40,7 +40,7 @@ To start a printer over, anyone at the running board can hold BOOT for 30 second
 
 ## Local device protocol
 
-The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for manual installs (while `pnpm flash-printer` uses `POST /api/printer-enrollments` to mint a one-hour grant). Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after every successful build, against that environment's database. Production has its own, and all previews share one. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `RECEIPTY_SERVICE_ORIGIN` to the canonical HTTPS origin on the service.
+The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials. Its `grant` command allocates a device UUID and emits a private ten-minute grant for manual installs and local verification (while `pnpm flash-printer` authenticates with Vercel OIDC and permanently registers the board's P-256 public key directly via `POST /api/printer-enrollments`). Its `revoke DEVICE_ID` command disables that registration. Run `pnpm db:migrate` from the repository root to apply checked-in Drizzle migrations using `DATABASE_URL_UNPOOLED` (direct Neon connection). Vercel runs this after every successful build, against that environment's database. Production has its own, and all previews share one. Generate migrations after editing `apps/web/db/schema.ts` with `pnpm db:generate`. Set `DATABASE_URL` for the CLI and service, and set `RECEIPTY_SERVICE_ORIGIN` to the canonical HTTPS origin on the service when overriding Vercel's default domain.
 
 | POST path under `/api/device/` | Request | Success |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials
 | `acknowledge` | Bearer token and JSON with `lease` | 204 after the job is recorded as accepted by USB |
 | `ownership-reset` | Bearer token after a 30-second BOOT hold | 204 after closing the open ownership period and canceling pending jobs |
 
-For both proofs the device signs five UTF-8 fields separated by LF with no trailing LF: `receipty-v1`, the configured service origin, the operation (`enroll` or `session`), the device UUID, and the grant or challenge. Use ECDSA P-256 with SHA-256, an uncompressed SPKI DER public key, and a DER signature. Send binary fields in unpadded base64url. On a lost enrollment response, a device that retained its ID and key can try the challenge exchange before requesting a new grant. Session renewal replaces the previous token. [Local verification command](workflows.md#verify-device-authentication-locally)
+For device proofs the signer signs five UTF-8 fields separated by LF with no trailing LF: `receipty-v1`, the configured service origin, the operation (`enroll`, `direct-enroll`, or `session`), the device UUID, and the nonce (grant, chip ID, or challenge). Use ECDSA P-256 with SHA-256, an uncompressed SPKI DER public key, and a DER signature. Send binary fields in unpadded base64url. On a lost grant-enrollment response, a device that retained its ID and key can try the challenge exchange before requesting a new grant. Session renewal replaces the previous token. [Local verification command](workflows.md#verify-device-authentication-locally)
 
 ## What the recipient sees
 

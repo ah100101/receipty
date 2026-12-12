@@ -35,7 +35,13 @@ import {
   unprintableTextRefusal,
 } from "../lib/print/render.ts";
 import { renderPaper } from "../lib/virtual-printer/paper.ts";
-import { blobScope, serviceOrigin } from "@receipty/shared/deployment";
+import { blobScope, serviceOrigin, verifyOperatorOidcToken } from "@receipty/shared/deployment";
+import {
+  authorizePrinterEnrollmentOperator,
+  chipIdPattern,
+  printerEnrollmentAudience,
+  printerEnrollmentProofOperation,
+} from "../lib/printer-enrollment.ts";
 import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import {
@@ -1480,5 +1486,110 @@ test("browserNavigationAuthorizeRequest forces HTTP 302 redirects on /oauth2/aut
     assert.equal(response.status, 302);
     assert.match(response.headers.get("location") ?? "", /^\/connect\/consent\?/);
     assert.equal(await response.text(), "");
+  }
+});
+
+test("verifyOperatorOidcToken and authorizePrinterEnrollmentOperator pin project, environment, audience, and fail fast on JWKS outages", async () => {
+  const prevProjectId = process.env.VERCEL_PROJECT_ID;
+  const prevOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  delete process.env.VERCEL_ENV;
+  process.env.RECEIPTY_SERVICE_ORIGIN = "https://receipty.example";
+  try {
+    delete process.env.VERCEL_PROJECT_ID;
+    assert.equal(await verifyOperatorOidcToken("any-token", "https://receipty.example/api/printer-enrollments"), "unconfigured");
+    assert.equal(
+      await authorizePrinterEnrollmentOperator(
+        new Request("https://receipty.example/api/printer-enrollments", { headers: { authorization: "Bearer any-token" } }),
+      ),
+      "unconfigured",
+    );
+
+    process.env.VERCEL_PROJECT_ID = "prj_test_123";
+    assert.equal(await verifyOperatorOidcToken(null, "https://receipty.example/api/printer-enrollments"), "invalid");
+    assert.equal(
+      await authorizePrinterEnrollmentOperator(new Request("https://receipty.example/api/printer-enrollments")),
+      "invalid",
+    );
+
+    let captured = null;
+    const okVerify = async (token, options) => {
+      captured = { token, options };
+      return { payload: { project_id: options.projectId, environment: options.environment } };
+    };
+    assert.equal(
+      await authorizePrinterEnrollmentOperator(
+        new Request("https://receipty.example/api/printer-enrollments", {
+          headers: { authorization: "Bearer oidc-jwt-value" },
+        }),
+        { verify: okVerify },
+      ),
+      "verified",
+    );
+    assert.deepEqual(captured, {
+      token: "oidc-jwt-value",
+      options: {
+        projectId: "prj_test_123",
+        environment: "development",
+        audience: printerEnrollmentAudience(),
+      },
+    });
+    assert.equal(printerEnrollmentAudience(), "https://receipty.example/api/printer-enrollments");
+
+    // Token validation and jose@5/6 error codes classify as invalid (401), never 500.
+    for (const code of [
+      "ERR_VERCEL_OIDC_TOKEN_VALIDATION",
+      "ERR_JWT_EXPIRED",
+      "ERR_JWT_CLAIM_VALIDATION_FAILED",
+      "ERR_JWS_INVALID",
+      "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+      "ERR_JOSE_ALG_NOT_ALLOWED",
+      "ERR_JWKS_NO_MATCHING_KEY",
+    ]) {
+      const status = await verifyOperatorOidcToken("bad-token", printerEnrollmentAudience(), {
+        verify: async () => {
+          throw Object.assign(new Error(code), { code });
+        },
+      });
+      assert.equal(status, "invalid", code);
+    }
+
+    // JWKS/network outages must rethrow instead of silently masquerading as invalid tokens.
+    for (const outage of [
+      Object.assign(new Error("timeout"), { code: "ERR_JWKS_TIMEOUT" }),
+      Object.assign(new Error("invalid jwks"), { code: "ERR_JWKS_INVALID" }),
+      new TypeError("fetch failed"),
+    ]) {
+      await assert.rejects(
+        verifyOperatorOidcToken("valid-looking-token", printerEnrollmentAudience(), {
+          verify: async () => {
+            throw outage;
+          },
+        }),
+        (error) => error === outage,
+      );
+    }
+
+    // Direct USB-flash enrollment proof uses its own operation and chipId nonce.
+    const deviceId = "00000000-0000-4000-8000-000000000404";
+    const chipId = "5C:94:05:25:62:1A";
+    assert.equal(chipIdPattern.test(chipId), true);
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const spki = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
+    const directSig = sign(
+      "sha256",
+      Buffer.from(["receipty-v1", "https://receipty.example", printerEnrollmentProofOperation, deviceId, chipId].join("\n")),
+      privateKey,
+    ).toString("base64url");
+    assert.equal(validProof(spki, directSig, printerEnrollmentProofOperation, deviceId, chipId), true);
+    assert.equal(validProof(spki, directSig, "enroll", deviceId, chipId), false);
+    assert.equal(validProof(spki, directSig, "session", deviceId, chipId), false);
+  } finally {
+    if (prevProjectId === undefined) delete process.env.VERCEL_PROJECT_ID;
+    else process.env.VERCEL_PROJECT_ID = prevProjectId;
+    if (prevOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = prevOrigin;
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
   }
 });

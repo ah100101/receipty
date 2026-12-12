@@ -71,14 +71,13 @@ pnpm flash-printer
 
 `pnpm flash-printer` automatically:
 
-- Reuses `RECEIPTY_PRINTER_ENROLLMENT_KEY` if set and accepted, or generates a fresh enrollment key, saves it as a sensitive Vercel environment variable, and redeploys.
-- Registers the board with your deployment and writes the checked-in `firmware/releases/v0.5/` bundle (including the embedded Mozilla TLS root bundle) plus a unique setup receipt for that board's MAC address.
-- Waits while you move the board to your printer, join Wi-Fi from your phone, and print **Make this printer yours**.
+- Authenticates to your deployment using your existing `vercel login` (Vercel OIDC token)—no extra environment variables and no redeploy.
+- Generates a unique permanent ECDSA P-256 key pair for the board, writes the checked-in `firmware/releases/v0.5/` bundle (including the embedded Mozilla TLS root bundle), your service URL, the board's private key, and a unique setup receipt for that board's MAC address.
+- Saves the board's permanent public key in Postgres right after flashing—no expiration and no workbench Wi-Fi setup required. Unplug the board and plug it into a printer now or put it in a box for later; when someone enters home Wi-Fi, it prints **Make this printer yours**.
 
 Useful flags:
 
 - `pnpm flash-printer --preview` — enroll against your current Git branch's Vercel preview URL.
-- `pnpm flash-printer --origin https://your-host.example` — enroll against a non-Vercel host.
 - `uv run scripts/flash.py` — flash the offline Wi-Fi bundle locally without enrolling to a server (add `--verify-only` to validate checksums without touching USB).
 
 ## 3. Develop locally with Virtual Printers

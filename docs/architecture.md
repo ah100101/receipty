@@ -8,7 +8,7 @@ Receipty is one self-hostable print service in a Next.js app, with one Vercel pr
 | --- | --- |
 | Gift recipient using Receipty | Follow the offline Wi-Fi receipt, scan the online claim receipt, register a passkey and open a private conversation with the named printer. A group is optional. |
 | Person bringing their own agent | Use the same claim or join an existing printer. Open **Printer console** → **Manage connections**, add the installation's MCP URL in the client, authorize one printer and ask the client to print. This path exists in both deployment modes. |
-| Independent operator | Deploy their own instance, configure its origin and database, and flash supported boards using the prebuilt installer and an enrollment grant from that instance. Each installation controls its own users, grants and devices. |
+| Independent operator | Deploy their own instance on Vercel, link the repository, and flash supported boards with `pnpm flash-printer`, which uses Vercel OIDC to permanently enroll each board's unique P-256 key over USB. Each installation controls its own users, grants and devices. |
 
 The operator selects the deployment mode. Each person selects their own client.
 
@@ -60,7 +60,7 @@ A reply window closes on the sender's printer's first poll after its deadline, w
 | REST script | A revocable single-printer token, created on the Connect page and stored only as a hash. It works while it is not revoked, the ownership period is open and its creator is still a member. A status read is limited to jobs the same token created. |
 | External MCP client | Remote HTTP MCP with OAuth through Better Auth's `mcp()` plugin. The client identifies itself with a Client ID Metadata Document. Every connection asks the person which printer, and the choice is saved as a grant for that person and client. It can preview, print, check printer status, and list, inspect or cancel pending jobs created by that grant. |
 | Built-in Eve | The app signs a short-lived token for the signed-in person's own chat, and Eve's service accepts nothing else. Eve's tools act as that person through internal `/api/agent/*` routes over the same `lib/print` service functions as REST and MCP, alongside an offline sandbox (`bash` capped at 60 s and metered against the monthly allowance, file tools, and PNG/JPEG/WebP image printing from `/workspace`). A print to the person's own printer starts after a 5-second countdown they can stop. Canceling a pending receipt and sending to other people wait for that person's own approval. |
-| ESP32 | A single-use installer grant enrolls its board-generated key. A five-second BOOT hold clears Wi-Fi. A 30-second BOOT hold closes the ownership period. Bytes already buffered in the printer can still emerge. |
+| ESP32 | `pnpm flash-printer` provisions a unique permanent P-256 key pair onto the board over USB and registers its public key via Vercel OIDC (no expiration). A five-second BOOT hold clears Wi-Fi. A 30-second BOOT hold closes the ownership period. Bytes already buffered in the printer can still emerge. |
 
 The household routes use Better Auth's passkey plugin. Passkeys and each board's signed identity bind to the service origin. Each preview branch is its own origin. [Ownership and recovery](product-scope.md#unboxing-ownership-and-starting-over)
 

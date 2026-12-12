@@ -1,32 +1,28 @@
-// Adds a printer to a Receipty deployment: `pnpm flash-printer`, `pnpm flash-printer --preview`
-// for this branch's preview, or `pnpm flash-printer --origin https://host` for a non-Vercel host.
+// Adds a printer to a Vercel Receipty deployment: `pnpm flash-printer` (production)
+// or `pnpm flash-printer --preview` (this Git branch's preview).
 //
-// If RECEIPTY_PRINTER_ENROLLMENT_KEY is already set in this shell and accepted by the deployment,
-// this skips key rotation and redeploying. Otherwise (or with --rotate-key), on Vercel it creates
-// a fresh key, saves it as sensitive, and redeploys once before registering boards.
+// Uses your existing `vercel login` (OIDC token) to authorize with the deployment, generates a
+// unique permanent ECDSA P-256 keypair per board, flashes the board over USB, and saves its
+// public key directly in Postgres. No enrollment env var, no redeploy, no expiry, and no desk Wi-Fi.
+import { Buffer } from "node:buffer";
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
+import { exchangeVercelOidcToken } from "@vercel/oidc";
 
+const allowedFlags = new Set(["--preview"]);
+const unknownFlags = process.argv.slice(2).filter((arg) => !allowedFlags.has(arg));
 const preview = process.argv.includes("--preview");
-const rotateKey = process.argv.includes("--rotate-key");
 const environment = preview ? "preview" : "production";
-const keyName = "RECEIPTY_PRINTER_ENROLLMENT_KEY";
 const boardBypassNote = "Receipty printers";
+const directEnrollOperation = "direct-enroll";
 let currentStep = 0;
 
 class Stop extends Error {}
 /** Stops with what went wrong and what to do about it. */
 function fail(cause, fix) {
   throw new Stop(cause + "\n  Fix: " + fix);
-}
-function argValue(flag) {
-  const index = process.argv.indexOf(flag);
-  if (index === -1) return null;
-  const value = process.argv[index + 1];
-  if (!value || value.startsWith("--")) fail(`Provide a value after ${flag}.`, `Example: pnpm flash-printer ${flag} https://example.com`);
-  return value;
 }
 function stage(title, why) {
   currentStep++;
@@ -35,10 +31,6 @@ function stage(title, why) {
 }
 const done = (text) => console.log("  \x1b[32m✓\x1b[0m " + text);
 const note = (text) => console.log("  " + text);
-const elapsed = (start) => {
-  const seconds = Math.round((Date.now() - start) / 1000);
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-};
 
 function run(command, args, { input, env } = {}) {
   const result = spawnSync(command, args, { input, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -54,8 +46,9 @@ function vercel(args, options) {
 function lastLine(result) {
   return (result.stderr || result.stdout || "").trim().split("\n").at(-1);
 }
-function vercelApi(path, { method = "GET", body } = {}) {
+function vercelApi(path, { method = "GET", body, scope } = {}) {
   const args = ["api", path, "--raw"];
+  if (scope) args.push("--scope", scope);
   if (method !== "GET") args.push("-X", method);
   if (body) args.push("--input", "-");
   const result = vercel(args, { input: body ? JSON.stringify(body) : undefined });
@@ -64,51 +57,67 @@ function vercelApi(path, { method = "GET", body } = {}) {
   return JSON.parse(result.stdout);
 }
 
-/**
- * Calls a Vercel deployment through `vercel curl` (passing Deployment Protection) or calls a
- * self-hosted origin directly with `fetch`.
- */
-async function callDeployment(origin, path, { method = "GET", enrollmentKey = "", requestBody, direct }) {
-  if (direct) {
-    const response = await fetch(origin + path, {
+function isProtectedTarget(project, origin) {
+  const protection = project.ssoProtection?.deploymentType;
+  const ssoBlocksTarget = preview
+    ? Boolean(protection)
+    : protection === "all" || (protection === "all_except_custom_domains" && origin.endsWith(".vercel.app"));
+  return ssoBlocksTarget || Boolean(project.passwordProtection);
+}
+
+function ensureBoardBypassSecret(project, projectId, scope) {
+  const findBypass = (bypasses) =>
+    Object.entries(bypasses ?? {}).find(([, value]) => value.scope === "automation-bypass" && value.note === boardBypassNote)?.[0];
+  let bypassSecret = findBypass(project.protectionBypass);
+  if (!bypassSecret) {
+    const updated = vercelApi(`/v1/projects/${projectId}/protection-bypass`, {
+      method: "PATCH",
+      scope,
+      body: { generate: { note: boardBypassNote } },
+    });
+    bypassSecret = findBypass(updated.protectionBypass);
+    if (!bypassSecret) {
+      fail(
+        "Vercel did not create the bypass for printers.",
+        `Create a Protection Bypass for Automation named "${boardBypassNote}" in the project settings.`,
+      );
+    }
+  }
+  return bypassSecret;
+}
+
+async function callDeployment(origin, path, { method = "GET", bearerToken = "", bypassSecret = "", requestBody } = {}) {
+  let response;
+  try {
+    response = await fetch(origin + path, {
       method,
       redirect: "manual",
       headers: {
-        ...(enrollmentKey ? { authorization: "Bearer " + enrollmentKey } : {}),
+        ...(bearerToken ? { authorization: "Bearer " + bearerToken } : {}),
+        ...(bypassSecret ? { "x-vercel-protection-bypass": bypassSecret } : {}),
         ...(requestBody ? { "content-type": "application/json" } : {}),
       },
       body: requestBody ? JSON.stringify(requestBody) : undefined,
       signal: AbortSignal.timeout(15000),
     });
-    const text = await response.text();
-    let body = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      body = null;
-    }
-    return { status: response.status, body };
+  } catch (error) {
+    return { status: 0, body: null, networkError: error instanceof Error ? error.message : String(error) };
   }
-  const json = requestBody ? ["-H", "content-type: application/json", "--data", JSON.stringify(requestBody)] : [];
-  const auth = enrollmentKey ? ["-H", "@-"] : [];
-  const result = vercel(["curl", origin + path, "--", "-sS", "-X", method, ...auth, ...json, "-w", "\n%{http_code}"], {
-    input: enrollmentKey ? "authorization: Bearer " + enrollmentKey + "\n" : undefined,
-  });
-  if (result.status !== 0) fail(`Could not reach ${origin}: ${lastLine(result)}`, "Check your connection and `pnpm exec vercel whoami`.");
-  const lines = result.stdout.trimEnd().split("\n");
-  const status = Number(lines.pop());
-  const text = lines.join("\n");
+  const text = await response.text();
   let body = null;
   try {
     body = text ? JSON.parse(text) : null;
   } catch {
     body = null;
   }
-  return { status, body };
+  return { status: response.status, body, networkError: null };
 }
 
-async function verifyCanonicalOrigin(origin, apiOrigin, direct) {
-  const metadata = await callDeployment(apiOrigin, "/.well-known/oauth-protected-resource/mcp", { direct });
+async function fetchCanonicalOrigin(origin, bypassSecret) {
+  const metadata = await callDeployment(origin, "/.well-known/oauth-protected-resource/mcp", { bypassSecret });
+  if (metadata.status === 0) {
+    fail(`Could not reach ${origin}: ${metadata.networkError}`, "Check your internet connection and verify the deployment is live.");
+  }
   if (metadata.status >= 300 && metadata.status < 400) {
     fail(
       `${origin} redirected (HTTP ${metadata.status}) instead of serving directly.`,
@@ -127,19 +136,43 @@ async function verifyCanonicalOrigin(origin, apiOrigin, direct) {
       "Verify the deployment is running Receipty and serving /.well-known/oauth-protected-resource/mcp.",
     );
   }
-  let canonicalOrigin;
   try {
-    canonicalOrigin = new URL(metadata.body.resource).origin;
+    return new URL(metadata.body.resource).origin;
   } catch {
     fail(
       `${origin} returned an invalid canonical resource URL: ${metadata.body.resource}.`,
       "Check RECEIPTY_SERVICE_ORIGIN and domain settings on the deployment.",
     );
   }
-  if (canonicalOrigin !== origin) {
+}
+
+async function mintEnrollmentToken(origin, { skipCache = false } = {}) {
+  const result = vercel(["project", "token", "--format=json"]);
+  if (result.status !== 0) {
     fail(
-      `${origin} reports canonical origin ${canonicalOrigin}.`,
-      "Set RECEIPTY_SERVICE_ORIGIN (or configure domain redirects) and redeploy so the service's origin matches before flashing.",
+      `Could not obtain a Vercel OIDC token: ${lastLine(result)}`,
+      "Run `pnpm exec vercel login` and confirm Secure Backend Access with OIDC Federation is enabled on this Vercel project.",
+    );
+  }
+  let rawToken = null;
+  try {
+    rawToken = JSON.parse(result.stdout)?.token ?? null;
+  } catch {
+    rawToken = null;
+  }
+  if (typeof rawToken !== "string" || !rawToken) {
+    fail("The Vercel CLI returned an invalid OIDC token response.", "Update the Vercel CLI with `pnpm install`, then run this again.");
+  }
+  try {
+    return await exchangeVercelOidcToken({
+      token: rawToken,
+      audience: `${origin}/api/printer-enrollments`,
+      skipCache,
+    });
+  } catch (error) {
+    fail(
+      `Could not exchange the Vercel OIDC token for ${origin}: ${error instanceof Error ? error.message : String(error)}`,
+      "Check your connection and confirm OIDC Federation is enabled on this Vercel project.",
     );
   }
 }
@@ -148,216 +181,189 @@ function runInstaller(args, env) {
   return new Promise((resolve, reject) => {
     const child = spawn("uv", ["run", "scripts/flash.py", ...args], { stdio: "inherit", env: { ...process.env, ...env } });
     child.on("error", reject);
-    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Stop("The installer stopped (exit " + code + ").\n  Fix: Read its message above. If it could not find the board, plug it in by USB-C and run this again."))));
+    child.on("exit", (code) =>
+      code === 0
+        ? resolve()
+        : reject(new Stop("The installer stopped (exit " + code + ").\n  Fix: Read its message above. If it could not find the board, plug it in by USB-C and run this again.")),
+    );
   });
 }
 
-async function main() {
-  const customOrigin = argValue("--origin");
-  const caPem = argValue("--ca-pem");
-  if (customOrigin && preview) fail("Use either --origin or --preview, not both.", "Pass --origin https://your-host for self-hosted deployments.");
-  console.log(`\x1b[1mReceipty · add a printer\x1b[0m (${customOrigin ? "custom host" : environment})`);
+async function enrollBoardWithRetries(origin, payload, { bypassSecret, getToken, refreshToken }) {
+  let token = await getToken();
+  let refreshedOn401 = false;
+  let lastProblem = "no response";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const response = await callDeployment(origin, "/api/printer-enrollments", {
+      method: "POST",
+      bearerToken: token,
+      bypassSecret,
+      requestBody: payload,
+    });
+    if (response.status === 200 && response.body?.enrolled === true && response.body?.deviceId === payload.deviceId) {
+      return response.body;
+    }
+    if (response.status === 401 && !refreshedOn401) {
+      refreshedOn401 = true;
+      token = await refreshToken();
+      attempt--;
+      continue;
+    }
+    lastProblem = response.networkError
+      ? response.networkError
+      : `HTTP ${response.status}${response.body?.error ? `: ${response.body.error}` : ""}`;
+    const retryable = response.status === 0 || response.status >= 500;
+    if (!retryable || attempt === 3) break;
+    note(`Enrollment request failed (${lastProblem}); retrying (${attempt}/3)…`);
+    await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+  }
+  fail(
+    `The board was flashed, but saving its key to ${origin} failed (${lastProblem}).`,
+    "Keep this board plugged into USB (do not move it to a printer yet) and run `pnpm flash-printer` again.",
+  );
+}
 
-  stage("Checking this computer");
+async function main() {
+  if (unknownFlags.length) {
+    fail(
+      `Unsupported argument: ${unknownFlags.join(" ")}`,
+      "Use `pnpm flash-printer` for production or `pnpm flash-printer --preview` for this branch's Vercel preview.",
+    );
+  }
+  console.log(`\x1b[1mReceipty · add a printer\x1b[0m (${environment})`);
+
+  stage("Checking this computer and Vercel project");
   if (!run("uv", ["--version"])) fail("uv is not installed. The firmware installer needs it.", "Install it from https://docs.astral.sh/uv/ and run this again.");
   const verified = run("uv", ["run", "scripts/flash.py", "--verify-only"]);
   if (verified.status !== 0) fail("The firmware bundle did not verify: " + lastLine(verified), "Check out an unmodified copy of the repository.");
   done("Firmware bundle verified");
 
+  const whoami = vercel(["whoami"]);
+  if (whoami.status !== 0) fail("You are not signed in to the Vercel CLI.", "Run `pnpm exec vercel login`.");
+  const username = whoami.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith("<"));
+  done("Signed in to Vercel as " + (username ?? "your account"));
+
+  let link;
+  try {
+    link = JSON.parse(readFileSync(".vercel/project.json", "utf8"));
+  } catch {
+    fail("This folder is not linked to a Vercel project.", "Run `pnpm exec vercel link` and choose your Receipty project.");
+  }
+  const scope = typeof link.orgId === "string" && link.orgId.startsWith("team_") ? link.orgId : undefined;
+  const project = vercelApi(`/v9/projects/${link.projectId}`, { scope });
+  done(`Linked to the Vercel project "${project.name}"`);
+
   let origin;
-  let apiOrigin;
-  let enrollmentKey = process.env[keyName]?.trim() || "";
-  let protectedTarget = false;
-  let bypassSecret;
-
-  if (customOrigin) {
-    let parsed;
-    try {
-      parsed = new URL(customOrigin);
-    } catch {
-      fail("--origin must be a valid HTTPS URL.", "Example: pnpm flash-printer --origin https://receipty.example.com");
-    }
-    if (parsed.protocol !== "https:" || parsed.origin !== customOrigin)
-      fail("--origin must be an HTTPS origin with no path.", "Example: pnpm flash-printer --origin https://receipty.example.com");
-    if (caPem && !process.env.NODE_EXTRA_CA_CERTS)
-      note(`Note: if ${customOrigin} uses a private CA, also export NODE_EXTRA_CA_CERTS=${caPem} so Node trusts it.`);
-    if (!enrollmentKey)
-      fail(`${keyName} is not set in this shell.`, `Export the same ${keyName} configured on ${customOrigin}, then run this again.`);
-    origin = customOrigin;
-    apiOrigin = customOrigin;
-    await verifyCanonicalOrigin(origin, apiOrigin, true);
-    done("The printer will connect to " + origin);
-
-    stage("Checking printer enrollment key");
-    const check = await callDeployment(apiOrigin, "/api/printer-enrollments", { enrollmentKey, direct: true });
-    if (check.status !== 204)
-      fail(`${origin} answered ${check.status} when checking ${keyName}.`, `Verify ${keyName} matches the deployment and that the deployment is up to date.`);
-    done("Deployment accepted " + keyName);
+  let servingHosts = [];
+  if (preview) {
+    const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
+    const { deployments } = vercelApi(`/v6/deployments?projectId=${link.projectId}&target=preview&limit=20`, { scope });
+    const latest = deployments.find((candidate) => candidate.meta?.githubCommitRef === branch && candidate.state === "READY");
+    if (!latest) fail(`No ready preview for the branch ${branch}.`, "Push the branch and wait for its preview to finish building.");
+    const deployment = vercelApi(`/v13/deployments/${latest.uid}`, { scope });
+    const branchAlias = deployment.alias?.find((alias) => alias.includes("-git-"));
+    if (!branchAlias) fail("This preview has no branch address.", "Deploy the preview from a Git branch.");
+    origin = "https://" + branchAlias;
   } else {
-    const whoami = vercel(["whoami"]);
-    if (whoami.status !== 0) fail("You are not signed in to the Vercel CLI.", "Run `pnpm exec vercel login`.");
-    const username = whoami.stdout.split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("<"));
-    done("Signed in to Vercel as " + (username ?? "your account"));
-    let link;
-    try {
-      link = JSON.parse(readFileSync(".vercel/project.json", "utf8"));
-    } catch {
-      fail("This folder is not linked to a Vercel project.", "Run `pnpm exec vercel link` and choose your Receipty project.");
-    }
-    const project = vercelApi(`/v9/projects/${link.projectId}`);
-    done(`Linked to the Vercel project "${project.name}"`);
-
-    let deployment;
-    if (preview) {
-      const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
-      const { deployments } = vercelApi(`/v6/deployments?projectId=${link.projectId}&target=preview&limit=20`);
-      const latest = deployments.find((candidate) => candidate.meta?.githubCommitRef === branch && candidate.state === "READY");
-      if (!latest) fail(`No ready preview for the branch ${branch}.`, "Push the branch and wait for its preview to finish building.");
-      deployment = vercelApi(`/v13/deployments/${latest.uid}`);
-      const branchAlias = deployment.alias?.find((alias) => alias.includes("-git-"));
-      if (!branchAlias) fail("This preview has no branch address.", "Deploy the preview from a Git branch.");
-      origin = "https://" + branchAlias;
-    } else {
-      const { domains } = vercelApi(`/v9/projects/${link.projectId}/domains`);
-      const serving = domains.filter((domain) => domain.verified && !domain.redirect && !domain.gitBranch).map((domain) => domain.name);
-      const custom = serving.filter((name) => !name.endsWith(".vercel.app"));
-      const host = (custom.length ? custom : serving).sort((a, b) => a.length - b.length)[0];
-      if (!host) fail("This project has no production domain.", "Add a domain to the project in Vercel.");
-      origin = "https://" + host;
-      deployment = vercelApi(`/v13/deployments/${host}`);
-    }
-    apiOrigin = origin;
-    await verifyCanonicalOrigin(origin, apiOrigin, false);
-    done("The printer will connect to " + origin);
-    const protection = project.ssoProtection?.deploymentType;
-    const ssoBlocksTarget = preview
-      ? Boolean(protection)
-      : protection === "all" || (protection === "all_except_custom_domains" && origin.endsWith(".vercel.app"));
-    protectedTarget = ssoBlocksTarget || Boolean(project.passwordProtection);
-    if (protectedTarget)
-      note("This deployment has Vercel Deployment Protection enabled, so the board also receives a bypass secret.");
-
-    let keyAccepted = false;
-    if (enrollmentKey && !rotateKey) {
-      stage("Checking existing printer enrollment key");
-      const check = await callDeployment(apiOrigin, "/api/printer-enrollments", { enrollmentKey, direct: false });
-      if (check.status === 204) {
-        keyAccepted = true;
-        done(`Deployment accepted ${keyName} from this shell — skipping redeploy`);
-      } else if (check.status === 401 || check.status === 503) {
-        note(`The key in this shell was not accepted (HTTP ${check.status}); rotating key and redeploying.`);
-      } else {
-        fail(`${origin} answered ${check.status} when checking the key.`, preview ? "Make sure this branch's preview has finished building." : "Deploy the latest code before adding a printer.");
-      }
-    }
-
-    if (!keyAccepted) {
-      stage("Creating a printer enrollment key", "This key lets this computer register printers. Printers that are already set up keep working: they sign in with their own key.");
-      enrollmentKey = randomBytes(32).toString("base64url");
-      const saved = vercel(["env", "add", keyName, environment, "--sensitive", "--force", "--yes"], { input: enrollmentKey });
-      if (saved.status !== 0) fail("Vercel did not save the key: " + lastLine(saved), "Check that your account can change this project's environment variables.");
-      done(`Saved to Vercel as ${keyName} (${environment}, sensitive).`);
-      note(`Tip: to skip redeploying on future runs, store ${keyName} in your password manager and pass it via env.`);
-
-      stage("Redeploying so the key takes effect (about 2 minutes)", "Vercel applies a changed setting only to a new deployment. This rebuilds the same code with the new key.");
-      const redeployStart = Date.now();
-      const ticker = setInterval(() => note("… still deploying (" + elapsed(redeployStart) + ")"), 30000);
-      const redeployed = await new Promise((resolve) => {
-        const child = spawn("vercel", ["redeploy", deployment.url, "--environment", environment], { stdio: ["ignore", "pipe", "pipe"] });
-        let stdout = "";
-        let output = "";
-        child.stdout.on("data", (chunk) => ((stdout += chunk), (output += chunk)));
-        child.stderr.on("data", (chunk) => (output += chunk));
-        child.on("exit", (code) => resolve({ code, stdout, output }));
-      });
-      clearInterval(ticker);
-      if (redeployed.code !== 0) fail("The redeploy failed: " + redeployed.output.trim().split("\n").at(-1), "Open the deployment in Vercel to read its build log, then run this again.");
-      const newDeployment = redeployed.stdout.match(/https:\/\/[a-z0-9.-]+\.vercel\.app/g)?.at(-1);
-      if (!newDeployment) fail("The redeploy did not print the new deployment's address.", "Update the Vercel CLI with `pnpm install`, then run this again.");
-      apiOrigin = newDeployment;
-      const keyCheckStart = Date.now();
-      for (;;) {
-        const { status } = await callDeployment(apiOrigin, "/api/printer-enrollments", { enrollmentKey, direct: false });
-        if (status === 204) break;
-        if (status === 503 && Date.now() - keyCheckStart > 120000)
-          fail(`${origin} does not see ${keyName}.`, "Check the variable in the project's settings, then run this again.");
-        if (status !== 401 && status !== 503)
-          fail(`${origin} answered ${status} when checking the key.`, preview ? "Make sure this branch's preview has finished building." : "Deploy the latest code before adding a printer.");
-        if (Date.now() - keyCheckStart > 180000) fail(`${origin} still uses the old key after 3 minutes.`, "Check that the redeploy was promoted, then run this again.");
-        await new Promise((resolve) => setTimeout(resolve, 5000));
-      }
-      done(`${origin} is live with the new key (${elapsed(redeployStart)})`);
-    }
-
-    if (protectedTarget) {
-      const findBypass = (bypasses) => Object.entries(bypasses ?? {}).find(([, value]) => value.scope === "automation-bypass" && value.note === boardBypassNote)?.[0];
-      bypassSecret = findBypass(project.protectionBypass);
-      if (!bypassSecret) {
-        const updated = vercelApi(`/v1/projects/${link.projectId}/protection-bypass`, { method: "PATCH", body: { generate: { note: boardBypassNote } } });
-        bypassSecret = findBypass(updated.protectionBypass);
-        if (!bypassSecret) fail("Vercel did not create the bypass for printers.", "Create a Protection Bypass for Automation named \"" + boardBypassNote + "\" in the project settings.");
-      }
-    }
+    const { domains } = vercelApi(`/v9/projects/${link.projectId}/domains`, { scope });
+    servingHosts = domains.filter((domain) => domain.verified && !domain.redirect && !domain.gitBranch).map((domain) => domain.name);
+    const custom = servingHosts.filter((name) => !name.endsWith(".vercel.app"));
+    const host = (custom.length ? custom : servingHosts).sort((a, b) => a.length - b.length)[0];
+    if (!host) fail("This project has no production domain.", "Add a domain to the project in Vercel.");
+    origin = "https://" + host;
   }
 
+  let protectedTarget = isProtectedTarget(project, origin);
+  let bypassSecret = protectedTarget ? ensureBoardBypassSecret(project, link.projectId, scope) : "";
+
+  let canonicalOrigin = await fetchCanonicalOrigin(origin, bypassSecret);
+  if (canonicalOrigin !== origin) {
+    const canonicalHost = new URL(canonicalOrigin).host;
+    if (!preview && servingHosts.includes(canonicalHost)) {
+      origin = canonicalOrigin;
+      protectedTarget = isProtectedTarget(project, origin);
+      bypassSecret = protectedTarget ? ensureBoardBypassSecret(project, link.projectId, scope) : "";
+      canonicalOrigin = await fetchCanonicalOrigin(origin, bypassSecret);
+    }
+    if (canonicalOrigin !== origin) {
+      fail(
+        `${origin} reports canonical origin ${canonicalOrigin}.`,
+        "Set RECEIPTY_SERVICE_ORIGIN (or configure domain redirects) and redeploy so the service's origin matches before flashing.",
+      );
+    }
+  }
+  done("The printer will connect to " + origin);
+  if (protectedTarget) {
+    note("This deployment has Vercel Deployment Protection enabled, so the board also receives a bypass secret.");
+  }
+
+  stage("Verifying Vercel project authorization");
+  let enrollmentToken = await mintEnrollmentToken(origin);
+  const authCheck = await callDeployment(origin, "/api/printer-enrollments", { bearerToken: enrollmentToken, bypassSecret });
+  if (authCheck.status === 0) {
+    fail(`Could not reach ${origin}: ${authCheck.networkError}`, "Check your internet connection and run this again.");
+  }
+  if (authCheck.status === 404 || authCheck.status === 405) {
+    fail(`${origin} answered HTTP ${authCheck.status} on /api/printer-enrollments.`, "Deploy the latest code before adding a printer.");
+  }
+  if (authCheck.status !== 204) {
+    fail(
+      `${origin} refused authorization (HTTP ${authCheck.status}${authCheck.body?.error ? `: ${authCheck.body.error}` : ""}).`,
+      "Deploy the latest code, confirm Vercel System Environment Variables and OIDC Federation are enabled, then run this again.",
+    );
+  }
+  done("Deployment verified your Vercel project login");
+
   for (;;) {
-    stage("Registering this board with " + new URL(origin).host, "Receipty gives the board a one-time grant. The board uses it once to register its own key, which never leaves the board.");
+    stage("Flashing permanent identity onto the board", "Generates a unique P-256 keypair for this board and writes the firmware, service URL, key, and Wi-Fi setup receipt.");
     const chipRead = run("uv", ["run", "scripts/flash.py", "--print-chip-id"]);
     const chipId = chipRead?.stdout.match(/^Chip ID ((?:[0-9A-F]{2}:){5}[0-9A-F]{2})$/m)?.[1];
     if (!chipId) fail("Could not read the board: " + (chipRead ? lastLine(chipRead) : "uv is missing"), "Plug the board in by USB-C to its UART port, connect only one board, then run this again.");
     done(`Found the board ${chipId}`);
-    const registered = await callDeployment(apiOrigin, "/api/printer-enrollments", {
-      method: "POST",
-      enrollmentKey,
-      requestBody: { chipId },
-      direct: Boolean(customOrigin),
-    });
-    if (registered.status !== 200 || !registered.body?.deviceId)
-      fail(`Registration answered ${registered.status}: ${registered.body?.error ?? "no details"}`, "Run this again. If it keeps failing, check the deployment's logs.");
-    const { deviceId, grant, grantExpiresAt } = registered.body;
-    done(`Board ${deviceId.slice(0, 8)} registered. Its grant works once, until ${new Date(grantExpiresAt).toLocaleTimeString()}.`);
 
-    stage("Installing the firmware", "The installer erases what the board saved before, then writes the firmware, the service address, the grant and the Wi-Fi setup receipt.");
+    const deviceId = randomUUID();
+    const { publicKey: publicKeyObject, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const signingKey = privateKey.export({ format: "der", type: "sec1" }).toString("base64url");
+    const publicKey = publicKeyObject.export({ format: "der", type: "spki" }).toString("base64url");
+    const proofMessage = ["receipty-v1", origin, directEnrollOperation, deviceId, chipId].join("\n");
+    const signature = sign("sha256", Buffer.from(proofMessage), privateKey).toString("base64url");
+
     const installerArgs = [
       ...(protectedTarget ? ["--test-flash", origin] : ["--service-url", origin]),
-      ...(caPem ? ["--ca-pem", caPem] : []),
-      "--expect-chip-id", chipId,
+      "--expect-chip-id",
+      chipId,
     ];
     await runInstaller(installerArgs, {
-      RECEIPTY_PRINTER_ENROLLMENT: JSON.stringify({ deviceId, grant }),
+      RECEIPTY_PRINTER_ENROLLMENT: JSON.stringify({ deviceId, signingKey }),
       ...(bypassSecret ? { RECEIPTY_BENCH_BYPASS_SECRET: bypassSecret } : {}),
     });
-    done("Firmware installed");
+    done("Firmware and permanent key installed");
 
-    stage("Getting the printer online", "The board registers once it reaches the internet through your Wi-Fi.");
-    note("1. Plug the printer into the board's left (printer) port and power both on. It prints a Wi-Fi setup receipt.");
-    note("2. Scan the receipt's QR code with your phone and join the network it names.");
-    note("3. Enter your home Wi-Fi on the page that opens. The printer prints Connected to Wi-Fi.");
-    const waitStart = Date.now();
-    let lastReminder = waitStart;
-    for (;;) {
-      const { status, body } = await callDeployment(apiOrigin, "/api/printer-enrollments/" + deviceId, {
-        enrollmentKey,
-        direct: Boolean(customOrigin),
-      });
-      if (status === 200 && body?.enrolled) break;
-      if (status !== 200) fail(`Checking the board answered ${status}.`, "Run this again to register the board afresh.");
-      if (Date.now() > new Date(grantExpiresAt).getTime())
-        fail("The board did not register before its grant expired.", "Run this again to register it afresh.");
-      if (Date.now() - lastReminder > 60000) {
-        note(`… waiting for the board (${elapsed(waitStart)}). Is the printer on, and did it print the Wi-Fi receipt?`);
-        lastReminder = Date.now();
-      }
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-    }
-    done(`Board ${deviceId.slice(0, 8)} is online and registered.`);
-    note("The printer now prints Make this printer yours. Scan it and create a passkey to claim the printer.");
-    note("To start over, or to give it away, hold BOOT for 30 seconds. It forgets your Wi-Fi and your household, and prints the Wi-Fi receipt.");
+    stage("Saving the board's public key to " + new URL(origin).host);
+    await enrollBoardWithRetries(
+      origin,
+      { deviceId, chipId, publicKey, signature },
+      {
+        bypassSecret,
+        getToken: async () => enrollmentToken,
+        refreshToken: async () => {
+          enrollmentToken = await mintEnrollmentToken(origin, { skipCache: true });
+          return enrollmentToken;
+        },
+      },
+    );
+    done(`Board ${deviceId.slice(0, 8)} is permanently registered (no expiration).`);
+    note("Ready to use now or box up for later: plug it into a printer, join home Wi-Fi, and it prints Make this printer yours.");
+    note("To start over, or to give it away later, hold BOOT for 30 seconds.");
 
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
-    const again = (await prompt.question("\nAdd another printer with the same key? [y/N] ")).trim().toLowerCase();
+    const again = (await prompt.question("\nAdd another printer? [y/N] ")).trim().toLowerCase();
     prompt.close();
     if (again !== "y" && again !== "yes") break;
+    enrollmentToken = await mintEnrollmentToken(origin);
   }
   console.log("\nDone.");
 }

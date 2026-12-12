@@ -13,7 +13,7 @@ Full mode includes Photo Booth, Camera, Notes, To-do, Messages and Eve. The goal
 | Create or join a group | After joining a printer, create a named group with an image or scan an existing printed invitation and accept it. Scanning a group receipt before claiming a printer guides the person to join a printer first. |
 | Send the first message | The full app opens to a private conversation with the named printer. People and groups open print feeds. Select a destination and send a receipt or open Photo Booth from the composer. Someone bringing their own agent can open **Printer console** → **Manage connections** right after claiming. |
 
-Each self-hosted installation is isolated from every other instance: its own Vercel project, Postgres database, Blob store, enrollment keys, and passkey origin. A fresh checkout of this repository never grants access to anyone else's printers.
+Each self-hosted installation is isolated from every other instance: its own Vercel project (with OIDC project verification), Postgres database, Blob store, and passkey origin. A fresh checkout of this repository never grants access to anyone else's printers.
 
 ## Hardware baseline
 
@@ -29,9 +29,9 @@ sequenceDiagram
     participant B as ESP32 and printer
     participant S as Receipty service
     participant P as Owner's phone
-    I->>B: Provision for this service using a one-time device grant
-    B->>S: Enroll the board's public key with proof of possession
-    Note over I,S: Boards can be pre-enrolled before gifting by clearing installer Wi-Fi
+    I->>B: Flash v0.5 firmware, service URL, and unique permanent P-256 key over USB
+    I->>S: Register the board's public key with Vercel OIDC auth (no expiration)
+    Note over I,S: Ready to ship immediately—no workbench Wi-Fi setup needed
     B-->>P: On first home boot, print Wi-Fi setup QR offline
     P->>B: Join setup hotspot and enter home Wi-Fi on local setup page
     B->>S: Join home Wi-Fi and authenticate as the enrolled device
@@ -41,7 +41,7 @@ sequenceDiagram
     S-->>P: Confirm claim and introduce the printer persona
 ```
 
-Pre-enrolling a board at the workbench (using a 1-hour `pnpm flash-printer` grant or 10-minute CLI grant), clearing installer Wi-Fi while retaining device identity, and boxing it lets a recipient claim the printer weeks later after the original enrollment grant has expired. The local setup page serves all assets offline, a QR preview or GET never consumes a claim, and expired claim receipts can be reissued after reconnecting Wi-Fi. [Hosted access design](hosted-access.md)
+Because `pnpm flash-printer` permanently enrolls the board's unique P-256 key over USB (authenticated via Vercel OIDC) with no expiration, a board can be unplugged and boxed immediately without connecting it to Wi-Fi at the workbench—letting a recipient unbox and claim it weeks or years later. The local setup page serves all assets offline, a QR preview or GET never consumes a claim, and expired claim receipts can be reissued after reconnecting Wi-Fi. [Hosted access design](hosted-access.md)
 
 | What the person means by “reset” | Behavior |
 | --- | --- |
@@ -128,7 +128,7 @@ The public API is its own contract even when it shares the Next.js deployment. P
 
 ## Acceptance checklist
 
-1. **One printer, one person.** Unbox an enrolled printer after the enrollment grant expires. Join Wi-Fi, claim it, create a passkey, and print a named welcome receipt. Change routers, sign in from another device, and transfer it to an unrelated account without exposing old jobs.
+1. **One printer, one person.** Unbox a USB-enrolled printer weeks or months later with no workbench Wi-Fi setup. Join Wi-Fi, claim it, create a passkey, and print a named welcome receipt. Change routers, sign in from another device, and transfer it to an unrelated account without exposing old jobs.
 2. **One document, two clients.** Submit the same document to the user's printer through REST and an external MCP client. Verify preview parity and idempotent retries. With the same external grant, try group discovery, group send, direct delivery to a friend's printer and the social app routes. Each must deny access and queue nothing. Revoke the grant and verify even own-printer submission stops. Check the photo QR and compare a representative receipt with the desk printer.
 3. **Several printers, one group.** Admit two printers with one QR. Verify one welcome at each join and one announcement at each existing destination. A removed printer can rejoin with the same unexpired receipt. Expiry prevents subsequent joins. Test group edits and removal by ordinary members, voluntary departure from a printer, historical group access for new members, and exclusion from private data. Address Morgan at two eligible printers and verify one named receipt per printer.
 4. **One conversation on paper.** Verify that the printed QR opens the reply flow and the ordinary history view offers no reply action. Deny a personal reply from Alex, accept Morgan's and deduplicate a second try from another printer. For group receipts, accept one reply each from two accounts. Test quiet delivery with the original deadline, duplicate digest closure, no replies, explicit resharing and media expiry.

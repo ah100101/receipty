@@ -1,4 +1,4 @@
-import { getVercelOidcToken } from "@vercel/oidc";
+import { getVercelOidcToken, verifyVercelOidcToken } from "@vercel/oidc";
 
 /**
  * The service's canonical origin. Passkeys, device signatures and printed links all bind to it.
@@ -64,6 +64,45 @@ export async function ownDeploymentHeaders(): Promise<Record<string, string>> {
   if (!token)
     throw new Error("This deployment has no Vercel OIDC token. Turn on Secure Backend Access with OIDC Federation in the Vercel project.");
   return { "x-vercel-trusted-oidc-idp-token": token };
+}
+
+const invalidOidcTokenCodes = new Set(["ERR_VERCEL_OIDC_TOKEN_VALIDATION", "ERR_JWKS_NO_MATCHING_KEY"]);
+
+function isInvalidOidcTokenError(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("code" in error) || typeof error.code !== "string") return false;
+  const { code } = error;
+  return (
+    invalidOidcTokenCodes.has(code) ||
+    code.startsWith("ERR_JWT_") ||
+    code.startsWith("ERR_JWS_") ||
+    code.startsWith("ERR_JOSE_")
+  );
+}
+
+export type OperatorOidcStatus = "verified" | "invalid" | "unconfigured";
+
+export type VerifyOidcTokenFn = typeof verifyVercelOidcToken;
+
+/**
+ * Verifies a Vercel CLI development OIDC token exchanged for a specific endpoint audience
+ * against this deployment's VERCEL_PROJECT_ID. Rethrows JWKS/network failures so outages fail fast.
+ */
+export async function verifyOperatorOidcToken(
+  token: string | null | undefined,
+  audience: string,
+  options?: { projectId?: string; verify?: VerifyOidcTokenFn },
+): Promise<OperatorOidcStatus> {
+  const projectId = options?.projectId ?? process.env.VERCEL_PROJECT_ID;
+  if (!projectId) return "unconfigured";
+  if (!token) return "invalid";
+  const verify = options?.verify ?? verifyVercelOidcToken;
+  try {
+    await verify(token, { projectId, environment: "development", audience });
+    return "verified";
+  } catch (error) {
+    if (isInvalidOidcTokenError(error)) return "invalid";
+    throw error;
+  }
 }
 
 const knownBlobScopes = new Set(["production", "preview", "development"]);
