@@ -30,7 +30,7 @@ Receipty uses passkeys instead of passwords. Adding a second device or a synced 
 
 1. Open **Account** from the bottom of the navigation sidebar or drawer.
 2. Add a new passkey and confirm with Face ID, Touch ID, Windows Hello, or your password manager.
-3. **10-minute check:** Adding a passkey requires a fresh sign-in under **10 minutes** old. If you see *"Sign in again to add a passkey."*, sign out, sign back in with your current passkey, and add the new one.
+3. **10-minute check:** Adding a passkey requires a fresh sign-in under **10 minutes** old. If your sign-in is older than that, **Account** prompts you to sign in again with your passkey right there before adding the new one.
 
 ## Monthly AI allowance
 
@@ -47,4 +47,4 @@ In full mode, each printer has a monthly AI allowance set by the host. The remai
 - **Entered the wrong Wi-Fi password:** Wait about **25 seconds** for the board to bring its setup network and form back up, then try again. Confirm the network is **2.4 GHz**.
 - **A receipt prints with missing or rejected characters:** Receipty's thermal receipt font covers Latin and Cyrillic characters, not emoji. Remove unsupported characters and try again.
 - **Receipts stay in "Waiting to print":** Check whether **Quiet hours** are active in **Printer settings**, or check **Printer console** to see when the board last checked in. Also verify the printer cable is in the **left** port and power is in the **right** port on the ESP32-S3.
-- **Need to replace an expired claim or invite receipt:** Member invites expire after 30 minutes; print a fresh one from **Printer settings**. For a fresh claim receipt on an unclaimed board, hold **BOOT** for 5 seconds and reconnect Wi-Fi (or hold **BOOT** for 30 seconds to reset ownership and print a new claim receipt).
+- **Need to replace an expired claim or invite receipt:** Member invites expire after 30 minutes; print a fresh one from **Printer settings**. For a fresh claim receipt on an unclaimed board, hold **BOOT** for 5 seconds and reconnect Wi-Fi. Only hold **BOOT** for 30 seconds if you want to wipe an existing household and start over.

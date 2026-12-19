@@ -7,7 +7,7 @@
   width: 100%;
   max-width: 70rem;
   margin-inline: auto;
-  padding: 88px 24px 0;
+  padding: 88px 24px 32px;
   box-sizing: border-box;
 }
 
@@ -211,14 +211,14 @@
   }
 }
 
-/* On phones the details sit above the printer, and the stage is only as tall as a hanging slip. */
+/* On phones the details sit above the printer, with generous room above, around the slip, and above the footer. */
 @media (max-width: 46rem) {
   .home {
     flex-direction: column;
     flex-wrap: nowrap;
     align-items: stretch;
-    gap: 28px;
-    padding: 28px 20px 8px;
+    gap: 44px;
+    padding: 36px 20px 32px;
   }
 
   .greeting {
@@ -237,32 +237,33 @@
 
   .stage {
     flex: none;
-    height: 340px;
+    height: 396px;
   }
 
   .machine {
-    width: 280px;
+    width: min(304px, 100%);
   }
 
   .printer {
-    height: 88px;
-    padding: 14px 16px;
+    height: 94px;
+    padding: 15px 18px;
     border-radius: 24px 24px 16px 16px;
   }
 
   .slot {
-    inset: auto 30px 16px;
-    height: 7px;
+    inset: auto 28px 16px;
+    height: 8px;
   }
 
   .feed {
-    top: 68px;
-    left: 37px;
-    width: 206px;
-    height: 272px;
+    top: 74px;
+    left: 38px;
+    right: 38px;
+    width: auto;
+    height: 322px;
   }
 
   .fall article {
-    padding: 16px 16px 28px;
+    padding: 18px 18px 30px;
   }
 }

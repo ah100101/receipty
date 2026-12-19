@@ -7,7 +7,7 @@ export const metadata = {
 
 # Architecture & infrastructure
 
-Receipty runs as one open-source Vercel project deploying two services — the Next.js web app and an agent service built on [Eve](https://eve.dev/docs) — backed by Postgres and private Vercel Blob storage, with an ESP32-S3 bridging each physical USB printer over outbound HTTPS.
+Receipty runs as one open-source Vercel project deploying two services, the Next.js web app and an agent service built on [Eve](https://eve.dev/docs), backed by Postgres and private Vercel Blob storage, with an ESP32-S3 bridging each physical USB printer over outbound HTTPS.
 
 <ArchitectureDiagram />
 
@@ -15,10 +15,10 @@ Receipty runs as one open-source Vercel project deploying two services — the N
 
 | Layer | Technology | Role in Receipty |
 | --- | --- | --- |
-| **Hardware bridge** | ESP32-S3 (`firmware/`, Arduino-ESP32 `espressif32@6.12.0`) | Drives the USB Printer Class interface over OTG, hosts the offline Wi-Fi captive portal, holds the board's P-256 signing key in flash, and polls `/api/device/*` over TLS using the embedded Mozilla root bundle. |
-| **Web app & APIs** | Next.js 16 App Router + React 19 (`apps/web/`) on Vercel | Serves the web UI, renders Print Documents into 576-dot ESC/POS raster bytes server-side (Satori + Sharp), authenticates users and MCP clients, and exposes the device, REST, and MCP APIs. |
-| **Database** | Postgres (e.g. Neon) + Drizzle ORM | Stores device registrations and public keys, ownership periods, households, groups, Notes, To-do lists, Better Auth sessions/passkeys, usage ledgers, and queued print jobs (including final ESC/POS bytes). |
-| **Media & memory** | Private Vercel Blob (OIDC or token) | Stores Camera photos, Photo Booth keepsakes, agent receipt images, profile/group photos, and persistent agent memory files in private Blob storage (with an optional dedicated Blob store for agent memory). |
+| **Hardware bridge** | ESP32-S3 (`firmware/`, Arduino-ESP32 `espressif32@6.12.0`) | Drives the USB Printer Class interface over OTG, hosts the offline Wi-Fi captive portal, holds the board's P-256 signing key in flash, polls `/api/device/*` over TLS using the embedded Mozilla root bundle, and (`v0.6+`) applies signed A/B OTA firmware updates with automatic bootloader rollback. |
+| **Web app & APIs** | Next.js 16 App Router + React 19 (`apps/web/`) on Vercel | Serves the web UI, renders Print Documents into 576-dot ESC/POS raster bytes server-side (Satori + Sharp), authenticates users, operators (Vercel OIDC), and MCP clients, and exposes the device, operator, REST, and MCP APIs. |
+| **Database** | Postgres (e.g. Neon) + Drizzle ORM | Stores device registrations, public keys, signed firmware release metadata, ownership periods, households, groups, Notes, To-do lists, Better Auth sessions/passkeys, usage ledgers, and queued print jobs (including final ESC/POS bytes). |
+| **Media & memory** | Private Vercel Blob (OIDC or token) | Stores Camera photos, Photo Booth keepsakes, agent receipt images, profile/group photos, signed OTA firmware binaries, and persistent agent memory files in private Blob storage (with an optional dedicated Blob store for agent memory). |
 | **Identity & OAuth** | Better Auth (`passkey`, `oauth-provider`, `mcp`, `cimd`) | Passwordless WebAuthn passkeys for people and Client ID Metadata Document (CIMD) OAuth for external MCP clients (Dynamic Client Registration disabled). |
 | **Agent framework** | [Eve](https://eve.dev/docs) (`agent/` + `vercel.ts`) | Powers each printer's custom persona as a durable service at `/eve/v1/*`, bound privately via `EVE_INTERNAL_URL` with Vercel OIDC federation. See [Built on Eve](/docs/eve). |
 | **Notifications** | Standard Web Push (VAPID) | Delivers alerts to installed phone PWAs and desktop browsers without a third-party push relay. |
