@@ -18,6 +18,8 @@ Receipty does not expose your printer to the internet or put shared passwords on
 3. **Signed challenges and short-lived tokens:** When the board comes online, it requests a one-time challenge and signs it with its private key (covering the challenge, device ID, and service origin). The server verifies the signature and issues a **5-minute bearer token** kept only in the board's memory.
 4. **Per-printer job verification:** On every poll, download, and delivery acknowledgment, the server checks the token's expiry, device revocation status, and printer ownership. Even if printer A learned printer B's job ID, the server refuses to let printer A download or acknowledge it.
 5. **Leased delivery:** Downloading a job grants a **120-second lease**. Once the printer's USB interface accepts every byte, the board acknowledges delivery (`usb_accepted`). If power drops mid-print or an acknowledgment is lost, the lease expires and the job can retry; expired jobs are never offered.
+6. **Signed over-the-air firmware updates (`v0.6+`):** Boards verify every firmware update against an offline **ECDSA P-256** release signing key compiled into the firmware, enforce strictly increasing build numbers, stream into an inactive A/B flash slot, and automatically roll back to the previous working version if the new image cannot reconnect and authenticate.
+7. **Instant revocation:** The network operator can inspect active boards with `pnpm printers` and permanently revoke a lost or retired board with `pnpm printers revoke <device-id>`, immediately closing its session and household printer.
 
 ## Who can print to your printer
 
@@ -25,8 +27,8 @@ Every print request is checked server-side before bytes are rendered or queued. 
 
 | Relationship | How someone joins | What they can access |
 | --- | --- | --- |
-| **Household member (same printer)** | Printed **member invite** from **Printer settings** (single-use, expires in **30 minutes**) | Prints to that printer; shares household Notes, To-do lists, and household agent memory. Cannot read your private agent chats or personal memory. |
-| **Group member (another printer)** | Printed **group invite QR** from a group (default **60-day** expiry, reusable) | Sends receipts to the group, chosen printers in the group, or one person, and replies on paper. Cannot see your private chats, personal lists, or non-group prints. |
+| **Member (same printer)** | Printed **member invite** from **Printer settings** (single-use, expires in **30 minutes**) | Prints to that printer; shares household Notes, To-do lists, and household agent memory. Cannot read your private agent chats or personal memory. Leaving a printer immediately revokes your script tokens, connected MCP agents, and printed member invites for that printer. |
+| **Group member (another printer, full mode)** | Printed **group invite QR** from a group (default **60-day** expiry, reusable) | Sends receipts to the group, chosen printers in the group, or one person, and replies on paper. Cannot see your private chats, personal lists, or non-group prints. |
 | **External MCP agent** | Passkey OAuth consent from **Printer console** → **Manage connections** | Scoped to the single printer you select (`print` + `offline_access`). Can preview, print, check status, and cancel its own pending jobs until revoked. |
 | **Script token** | Created under **Manage connections** → **Script token** (shown once) | Scoped to one printer for REST API print jobs until revoked or until you leave the printer. |
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { and, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, pushSubscription } from "@/db/schema";
@@ -44,6 +45,19 @@ export async function savePushSubscription(userId: string, subscription: Browser
         );
     }
   });
+}
+
+export function pushEndpointHash(endpoint: string): string {
+  return createHash("sha256").update(endpoint).digest("hex");
+}
+
+/** SHA-256 hex digests of the push endpoints registered for this person, so the browser can verify ownership without exposing other devices. */
+export async function listOwnPushSubscriptionHashes(userId: string): Promise<string[]> {
+  const rows = await database()
+    .select({ endpoint: pushSubscription.endpoint })
+    .from(pushSubscription)
+    .where(eq(pushSubscription.userId, userId));
+  return rows.map((row) => pushEndpointHash(row.endpoint));
 }
 
 /** Forgets a browser where this person turned notifications off. */
@@ -100,7 +114,9 @@ export function notifySlipRecipients(slip: SentSlip) {
         const notification = {
           title: `${slip.senderName} sent you ${slip.what}`,
           body: `Printing on ${printerNameByUserId.get(subscription.userId)}.`,
-          url: `/groups/${slip.groupId}`,
+          url: slip.addressedToUserId
+            ? `/groups/${slip.groupId}/people/${slip.senderUserId}`
+            : `/groups/${slip.groupId}`,
         };
         try {
           await sendWebPush(subscription, JSON.stringify(notification), { keys, contact }, 24 * 60 * 60);

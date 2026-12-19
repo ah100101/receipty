@@ -9,6 +9,13 @@
 #include "device_config.h"
 #include "device_auth.h"
 #include "phone_setup.h"
+#include "release_signing_keys.h"
+
+// Prevent Arduino-ESP32 initArduino() from auto-canceling bootloader OTA rollback before
+// Wi-Fi, NTP, /api/health, and /api/device/session have succeeded.
+extern "C" bool verifyRollbackLater() {
+    return true;
+}
 #endif
 #include "usb/usb_host.h"
 #include "usb/usb_helpers.h"
@@ -164,13 +171,14 @@ static bool printHttpBody(usb_device_handle_t printer, const usb_ep_desc_t *endp
         }) == ESP_OK;
 }
 
-static esp_err_t runProvisionedPrinter(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
+static esp_err_t runProvisionedPrinter() {
     bool newlyConnected = false;
     esp_err_t result = connectWithPhoneSetup(newlyConnected, [&]() -> esp_err_t {
+        if (!updatePrinterConnection(0) || !activePrinter || !printerEndpoint) return ESP_ERR_INVALID_STATE;
         // Load the setup receipt transiently only while SoftAP setup prints it, freeing 24 KiB RAM before TLS.
         std::vector<uint8_t> setupReceipt;
         if (!readSetupReceipt(setupReceipt)) return ESP_ERR_INVALID_SIZE;
-        return streamReceipt(printer, endpoint, setupReceipt.size(),
+        return streamReceipt(activePrinter, printerEndpoint, setupReceipt.size(),
             [&](uint8_t *destination, size_t offset, size_t length) {
                 memcpy(destination, setupReceipt.data() + offset, length);
                 return true;
@@ -205,13 +213,15 @@ static esp_err_t runProvisionedPrinter(usb_device_handle_t printer, const usb_ep
         const uint8_t *confirmation = deviceServiceUrl.isEmpty() ? localConfirmation : hostedConfirmation;
         const size_t confirmationLength =
             deviceServiceUrl.isEmpty() ? sizeof(localConfirmation) - 1 : sizeof(hostedConfirmation) - 1;
-        result = streamReceipt(printer, endpoint, confirmationLength,
-            [&](uint8_t *destination, size_t offset, size_t length) {
-                memcpy(destination, confirmation + offset, length);
-                return true;
-            });
-        if (result != ESP_OK) return result;
-        Serial.println("Printed local Wi-Fi confirmation.");
+        if (updatePrinterConnection(0) && activePrinter && printerEndpoint) {
+            result = streamReceipt(activePrinter, printerEndpoint, confirmationLength,
+                [&](uint8_t *destination, size_t offset, size_t length) {
+                    memcpy(destination, confirmation + offset, length);
+                    return true;
+                });
+            if (result != ESP_OK) return result;
+            Serial.println("Printed local Wi-Fi confirmation.");
+        }
     }
     if (deviceServiceUrl.isEmpty()) {
         Serial.println("Local setup complete. No print service configured.");
@@ -225,6 +235,7 @@ static esp_err_t runProvisionedPrinter(usb_device_handle_t printer, const usb_ep
         while (time(nullptr) < 1700000000 && millis() - ntpStart < 60000) {
             feedWatchdog();
             applyRequestedReset();
+            (void)updatePrinterConnection(0);
             if (WiFi.status() != WL_CONNECTED) {
                 if (lastReconnectAt == 0 || millis() - lastReconnectAt >= 15000) {
                     Serial.println("Wi-Fi dropped during clock sync; reconnecting.");
@@ -323,6 +334,7 @@ static bool updatePrinterConnection(TickType_t waitTicks) {
 void setup() {
     Serial.begin(115200);
 #ifdef PROVISIONED_DEVICE
+    Serial.println(kFirmwareSentinel);
     // 90s watchdog: generous enough for DNS/TLS/large rasters, tight enough to recover a wedged board.
     esp_task_wdt_init(90, true);
     esp_task_wdt_add(nullptr);
@@ -339,15 +351,19 @@ void setup() {
     if (xTaskCreate(handleHostEvents, "usb-host", 4096, nullptr, 3, nullptr) != pdPASS) {
         ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
     }
-    Serial.println("USB host ready; waiting for printer.");
-    while (!updatePrinterConnection(pdMS_TO_TICKS(5000))) {
-        feedWatchdog();
 #ifdef PROVISIONED_DEVICE
-        applyRequestedReset();
-#endif
+    // When home Wi-Fi is already saved, connect and confirm OTA rollback even if the USB printer is off.
+    if (!hasSavedHomeWifi()) {
+        Serial.println("USB host ready; waiting for printer before Wi-Fi setup.");
+        while (!updatePrinterConnection(pdMS_TO_TICKS(5000))) {
+            feedWatchdog();
+            applyRequestedReset();
+        }
+    } else {
+        Serial.println("USB host ready; saved Wi-Fi found.");
+        (void)updatePrinterConnection(pdMS_TO_TICKS(500));
     }
-#ifdef PROVISIONED_DEVICE
-    esp_err_t result = runProvisionedPrinter(activePrinter, printerEndpoint);
+    esp_err_t result = runProvisionedPrinter();
     closePrinter();
     if (result != ESP_OK) {
         Serial.printf("Printer loop stopped (%s). Restarting in 5 seconds.\n", esp_err_to_name(result));
@@ -355,6 +371,10 @@ void setup() {
         ESP.restart();
     }
 #else
+    Serial.println("USB host ready; waiting for printer.");
+    while (!updatePrinterConnection(pdMS_TO_TICKS(5000))) {
+        feedWatchdog();
+    }
     esp_err_t result = sendTestReceipt(activePrinter, printerEndpoint);
     closePrinter();
     Serial.printf("USB receipt test: %s. Reset board to repeat.\n", esp_err_to_name(result));

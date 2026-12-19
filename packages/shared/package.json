@@ -11,6 +11,7 @@
   "exports": {
     "./agent-credentials": "./src/agent-credentials.ts",
     "./deployment": "./src/deployment.ts",
+    "./firmware-ota": "./src/firmware-ota.ts",
     "./message-audience": "./src/message-audience.ts",
     "./message-limits": "./src/message-limits.ts",
     "./note-limits": "./src/note-limits.ts",

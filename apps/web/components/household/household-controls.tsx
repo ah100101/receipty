@@ -11,7 +11,7 @@ import { Avatar, PrinterName } from "./identity";
 import { useOperation } from "./use-operation";
 import { uploadPhoto } from "./photo-file";
 import { PhotoPicker } from "./photo-picker";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   confirmClaim,
@@ -29,6 +29,7 @@ import {
   revokePrinterGrantAction,
   type McpConnectionDecision,
 } from "@/lib/print/actions";
+import { turnOffNotificationsAction } from "@/lib/household/push-actions";
 import { rememberViewerAccent } from "@/lib/household/shell-preferences";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 
@@ -45,10 +46,16 @@ function check(result: { error?: { message?: string; code?: string } | null }) {
 /** `staysOnPage` is for a page a person reached by scanning paper, which continues where they are once signed in. */
 export function PasskeySignIn({
   staysOnPage = false,
+  oauthContinuation = false,
+  nextPath = null,
+  onSignedIn,
   className,
   children,
 }: {
   staysOnPage?: boolean;
+  oauthContinuation?: boolean;
+  nextPath?: string | null;
+  onSignedIn?: () => void;
   className?: string;
   children?: ReactNode;
 }) {
@@ -60,10 +67,14 @@ export function PasskeySignIn({
       onClick={() =>
         run(async () => {
           check(await auth.signIn.passkey());
-          // When an agent's sign-in request is in the address, Better Auth is already sending the browser on to it.
-          if (new URLSearchParams(window.location.search).has("sig")) return;
+          onSignedIn?.();
+          // On /connect/sign-in, Better Auth's oauthProviderClient carries the signed request on automatically.
+          if (oauthContinuation) {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has("sig") && params.has("ba_param")) return;
+          }
           if (staysOnPage) router.refresh();
-          else await openStartPage();
+          else await openStartPage(nextPath);
         })
       }
     >
@@ -130,12 +141,19 @@ export function ClaimForm({
             // the button's words and the name field until the press ends.
             startTransition(() => setAuthenticated(true));
           }
-          await confirmClaim(id, code);
-          // A claim that works opens the printer, so reaching this line means the slip was refused.
+          const refusal = await confirmClaim(id, code);
+          // A claim that works redirects to the printer, so reaching this line means the slip was refused.
+          if (refusal?.reason === "session_expired") {
+            setAuthenticated(false);
+            throw new Error("Your sign-in expired. Sign in again to finish.");
+          }
+          if (refusal?.reason === "invalid_code") throw new Error("Scan the complete QR code on your receipt.");
+          if (refusal?.reason === "already_claimed")
+            throw new Error("This printer is already claimed. Ask someone at the printer to print a member invite.");
           throw new Error(
             invitation
               ? "This invite has expired or was already used. Ask someone at the printer to print a new one."
-              : "This claim receipt has expired or was already used. To start the printer over, hold the button on its board for 30 seconds, then follow the receipts it prints.",
+              : "This claim receipt has expired. Hold the button on the board for 5 seconds and reconnect Wi-Fi to print a fresh one.",
           );
         })
       }
@@ -215,14 +233,18 @@ export function MemberControls({
       <Disclosure title="Preview member invite">{invitePreview}</Disclosure>
       <p className="text-meta">
         {onlyMember
-          ? "You’re its only member. Leaving ends your access to this printer."
+          ? "You’re its only member. Leaving removes your access and leaves nobody able to manage or invite people to this printer."
           : "Other people at this printer keep their access."}
       </p>
       <div>
         <Confirm
           trigger="Leave printer"
           title={`Leave ${printerName}?`}
-          description="You will lose access to this printer, its shared notes, lists and groups you belong to only through it. Member invites you printed stop working."
+          description={
+            onlyMember
+              ? "You will lose access to this printer, its shared notes, lists, and groups you belong to only through it. Your script tokens, connected agents, and printed member invites stop working. Because you are the only member, nobody will remain to manage or invite people to this printer. Recovering it requires holding the board’s BOOT button for 30 seconds to start a new household, so invite another member first if you want to hand it off."
+              : "You will lose access to this printer, its shared notes, lists, and groups you belong to only through it. Your script tokens, connected agents, and printed member invites stop working."
+          }
           confirm={"Leave " + printerName}
           pending={leave.pending}
           onConfirm={() =>
@@ -315,10 +337,18 @@ export function ProfileForm({
   );
 }
 
-export function AddPasskeyButton({ name }: { name: string }) {
+export function AddPasskeyButton({ name, sessionFresh }: { name: string; sessionFresh: boolean }) {
   const router = useRouter();
   const { pending, run, feedback } = useOperation();
   const [added, setAdded] = useState(false);
+  if (!sessionFresh) {
+    return (
+      <div className="stack compact">
+        <p className="text-meta">Sign in again before adding another passkey.</p>
+        <PasskeySignIn staysOnPage />
+      </div>
+    );
+  }
   // The block keeps the button its own width in the section's grid.
   return (
     <>
@@ -345,6 +375,26 @@ export function AddPasskeyButton({ name }: { name: string }) {
   );
 }
 
+/** Keeps the Printer console's online and receipt delivery words fresh while the tab is open. */
+export function ConsoleRefresher({ unsettled }: { unsettled: boolean }) {
+  const router = useRouter();
+  useEffect(() => {
+    const intervalMs = unsettled ? 10_000 : 30_000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, intervalMs);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [unsettled, router]);
+  return null;
+}
+
 export function SignOutButton() {
   const { pending, run, feedback } = useOperation();
   return (
@@ -354,6 +404,18 @@ export function SignOutButton() {
         pending={pending}
         onClick={() =>
           run(async () => {
+            if ("serviceWorker" in navigator && "PushManager" in window) {
+              try {
+                const registration = await navigator.serviceWorker.getRegistration("/");
+                const subscription = await registration?.pushManager.getSubscription();
+                if (subscription) {
+                  await turnOffNotificationsAction(subscription.endpoint).catch(() => undefined);
+                  await subscription.unsubscribe().catch(() => undefined);
+                }
+              } catch {
+                // Best effort; never block sign-out.
+              }
+            }
             check(await auth.signOut());
             rememberViewerAccent(null);
             window.location.replace("/");
@@ -472,33 +534,51 @@ export function McpConnectionConsentForm({
   signedOAuthQuery,
   clientName,
   printers,
+  currentPrinterId = null,
 }: {
   signedOAuthQuery: string;
   clientName: string;
   printers: { id: string; name: string }[];
+  currentPrinterId?: string | null;
 }) {
   const allow = useOperation();
   const deny = useOperation();
-  const [printerId, setPrinterId] = useState(printers[0].id);
-  const [decided, setDecided] = useState<"allowed" | "denied" | null>(null);
-  const printer = printers.find((candidate) => candidate.id === printerId)!;
+  const initialPrinterId = printers.some((candidate) => candidate.id === currentPrinterId)
+    ? currentPrinterId!
+    : printers[0].id;
+  const [printerId, setPrinterId] = useState(initialPrinterId);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [decided, setDecided] = useState<{ outcome: "allowed" | "denied"; continueAt: string } | null>(null);
+  const printer = printers.find((candidate) => candidate.id === printerId) ?? printers[0];
+  const currentPrinter = currentPrinterId ? printers.find((candidate) => candidate.id === currentPrinterId) : undefined;
+  const switchingPrinters = Boolean(currentPrinter && currentPrinter.id !== printer.id);
   function decide(
     operation: ReturnType<typeof useOperation>,
     outcome: "allowed" | "denied",
     decision: () => Promise<McpConnectionDecision>,
   ) {
     operation.run(async () => {
+      setSessionExpired(false);
       const result = await decision();
+      if (result.outcome === "expired_session") {
+        setSessionExpired(true);
+        return;
+      }
       if (result.outcome === "refused") throw new Error(result.reason);
       // The decision is final. Better Auth hands the browser back to the client with it, and a client
-      // that is an app may leave this page open, so the page says what happened.
-      setDecided(outcome);
+      // that is a native app may leave this page open or cancel the prompt, so keep a recovery link.
+      setDecided({ outcome, continueAt: result.continueAt });
       window.location.assign(result.continueAt);
     });
   }
   return (
     <div className="stack">
-      <Choice label="Printer" value={printerId} onChange={setPrinterId}>
+      <Choice
+        label="Printer"
+        value={printerId}
+        disabled={allow.pending || deny.pending || decided !== null}
+        onChange={setPrinterId}
+      >
         {printers.map((candidate) => (
           <option key={candidate.id} value={candidate.id}>
             {candidate.name}
@@ -506,28 +586,52 @@ export function McpConnectionConsentForm({
         ))}
       </Choice>
       <p>
-        {clientName} can preview receipts, print and read the status of its own prints at{" "}
+        {clientName} can preview receipts, print, check printer status, and inspect or cancel its own prints at{" "}
         <PrinterName name={printer.name} />.
       </p>
-      <div className="actions">
-        <Button
-          pending={allow.pending}
-          disabled={deny.pending || decided !== null}
-          onClick={() => decide(allow, "allowed", () => approveMcpConnectionAction(signedOAuthQuery, printerId))}
-        >
-          Allow access
-        </Button>
-        <Button
-          variant="outline"
-          pending={deny.pending}
-          disabled={allow.pending || decided !== null}
-          onClick={() => decide(deny, "denied", () => declineMcpConnectionAction(signedOAuthQuery))}
-        >
-          Deny
-        </Button>
-      </div>
+      {switchingPrinters && currentPrinter && (
+        <p className="text-meta">
+          Allowing access will move {clientName} from <PrinterName name={currentPrinter.name} /> to{" "}
+          <PrinterName name={printer.name} />.
+        </p>
+      )}
+      {decided ? (
+        <div className="actions">
+          <a className={buttonVariants({ variant: "outline" })} href={decided.continueAt}>
+            Return to {clientName}
+          </a>
+        </div>
+      ) : (
+        <div className="actions">
+          <Button
+            pending={allow.pending}
+            disabled={deny.pending}
+            onClick={() => decide(allow, "allowed", () => approveMcpConnectionAction(signedOAuthQuery, printerId))}
+          >
+            Allow access
+          </Button>
+          <Button
+            variant="outline"
+            pending={deny.pending}
+            disabled={allow.pending}
+            onClick={() => decide(deny, "denied", () => declineMcpConnectionAction(signedOAuthQuery))}
+          >
+            Deny
+          </Button>
+        </div>
+      )}
+      {sessionExpired && (
+        <div className="stack compact">
+          <p className="error" role="alert">
+            Your sign-in expired. Sign in again, then allow or deny access.
+          </p>
+          <PasskeySignIn staysOnPage onSignedIn={() => setSessionExpired(false)} />
+        </div>
+      )}
       <StatusLine
-        message={decided ? `Access ${decided === "allowed" ? "allowed" : "denied"}. Continue in ${clientName}.` : ""}
+        message={
+          decided ? `Access ${decided.outcome === "allowed" ? "allowed" : "denied"}. Continue in ${clientName}.` : ""
+        }
       />
       {allow.feedback}
       {deny.feedback}
@@ -538,27 +642,46 @@ export function McpConnectionConsentForm({
 /** Denies an agent for a person with no printer to give it, so the agent stops waiting for an answer. */
 export function McpConnectionDenyForm({ signedOAuthQuery, clientName }: { signedOAuthQuery: string; clientName: string }) {
   const { pending, run, feedback } = useOperation();
-  const [denied, setDenied] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [continueAt, setContinueAt] = useState<string | null>(null);
   return (
     <div className="stack">
       <div className="actions">
-        <Button
-          variant="outline"
-          pending={pending}
-          disabled={denied}
-          onClick={() =>
-            run(async () => {
-              const result = await declineMcpConnectionAction(signedOAuthQuery);
-              if (result.outcome === "refused") throw new Error(result.reason);
-              setDenied(true);
-              window.location.assign(result.continueAt);
-            })
-          }
-        >
-          Deny
-        </Button>
+        {continueAt ? (
+          <a className={buttonVariants({ variant: "outline" })} href={continueAt}>
+            Return to {clientName}
+          </a>
+        ) : (
+          <Button
+            variant="outline"
+            pending={pending}
+            onClick={() =>
+              run(async () => {
+                setSessionExpired(false);
+                const result = await declineMcpConnectionAction(signedOAuthQuery);
+                if (result.outcome === "expired_session") {
+                  setSessionExpired(true);
+                  return;
+                }
+                if (result.outcome === "refused") throw new Error(result.reason);
+                setContinueAt(result.continueAt);
+                window.location.assign(result.continueAt);
+              })
+            }
+          >
+            Deny
+          </Button>
+        )}
       </div>
-      <StatusLine message={denied ? `Access denied. Continue in ${clientName}.` : ""} />
+      {sessionExpired && (
+        <div className="stack compact">
+          <p className="error" role="alert">
+            Your sign-in expired. Sign in again to continue.
+          </p>
+          <PasskeySignIn staysOnPage onSignedIn={() => setSessionExpired(false)} />
+        </div>
+      )}
+      <StatusLine message={continueAt ? `Access denied. Continue in ${clientName}.` : ""} />
       {feedback}
     </div>
   );

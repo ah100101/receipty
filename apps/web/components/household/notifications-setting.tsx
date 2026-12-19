@@ -16,7 +16,12 @@ type NotificationState =
   | { kind: "off" }
   | { kind: "on"; endpoint: string };
 
-async function readNotificationState(): Promise<NotificationState> {
+async function endpointDigestHex(endpoint: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function readNotificationState(registeredEndpointHashes: ReadonlySet<string>): Promise<NotificationState> {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
     // An iPhone or iPad shows notifications only from an app added to its Home Screen.
     const appleTouchDevice = /iPad|iPhone|iPod/.test(navigator.userAgent);
@@ -26,7 +31,9 @@ async function readNotificationState(): Promise<NotificationState> {
   if (Notification.permission === "denied") return { kind: "blocked" };
   const registration = await navigator.serviceWorker.getRegistration("/");
   const subscription = await registration?.pushManager.getSubscription();
-  return subscription ? { kind: "on", endpoint: subscription.endpoint } : { kind: "off" };
+  if (!subscription) return { kind: "off" };
+  const hash = await endpointDigestHex(subscription.endpoint);
+  return registeredEndpointHashes.has(hash) ? { kind: "on", endpoint: subscription.endpoint } : { kind: "off" };
 }
 
 /** The push key as the browser takes it: bytes, from the URL-safe Base64 the key pair is written in. */
@@ -35,18 +42,30 @@ function pushKeyBytes(base64Url: string) {
   return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0));
 }
 
-export function NotificationsSetting({ publicKey }: { publicKey: string }) {
+export function NotificationsSetting({
+  publicKey,
+  registeredEndpointHashes,
+}: {
+  publicKey: string;
+  registeredEndpointHashes: string[];
+}) {
   const [state, setState] = useState<NotificationState>({ kind: "checking" });
   const { pending, run, feedback } = useOperation();
+  const registeredKey = registeredEndpointHashes.join(",");
   useEffect(() => {
     let current = true;
-    void readNotificationState().then((read) => {
-      if (current) setState(read);
-    });
+    const ownedHashes = new Set(registeredKey ? registeredKey.split(",") : []);
+    void readNotificationState(ownedHashes)
+      .then((read) => {
+        if (current) setState(read);
+      })
+      .catch(() => {
+        if (current) setState({ kind: "off" });
+      });
     return () => {
       current = false;
     };
-  }, []);
+  }, [registeredKey]);
 
   function turnOn() {
     run(async () => {

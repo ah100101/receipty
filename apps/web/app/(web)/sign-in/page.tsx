@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { PasskeySignIn } from "@/components/household/household-controls";
 import { SitePage, projectRepositoryUrl } from "@/components/household/site-frame";
-import { signInDestination } from "@/lib/household/session";
+import { safeNextPath, signInDestination } from "@/lib/household/session";
 import styles from "./sign-in.module.css";
 
 // Someone already signed in goes on to their printers, before anything streams, as the homepage does.
@@ -14,8 +14,9 @@ export const metadata = {
   description: "Sign in with your passkey. Joining Receipty is by invitation only.",
 };
 
-export default async function SignIn() {
-  const destination = await signInDestination();
+export default async function SignIn({ searchParams }: PageProps<"/sign-in">) {
+  const nextPath = safeNextPath((await searchParams).next);
+  const destination = await signInDestination(nextPath);
   if (destination !== "/") redirect(destination);
 
   return (
@@ -24,7 +25,7 @@ export default async function SignIn() {
         <section className={styles.passkey} aria-labelledby="sign-in-title">
           <h1 id="sign-in-title">Sign in</h1>
           <p>Use the passkey you made when you joined. Your phone or computer will ask for it.</p>
-          <PasskeySignIn />
+          <PasskeySignIn nextPath={nextPath} />
         </section>
         <section className={styles.join} aria-labelledby="join-title">
           <h2 id="join-title">New here?</h2>

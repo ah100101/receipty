@@ -503,7 +503,7 @@ export function PrinterConsoleSkeleton() {
         <span className="font-printer">
           <TextPlaceholder width="4.5em" />
         </span>{" "}
-        · <TextPlaceholder width="4em" />
+        · <TextPlaceholder width="10em" />
       </p>
       <section className="console-jobs">
         <h2>Recent receipts</h2>
@@ -537,8 +537,15 @@ export function PrinterConsoleSkeleton() {
 export function ConnectSkeleton() {
   return (
     <div className="content detail-content connection-settings" inert>
+      <p className="row connection-printer">
+        <IdentityPlaceholder kind="printer-tile" size={24} />
+        <span className="font-printer">
+          <TextPlaceholder width="4.5em" />
+        </span>
+      </p>
       <section className="stack">
         <h2>Connect with MCP</h2>
+        <p className="text-meta">Choose which printer an agent uses when you authorize it.</p>
         {/* The command shows at once. A build outside Vercel has no service address, so a block as wide as
             the production address holds its place, and the command wraps where it will. */}
         <code translate="no">
@@ -549,6 +556,18 @@ export function ConnectSkeleton() {
             <Copy aria-hidden="true" />
             Copy
           </Button>
+        </div>
+        <div className="stack compact">
+          <span className="text-meta">MCP server URL</span>
+          <code translate="no">
+            <TextPlaceholder width="23ch" />
+          </code>
+          <div className="actions">
+            <Button variant="outline" disabled>
+              <Copy aria-hidden="true" />
+              Copy
+            </Button>
+          </div>
         </div>
       </section>
       <section className="stack">

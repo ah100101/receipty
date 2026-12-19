@@ -101,9 +101,10 @@ These settings shape Eve:
 2. Send a document. The token decides which printer it prints on.
 
    ```sh
+   key=$(uuidgen)
    curl -X POST "$RECEIPTY_ORIGIN/api/v1/print-jobs" \
      -H "Authorization: Bearer $RECEIPTY_TOKEN" \
-     -H "Idempotency-Key: $(uuidgen)" \
+     -H "Idempotency-Key: $key" \
      -H "Content-Type: application/json" \
      -d '{"version":1,"theme":"message","elements":[{"type":"heading","text":"Hello"},{"type":"text","text":"Printed from a script."}]}'
    ```
@@ -213,13 +214,15 @@ After boot or power loss the board reads its desk bypass from the provisioning p
 3. Restore printer power and keep the ESP32 running. Allow the original lease to expire. Confirm the original job downloads again, USB accepts every byte, and the API acknowledges it once followed by an empty poll. Inspect the text, matching END line and final cut. A partial first strip may remain.
 4. Restore the saved application image, preserving provisioning, and verify the board reauthenticates and gets an empty poll.
 
-## Customize firmware or prepare a release
+## Customize firmware, upgrade over USB, or roll out OTA releases
 
 | Scenario | Command or procedure |
 | --- | --- |
-| Build your modified source | `uv run scripts/build_firmware.py --output dist/my-firmware` |
-| Validate a custom build | `uv run scripts/flash.py --bundle dist/my-firmware --verify-only` |
-| Install the custom build | `uv run scripts/flash.py --bundle dist/my-firmware --port PORT`. Add service arguments for a connected device. |
-| Prepare the next maintainer release | Build once into a **new** directory, e.g. `uv run scripts/build_firmware.py --output firmware/releases/v0.6`. Validate and physically test those files with `--bundle`. Advance the default bundle path in `scripts/firmware_bundle.py`, commit the files and tag the release. |
+| Initialize offline OTA signing key (once) | `pnpm firmware init-key` (creates `~/.config/receipty/firmware-signing-key.pem` and pins public key in TypeScript + C++) |
+| Build and sign a release bundle | `pnpm firmware release v0.6 --build 6` (compiles via `scripts/build_firmware.py` into `firmware/releases/v0.6/`, verifies runtime sentinel, signs `manifest.json`) |
+| Validate a bundle | `uv run scripts/flash.py --bundle firmware/releases/v0.6 --verify-only` |
+| Upgrade an existing `v0.5` board over USB without wiping Wi-Fi/keys | `pnpm firmware upgrade-usb --bundle firmware/releases/v0.6` (verifies on-chip 8 MB partition table, writes only `boot_app0.bin` + `firmware.bin`) |
+| Publish & roll out OTA (`v0.6+`) | `pnpm firmware publish v0.7`, then `pnpm firmware canary <device-id> v0.7`, confirm via `pnpm firmware status`, then `pnpm firmware rollout v0.7` (or `pnpm firmware pause` to halt) |
+| Inspect or revoke enrolled boards | `pnpm printers [--preview] [--all]` and `pnpm printers revoke <device-id-or-8+-char-prefix> [--preview]` |
 
-Keep custom build output in ignored `dist/`. The packaging command requires a new output directory so an accidental rebuild cannot replace a tested release. SHA-256 detects missing or changed release files relative to the checked-in manifest. Release authenticity relies on obtaining the repository from a trusted source.
+Keep custom test build output in ignored `dist/`. The packaging command requires a new output directory so an accidental rebuild cannot replace a tested release. Advance `SHIPPED` in `scripts/firmware_bundle.py` only after running physical Gate 0 bench verification on hardware (USB upgrade, OTA A→B, B→A, forced rollback recovery, and power-drop resume).

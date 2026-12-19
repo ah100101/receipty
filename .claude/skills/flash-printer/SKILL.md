@@ -24,6 +24,8 @@ Flashing erases the board. Ask before flashing a board that may hold something t
 - Production: `pnpm flash-printer`
 - This branch's Vercel preview: `pnpm flash-printer --preview`
 - Local Wi-Fi only, no service: `uv run scripts/flash.py`
+- List or revoke enrolled boards: `pnpm printers [--preview] [--all]` and `pnpm printers revoke <device-id-or-prefix> [--preview]`
+- Upgrade an existing `v0.5` board to `v0.6+` over USB without wiping Wi-Fi or keys: `pnpm firmware upgrade-usb --bundle firmware/releases/v0.6`
 
 ## How it works
 

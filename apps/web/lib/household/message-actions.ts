@@ -54,7 +54,7 @@ export async function replyToMessageAction(messageId: string, replySecret: strin
   const member = await fullModeMember();
   if (!member) return { outcome: "refused", reason: "Sign in again to reply." };
   const result = await replyToMessage(member, messageId, replySecret, body);
-  if (result.outcome === "sent") refresh();
+  if (result.outcome === "sent" || result.terminal) refresh();
   return result;
 }
 

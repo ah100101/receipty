@@ -49,6 +49,29 @@ function paperDeadline(deadline: Date, timeZone: string) {
   return `${clock.format(deadline)} ${timeZoneLabel(timeZone)}`;
 }
 
+function isPaperReplyQr(element: PrintElement): boolean {
+  if (element.type !== "qr" || !URL.canParse(element.href)) return false;
+  return new URL(element.href).pathname.startsWith("/reply/");
+}
+
+function stripReplyQrElements<T extends PrintElement>(elements: readonly T[]): T[] {
+  const cleaned: T[] = [];
+  for (const element of elements) {
+    if (isPaperReplyQr(element)) continue;
+    if (element.type === "row" || element.type === "stack") {
+      cleaned.push({ ...element, children: stripReplyQrElements(element.children) } as T);
+    } else {
+      cleaned.push(element);
+    }
+  }
+  return cleaned;
+}
+
+/** Removes paper-only reply-proof QR codes before rendering a slip on screen, keeping the printed paper copy intact. */
+export function stripPaperReplyQr(document: PrintDocument): PrintDocument {
+  return { ...document, elements: stripReplyQrElements(document.elements) };
+}
+
 /** The last lines of a slip that takes replies: its deadline, then the code that opens the reply page. */
 export function replyElements(messageId: string, replySecret: string, deadline: Date, timeZone: string): PrintElement[] {
   return [
@@ -114,14 +137,16 @@ export async function readReplySlip(actor: { userId: string }, messageId: string
   ]);
   if (!copy) return { ...slip, state: { kind: "not-at-a-destination" } };
   if (!copy.document) throw new Error(`A copy of message ${messageId} has no document.`);
-  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body, document: copy.document } };
-  if (!found.open) return { ...slip, state: { kind: "closed", document: copy.document } };
-  return { ...slip, state: { kind: "open", document: copy.document } };
+  const screenDocument = stripPaperReplyQr(copy.document);
+  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body, document: screenDocument } };
+  if (!found.open) return { ...slip, state: { kind: "closed", document: screenDocument } };
+  return { ...slip, state: { kind: "open", document: screenDocument } };
 }
 
-export type ReplyResult = { outcome: "sent" } | { outcome: "refused"; reason: string };
+export type ReplyResult = { outcome: "sent" } | { outcome: "refused"; reason: string; terminal?: boolean };
 
-const refused = (reason: string) => ({ outcome: "refused", reason }) as const;
+const refused = (reason: string, terminal = false) =>
+  terminal ? ({ outcome: "refused", reason, terminal: true } as const) : ({ outcome: "refused", reason } as const);
 
 /** Saves a person's one reply. `replySecret` comes from the code on the slip. */
 export async function replyToMessage(
@@ -149,17 +174,17 @@ export async function replyToMessage(
       .where(and(eq(message.id, messageId), eq(message.replySecretHash, secretHash(replySecret))))
       .for("share");
     if (!found) return refused("Scan the complete code on the receipt to reply.");
-    if (found.senderUserId === actor.userId) return refused("You sent this receipt.");
+    if (found.senderUserId === actor.userId) return refused("You sent this receipt.", true);
     if (found.audience === "person" && found.addressedToUserId !== actor.userId)
-      return refused("This message is for someone else. Only they can reply.");
-    if (!found.atADestination) return refused("This receipt went to printers you are not part of.");
-    if (!found.open) return refused("Replies to this receipt have closed.");
+      return refused("This message is for someone else. Only they can reply.", true);
+    if (!found.atADestination) return refused("This receipt went to printers you are not part of.", true);
+    if (!found.open) return refused("Replies to this receipt have closed.", true);
     const saved = await transaction
       .insert(messageReply)
       .values({ messageId, authorUserId: actor.userId, body: words })
       .onConflictDoNothing()
       .returning({ messageId: messageReply.messageId });
-    return saved.length ? { outcome: "sent" } : refused("You've already replied to this print.");
+    return saved.length ? { outcome: "sent" } : refused("You've already replied to this print.", true);
   });
 }
 

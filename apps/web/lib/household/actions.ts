@@ -14,7 +14,7 @@ import { savePrinterIdentity, saveQuietHours } from "./printer-settings";
 import { expiredPictureRefusal } from "@/lib/media/media";
 import { saveProfile } from "./profile";
 import { finishWelcome } from "./welcome";
-import { attemptCookie, leaveMembership, redeemClaim, startSignup } from "./store";
+import { attemptCookie, leaveMembership, redeemClaim, startSignup, type ClaimRefusalReason } from "./store";
 import { isUuid } from "@/lib/uuid";
 
 const printerNotSaved = { reason: "Could not save this printer." };
@@ -44,27 +44,27 @@ export async function prepareSignup(id: string, secret: string, name: string): P
 
 /**
  * Redeems a claim slip or a member invitation for the signed-in person, then opens the printer with the
- * navigation refreshed to list it. Returns only when the slip cannot be used.
+ * navigation refreshed to list it. Returns the refusal reason only when the slip cannot be used.
  */
-export async function confirmClaim(id: string, secret: string): Promise<void> {
-  if (typeof id !== "string" || !hasRandomSecretShape(secret)) return;
+export async function confirmClaim(id: string, secret: string): Promise<{ reason: ClaimRefusalReason } | void> {
+  if (typeof id !== "string" || !hasRandomSecretShape(secret)) return { reason: "invalid_code" };
   const session = await householdSession();
-  if (!session) return;
-  const redeemed = await redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
-  if (!redeemed) return;
+  if (!session) return { reason: "session_expired" };
+  const result = await redeemClaim(id, secret, { userId: session.user.id, sessionId: session.session.id });
+  if (result.outcome === "refused") return { reason: result.reason };
   updateTag(memberPrintersTag(session.user.id));
-  updateTag(printerTag(redeemed.printerId));
+  updateTag(printerTag(result.printerId));
   refresh();
   // A new owner names the printer first. A member who joins by invitation goes straight to it.
   redirect(
-    redeemed.joinedByInvitation ? printerHomePath(redeemed.printerId) : `/printers/${redeemed.printerId}/welcome`,
+    result.joinedByInvitation ? printerHomePath(result.printerId) : `/printers/${result.printerId}/welcome`,
   );
 }
 
-/** After a passkey sign-in, opens the person's start page with the navigation refreshed for them. */
-export async function openStartPage(): Promise<never> {
+/** After a passkey sign-in, opens the person's start page (or validated return path) with the navigation refreshed. */
+export async function openStartPage(nextPath?: string | null): Promise<never> {
   refresh();
-  redirect(await signInDestination());
+  redirect(await signInDestination(nextPath));
 }
 
 export async function printMemberInvite(periodId: string, requestId: string) {

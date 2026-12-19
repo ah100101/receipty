@@ -22,7 +22,7 @@
   letter-spacing: -0.02em;
 }
 
-.passkey p {
+.passkey p:not([role="alert"]) {
   color: var(--ink-muted);
 }
 

@@ -46,10 +46,15 @@ export async function POST(request: Request) {
   handleAuthorizedRequest ??= requireMcpAuth(
     householdAuth(),
     async (authorizedRequest, accessTokenClaims) => {
-      const { sub: userId, azp: oauthClientId, scope } = accessTokenClaims;
-      if (typeof userId !== "string" || typeof oauthClientId !== "string" || typeof scope !== "string")
+      const { sub: userId, azp: oauthClientId, scope, iat: issuedAt } = accessTokenClaims;
+      if (
+        typeof userId !== "string" ||
+        typeof oauthClientId !== "string" ||
+        typeof scope !== "string" ||
+        typeof issuedAt !== "number"
+      )
         return connectionWithoutPrinter();
-      const printerGrantAuthority = await authorizeMcpClient({ userId, oauthClientId });
+      const printerGrantAuthority = await authorizeMcpClient({ userId, oauthClientId, issuedAt });
       if (!printerGrantAuthority) return connectionWithoutPrinter();
       const parsed = await readSingleJsonRpcBody(authorizedRequest);
       if (parsed instanceof Response) return parsed;

@@ -14,7 +14,7 @@ The printer console, claims and external-client authorization are available in b
 
 | Principal | How it gains access | Permitted actions |
 | --- | --- | --- |
-| Installer or operator admin | Vercel project login (`vercel login`, verified via OIDC) or operator DB CLI | Enroll approved boards, replace or revoke a device identity |
+| Installer or operator admin | Vercel project login (`vercel login`, verified via OIDC) or operator DB CLI | Enroll approved boards, inspect/revoke boards (`pnpm printers`), publish and roll out signed OTA firmware (`pnpm firmware`) |
 | Enrolled printer | Proof of possession of its registered private key | Poll, fetch and acknowledge its own jobs and check compatible firmware. An unclaimed device can request its own claim receipt. |
 | Person making the first claim | Redeem the printer's first claim and register a passkey | Join the printer, manage their connections and use the console. In full mode they can also use the social features and invite or join groups. |
 | Person joining a shared printer | Redeem a printer-member invitation and authenticate | Use the same mode-specific features as the first person and manage their own connections. |
@@ -46,12 +46,15 @@ The CLI in `apps/web/scripts/device-admin.ts` uses operator database credentials
 | --- | --- | --- |
 | `enroll` | JSON with `deviceId`, `grant`, `publicKey`, `signature` | 204, grant consumed |
 | `challenge` | JSON with `deviceId` | JSON with a challenge valid for one minute |
-| `session` | JSON with `deviceId`, `challenge`, `signature` | JSON with a bearer token valid for five minutes |
+| `session` | JSON with `deviceId`, `challenge`, `signature`, plus optional paired `firmwareVersion`/`firmwareBuild` and `failedFirmwareBuild` (`v0.6+`) | JSON with a bearer token valid for five minutes |
 | `claim` | Bearer token and an empty JSON object for the first receipt, or a stable `replacementRequest` UUID for a deliberate replacement | 204 after scheduling the receipt, 409 when already claimed |
-| `poll` | Authorization header with the bearer token | 204 when empty, otherwise JSON with the next job ID |
+| `poll` | Authorization header with the bearer token | 204 when empty, JSON `{ jobId }` for the next print job, or JSON `{ update: { version, build, bytes, sha256, signature } }` for an eligible `v0.6+` OTA update |
 | `download` | Bearer token and JSON with `jobId` | ESC/POS bytes, `Receipty-Bytes` with their exact length, and an `Receipty-Lease` header for the 120-second lease |
+| `firmware` (`GET`) | Bearer token and `?version=<ver>` | Signed `application/octet-stream` firmware binary streamed from private Vercel Blob with exact `Content-Length` and `Receipty-Bytes` |
 | `acknowledge` | Bearer token and JSON with `lease` | 204 after the job is recorded as accepted by USB |
 | `ownership-reset` | Bearer token after a 30-second BOOT hold | 204 after closing the open ownership period and canceling pending jobs |
+
+Operator endpoints under `/api/operator/` authenticate with a Vercel CLI OIDC token scoped to `<origin>/api/operator` (distinct from `<origin>/api/printer-enrollments`): `GET /api/operator/printers`, `DELETE /api/operator/printers/[deviceId]`, and `GET`/`POST`/`PATCH /api/operator/firmware`. Signed OTA releases bind `receipty-ota-v1\nreceipty-s3-8mb\n<version>\n<build>\n<bytes>\n<sha256>` with an offline ECDSA P-256 key pinned into both `packages/shared/src/firmware-ota.ts` and `firmware/src/release_signing_keys.h`.
 
 For device proofs the signer signs five UTF-8 fields separated by LF with no trailing LF: `receipty-v1`, the configured service origin, the operation (`enroll`, `direct-enroll`, or `session`), the device UUID, and the nonce (grant, chip ID, or challenge). Use ECDSA P-256 with SHA-256, an uncompressed SPKI DER public key, and a DER signature. Send binary fields in unpadded base64url. On a lost grant-enrollment response, a device that retained its ID and key can try the challenge exchange before requesting a new grant. Session renewal replaces the previous token. [Local verification command](workflows.md#verify-device-authentication-locally)
 

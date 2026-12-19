@@ -5,6 +5,7 @@ import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import { isUuid } from "@/lib/uuid";
 import { retireEarlierRegistrations } from "@/lib/printer-enrollment";
+import { applyDeviceFirmwareReport, parseReportedFirmware } from "@/lib/firmware-ota";
 import { hasRandomSecretShape } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
 
@@ -89,6 +90,8 @@ export async function challenge(request: Request) {
 export async function session(request: Request) {
   const body = await readDeviceRequest(request);
   if (!body || !hasRandomSecretShape(body.challenge)) return denied();
+  const firmwareReport = parseReportedFirmware(body);
+  if (!firmwareReport) return denied();
   const db = database();
   const validChallenge = and(eq(registration.deviceId, body.deviceId), eq(registration.challenge, body.challenge),
     gt(registration.challengeExpiresAt, sql`now()`), isNull(registration.revokedAt));
@@ -96,10 +99,21 @@ export async function session(request: Request) {
   if (!rows.length || !validProof(rows[0].publicKey, body.signature, "session", body.deviceId, body.challenge)) return denied();
 
   const token = randomSecret();
-  const updated = await db.update(registration).set({
-    sessionHash: secretHash(token), sessionExpiresAt: sql`now() + interval '5 minutes'`,
-    challenge: null, challengeExpiresAt: null,
-  }).where(validChallenge).returning({ deviceId: registration.deviceId });
+  const updated = await db.transaction(async (transaction) => {
+    const saved = await transaction
+      .update(registration)
+      .set({
+        sessionHash: secretHash(token),
+        sessionExpiresAt: sql`now() + interval '5 minutes'`,
+        challenge: null,
+        challengeExpiresAt: null,
+      })
+      .where(validChallenge)
+      .returning({ deviceId: registration.deviceId });
+    if (!saved.length) return [];
+    await applyDeviceFirmwareReport(transaction, body.deviceId, firmwareReport);
+    return saved;
+  });
   return updated.length ? Response.json({ token }, { headers: { "Cache-Control": "no-store" } }) : denied();
 }
 

@@ -37,9 +37,9 @@ type GroupAddress = Promise<{ groupId: string }>;
  * The group in the address, for someone with a printer in it. Not found for anyone else. A page's
  * header and content pass the same address, so they share one read.
  */
-const memberGroup = cache(async (address: GroupAddress) => {
+const memberGroup = cache(async (address: GroupAddress, nextPath?: string) => {
   const { groupId } = await address;
-  const person = await requireFullModePerson();
+  const person = await requireFullModePerson(nextPath ?? (isUuid(groupId) ? `/groups/${groupId}` : undefined));
   const group = isUuid(groupId) ? await readGroup(person, groupId) : null;
   if (!group) notFound();
   return { person, group };
@@ -51,7 +51,7 @@ export async function backToGroup(address: GroupAddress): Promise<BackLinkTarget
 }
 
 export async function GroupEntryContent() {
-  const person = await requireFullModePerson();
+  const person = await requireFullModePerson("/groups/new");
   const printers = await cachedMemberPrinters(person.userId);
   if (!printers.length)
     return (
@@ -261,8 +261,11 @@ export async function GroupPersonScreen({
   address: Promise<{ groupId: string; personId: string }>;
   before: SearchParameter;
 }) {
-  const { personId } = await address;
-  const { person, group } = await memberGroup(address);
+  const { groupId: requestedGroupId, personId } = await address;
+  const { person, group } = await memberGroup(
+    address,
+    isUuid(requestedGroupId) && personId ? `/groups/${requestedGroupId}/people/${personId}` : undefined,
+  );
   const groupId = group.id;
   const otherPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === personId));
   const other = otherPrinter?.members.find((member) => member.userId === personId);

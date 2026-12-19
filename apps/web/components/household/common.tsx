@@ -70,12 +70,14 @@ export function Choice({
   label,
   name,
   value,
+  disabled,
   onChange,
   children,
 }: {
   label: string;
   name?: string;
   value: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
@@ -86,6 +88,7 @@ export function Choice({
         name={name ?? label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}
         aria-label={label}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       >
         {children}

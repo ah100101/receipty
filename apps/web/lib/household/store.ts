@@ -9,6 +9,7 @@ import {
   printerOwnership as period,
 } from "@/db/schema";
 import { database } from "@/lib/database";
+import { revokeMemberPrinterGrants } from "@/lib/print/grants";
 import { cancelPendingPrintJobs } from "@/lib/print/jobs";
 import { randomSecret, secretHash } from "@/lib/secrets";
 import { uuidPattern } from "@/lib/uuid";
@@ -84,11 +85,21 @@ export async function activeAttempt(cookie: string | undefined) {
   return claimIsOpen(row) ? row.attempt : null;
 }
 
+export type ClaimRefusalReason = "invalid_code" | "session_expired" | "already_claimed" | "expired_or_used";
+
+export type RedeemClaimResult =
+  | { outcome: "redeemed"; printerId: string; joinedByInvitation: boolean }
+  | { outcome: "refused"; reason: ClaimRefusalReason };
+
 // Serialize membership changes with redemption and revalidate the session before admission. Returns the
 // printer, and whether the slip was a member invitation rather than the printer's own claim slip.
-export async function redeemClaim(id: string, code: string, identity: { userId: string; sessionId: string }) {
-  if (!uuidPattern.test(id)) return null;
-  return database().transaction(async (tx) => {
+export async function redeemClaim(
+  id: string,
+  code: string,
+  identity: { userId: string; sessionId: string },
+): Promise<RedeemClaimResult> {
+  if (!uuidPattern.test(id)) return { outcome: "refused", reason: "invalid_code" };
+  return database().transaction(async (tx): Promise<RedeemClaimResult> => {
     const [session] = await tx
       .select()
       .from(householdSession)
@@ -100,7 +111,7 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
         ),
       )
       .for("share");
-    if (!session) return null;
+    if (!session) return { outcome: "refused", reason: "session_expired" };
     const periodForClaim = tx.select({ id: claim.periodId }).from(claim).where(eq(claim.id, id));
     const deviceForClaim = tx
       .select({ id: period.deviceId })
@@ -111,20 +122,29 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
       .from(device)
       .where(and(eq(device.deviceId, deviceForClaim), isNull(device.revokedAt)))
       .for("share");
-    if (!source) return null;
+    if (!source) return { outcome: "refused", reason: "expired_or_used" };
     const [ownership] = await tx.select().from(period).where(eq(period.id, periodForClaim)).for("update");
-    if (!ownership || ownership.closedAt) return null;
+    if (!ownership || ownership.closedAt) return { outcome: "refused", reason: "expired_or_used" };
     // Read the claim after acquiring the lock so a waiting retry sees the committed winner.
     const [current] = await tx.select(claimDetails).from(claim).where(eq(claim.id, id));
-    if (!current || current.digest !== secretHash(code)) return null;
-    const redeemed = { printerId: ownership.id, joinedByInvitation: Boolean(current.invitedBy) };
+    if (!current || current.digest !== secretHash(code)) return { outcome: "refused", reason: "invalid_code" };
+    const redeemed: RedeemClaimResult = {
+      outcome: "redeemed",
+      printerId: ownership.id,
+      joinedByInvitation: Boolean(current.invitedBy),
+    };
     const [member] = await tx
       .select({ id: membership.userId })
       .from(membership)
       .where(and(eq(membership.periodId, ownership.id), eq(membership.userId, identity.userId)));
-    if (current.redeemedBy) return member && current.redeemedBy === identity.userId ? redeemed : null;
-    if (Boolean(current.invitedBy) !== Boolean(ownership.firstMember)) return null;
-    if (current.replacedAt || !current.unexpired) return null;
+    if (current.redeemedBy) {
+      return member && current.redeemedBy === identity.userId
+        ? redeemed
+        : { outcome: "refused", reason: current.invitedBy ? "expired_or_used" : "already_claimed" };
+    }
+    if (!current.invitedBy && ownership.firstMember) return { outcome: "refused", reason: "already_claimed" };
+    if (current.invitedBy && !ownership.firstMember) return { outcome: "refused", reason: "expired_or_used" };
+    if (current.replacedAt || !current.unexpired) return { outcome: "refused", reason: "expired_or_used" };
     if (member) return redeemed;
     const [spent] = await tx
       .update(claim)
@@ -138,7 +158,7 @@ export async function redeemClaim(id: string, code: string, identity: { userId: 
         ),
       )
       .returning({ printJobId: claim.printJobId });
-    if (!spent) return null;
+    if (!spent) return { outcome: "refused", reason: "expired_or_used" };
     // A spent code must not print again after a lost acknowledgment.
     if (spent.printJobId) await cancelPendingPrintJobs(tx, [spent.printJobId]);
     if (!current.invitedBy)
@@ -181,6 +201,7 @@ export async function leaveMembership(periodId: string, userId: string) {
       tx,
       retiredInvitations.flatMap((invitation) => (invitation.printJobId ? [invitation.printJobId] : [])),
     );
+    await revokeMemberPrinterGrants(tx, userId, periodId);
     return true;
   });
 }

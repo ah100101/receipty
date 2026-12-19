@@ -19,8 +19,14 @@ One Vercel project runs both `apps/web` and `agent/` via `vercel.ts`. Full mode 
 
 If you prefer connecting your own Postgres database, adding Web Push notifications, or customizing how you separate environments:
 
-1. **Import the repository:** Fork or import [github.com/ah100101/receipty](https://github.com/ah100101/receipty) in Vercel with the repository root as the Root Directory. Leave **Secure Backend Access with OIDC Federation** enabled so the web app and the agent service (built on [Eve](https://eve.dev/docs)) authenticate to each other and to AI Gateway automatically.
-2. **Connect Postgres:** Provision any Postgres database (Neon via the Vercel Marketplace works cleanly, or bring your own host). Set `DATABASE_URL` for runtime queries and `DATABASE_URL_UNPOOLED` for migrations (if your database is not pooled, both can be the same URL). Separating production, preview, and development databases is optional and up to you.
+1. **Import the repository:** Fork or import [github.com/ah100101/receipty](https://github.com/ah100101/receipty) in Vercel with the repository root as the Root Directory. Leave **Automatically expose System Environment Variables** (`VERCEL_PROJECT_ID`) and **Secure Backend Access with OIDC Federation** enabled so the web app, Eve, and the operator CLIs (`pnpm flash-printer`, `pnpm printers`, `pnpm firmware`) authenticate automatically.
+2. **Connect Postgres:** Provision any Postgres database (Neon via the Vercel Marketplace works cleanly, or bring your own host). Set `DATABASE_URL` for runtime queries and `DATABASE_URL_UNPOOLED` for migrations (if your database is not pooled, both can be the same URL).
+
+<DocCallout title="Keep preview and production databases separate">
+
+If a Vercel preview deployment shares your production Postgres database, it shares the same enrolled boards, households, and firmware rollout targets. Give production its own database and previews a separate database.
+
+</DocCallout>
 3. **Configure environment variables:**
 
 | Variable | Required | Purpose |
@@ -80,7 +86,32 @@ Useful flags:
 - `pnpm flash-printer --preview` — enroll against your current Git branch's Vercel preview URL.
 - `uv run scripts/flash.py` — flash the offline Wi-Fi bundle locally without enrolling to a server (add `--verify-only` to validate checksums without touching USB).
 
-## 3. Develop locally with Virtual Printers
+Note: `pnpm flash-printer`, `pnpm printers`, and `pnpm firmware` authenticate with Vercel OIDC and are built for Vercel deployments.
+
+## 3. Manage boards and firmware updates
+
+From your Vercel-linked checkout, inspect or revoke boards without touching the database directly:
+
+```sh
+pnpm printers                       # list active boards, claim state, last seen, and firmware version
+pnpm printers --all                 # include revoked boards
+pnpm printers revoke <device-id>    # revoke a board and close its household printer (accepts 8+ char prefix)
+```
+
+To build, sign, and roll out over-the-air firmware updates (`v0.6+`) to your fleet:
+
+```sh
+pnpm firmware init-key                                    # once: create offline P-256 signing key & pin public key
+pnpm firmware release v0.6 --build 6                      # compile & sign firmware/releases/v0.6
+pnpm firmware upgrade-usb --bundle firmware/releases/v0.6 # upgrade an existing v0.5 board over USB without wiping Wi-Fi/keys
+pnpm firmware publish v0.6                                # upload signed binary to private Vercel Blob
+pnpm firmware canary <device-id> v0.7                     # test on one bench/canary board first
+pnpm firmware rollout v0.7                                # roll out to all eligible boards after canary confirms
+pnpm firmware pause                                       # pause active fleet rollout
+pnpm firmware status                                      # view releases, active target, and fleet versions
+```
+
+## 4. Develop locally with Virtual Printers
 
 You can build and test the full web app, built-in agent, MCP, and REST API without a physical printer. Make sure your clone is linked to your Vercel project (`pnpm exec vercel login` and `pnpm exec vercel link`) and add `RECEIPTY_VIRTUAL_PRINTERS=1` to your Vercel project's **Development** environment (one-click deploy leaves it unset because it is forbidden in production), then run:
 

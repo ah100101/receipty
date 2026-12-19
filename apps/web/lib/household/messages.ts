@@ -23,7 +23,7 @@ import { readGroup, type GroupWithPrinters } from "./groups";
 import type { MessageAudience } from "@receipty/shared/message-audience";
 import { maximumMessageCharacters, type replyWindowHours } from "@receipty/shared/message-limits";
 import { notifySlipRecipients } from "./push-notifications";
-import { replyElements, replyWindowOpen } from "./replies";
+import { replyElements, replyWindowOpen, stripPaperReplyQr } from "./replies";
 
 // Messages. A person sends words to a group, to some of its printers, or to one person in it.
 // One message is one row, and each destination printer gets one print job in the same transaction.
@@ -372,7 +372,7 @@ export async function listFeed(
       addressedToName: entry.addressedToUserId ? (people.get(entry.addressedToUserId) ?? "someone who left") : null,
       body: entry.body,
       createdAt: entry.createdAt,
-      document,
+      document: stripPaperReplyQr(document),
       replyWindow: entry.replyDeadline
         ? { closesAt: entry.replyDeadline, open: entry.replyWindowOpen, replyCount: entry.replyCount }
         : null,

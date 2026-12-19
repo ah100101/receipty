@@ -39,10 +39,15 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
       {"document" in state && (
         <>
           <p className="text-meta">
-            From {slip.senderName} ·{" "}
-            <span className="deadline">
-              Replies until <ClockTime instant={slip.closesAt} form="deadline" />
-            </span>
+            From {slip.senderName}
+            {state.kind === "open" && (
+              <>
+                {" · "}
+                <span className="deadline">
+                  Replies until <ClockTime instant={slip.closesAt} form="deadline" />
+                </span>
+              </>
+            )}
           </p>
           <Disclosure title="Original receipt">
             <PaperSlip document={state.document} printer={null} />

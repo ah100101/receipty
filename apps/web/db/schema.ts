@@ -26,22 +26,61 @@ const timestamps = () => ({
 });
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
-export const deviceRegistration = pgTable("device_registration", {
-  deviceId: uuid("device_id").primaryKey(),
-  grantHash: text("grant_hash").unique("device_registration_grant_hash_key"),
-  grantExpiresAt: instant("grant_expires_at").notNull(),
-  publicKey: text("public_key").unique("device_registration_public_key_key"),
-  challenge: text("challenge"),
-  challengeExpiresAt: instant("challenge_expires_at"),
-  sessionHash: text("session_hash").unique("device_registration_session_hash_key"),
-  sessionExpiresAt: instant("session_expires_at"),
-  revokedAt: instant("revoked_at"),
-  // When the board last asked for paper, written at most once a minute. Three minutes without one reads as offline.
-  lastSeenAt: instant("last_seen_at"),
-  // A hash of the board's chip ID, from the installer. Each install is a new registration, so a board that
-  // comes online retires its earlier ones. Empty for boards installed before chip IDs were recorded.
-  chipIdHash: text("chip_id_hash"),
-}, (table) => [index("device_registration_chip").on(table.chipIdHash)]);
+/** Signed ESP32-S3 firmware releases published to private Vercel Blob for over-the-air updates. */
+export const firmwareRelease = pgTable(
+  "firmware_release",
+  {
+    version: text("version").primaryKey(),
+    build: integer("build").notNull().unique("firmware_release_build_key"),
+    bytes: integer("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    signature: text("signature").notNull(),
+    blobPathname: text("blob_pathname").notNull().unique("firmware_release_blob_pathname_key"),
+    active: boolean("active").default(false).notNull(),
+    publishedAt: instant("published_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("firmware_release_single_active").on(table.active).where(sql`${table.active} = true`),
+    check("firmware_release_build_positive", sql`${table.build} > 0`),
+    check("firmware_release_bytes_range", sql`${table.bytes} > 0 AND ${table.bytes} <= 3342336`),
+  ],
+);
+
+export const deviceRegistration = pgTable(
+  "device_registration",
+  {
+    deviceId: uuid("device_id").primaryKey(),
+    grantHash: text("grant_hash").unique("device_registration_grant_hash_key"),
+    grantExpiresAt: instant("grant_expires_at").notNull(),
+    publicKey: text("public_key").unique("device_registration_public_key_key"),
+    challenge: text("challenge"),
+    challengeExpiresAt: instant("challenge_expires_at"),
+    sessionHash: text("session_hash").unique("device_registration_session_hash_key"),
+    sessionExpiresAt: instant("session_expires_at"),
+    revokedAt: instant("revoked_at"),
+    // When the board last asked for paper, written at most once a minute. Three minutes without one reads as offline.
+    lastSeenAt: instant("last_seen_at"),
+    // A hash of the board's chip ID, from the installer. Each install is a new registration, so a board that
+    // comes online retires its earlier ones. Empty for boards installed before chip IDs were recorded.
+    chipIdHash: text("chip_id_hash"),
+    // Confirmed firmware reported by v0.6+ boards on /api/device/session. Null for v0.5 boards without OTA.
+    firmwareVersion: text("firmware_version"),
+    firmwareBuild: integer("firmware_build"),
+    lastFailedFirmwareBuild: integer("last_failed_firmware_build"),
+    targetFirmwareVersion: text("target_firmware_version").references(() => firmwareRelease.version, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("device_registration_chip").on(table.chipIdHash),
+    check("device_firmware_paired", sql`(${table.firmwareVersion} IS NULL) = (${table.firmwareBuild} IS NULL)`),
+    check("device_firmware_build_positive", sql`${table.firmwareBuild} IS NULL OR ${table.firmwareBuild} > 0`),
+    check(
+      "device_failed_firmware_build_positive",
+      sql`${table.lastFailedFirmwareBuild} IS NULL OR ${table.lastFailedFirmwareBuild} > 0`,
+    ),
+  ],
+);
 
 export const householdUser = pgTable(
   "household_user",

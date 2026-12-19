@@ -37,11 +37,28 @@ import {
 import { renderPaper } from "../lib/virtual-printer/paper.ts";
 import { blobScope, serviceOrigin, verifyOperatorOidcToken } from "@receipty/shared/deployment";
 import {
+  authorizeOperator,
   authorizePrinterEnrollmentOperator,
   chipIdPattern,
+  classifyBoardStatus,
+  operatorApiAudience,
   printerEnrollmentAudience,
   printerEnrollmentProofOperation,
 } from "../lib/printer-enrollment.ts";
+import {
+  firmwareOtaSigningMessage,
+  verifyFirmwareReleaseSignature,
+} from "@receipty/shared/firmware-ota";
+import { parseReportedFirmware, selectEligibleOtaRelease } from "../lib/firmware-ota.ts";
+import { isMcpTokenFreshForGrant } from "../lib/print/grants.ts";
+import {
+  isApprovedOAuthRedirect,
+  isDeclinedOAuthRedirect,
+  requestedOAuthScopesFrom,
+} from "../lib/print/mcp-connection.ts";
+import { stripPaperReplyQr } from "../lib/household/replies.ts";
+import { safeNextPath, signInUrl } from "../lib/household/session.ts";
+import { resolveDevicePrefix } from "../../../scripts/lib/vercel-operator.mjs";
 import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
 import {
@@ -1592,4 +1609,182 @@ test("verifyOperatorOidcToken and authorizePrinterEnrollmentOperator pin project
     if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = prevVercelEnv;
   }
+});
+
+test("MCP OAuth redirect guards, scope checks, and token freshness prevent consent/revocation leaks", () => {
+  const origin = "https://receipty.example";
+  assert.equal(isApprovedOAuthRedirect("http://127.0.0.1:4321/cb?code=abc&state=1", origin), true);
+  assert.equal(isApprovedOAuthRedirect("cursor://oauth/callback?code=abc", origin), true);
+  assert.equal(isApprovedOAuthRedirect("https://receipty.example/connect/error?error=invalid_request", origin), false);
+  assert.equal(isApprovedOAuthRedirect("https://receipty.example/api/auth/error?code=abc", origin), false);
+  assert.equal(isApprovedOAuthRedirect("https://receipty.example/connect/sign-in?code=abc", origin), false);
+  assert.equal(isApprovedOAuthRedirect("http://127.0.0.1:4321/cb?error=access_denied", origin), false);
+  assert.equal(isApprovedOAuthRedirect("http://127.0.0.1:4321/cb", origin), false);
+
+  assert.equal(isDeclinedOAuthRedirect("http://127.0.0.1:4321/cb?error=access_denied", origin), true);
+  assert.equal(isDeclinedOAuthRedirect("https://receipty.example/connect/error?error=access_denied", origin), false);
+  assert.equal(isDeclinedOAuthRedirect("http://127.0.0.1:4321/cb?code=abc", origin), false);
+
+  assert.deepEqual(requestedOAuthScopesFrom("client_id=abc&scope=print+offline_access"), ["print", "offline_access"]);
+  assert.deepEqual(requestedOAuthScopesFrom("client_id=abc&scope=offline_access"), ["offline_access"]);
+
+  const grantCreatedAt = new Date(1_700_000_205_500);
+  assert.equal(isMcpTokenFreshForGrant(1_700_000_205, grantCreatedAt), true);
+  assert.equal(isMcpTokenFreshForGrant(1_700_000_203, grantCreatedAt), true);
+  assert.equal(isMcpTokenFreshForGrant(1_700_000_202, grantCreatedAt), false);
+  assert.equal(isMcpTokenFreshForGrant(1_700_000_100, grantCreatedAt), false);
+});
+
+test("stripPaperReplyQr removes paper reply secrets while keeping deadlines and non-reply QRs", () => {
+  const doc = {
+    version: 1,
+    theme: "message",
+    elements: [
+      { type: "heading", text: "From Alex" },
+      { type: "text", text: "Dinner at 7?" },
+      { type: "qr", href: "https://receipty.example/s/00000000-0000-4000-8000-000000000001", label: "Open photo" },
+      { type: "tag", text: "Replies until Mon 4:00 PM Chicago time" },
+      { type: "qr", href: "https://receipty.example/reply/00000000-0000-4000-8000-000000000002#supersecret", label: "Scan to reply" },
+      {
+        type: "stack",
+        children: [
+          { type: "qr", href: "https://receipty.example/reply/nested#secret", label: "Nested reply" },
+          { type: "caption", text: "Keep me" },
+        ],
+      },
+    ],
+  };
+  const stripped = stripPaperReplyQr(doc);
+  assert.equal(stripped.elements.length, 5);
+  assert.equal(stripped.elements.some((el) => el.type === "qr" && el.href.includes("/reply/")), false);
+  assert.equal(stripped.elements.some((el) => el.type === "qr" && el.href.includes("/s/")), true);
+  assert.equal(stripped.elements.some((el) => el.type === "tag" && el.text.startsWith("Replies until")), true);
+  const nestedStack = stripped.elements.find((el) => el.type === "stack");
+  assert.ok(nestedStack && nestedStack.type === "stack");
+  assert.equal(nestedStack.children.length, 1);
+});
+
+test("safeNextPath and signInUrl preserve safe app return paths and reject open redirects", () => {
+  assert.equal(safeNextPath("/groups/123/people/456"), "/groups/123/people/456");
+  assert.equal(safeNextPath("/groups/123?before=abc#frag"), "/groups/123?before=abc");
+  assert.equal(safeNextPath("//evil.example/phish"), null);
+  assert.equal(safeNextPath("/\\evil.example"), null);
+  assert.equal(safeNextPath("https://evil.example/groups/123"), null);
+  assert.equal(safeNextPath("/sign-in"), null);
+  assert.equal(safeNextPath("/api/health"), null);
+  assert.equal(signInUrl("/groups/123"), "/sign-in?next=%2Fgroups%2F123");
+  assert.equal(signInUrl("//evil.example"), "/sign-in");
+});
+
+test("operator OIDC audience, board status classification, and prefix resolution stay strict", async () => {
+  const prevProjectId = process.env.VERCEL_PROJECT_ID;
+  const prevOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  try {
+    delete process.env.VERCEL_ENV;
+    process.env.VERCEL_PROJECT_ID = "prj_op_test";
+    process.env.RECEIPTY_SERVICE_ORIGIN = "https://receipty.example";
+    assert.equal(operatorApiAudience(), "https://receipty.example/api/operator");
+    assert.notEqual(operatorApiAudience(), printerEnrollmentAudience());
+
+    let seenAudience = null;
+    const status = await authorizeOperator(
+      new Request("https://receipty.example/api/operator/printers", {
+        headers: { authorization: "Bearer op-token" },
+      }),
+      {
+        verify: async (_token, opts) => {
+          seenAudience = opts.audience;
+          return { payload: {} };
+        },
+      },
+    );
+    assert.equal(status, "verified");
+    assert.equal(seenAudience, "https://receipty.example/api/operator");
+
+    assert.equal(classifyBoardStatus({ revokedAt: new Date(), lastSeenAt: new Date(), firstMember: "u1" }), "revoked");
+    assert.equal(classifyBoardStatus({ revokedAt: null, lastSeenAt: new Date(), firstMember: "u1" }), "claimed");
+    assert.equal(classifyBoardStatus({ revokedAt: null, lastSeenAt: new Date(), firstMember: null }), "awaiting_claim");
+    assert.equal(classifyBoardStatus({ revokedAt: null, lastSeenAt: null, firstMember: null }), "never_connected");
+
+    const boards = [
+      { deviceId: "11111111-aaaa-4000-8000-000000000001", status: "claimed" },
+      { deviceId: "11111111-bbbb-4000-8000-000000000002", status: "revoked" },
+    ];
+    assert.equal(resolveDevicePrefix(boards, "1111111").outcome, "invalid_prefix");
+    assert.equal(resolveDevicePrefix(boards, "11111111").outcome, "ambiguous");
+    const matched = resolveDevicePrefix(boards, "11111111-aaaa");
+    assert.equal(matched.outcome, "matched");
+    assert.equal(matched.board.deviceId, boards[0].deviceId);
+  } finally {
+    if (prevProjectId === undefined) delete process.env.VERCEL_PROJECT_ID;
+    else process.env.VERCEL_PROJECT_ID = prevProjectId;
+    if (prevOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = prevOrigin;
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+  }
+});
+
+test("firmware OTA signing, session report parsing, and v0.5/rollback eligibility work cleanly", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const publicPem = publicKey.export({ format: "pem", type: "spki" }).toString();
+  const metadata = {
+    version: "v0.6",
+    build: 6,
+    bytes: 1_234_567,
+    sha256: "a".repeat(64),
+  };
+  const signature = sign("sha256", Buffer.from(firmwareOtaSigningMessage(metadata)), privateKey).toString("base64url");
+  assert.equal(verifyFirmwareReleaseSignature({ ...metadata, signature }, [publicPem]), true);
+  assert.equal(verifyFirmwareReleaseSignature({ ...metadata, build: 7, signature }, [publicPem]), false);
+  assert.equal(verifyFirmwareReleaseSignature({ ...metadata, signature }, []), false);
+
+  // Session firmware report validation: v0.5 omits both; v0.6 sends paired values; unpaired is rejected.
+  assert.deepEqual(parseReportedFirmware({}), {
+    firmwareVersion: null,
+    firmwareBuild: null,
+    failedFirmwareBuild: null,
+  });
+  assert.deepEqual(parseReportedFirmware({ firmwareVersion: "v0.6", firmwareBuild: 6, failedFirmwareBuild: 7 }), {
+    firmwareVersion: "v0.6",
+    firmwareBuild: 6,
+    failedFirmwareBuild: 7,
+  });
+  assert.equal(parseReportedFirmware({ firmwareVersion: "v0.6" }), null);
+  assert.equal(parseReportedFirmware({ firmwareBuild: 6 }), null);
+  assert.equal(parseReportedFirmware({ firmwareVersion: "bad", firmwareBuild: 6 }), null);
+  assert.equal(parseReportedFirmware({ firmwareVersion: "v0.6", firmwareBuild: 0 }), null);
+
+  const v6 = { version: "v0.6", build: 6 };
+  const v7 = { version: "v0.7", build: 7 };
+  const v8 = { version: "v0.8", build: 8 };
+  // v0.5 board (firmwareBuild === null) never receives OTA offer.
+  assert.equal(
+    selectEligibleOtaRelease({ firmwareBuild: null, lastFailedFirmwareBuild: null, targetRelease: v7, activeRelease: v7 }),
+    null,
+  );
+  // Anti-rollback: equal or older build never offered.
+  assert.equal(
+    selectEligibleOtaRelease({ firmwareBuild: 7, lastFailedFirmwareBuild: null, targetRelease: null, activeRelease: v7 }),
+    null,
+  );
+  assert.equal(
+    selectEligibleOtaRelease({ firmwareBuild: 7, lastFailedFirmwareBuild: null, targetRelease: v6, activeRelease: v7 }),
+    null,
+  );
+  // Failed build suppression: build <= lastFailedFirmwareBuild is skipped, newer build is allowed.
+  assert.equal(
+    selectEligibleOtaRelease({ firmwareBuild: 6, lastFailedFirmwareBuild: 7, targetRelease: null, activeRelease: v7 }),
+    null,
+  );
+  assert.equal(
+    selectEligibleOtaRelease({ firmwareBuild: 6, lastFailedFirmwareBuild: 7, targetRelease: null, activeRelease: v8 }),
+    v8,
+  );
+  // Per-board canary target overrides active fleet release.
+  assert.equal(
+    selectEligibleOtaRelease({ firmwareBuild: 6, lastFailedFirmwareBuild: null, targetRelease: v8, activeRelease: v7 }),
+    v8,
+  );
 });

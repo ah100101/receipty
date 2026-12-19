@@ -1,7 +1,9 @@
 #ifdef PROVISIONED_DEVICE
 #include "device_auth.h"
 #include "device_config.h"
+#include "device_ota.h"
 #include "phone_setup.h"
+#include "release_signing_keys.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WiFi.h>
@@ -61,19 +63,11 @@ static String signProof(mbedtls_pk_context &key, const char *operation, const St
     return base64Url(signature, size);
 }
 
-struct ResponseHeaders {
-    String contentType;
-    String receiptyLease;
-    String receiptyBytes;
-    String contentEncoding;
-    bool hasContentLength = false;
-};
-
 static esp_err_t collectResponseHeader(esp_http_client_event_t *event) {
     if (event->event_id != HTTP_EVENT_ON_HEADER || !event->user_data || !event->header_key || !event->header_value) {
         return ESP_OK;
     }
-    auto *headers = static_cast<ResponseHeaders *>(event->user_data);
+    auto *headers = static_cast<DeviceResponseHeaders *>(event->user_data);
     if (strcasecmp(event->header_key, "Content-Type") == 0) {
         headers->contentType = event->header_value;
     } else if (strcasecmp(event->header_key, "Receipty-Lease") == 0) {
@@ -88,24 +82,14 @@ static esp_err_t collectResponseHeader(esp_http_client_event_t *event) {
     return ESP_OK;
 }
 
-struct HttpClientGuard {
-    esp_http_client_handle_t handle = nullptr;
-    ~HttpClientGuard() {
-        if (handle) {
-            esp_http_client_close(handle);
-            esp_http_client_cleanup(handle);
-        }
-    }
-};
-
-static bool openServiceRequest(HttpClientGuard &client, const char *path, const String &body, const String &token,
-                               ResponseHeaders *headers = nullptr) {
+bool openDeviceHttpRequest(DeviceHttpClient &client, const char *path, const String &body, const String &token,
+                           DeviceResponseHeaders *headers, int timeoutMs) {
     esp_task_wdt_reset();
     String url = deviceTransportUrl + path;
     esp_http_client_config_t config = {};
     config.url = url.c_str();
     config.method = body.isEmpty() ? HTTP_METHOD_GET : HTTP_METHOD_POST;
-    config.timeout_ms = 15000;
+    config.timeout_ms = timeoutMs;
     config.disable_auto_redirect = true;
     config.buffer_size = 2048;
     config.buffer_size_tx = 1024;
@@ -143,8 +127,8 @@ static bool openServiceRequest(HttpClientGuard &client, const char *path, const 
 }
 
 static int serviceRequest(const char *path, const String &body, String *reply = nullptr, const String &token = {}) {
-    HttpClientGuard client;
-    if (!openServiceRequest(client, path, body, token)) {
+    DeviceHttpClient client;
+    if (!openDeviceHttpRequest(client, path, body, token)) {
         Serial.printf("%s HTTP -1\n", path);
         return -1;
     }
@@ -187,7 +171,7 @@ static String readSecret(const String &reply, const char *field) {
 }
 
 static bool openSession(mbedtls_pk_context &key, Preferences &storage, Preferences &household,
-                        const String &publicKey, String &token, bool &claimDue) {
+                        const String &publicKey, String &token, bool &claimDue, bool reportFirmware) {
     const String identity = "{\"deviceId\":\"" + deviceId + "\"";
     String reply;
     int status = serviceRequest("/api/device/challenge", identity + "}", &reply);
@@ -206,10 +190,22 @@ static bool openSession(mbedtls_pk_context &key, Preferences &storage, Preferenc
     if (challenge.isEmpty()) return false;
     String signature = signProof(key, "session", challenge);
     if (signature.isEmpty()) return false;
-    String body = identity + ",\"challenge\":\"" + challenge + "\",\"signature\":\"" + signature + "\"}";
+    uint32_t failedBuild = reportFirmware ? otaPendingFailedBuild(household) : 0;
+    String body = identity + ",\"challenge\":\"" + challenge + "\",\"signature\":\"" + signature + "\"";
+    if (reportFirmware) {
+        body += ",\"firmwareVersion\":\"" + String(RECEIPTY_FIRMWARE_VERSION) +
+                "\",\"firmwareBuild\":" + String(RECEIPTY_FIRMWARE_BUILD);
+        if (failedBuild > 0) {
+            body += ",\"failedFirmwareBuild\":" + String(failedBuild);
+        }
+    }
+    body += "}";
     if (serviceRequest("/api/device/session", body, &reply) != 200) return false;
     token = readSecret(reply, "token");
     if (token.isEmpty()) return false;
+    if (failedBuild > 0) {
+        otaClearReportedFailedBuild(household);
+    }
     if (storage.isKey("grant")) {
         // Persist claim_due before removing the consumed enrollment grant so a newly flashed board
         // always asks for its initial claim slip even if power is lost immediately after enrolling.
@@ -238,8 +234,8 @@ static String jsonField(const char *name, const String &value) {
     return result;
 }
 
-// USB needs an exact byte count. Validate Receipty-Bytes against Content-Length when present, and refuse compressed bodies.
-static int receiptLength(const ResponseHeaders &headers, int fetchedLength) {
+// USB and OTA both need an exact byte count. Validate Receipty-Bytes against Content-Length when present, and refuse compressed bodies.
+int validatedContentLength(const DeviceResponseHeaders &headers, int fetchedLength) {
     if (!headers.contentEncoding.isEmpty() && !headers.contentEncoding.equalsIgnoreCase("identity")) return -1;
     const int httpLength = headers.hasContentLength ? fetchedLength : -1;
     const String &declared = headers.receiptyBytes;
@@ -269,14 +265,14 @@ static int deliverJob(const String &pollReply, const String &token, const PrintH
     if (id.isEmpty() || id.length() > 2048) return -1;
     String lease;
     {
-        ResponseHeaders headers;
-        HttpClientGuard client;
+        DeviceResponseHeaders headers;
+        DeviceHttpClient client;
         String payload = jsonField("jobId", id);
-        if (payload.isEmpty() || !openServiceRequest(client, "/api/device/download", payload, token, &headers)) return -1;
+        if (payload.isEmpty() || !openDeviceHttpRequest(client, "/api/device/download", payload, token, &headers)) return -1;
         int fetchedLength = esp_http_client_fetch_headers(client.handle);
         if (fetchedLength < 0) return -1;
         int status = esp_http_client_get_status_code(client.handle);
-        int length = receiptLength(headers, fetchedLength);
+        int length = validatedContentLength(headers, fetchedLength);
         Serial.printf("/api/device/download HTTP %d, %d bytes.\n", status, length);
         if (status != 200) return status;
         lease = headers.receiptyLease;
@@ -308,13 +304,16 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
     if (publicKey.isEmpty()) return ESP_FAIL;
     Preferences household;
     if (!household.begin("receipty", false)) return ESP_FAIL;
+    otaInspectBootState(household);
     bool claimDue = household.getUChar("claim_due", 0) != 0;
     // Set by a 30-second hold before the restart, and kept until the service confirms it.
     bool ownerResetDue = household.getUChar("owner_reset", 0) != 0;
     String token;
     bool reachable = false;
+    bool firmwareReported = false;
     uint32_t retryDelay = 1000;
     uint32_t lastReconnectAt = 0;
+    uint32_t otaBackoffUntil = 0;
     for (;;) {
         esp_task_wdt_reset();
         applyRequestedReset();
@@ -331,10 +330,35 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
             if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
             if (!reachable) {
                 shouldBackOff = true;
-            } else if (printerReady()) {
-                if (token.isEmpty() && !openSession(signing.key, storage, household, publicKey, token, claimDue)) {
-                    shouldBackOff = true;
+            } else {
+                // Establish session and confirm OTA rollback even if the USB printer is currently powered off,
+                // while keeping /api/device/claim and /api/device/poll gated on printerReady().
+                if (token.isEmpty()) {
+                    bool reportNow = !otaIsPendingVerify();
+                    if (!openSession(signing.key, storage, household, publicKey, token, claimDue, reportNow)) {
+                        shouldBackOff = true;
+                    } else {
+                        if (otaIsPendingVerify()) {
+                            if (otaConfirmRunningApp(household)) {
+                                // Immediately re-session with confirmed firmwareVersion/firmwareBuild.
+                                String confirmedToken;
+                                if (openSession(signing.key, storage, household, publicKey, confirmedToken, claimDue, true)) {
+                                    token = confirmedToken;
+                                    firmwareReported = true;
+                                }
+                            }
+                        } else {
+                            firmwareReported = true;
+                        }
+                    }
+                } else if (!firmwareReported && !otaIsPendingVerify()) {
+                    String confirmedToken;
+                    if (openSession(signing.key, storage, household, publicKey, confirmedToken, claimDue, true)) {
+                        token = confirmedToken;
+                        firmwareReported = true;
+                    }
                 }
+
                 if (!token.isEmpty() && ownerResetDue) {
                     int resetStatus = serviceRequest("/api/device/ownership-reset", "{}", nullptr, token);
                     if (resetStatus == 204) {
@@ -347,40 +371,69 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
                         shouldBackOff = true;
                     }
                 }
-                // Never request a claim slip or poll jobs while an ownership reset is still pending.
-                if (!ownerResetDue && !token.isEmpty() && claimDue) {
-                    int claimStatus = serviceRequest("/api/device/claim", "{}", nullptr, token);
-                    if (claimStatus == 204 || claimStatus == 409) {
-                        if (!household.remove("claim_due")) return ESP_FAIL;
-                        claimDue = false;
-                    } else {
-                        if (claimStatus == 401) token = "";
-                        shouldBackOff = true;
+
+                if (printerReady()) {
+                    // Never request a claim slip or poll jobs while an ownership reset is still pending.
+                    if (!ownerResetDue && !token.isEmpty() && claimDue) {
+                        int claimStatus = serviceRequest("/api/device/claim", "{}", nullptr, token);
+                        if (claimStatus == 204 || claimStatus == 409) {
+                            if (!household.remove("claim_due")) return ESP_FAIL;
+                            claimDue = false;
+                        } else {
+                            if (claimStatus == 401) token = "";
+                            shouldBackOff = true;
+                        }
                     }
-                }
-                if (!ownerResetDue && !claimDue && !token.isEmpty()) {
-                    String reply;
-                    int status = serviceRequest("/api/device/poll", "{}", &reply, token);
-                    bool delivered = false;
-                    if (status == 200 && printerReady()) {
-                        status = deliverJob(reply, token, printBody);
-                        delivered = (status == 204);
+                    if (!ownerResetDue && !claimDue && !token.isEmpty()) {
+                        String reply;
+                        int status = serviceRequest("/api/device/poll", "{}", &reply, token);
+                        bool delivered = false;
+                        if (status == 200) {
+                            cJSON *parsed = cJSON_Parse(reply.c_str());
+                            bool hasJob = parsed && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(parsed, "jobId"));
+                            bool hasUpdate = parsed && cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(parsed, "update"));
+                            cJSON_Delete(parsed);
+                            if (hasJob && printerReady()) {
+                                status = deliverJob(reply, token, printBody);
+                                delivered = (status == 204);
+                            } else if (hasUpdate) {
+                                bool otaCoolingDown = otaBackoffUntil != 0 &&
+                                                      static_cast<int32_t>(millis() - otaBackoffUntil) < 0;
+                                if (!otaCoolingDown) {
+                                    OtaApplyOutcome outcome = otaApplyFromPollReply(
+                                        reply, token, household, [&]() { (void)printerReady(); });
+                                    if (outcome == OtaApplyOutcome::Unauthorized) {
+                                        status = 401;
+                                    } else if (outcome == OtaApplyOutcome::RetryLater) {
+                                        otaBackoffUntil = millis() + 15UL * 60UL * 1000UL;
+                                        status = 204;
+                                    }
+                                } else {
+                                    status = 204;
+                                }
+                            } else {
+                                status = -1;
+                            }
+                        }
+                        if (status == 401) token = "";
+                        if (delivered) {
+                            // Check promptly for back-to-back strips (e.g., Photo Booth), then settle to 5s on empty poll.
+                            retryDelay = 1000;
+                        } else if (status == 204) {
+                            retryDelay = 5000;
+                        } else {
+                            shouldBackOff = true;
+                        }
                     }
-                    if (status == 401) token = "";
-                    if (delivered) {
-                        // Check promptly for back-to-back strips (e.g., Photo Booth), then settle to 5s on empty poll.
-                        retryDelay = 1000;
-                    } else if (status == 204) {
-                        retryDelay = 5000;
-                    } else {
-                        shouldBackOff = true;
-                    }
+                } else {
+                    retryDelay = 5000;
                 }
             }
         }
         for (uint32_t elapsed = 0; elapsed < retryDelay; elapsed += 100) {
             esp_task_wdt_reset();
             applyRequestedReset();
+            (void)printerReady();
             delay(100);
         }
         if (shouldBackOff || token.isEmpty()) {

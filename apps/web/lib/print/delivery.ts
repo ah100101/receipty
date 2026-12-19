@@ -1,6 +1,7 @@
 import { and, count, desc, eq, exists, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import { deviceRegistration, keepsake, message, printJob, printerOwnership } from "@/db/schema";
+import { deviceRegistration, firmwareRelease, keepsake, message, printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
+import { selectEligibleOtaRelease } from "@/lib/firmware-ota";
 import { memberPrinters } from "@/lib/household/membership";
 import { checkedInRecently } from "./check-in";
 import type { PrintDocument } from "@receipty/shared/print-document";
@@ -310,6 +311,64 @@ export function serializePrinterStatus(status: PrinterStatus, pendingJobCount: n
     lastSeenAt: status.lastSeenAt?.toISOString() ?? null,
     quietEndsAt: status.state === "napping" ? status.quietEndsAt.toISOString() : null,
     pendingJobCount,
+  };
+}
+
+/** Console-only firmware metadata. Kept out of MCP/Eve `PrinterStatus` payloads. */
+export type PrinterConsoleStatus = {
+  status: PrinterStatus;
+  firmware: { version: string; queuedVersion: string | null } | null;
+};
+
+/** The printer's status and quiet firmware version for its members' console. Null when the person is not a member. */
+export async function readPrinterConsoleStatus(
+  actor: { userId: string },
+  ownershipPeriodId: string,
+): Promise<PrinterConsoleStatus | null> {
+  const [printer] = await database()
+    .select({
+      lastSeenAt: deviceRegistration.lastSeenAt,
+      online: checkedInRecently,
+      quietNow,
+      quietEndsAt: quietHoursEndAt,
+      firmwareVersion: deviceRegistration.firmwareVersion,
+      firmwareBuild: deviceRegistration.firmwareBuild,
+      lastFailedFirmwareBuild: deviceRegistration.lastFailedFirmwareBuild,
+      targetFirmwareVersion: deviceRegistration.targetFirmwareVersion,
+    })
+    .from(printerOwnership)
+    .innerJoin(deviceRegistration, eq(deviceRegistration.deviceId, printerOwnership.deviceId))
+    .where(and(eq(printerOwnership.id, ownershipPeriodId), exists(memberPrinters(actor.userId, ownershipPeriodId))));
+  if (!printer) return null;
+  const status = printerStatusOf(ownershipPeriodId, printer);
+  if (!printer.firmwareVersion || printer.firmwareBuild === null) {
+    return { status, firmware: null };
+  }
+  const [targetRows, activeRows] = await Promise.all([
+    printer.targetFirmwareVersion
+      ? database()
+          .select({ version: firmwareRelease.version, build: firmwareRelease.build })
+          .from(firmwareRelease)
+          .where(eq(firmwareRelease.version, printer.targetFirmwareVersion))
+      : Promise.resolve([]),
+    database()
+      .select({ version: firmwareRelease.version, build: firmwareRelease.build })
+      .from(firmwareRelease)
+      .where(eq(firmwareRelease.active, true))
+      .limit(1),
+  ]);
+  const queued = selectEligibleOtaRelease({
+    firmwareBuild: printer.firmwareBuild,
+    lastFailedFirmwareBuild: printer.lastFailedFirmwareBuild,
+    targetRelease: targetRows[0] ?? null,
+    activeRelease: activeRows[0] ?? null,
+  });
+  return {
+    status,
+    firmware: {
+      version: printer.firmwareVersion,
+      queuedVersion: queued?.version ?? null,
+    },
   };
 }
 

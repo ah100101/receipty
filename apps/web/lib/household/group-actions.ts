@@ -11,6 +11,7 @@ import {
   printGroupInvite,
   removeGroupPrinter,
   saveGroupNameAndPhoto,
+  type JoinGroupRefusalReason,
 } from "./groups";
 import { fullModeMember } from "./session";
 import { isUuid } from "@/lib/uuid";
@@ -74,13 +75,19 @@ export async function printGroupInviteAction(groupId: string, printerId: string,
 
 /**
  * Adds one of the person's printers to the group on a printed invitation, then opens the group. `secret`
- * comes from the slip's QR code. Returns only when the invitation is refused.
+ * comes from the slip's QR code. Returns a typed refusal reason only when the invitation is refused.
  */
-export async function joinGroupAction(inviteId: string, secret: string, printerId: string): Promise<void> {
+export async function joinGroupAction(
+  inviteId: string,
+  secret: string,
+  printerId: string,
+): Promise<{ reason: JoinGroupRefusalReason } | void> {
   const person = await fullModeMember();
-  if (!person || !isUuid(inviteId) || !isUuid(printerId) || !hasRandomSecretShape(secret)) return;
+  if (!person) return { reason: "session_expired" };
+  if (!isUuid(inviteId) || !hasRandomSecretShape(secret)) return { reason: "invalid_code" };
+  if (!isUuid(printerId)) return { reason: "printer_unavailable" };
   const joined = await joinGroup(person, inviteId, secret, printerId);
-  if (joined.outcome === "refused") return;
+  if (joined.outcome === "refused") return { reason: joined.reason };
   if (joined.outcome === "joined") {
     updateTag(groupTag(joined.groupId));
     updateTag(printerTag(printerId));

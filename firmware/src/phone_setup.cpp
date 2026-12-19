@@ -273,6 +273,16 @@ void startResetButton() {
     }
 }
 
+bool hasSavedHomeWifi() {
+    nvs_handle_t storage;
+    if (nvs_open("receipty", NVS_READONLY, &storage) != ESP_OK) return false;
+    HomeNetwork home = {};
+    size_t length = sizeof(home);
+    esp_err_t result = nvs_get_blob(storage, "home", &home, &length);
+    nvs_close(storage);
+    return result == ESP_OK && length == sizeof(home) && home.ssid[0] && !home.ssid[32] && !home.password[64];
+}
+
 // Changing Wi-Fi forgets the home network, and the printer keeps its household. Starting over also ends the
 // household: the board keeps that request until the service confirms it, then asks for a claim slip. Both
 // restart into Wi-Fi setup, so the next step is always the printed Wi-Fi slip.
@@ -282,12 +292,14 @@ void applyRequestedReset() {
     if (!startOver && !changeWifi) return;
     nvs_handle_t storage;
     ESP_ERROR_CHECK(nvs_open("receipty", NVS_READWRITE, &storage));
-    esp_err_t result = nvs_erase_key(storage, "home");
-    if (result != ESP_ERR_NVS_NOT_FOUND) ESP_ERROR_CHECK(result);
+    // Persist reset flags BEFORE erasing home Wi-Fi so a power loss mid-reset never drops owner_reset/claim_due.
     if (!deviceId.isEmpty()) {
         if (startOver) ESP_ERROR_CHECK(nvs_set_u8(storage, "owner_reset", 1));
         ESP_ERROR_CHECK(nvs_set_u8(storage, "claim_due", 1));
+        ESP_ERROR_CHECK(nvs_commit(storage));
     }
+    esp_err_t result = nvs_erase_key(storage, "home");
+    if (result != ESP_ERR_NVS_NOT_FOUND) ESP_ERROR_CHECK(result);
     ESP_ERROR_CHECK(nvs_commit(storage));
     nvs_close(storage);
     Serial.println(startOver ? "Starting over. Home Wi-Fi cleared." : "Home Wi-Fi cleared. Restarting setup.");
@@ -428,10 +440,13 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
                 beginConnection(home);
             }
             if (joining && connected()) {
-                result = nvs_set_blob(storage, "home", &home, sizeof(home));
-                // Request a claim slip after first Wi-Fi setup. If this printer already belongs to a
-                // household (e.g., after a 5-second Wi-Fi change), the service answers 409 and clears it.
-                if (result == ESP_OK && !deviceId.isEmpty()) result = nvs_set_u8(storage, "claim_due", 1);
+                // Persist claim_due BEFORE saving home Wi-Fi so a power blip never strands an unclaimed board.
+                result = ESP_OK;
+                if (!deviceId.isEmpty()) {
+                    result = nvs_set_u8(storage, "claim_due", 1);
+                    if (result == ESP_OK) result = nvs_commit(storage);
+                }
+                if (result == ESP_OK) result = nvs_set_blob(storage, "home", &home, sizeof(home));
                 if (result == ESP_OK) result = nvs_commit(storage);
                 break;
             }

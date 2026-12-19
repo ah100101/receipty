@@ -32,7 +32,8 @@ export async function readSlipPage(actor: { userId: string }, printJobId: string
       document: printJob.document,
       ownershipPeriodId: printJob.ownershipPeriodId,
       messageId: printJob.messageId,
-      printedAt: printJob.createdAt,
+      printedAt: printJob.usbAcceptedAt,
+      submittedAt: printJob.createdAt,
       printerName: printerOwnership.name,
     })
     .from(printJob)
@@ -56,5 +57,11 @@ export async function readSlipPage(actor: { userId: string }, printJobId: string
   if (!hiddenMessages.length && !linkedPhotos.length) return null;
   const kept = await keptOriginals(linkedPhotos.map((photo) => photo.mediaId));
   const photos: SlipPhoto[] = linkedPhotos.map((photo) => ({ ...photo, kept: kept.has(photo.mediaId) }));
-  return { printerName: slip.printerName, printedAt: slip.printedAt, hiddenMessages, photos };
+  return {
+    printerName: slip.printerName,
+    printedAt: slip.printedAt,
+    submittedAt: slip.submittedAt,
+    hiddenMessages,
+    photos,
+  };
 }

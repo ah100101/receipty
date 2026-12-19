@@ -1,40 +1,30 @@
 import { revalidateTag } from "next/cache";
+import { connection } from "next/server";
 import { printerTag } from "@/lib/cache-tags";
 import { validProof } from "@/lib/device-auth";
 import {
   authorizePrinterEnrollmentOperator,
   chipIdPattern,
   enrollBoardDirectly,
+  operatorAuthErrorResponse,
   printerEnrollmentProofOperation,
 } from "@/lib/printer-enrollment";
 import { isUuid } from "@/lib/uuid";
 
 const noStoreHeaders = { "cache-control": "no-store" };
 
-function unauthorizedResponse(status: "unconfigured" | "invalid") {
-  if (status === "unconfigured") {
-    return Response.json(
-      { error: "Enable Vercel System Environment Variables (VERCEL_PROJECT_ID) on this project and redeploy." },
-      { status: 503, headers: noStoreHeaders },
-    );
-  }
-  return Response.json(
-    { error: "Vercel project authentication failed. Run pnpm exec vercel login and try again." },
-    { status: 401, headers: noStoreHeaders },
-  );
-}
-
 /** Confirms that `pnpm flash-printer` is authorized via Vercel OIDC before erasing the board's flash. */
 export async function GET(request: Request) {
+  await connection();
   const authStatus = await authorizePrinterEnrollmentOperator(request);
-  if (authStatus !== "verified") return unauthorizedResponse(authStatus);
+  if (authStatus !== "verified") return operatorAuthErrorResponse(authStatus);
   return new Response(null, { status: 204, headers: noStoreHeaders });
 }
 
 /** Permanently registers a board whose P-256 signing key was provisioned during `pnpm flash-printer`. */
 export async function POST(request: Request) {
   const authStatus = await authorizePrinterEnrollmentOperator(request);
-  if (authStatus !== "verified") return unauthorizedResponse(authStatus);
+  if (authStatus !== "verified") return operatorAuthErrorResponse(authStatus);
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) {

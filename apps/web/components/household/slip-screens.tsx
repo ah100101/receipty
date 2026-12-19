@@ -28,10 +28,19 @@ export async function SlipPageContent({ address }: { address: Promise<{ slipId: 
         <p>Its code opens only for people who can see the receipt in Receipty.</p>
       </div>
     );
+  const fileDate = (slip.printedAt ?? slip.submittedAt).toISOString().slice(0, 10);
   return (
     <div className="content stack">
       <p className="text-meta">
-        Printed on <PrinterName name={slip.printerName} /> · <ClockTime instant={slip.printedAt} form="feed" />
+        {slip.printedAt ? (
+          <>
+            Printed on <PrinterName name={slip.printerName} /> · <ClockTime instant={slip.printedAt} form="feed" />
+          </>
+        ) : (
+          <>
+            Queued for <PrinterName name={slip.printerName} /> · <ClockTime instant={slip.submittedAt} form="feed" />
+          </>
+        )}
       </p>
       {slip.photos.map((photo) =>
         photo.kept ? (
@@ -40,7 +49,7 @@ export async function SlipPageContent({ address }: { address: Promise<{ slipId: 
             <a
               className={buttonVariants({ variant: "default" })}
               href={`/s/${slipId}/photos/${photo.mediaId}`}
-              download={`receipty-${slip.printedAt.toISOString().slice(0, 10)}.jpg`}
+              download={`receipty-${fileDate}.jpg`}
             >
               <Download aria-hidden="true" />
               Download full size

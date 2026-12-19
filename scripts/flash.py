@@ -4,8 +4,11 @@
 # ///
 """Install Receipty on an 8 MB or 16 MB ESP32-S3 USB-host board over its UART port.
 
-Every install starts the board over: it erases what the board saved for its household (the home Wi-Fi and
+A standard install starts the board over: it erases what the board saved for its household (the home Wi-Fi and
 its claim and reset requests), so the board prints its Wi-Fi setup receipt and, once online, a claim receipt.
+
+With --upgrade-app-only, only boot_app0.bin and firmware.bin are flashed (leaving nvs home Wi-Fi and the
+provision P-256 identity intact) after verifying the on-chip partition table matches the 8 MB Receipty layout.
 """
 import argparse
 import base64
@@ -22,7 +25,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import esptool
-from firmware_bundle import SHIPPED, read_bundle
+from firmware_bundle import SHIPPED, read_bundle, verify_partition_table
 from serial.tools import list_ports
 
 from welcome_receipt import welcome_receipt
@@ -81,6 +84,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, default=SHIPPED, help="prebuilt firmware directory")
     parser.add_argument("--verify-only", action="store_true", help="check the bundle without accessing a serial port")
+    parser.add_argument("--upgrade-app-only", action="store_true",
+                        help="flash only boot_app0.bin and firmware.bin, preserving Wi-Fi (nvs) and device key (provision)")
     parser.add_argument("--port", help="UART serial port (auto-selects a single attached USB serial port)")
     parser.add_argument("--service-url", help="HTTPS origin of your print service; omit for local-only setup")
     parser.add_argument("--ca-pem", type=Path, help="optional custom/self-signed CA PEM (omit to use built-in root CA bundle)")
@@ -96,6 +101,11 @@ def main():
         parser.error("Use either --enrollment-file or RECEIPTY_PRINTER_ENROLLMENT, not both")
     if args.enrollment_file:
         enrollment_json = args.enrollment_file.read_text()
+
+    if args.upgrade_app_only:
+        if any([args.service_url, args.ca_pem, enrollment_json, args.test_flash, args.print_chip_id]):
+            parser.error("--upgrade-app-only cannot be combined with provisioning flags or enrollment data")
+
     if args.test_flash is not None:
         target = urlsplit(args.test_flash)
         if (target.scheme != "https" or not target.hostname or target.username is not None
@@ -179,6 +189,21 @@ def main():
             return
         if args.expect_chip_id and args.expect_chip_id != mac:
             raise ValueError(f"Expected the board {args.expect_chip_id}, found {mac}. Connect the board you registered")
+
+        if args.upgrade_app_only:
+            print(f"Checking on-chip partition table for {mac} via {port}", flush=True)
+            on_chip_table = chip.read_flash(0x8000, 0x1000)
+            verify_partition_table(on_chip_table)
+            print(f"Upgrading app only on {mac} (preserving Wi-Fi and device identity)", flush=True)
+            chip.change_baud(460800)
+            esptool.write_flash(
+                chip,
+                [(0xE000, str(images[0xE000])), (0x10000, str(images[0x10000]))],
+                flash_size="8MB",
+            )
+            print(f"Upgraded firmware on {mac} without erasing Wi-Fi or device identity.")
+            return
+
         print(f"Installing Receipty on {mac} via {port}", flush=True)
         with tempfile.TemporaryDirectory(prefix="receipty-flash-") as scratch:
             household_offset, household_size = partitions["nvs"]

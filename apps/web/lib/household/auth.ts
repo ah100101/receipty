@@ -29,6 +29,7 @@ function configureAuth() {
     trustedOrigins: [origin.origin],
     database: drizzleAdapter(database(), { provider: "pg", schema: betterAuthTables, transaction: true }),
     advanced: { cookiePrefix: "receipty" },
+    onAPIError: { errorURL: "/connect/error" },
     // The JWT plugin exists only to sign MCP access tokens, so its own session-token route stays off.
     // Profiles change only through the app's save-profile action, which checks the photo is the
     // person's own, so Better Auth's update-user route stays off too.

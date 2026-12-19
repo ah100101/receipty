@@ -10,5 +10,6 @@ export async function GET(_request: Request, { params }: RouteContext<"/s/[slipI
   const slip = session && isUuid(slipId) && isUuid(mediaId) ? await readSlipPage({ userId: session.user.id }, slipId) : null;
   if (!slip?.photos.some((photo) => photo.mediaId === mediaId && photo.kept))
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-  return originalFileResponse(mediaId, `receipty-${slip.printedAt.toISOString().slice(0, 10)}.jpg`);
+  const fileDate = (slip.printedAt ?? slip.submittedAt).toISOString().slice(0, 10);
+  return originalFileResponse(mediaId, `receipty-${fileDate}.jpg`);
 }

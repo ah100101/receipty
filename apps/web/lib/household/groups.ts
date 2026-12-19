@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, exists, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import { after } from "next/server";
 import {
   groupInvite,
@@ -296,7 +296,11 @@ export async function readGroupInvite(inviteId: string) {
   return invite ?? null;
 }
 
-export type JoinGroupResult = { outcome: "joined" | "already_member"; groupId: string } | { outcome: "refused" };
+export type JoinGroupRefusalReason = "session_expired" | "invalid_code" | "expired" | "printer_unavailable";
+
+export type JoinGroupResult =
+  | { outcome: "joined" | "already_member"; groupId: string }
+  | { outcome: "refused"; reason: JoinGroupRefusalReason };
 
 /**
  * Adds one of the person's printers to the group a valid invitation names. The first time a printer
@@ -310,15 +314,20 @@ export async function joinGroup(
 ): Promise<JoinGroupResult> {
   const [[invite], [printer]] = await Promise.all([
     database()
-      .select({ groupId: groupInvite.groupId, groupName: printerGroup.name })
+      .select({
+        groupId: groupInvite.groupId,
+        groupName: printerGroup.name,
+        secretHash: groupInvite.secretHash,
+        expired: sql<boolean>`${groupInvite.expiresAt} <= now()`,
+      })
       .from(groupInvite)
       .innerJoin(printerGroup, eq(printerGroup.id, groupInvite.groupId))
-      .where(
-        and(eq(groupInvite.id, inviteId), eq(groupInvite.secretHash, secretHash(secret)), gt(groupInvite.expiresAt, sql`now()`)),
-      ),
+      .where(eq(groupInvite.id, inviteId)),
     memberPrinters(actor.userId, ownershipPeriodId),
   ]);
-  if (!invite || !printer) return { outcome: "refused" };
+  if (!invite || invite.secretHash !== secretHash(secret)) return { outcome: "refused", reason: "invalid_code" };
+  if (invite.expired) return { outcome: "refused", reason: "expired" };
+  if (!printer) return { outcome: "refused", reason: "printer_unavailable" };
   const [notice, welcome] = await Promise.all([
     renderSlip(slip(`${printer.name} joined ${invite.groupName}`, `${actor.name} joined through ${printer.name}.`)),
     renderSlip(slip(`Welcome to ${invite.groupName}, ${printer.name}!`, "Your first group receipt.")),

@@ -12,7 +12,10 @@ export default function Page() {
       <PageHeader title="Account" />
       <Suspense
         fallback={
-          <AccountSkeleton fullMode={fullModeEnabled()} notificationsEnabled={Boolean(pushNotificationKeys())} />
+          <AccountSkeleton
+            fullMode={fullModeEnabled()}
+            notificationsEnabled={fullModeEnabled() && Boolean(pushNotificationKeys())}
+          />
         }
       >
         <AccountContent />

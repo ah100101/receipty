@@ -82,8 +82,8 @@ Clicking the button clones Receipty into your GitHub account, attaches **Neon Po
 
 ### Manual setup
 
-1. Import the repository into Vercel with the repository root as the root directory. Leave Secure Backend Access with OIDC Federation on: the app and Eve use it to pass Vercel's login when they call their own deployment.
-2. Connect any Postgres database (Neon via the Vercel Marketplace is the simplest option, or bring your own Postgres). Set `DATABASE_URL` for runtime queries and `DATABASE_URL_UNPOOLED` for migrations (the same URL works if your database is unpooled). Separating production, preview, and development databases is optional and up to you.
+1. **Import the repository into Vercel** with the repository root as the root directory. Leave **Automatically expose System Environment Variables** (`VERCEL_PROJECT_ID`) and **Secure Backend Access with OIDC Federation** enabled: the app, Eve, and the operator CLIs (`pnpm flash-printer`, `pnpm printers`, `pnpm firmware`) rely on them.
+2. **Connect Postgres:** Neon via the Vercel Marketplace is the simplest option, or bring your own Postgres. Set `DATABASE_URL` for runtime queries and `DATABASE_URL_UNPOOLED` for migrations (the same URL works if your database is unpooled). Keep **production** and **preview** on separate databases—if they share one database, they also share enrolled boards and firmware rollout targets.
 3. Add a random `BETTER_AUTH_SECRET` of at least 32 characters and `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` (required in full mode). Optionally set `RECEIPTY_VIRTUAL_PRINTERS=1` in Preview/Development for `/dev/printers`, and add `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (from `npx web-push generate-vapid-keys`) if you want push notifications.
 4. In the project's Storage tab, attach a private Vercel Blob store (either via OIDC `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN`). Paths namespace by environment automatically, and Eve stores its memory there under `{VERCEL_ENV}/eve/memory/file` — or you can connect separate stores per environment or a dedicated Eve memory store with `pnpm exec eve integration setup file-memory`.
 5. Deploy, then [add a printer](#add-a-printer). Each build runs `pnpm build && pnpm db:migrate` automatically. The service's address comes from Vercel: the production domain, each preview's branch URL, or `localhost` under `vercel dev`. Eve reaches AI Gateway with Vercel's OIDC token, so no model key is needed.
@@ -106,7 +106,31 @@ Then connect the ESP32-S3 board by USB-C (right `Power` port) and run:
 pnpm flash-printer
 ```
 
-It uses your `vercel login` (Vercel OIDC) to authorize with your deployment—no extra environment variables and no redeploy. For each board, it generates a unique permanent P-256 key pair, flashes the firmware, your service URL, the private key, and the Wi-Fi setup receipt over USB, and saves the public key in Postgres. Because enrollment happens during USB flashing with no expiration, you can unplug the board and put it straight in a shipping box—whenever someone plugs it into a printer and joins home Wi-Fi, it prints **Make this printer yours**. Add `--preview` to connect the board to this branch's Vercel preview. In Claude Code, the `flash-printer` skill runs this and answers questions about how it works.
+It uses your `vercel login` (Vercel OIDC) to authorize with your Vercel deployment—no extra environment variables and no redeploy. (`pnpm flash-printer`, `pnpm printers`, and `pnpm firmware` are built for Vercel deployments.) For each board, it generates a unique permanent P-256 key pair, flashes the firmware, your service URL, the private key, and the Wi-Fi setup receipt over USB, and saves the public key in Postgres. Because enrollment happens during USB flashing with no expiration, you can unplug the board and put it straight in a shipping box—whenever someone plugs it into a printer and joins home Wi-Fi, it prints **Make this printer yours**. Add `--preview` to connect the board to this branch's Vercel preview. In Claude Code, the `flash-printer` skill runs this and answers questions about how it works.
+
+## Manage boards and over-the-air firmware updates
+
+Use the operator CLIs from your Vercel-linked checkout (all authorized with `vercel login` OIDC):
+
+```sh
+pnpm printers                       # list active enrolled boards, status, and firmware version
+pnpm printers --all                 # include revoked boards
+pnpm printers revoke <device-id>    # revoke a board permanently and close its household printer
+```
+
+Boards running `v0.6+` support **signed A/B over-the-air (OTA) firmware updates** using an offline ECDSA P-256 release signing key (`~/.config/receipty/firmware-signing-key.pem`) pinned into both the firmware and server, with automatic ESP32 bootloader rollback and a 2-strike rollback circuit breaker. Existing `v0.5` boards keep running safely without interruption and can be upgraded once over USB **without erasing home Wi-Fi or device keys**:
+
+```sh
+pnpm firmware init-key                              # generate offline signing key & pin public key
+pnpm firmware release v0.6 --build 6                # compile & sign firmware/releases/v0.6
+pnpm firmware upgrade-usb --bundle firmware/releases/v0.6  # non-destructive USB upgrade for v0.5 boards
+pnpm firmware publish v0.6                          # upload signed binary to private Vercel Blob
+pnpm firmware canary <device-id> v0.7               # target one canary board first
+pnpm firmware rollout v0.7                          # roll out to all eligible boards after canary confirms
+pnpm firmware status                                # inspect releases and fleet versions
+```
+
+See [workflows](docs/workflows.md) for the full release and bench verification procedure.
 
 ## Repository scope
 

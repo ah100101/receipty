@@ -11,7 +11,7 @@ Whether you run Receipty in full mode or `RECEIPTY_MODE=service`, every printer 
 
 ## Connect an external agent over MCP
 
-Any agent that speaks MCP over HTTP can connect — including Claude, Claude Code, and ChatGPT. The `/mcp` endpoint supports MCP revision `2026-07-28` as well as stateless `2025` clients.
+Any agent that speaks MCP over HTTP can connect, including Claude, Claude Code, and ChatGPT. The `/mcp` endpoint supports MCP revision `2026-07-28` as well as stateless `2025` clients.
 
 1. Sign in, open **Printer console** → **Manage connections**, and copy the server's `/mcp` command under **Connect with MCP**.
 2. Add it to your client as an HTTP MCP server. For Claude Code:
@@ -46,9 +46,10 @@ Receipty identifies MCP clients using **Client ID Metadata Documents (CIMD)** wi
 2. Store it as `RECEIPTY_TOKEN` and send a JSON Print Document with an `Idempotency-Key`:
 
 ```sh
+key=$(uuidgen)
 curl -X POST "https://your-host.example/api/v1/print-jobs" \
   -H "Authorization: Bearer $RECEIPTY_TOKEN" \
-  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Idempotency-Key: $key" \
   -H "Content-Type: application/json" \
   -d '{
     "version": 1,

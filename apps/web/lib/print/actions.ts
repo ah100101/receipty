@@ -30,6 +30,7 @@ export async function createScriptTokenAction(printerId: string, displayLabel: s
 
 export type McpConnectionDecision =
   | { outcome: "decided"; continueAt: string }
+  | { outcome: "expired_session" }
   | { outcome: "refused"; reason: string };
 
 const expiredConnectionRequest: McpConnectionDecision = {
@@ -45,7 +46,7 @@ export async function approveMcpConnectionAction(
   if (typeof signedOAuthQuery !== "string" || !isUuid(printerId))
     return { outcome: "refused", reason: "This request is not valid." };
   const session = await householdSession();
-  if (!session) return { outcome: "refused", reason: "Sign in again to connect." };
+  if (!session) return { outcome: "expired_session" };
   const continueAt = await approveMcpConnection({ userId: session.user.id }, signedOAuthQuery, printerId, await headers());
   return continueAt ? { outcome: "decided", continueAt } : expiredConnectionRequest;
 }
@@ -54,7 +55,7 @@ export async function approveMcpConnectionAction(
 export async function declineMcpConnectionAction(signedOAuthQuery: string): Promise<McpConnectionDecision> {
   if (typeof signedOAuthQuery !== "string")
     return { outcome: "refused", reason: "This request is not valid." };
-  if (!(await householdSession())) return { outcome: "refused", reason: "Sign in again to continue." };
+  if (!(await householdSession())) return { outcome: "expired_session" };
   const continueAt = await declineMcpConnection(signedOAuthQuery, await headers());
   return continueAt ? { outcome: "decided", continueAt } : expiredConnectionRequest;
 }

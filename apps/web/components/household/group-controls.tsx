@@ -32,10 +32,11 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
   const photoUpload = useOperation();
   const nameField = useRef<HTMLInputElement>(null);
   const create = useOperation(nameField);
-  const [printerId, setPrinterId] = useState(printers[0].id);
+  const [printerId, setPrinterId] = useState(printers[0]?.id ?? "");
   const [name, setName] = useState("");
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
-  const printer = printers.find((candidate) => candidate.id === printerId)!;
+  const printer = printers.find((candidate) => candidate.id === printerId) ?? printers[0];
+  const selectedPrinterId = printer?.id ?? "";
   return (
     <Tabs defaultValue="create">
       <TabsList aria-label="Group action">
@@ -50,7 +51,7 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
             create.run(async () => {
               if (!name.trim()) throw new Error("Name the group.");
               // A new group opens, so an answer here is the reason it could not be made.
-              const refusal = await createGroupAction(printerId, name, photoMediaId);
+              const refusal = await createGroupAction(selectedPrinterId, name, photoMediaId);
               throw new Error(refusal.reason);
             });
           }}
@@ -79,7 +80,7 @@ export function GroupEntry({ printers }: { printers: PrinterSummary[] }) {
             />
           </label>
           {printers.length > 1 ? (
-            <Choice label="Starting printer" value={printerId} onChange={setPrinterId}>
+            <Choice label="Starting printer" value={selectedPrinterId} onChange={setPrinterId}>
               {printers.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
                   {candidate.name}
@@ -253,8 +254,12 @@ export function GroupInviteControls({
   const { pending, run, feedback } = useOperation();
   // The previews are keyed by the lifetime as text, as the select gives it.
   const [days, setDays] = useState(String(groupInviteLifetimeDays[0]));
-  const [printerId, setPrinterId] = useState(ownPrinters[0].id);
+  const [printerId, setPrinterId] = useState(ownPrinters[0]?.id ?? "");
   const [queued, setQueued] = useState(false);
+  if (!ownPrinters.length) return null;
+  const selectedPrinterId = ownPrinters.some((candidate) => candidate.id === printerId)
+    ? printerId
+    : ownPrinters[0].id;
   return (
     <div className="stack">
       <Choice
@@ -272,7 +277,14 @@ export function GroupInviteControls({
         ))}
       </Choice>
       {ownPrinters.length > 1 && (
-        <Choice label="Print on" value={printerId} onChange={setPrinterId}>
+        <Choice
+          label="Print on"
+          value={selectedPrinterId}
+          onChange={(value) => {
+            setPrinterId(value);
+            setQueued(false);
+          }}
+        >
           {ownPrinters.map((printer) => (
             <option key={printer.id} value={printer.id}>
               {printer.name}
@@ -285,7 +297,7 @@ export function GroupInviteControls({
         onClick={() =>
           run(async () => {
             setQueued(false);
-            if (!(await printGroupInviteAction(groupId, printerId, Number(days))))
+            if (!(await printGroupInviteAction(groupId, selectedPrinterId, Number(days))))
               throw new Error("That printer is no longer in the group, or you are no longer at it. Reload the page to choose again.");
             setQueued(true);
           })
@@ -301,7 +313,7 @@ export function GroupInviteControls({
         }
       />
       {feedback}
-      <Disclosure title="Preview group invite">{previews[printerId][days]}</Disclosure>
+      <Disclosure title="Preview group invite">{previews[selectedPrinterId]?.[days]}</Disclosure>
     </div>
   );
 }
@@ -319,11 +331,12 @@ export function GroupJoinForm({
   printers: (PrinterSummary & { memberNames: string[]; inGroup: boolean })[];
 }) {
   const { pending, run, feedback } = useOperation();
-  const [printerId, setPrinterId] = useState(printers[0].id);
-  const printer = printers.find((candidate) => candidate.id === printerId)!;
+  const [printerId, setPrinterId] = useState(printers[0]?.id ?? "");
+  const printer = printers.find((candidate) => candidate.id === printerId) ?? printers[0];
+  const selectedPrinterId = printer?.id ?? "";
   return (
     <div className="stack">
-      <Choice label="Printer to join" value={printerId} onChange={setPrinterId}>
+      <Choice label="Printer to join" value={selectedPrinterId} onChange={setPrinterId}>
         {printers.map((candidate) => (
           <option key={candidate.id} value={candidate.id}>
             {candidate.name}
@@ -352,8 +365,12 @@ export function GroupJoinForm({
             run(async () => {
               const secret = window.location.hash.slice(1);
               if (!hasRandomSecretShape(secret)) throw new Error("Scan the complete QR code on the invite.");
-              await joinGroupAction(inviteId, secret, printerId);
-              // Joining opens the group, so reaching this line means the invite was refused.
+              const refusal = await joinGroupAction(inviteId, secret, selectedPrinterId);
+              if (refusal?.reason === "session_expired")
+                throw new Error("Your sign-in expired. Reload the page and sign in again.");
+              if (refusal?.reason === "invalid_code") throw new Error("Scan the complete QR code on the invite.");
+              if (refusal?.reason === "printer_unavailable")
+                throw new Error("You no longer have access to that printer. Reload the page to choose again.");
               throw new Error("This invite has expired. Ask someone in the group to print a new one.");
             })
           }

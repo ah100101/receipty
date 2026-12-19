@@ -1,8 +1,9 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { printJob, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { authenticatedDeviceId } from "@/lib/device-auth";
+import { findEligibleOtaUpdate } from "@/lib/firmware-ota";
 import { recordCheckIn } from "./check-in";
 import { heldByQuietHours } from "./quiet-hours";
 import { queueDueReplyDigests } from "@/lib/household/replies";
@@ -67,7 +68,22 @@ export async function poll(request: Request) {
     )
     .orderBy(asc(printJob.createdAt), asc(printJob.id))
     .limit(1);
-  if (!nextJob) return empty(204);
+  if (!nextJob) {
+    const update = await findEligibleOtaUpdate(deviceId);
+    if (!update) return empty(204);
+    return Response.json(
+      {
+        update: {
+          version: update.version,
+          build: update.build,
+          bytes: update.bytes,
+          sha256: update.sha256,
+          signature: update.signature,
+        },
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
   return Response.json({ jobId: nextJob.id }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -86,7 +102,19 @@ export async function download(request: Request) {
     .where(
       and(
         eq(printJob.id, printJobId),
-        inArray(printJob.ownershipPeriodId, openOwnershipPeriodIds(deviceId)),
+        exists(
+          database()
+            .select({ found: sql`1` })
+            .from(printerOwnership)
+            .where(
+              and(
+                eq(printerOwnership.id, printJob.ownershipPeriodId),
+                eq(printerOwnership.deviceId, deviceId),
+                isNull(printerOwnership.closedAt),
+                sql`NOT (${heldByQuietHours})`,
+              ),
+            ),
+        ),
         deliverableNow,
       ),
     )

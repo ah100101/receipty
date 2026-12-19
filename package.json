@@ -23,6 +23,8 @@
     "test:printers": "pnpm --filter @receipty/web test:printers",
     "flash": "uv run scripts/flash.py",
     "flash-printer": "node scripts/flash-printer.mjs",
+    "printers": "node scripts/printers.mjs",
+    "firmware": "node scripts/firmware.mjs",
     "verify:device-auth": "pnpm --filter @receipty/web verify:device-auth",
     "db:generate": "pnpm --filter @receipty/web db:generate",
     "db:migrate": "pnpm --filter @receipty/web db:migrate"
