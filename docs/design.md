@@ -146,7 +146,7 @@ The core component. A `--slip` rectangle with a torn bottom edge made by a CSS m
 - A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the receipt accepts replies.
 - Feed receipts use up to 290 px on desktop and 280 px on phones.
 - On paper, the tile prints as the black pixel icon. Color exists only on screen.
-- Checklists use `[ ]` and `[x]` inside receipts. Do not use checkbox widgets on a receipt. Editable lists on screen use real checkboxes.
+- Checklists use `[ ]` and `[x]` in compact feed previews and drawn square checkboxes on printed paper. Do not use interactive checkbox widgets inside a feed receipt; editable lists on screen use real checkboxes.
 - A receipt that has not been sent yet uses `--paper-deep` instead of `--slip`, so it reads as a draft.
 
 ### Feed item

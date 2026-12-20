@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { printJob } from "@/db/schema";
 import { database, type DatabaseTransaction } from "@/lib/database";
-import { linksToItsPage, type PrintDocument } from "@receipty/shared/print-document";
+import { canonicalizePrintDocument, linksToItsPage, type PrintDocument } from "@receipty/shared/print-document";
 import { isCallerAuthorized, memberPrintCaller, printJobView, type PrintCaller, type PrintJobView } from "./jobs";
 import {
   assertPrintableMediaOwnedBy,
@@ -66,15 +66,21 @@ async function acceptPrintJob(
   submitter: Submitter,
   submission: MemberSubmission,
 ): Promise<SubmitPrintJobResult | null> {
+  const canonicalSubmission: MemberSubmission = {
+    ...submission,
+    document: canonicalizePrintDocument(submission.document),
+  };
   if (!(await isCallerAuthorized(database(), submitter))) return null;
-  const earlier = await findEarlierSubmission(database(), submitter, submission);
+  const earlier = await findEarlierSubmission(database(), submitter, canonicalSubmission);
   if (earlier) return earlier;
-  await assertPrintableMediaOwnedBy({ userId: submitter.userId }, submission.document);
+  await assertPrintableMediaOwnedBy({ userId: submitter.userId }, canonicalSubmission.document);
   // The ID is chosen before rendering, so a hidden message's code can open this job's page.
   const printJobId = randomUUID();
   const escposBytes =
-    submission.escposBytes ??
-    encodeEscpos(await renderPrintDocument(submission.document, printJobId, undefined, submission.readImageBytes));
+    canonicalSubmission.escposBytes ??
+    encodeEscpos(
+      await renderPrintDocument(canonicalSubmission.document, printJobId, undefined, canonicalSubmission.readImageBytes),
+    );
   return database().transaction(async (tx) => {
     // Re-check authorization atomically with a share lock on the ownership period so revocation,
     // leaving the printer, or a 30-second reset during rendering cannot commit a post-revocation job.
@@ -86,8 +92,8 @@ async function acceptPrintJob(
         ownershipPeriodId: submitter.ownershipPeriodId,
         submittedByUserId: submitter.userId,
         printerGrantId: submitter.printerGrantId,
-        idempotencyKey: submission.idempotencyKey,
-        document: submission.document,
+        idempotencyKey: canonicalSubmission.idempotencyKey,
+        document: canonicalSubmission.document,
         escposBytes,
         expiresAt: sql`now() + interval '7 days'`,
       })
@@ -102,7 +108,7 @@ async function acceptPrintJob(
       .returning(printJobView);
     if (created) return { outcome: "created", printJob: created };
     // Another request with the same key won the insert between the lookup and here.
-    const winner = await findEarlierSubmission(tx, submitter, submission);
+    const winner = await findEarlierSubmission(tx, submitter, canonicalSubmission);
     if (!winner) throw new Error("A print job with this idempotency key was inserted and then could not be read");
     return winner;
   });
@@ -155,11 +161,12 @@ export async function renderSlip(
   printJobId?: string,
   photoRasterCache?: PhotoRasterCache,
 ): Promise<RenderedSlip> {
-  if (!printJobId && linksToItsPage(document.elements))
+  const canonical = canonicalizePrintDocument(document);
+  if (!printJobId && linksToItsPage(canonical.elements))
     throw new Error("A slip whose codes open its page is rendered with its print job ID.");
   return {
-    document,
-    escposBytes: encodeEscpos(await renderPrintDocument(document, printJobId, photoRasterCache)),
+    document: canonical,
+    escposBytes: encodeEscpos(await renderPrintDocument(canonical, printJobId, photoRasterCache)),
     printJobId,
   };
 }

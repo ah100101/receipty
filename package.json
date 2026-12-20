@@ -21,6 +21,7 @@
     "lint": "pnpm --filter @receipty/web lint && eslint .",
     "test": "pnpm --filter @receipty/web test",
     "test:printers": "pnpm --filter @receipty/web test:printers",
+    "print:calibration": "pnpm --filter @receipty/web print:calibration",
     "flash": "uv run scripts/flash.py",
     "flash-printer": "node scripts/flash-printer.mjs",
     "printers": "node scripts/printers.mjs",

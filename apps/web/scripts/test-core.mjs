@@ -3,17 +3,23 @@ import { createDecipheriv, createECDH, generateKeyPairSync, hkdfSync, randomByte
 import test from "node:test";
 import vm from "node:vm";
 import { SignJWT } from "jose";
+import jsQR from "jsqr";
 import sharp from "sharp";
 import { z } from "zod";
 import { agentAccessTokenAudience } from "@receipty/shared/agent-credentials";
 import {
   agentPrintDocumentSchema,
+  canonicalizePrintDocument,
   printDocumentSchema,
 } from "@receipty/shared/print-document";
 import { prepareAgentSlipForUpload } from "../../../agent/lib/slip-images.ts";
 import { resolveMemoryBlobConfig, verifiedAccessToken } from "../../../agent/lib/receipty.ts";
 import { signAgentAccessToken } from "../lib/agent/credentials.ts";
-import { sameUploadedSlipStructure } from "../lib/agent/slip-uploads.ts";
+import {
+  resolveUploadedDocument,
+  sameUploadedSlipStructure,
+  uploadNormalizationOptions,
+} from "../lib/agent/slip-uploads.ts";
 import { FacePropAssignments } from "../lib/booth/face-prop-assignments.ts";
 import { guestKeepsakeIds, signGuestCookieValue } from "../lib/booth/keepsakes.ts";
 import { validProof } from "../lib/device-auth.ts";
@@ -26,10 +32,13 @@ import {
   maximumPushPayloadBytes,
   resolvePushContact,
 } from "../lib/web-push.ts";
+import { truncateToCodeUnits } from "../lib/print/emoji.ts";
+import { buildDotGainLut, ditherSerpentineFloydSteinberg } from "../lib/print/halftone.ts";
 import {
   encodeEscpos,
   paperWidthDots,
   PrintDocumentRenderError,
+  PrintDocumentTooLongError,
   renderPrintDocument,
   slipFontPrints,
   unprintableTextRefusal,
@@ -186,13 +195,22 @@ test("Web Push aes128gcm encryption round-trips cleanly and rejects oversized pa
   assert.throws(() => encryptWebPushPayload("x".repeat(maximumPushPayloadBytes + 1), destination));
 });
 
-test("Slip font check fast-paths ASCII, accepts Latin/Cyrillic, and refuses emoji", async () => {
+test("Slip font check fast-paths ASCII, accepts Latin/Cyrillic/monochrome emoji, and refuses unsupported scripts and tofu traps", async () => {
   assert.equal(await slipFontPrints("Hello world\n\t123!"), true);
   assert.equal(await slipFontPrints("Café naïve — Привет"), true);
-  assert.equal(await slipFontPrints("Sunflowers 🌻"), false);
-  const refusal = await unprintableTextRefusal("Sunflowers 🌻", "this name");
+  assert.equal(await slipFontPrints("Sunflowers 🌻 🎉 ❤️ ☕️ 👍🏽 1️⃣ 👨‍👩‍👧‍👦 🇺🇸"), true);
+  assert.equal(await slipFontPrints("e\u0301"), true);
+  assert.equal(await slipFontPrints("你好"), false);
+  assert.equal(await slipFontPrints("A\u035C"), false);
+  assert.equal(await slipFontPrints("🇿🇿"), false);
+  assert.equal(await slipFontPrints("\u200B"), false);
+  assert.equal(await slipFontPrints("\u200D"), false);
+  assert.equal(await slipFontPrints("\u0000"), false);
+  assert.equal(await slipFontPrints("\u0301"), false);
+  assert.equal(await slipFontPrints("\uD800"), false);
+  const refusal = await unprintableTextRefusal("Hello 你好", "this name");
   assert.ok(refusal);
-  assert.match(refusal.reason, /🌻/);
+  assert.match(refusal.reason, /你/);
   assert.match(refusal.reason, /this name/);
 });
 
@@ -201,7 +219,7 @@ test("Slip renderer produces 576-dot ESC/POS that round-trips through the virtua
     version: 1,
     theme: "message",
     elements: [
-      { type: "heading", text: "Sunday pancakes" },
+      { type: "heading", text: "Sunday pancakes 🥞" },
       { type: "divider" },
       { type: "list", style: "checkbox", items: [{ text: "Flour", done: true }, "Maple syrup"] },
       { type: "table", rows: [{ label: "Time", value: "10:00 AM" }] },
@@ -217,8 +235,8 @@ test("Slip renderer produces 576-dot ESC/POS that round-trips through the virtua
   assert.ok(rendered.png.length > 500);
 
   await assert.rejects(
-    () => renderPrintDocument({ version: 1, theme: "message", elements: [{ type: "text", text: "Hi 🌻" }] }),
-    PrintDocumentRenderError,
+    () => renderPrintDocument({ version: 1, theme: "message", elements: [{ type: "text", text: "a你a好" }] }),
+    (error) => error instanceof PrintDocumentRenderError && /elements\[0\]/.test(error.message) && /你/.test(error.message),
   );
 });
 
@@ -450,7 +468,7 @@ test("MCP server exposes all six print tools and previews documents with dimensi
   assert.equal(preview.content[1].mimeType, "image/png");
   assert.ok(Buffer.from(preview.content[1].data, "base64").length > 100);
 
-  const emojiRefusal = await rpc("tools/call", {
+  const emojiPreview = await rpc("tools/call", {
     name: "preview_document",
     arguments: {
       document: {
@@ -460,8 +478,20 @@ test("MCP server exposes all six print tools and previews documents with dimensi
       },
     },
   });
-  assert.equal(emojiRefusal.isError, true);
-  assert.match(emojiRefusal.content[0].text, /🌻/);
+  assert.notEqual(emojiPreview.isError, true);
+
+  const unsupportedScriptRefusal = await rpc("tools/call", {
+    name: "preview_document",
+    arguments: {
+      document: {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "text", text: "Hi 你好" }],
+      },
+    },
+  });
+  assert.equal(unsupportedScriptRefusal.isError, true);
+  assert.match(unsupportedScriptRefusal.content[0].text, /你/);
 });
 
 test("Print document schemas validate image elements and limits cleanly", () => {
@@ -1787,4 +1817,335 @@ test("firmware OTA signing, session report parsing, and v0.5/rollback eligibilit
     selectEligibleOtaRelease({ firmwareBuild: 6, lastFailedFirmwareBuild: null, targetRelease: v8, activeRelease: v7 }),
     v8,
   );
+});
+
+test("Polarity-aware thresholding preserves 1:1 stroke area on inverted text and emoji", async () => {
+  const normal = await renderPrintDocument({
+    version: 1,
+    theme: "message",
+    elements: [{ type: "text", text: "Receipty a e 6 8 9 🎉 ❤️" }],
+  });
+  const inverted = await renderPrintDocument({
+    version: 1,
+    theme: "message",
+    elements: [{ type: "text", style: "inverted", text: "Receipty a e 6 8 9 🎉 ❤️" }],
+  });
+  let normalBlack = 0;
+  for (let i = 0; i < normal.dots.length; i++) if (normal.dots[i] === 0) normalBlack++;
+  // Inside the inverted box (rows 26..height-18, cols 28..548), count white letter dots.
+  let invertedWhite = 0;
+  for (let y = 24; y < inverted.heightDots - 16; y++) {
+    for (let x = 24; x < paperWidthDots - 24; x++) {
+      if (inverted.dots[y * paperWidthDots + x] === 255) invertedWhite++;
+    }
+  }
+  const driftRatio = Math.abs(invertedWhite - normalBlack) / normalBlack;
+  assert.ok(
+    driftRatio < 0.03,
+    `expected inverted white dot area (${invertedWhite}) to match normal black dot area (${normalBlack}) within 3%`,
+  );
+});
+
+test("QR codes enforce 4-module quiet zones, wrap safely in rows, decode across band boundaries, and size deterministically", async () => {
+  // Deterministic preview vs real UUID sizing on hidden links (explicit byte mode).
+  const prevOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  process.env.RECEIPTY_SERVICE_ORIGIN = "https://receipty.example";
+  try {
+    const doc = {
+      version: 1,
+      theme: "message",
+      elements: [{ type: "hidden", label: "Reveal", message: "Secret answer" }],
+    };
+    const preview = await renderPrintDocument(doc);
+    const jobA = await renderPrintDocument(doc, "11111111-2222-4333-8444-555555555555");
+    const jobB = await renderPrintDocument(doc, "f9e8d7c6-b5a4-4f3e-9d2c-1b0a9f8e7d6c");
+    assert.equal(preview.heightDots, jobA.heightDots);
+    assert.equal(jobA.heightDots, jobB.heightDots);
+
+    // A version-4 hidden QR inside a row wraps cleanly instead of failing at 160-dot flex basis.
+    const inRow = await renderPrintDocument({
+      version: 1,
+      theme: "message",
+      elements: [
+        {
+          type: "row",
+          children: [
+            { type: "hidden", label: "Scan", message: "Hidden in row" },
+            { type: "text", text: "Beside QR" },
+          ],
+        },
+      ],
+    });
+    assert.equal(inRow.widthDots, paperWidthDots);
+  } finally {
+    if (prevOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = prevOrigin;
+  }
+
+  // Decode QR placed inside a tight boxed stack and pushed across the 1024-row ESC/POS band boundary.
+  const longText = Array.from({ length: 28 }, (_, i) => `Spacer line ${i + 1} for band crossing check`).join("\n");
+  const bandedSlip = await renderPrintDocument({
+    version: 1,
+    theme: "message",
+    frame: "solid",
+    elements: [
+      { type: "text", text: longText },
+      {
+        type: "stack",
+        style: "boxed",
+        children: [{ type: "qr", href: "https://receipty.sh/band-check", label: "Band check", align: "center" }],
+      },
+    ],
+  });
+  assert.ok(bandedSlip.heightDots > 1080, `expected slip to cross 1024-row band boundary, got ${bandedSlip.heightDots}`);
+  const paper = await renderPaper(encodeEscpos(bandedSlip));
+  const rgba = await sharp(paper.png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const decoded = jsQR(new Uint8ClampedArray(rgba.data), rgba.info.width, rgba.info.height);
+  assert.equal(decoded?.data, "https://receipty.sh/band-check");
+
+  // Lone UTF-16 surrogate in QR URL turns into clean PrintDocumentRenderError (never raw URIError 500).
+  await assert.rejects(
+    () =>
+      renderPrintDocument({
+        version: 1,
+        theme: "message",
+        elements: [{ type: "qr", href: "https://receipty.sh/\uD800", label: "Bad" }],
+      }),
+    PrintDocumentRenderError,
+  );
+  // Multi-byte 512-char URL that exceeds 544 dots at 4 dots/module + quiet zone refuses cleanly.
+  await assert.rejects(
+    () =>
+      renderPrintDocument({
+        version: 1,
+        theme: "message",
+        elements: [{ type: "qr", href: "https://receipty.sh/" + "雪".repeat(490), label: "Huge" }],
+      }),
+    PrintDocumentRenderError,
+  );
+});
+
+test("Vector checkboxes render distinct empty vs checked boxes and align across wrapped lines", async () => {
+  const emptySlip = await renderPrintDocument({
+    version: 1,
+    theme: "message",
+    elements: [{ type: "list", style: "checkbox", items: [{ text: "Milk", done: false }] }],
+  });
+  const checkedSlip = await renderPrintDocument({
+    version: 1,
+    theme: "message",
+    elements: [{ type: "list", style: "checkbox", items: [{ text: "Milk", done: true }] }],
+  });
+  const countMarkerDots = (raster) => {
+    let black = 0;
+    for (let y = 0; y < raster.heightDots; y++) {
+      for (let x = 16; x < 48; x++) {
+        if (raster.dots[y * paperWidthDots + x] === 0) black++;
+      }
+    }
+    return black;
+  };
+  const emptyBoxDots = countMarkerDots(emptySlip);
+  const checkedBoxDots = countMarkerDots(checkedSlip);
+  // 28x28 box with 3-dot border has 28*28 - 22*22 = 300 border dots; checkmark adds > 50 interior black dots.
+  assert.equal(emptyBoxDots, 300);
+  assert.ok(checkedBoxDots > emptyBoxDots + 50, `expected checked box (${checkedBoxDots}) to have checkmark dots over ${emptyBoxDots}`);
+});
+
+test("Rolling-row serpentine Floyd-Steinberg matches full-frame reference across edge widths and tone LUT preserves endpoints", () => {
+  const lut = buildDotGainLut(1.45);
+  assert.equal(lut[0], 0);
+  assert.equal(lut[255], 255);
+  assert.ok(lut[128] > 150 && lut[128] < 170, `expected midtone lift near 159, got ${lut[128]}`);
+
+  function fullFrameSerpentine(data, width, height) {
+    const levels = Float32Array.from(data);
+    const out = Buffer.alloc(paperWidthDots * height, 255);
+    const left = Math.floor((paperWidthDots - width) / 2);
+    for (let row = 0; row < height; row++) {
+      const rev = (row & 1) === 1;
+      const dir = rev ? -1 : 1;
+      const start = rev ? width - 1 : 0;
+      const end = rev ? -1 : width;
+      for (let col = start; col !== end; col += dir) {
+        const idx = row * width + col;
+        const dot = levels[idx] < 128 ? 0 : 255;
+        const err = levels[idx] - dot;
+        out[row * paperWidthDots + left + col] = dot;
+        if (col + dir >= 0 && col + dir < width) levels[idx + dir] += (err * 7) / 16;
+        if (row + 1 < height) {
+          if (col - dir >= 0 && col - dir < width) levels[idx + width - dir] += (err * 3) / 16;
+          levels[idx + width] += (err * 5) / 16;
+          if (col + dir >= 0 && col + dir < width) levels[idx + width + dir] += err / 16;
+        }
+      }
+    }
+    return out;
+  }
+
+  for (const width of [1, 2, 3, 19, 544]) {
+    const height = 17;
+    const data = new Uint8Array(width * height);
+    for (let i = 0; i < data.length; i++) data[i] = (i * 73 + 29) % 256;
+    const rolling = ditherSerpentineFloydSteinberg(data, width, height);
+    const reference = fullFrameSerpentine(data, width, height);
+    assert.deepEqual(rolling, reference, `rolling buffer diverged from full-frame reference at width=${width}`);
+  }
+});
+
+test("Artwork normalization preserves tall 544px graphics, enforces pixel strictness, eliminates the 15% cliff, and deduplicates/aborts cleanly", async () => {
+  // 1. Tall native 544x3200 alternating-line graphic survives normalizeAgentImage + pixel mode with 100% transitions.
+  const tallH = 3200;
+  const tallRaw = Buffer.alloc(544 * tallH, 255);
+  for (let y = 0; y < tallH; y += 2) tallRaw.fill(0, y * 544, (y + 1) * 544);
+  const tallPng = await sharp(tallRaw, { raw: { width: 544, height: tallH, channels: 1 } }).png().toBuffer();
+  const normalizedTall = await normalizeAgentImage(tallPng, { strictPixel: { maxWidth: 544, maxHeight: 5976 } });
+  assert.equal(normalizedTall.ok, true);
+  if (normalizedTall.ok) {
+    assert.equal(normalizedTall.width, 544);
+    assert.equal(normalizedTall.height, tallH);
+    const slip = await renderPrintDocument(
+      {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000031", alt: "Tall", rendering: "pixel" }],
+      },
+      undefined,
+      undefined,
+      async () => normalizedTall.png,
+    );
+    let transitions = 0;
+    const col = 16 + 100;
+    for (let y = 17; y < 16 + tallH; y++) {
+      if (slip.dots[y * paperWidthDots + col] !== slip.dots[(y - 1) * paperWidthDots + col]) transitions++;
+    }
+    assert.equal(transitions, tallH - 1, `expected ${tallH - 1} exact transitions, got ${transitions}`);
+  }
+
+  // 2. Strict pixel mode rejects 544px artwork on a framed (516px) slip cleanly.
+  const framedPixelReject = await normalizeAgentImage(tallPng, { strictPixel: { maxWidth: 516, maxHeight: 5940 } });
+  assert.equal(framedPixelReject.ok, false);
+  await assert.rejects(
+    () =>
+      renderPrintDocument(
+        {
+          version: 1,
+          theme: "message",
+          frame: "solid",
+          elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000031", alt: "Too wide", rendering: "pixel" }],
+        },
+        undefined,
+        undefined,
+        async () => tallPng,
+      ),
+    PrintDocumentRenderError,
+  );
+
+  // 3. Cliff-free auto mode: a #ccc (204) grey rectangle prints identical dithered density at 5% and 50% area.
+  async function greyPatchCoverage(patchCols) {
+    const raw = Buffer.alloc(200 * 100, 255);
+    for (let y = 10; y < 90; y++) {
+      for (let x = 10; x < 10 + patchCols; x++) raw[y * 200 + x] = 204;
+    }
+    const png = await sharp(raw, { raw: { width: 200, height: 100, channels: 1 } }).png().toBuffer();
+    const slip = await renderPrintDocument(
+      {
+        version: 1,
+        theme: "message",
+        elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000032", alt: "Grey" }],
+      },
+      undefined,
+      undefined,
+      async () => png,
+    );
+    let black = 0;
+    let total = 0;
+    const xEnd = 16 + Math.floor(((10 + patchCols) / 200) * 544) - 8;
+    const xStart = 16 + Math.ceil((10 / 200) * 544) + 8;
+    for (let y = 50; y < 220; y++) {
+      for (let x = xStart; x < xEnd; x++) {
+        total++;
+        if (slip.dots[y * paperWidthDots + x] === 0) black++;
+      }
+    }
+    return black / total;
+  }
+  const smallGrey = await greyPatchCoverage(25); // ~10% of image (old code: 0% or 100% cliff)
+  const largeGrey = await greyPatchCoverage(140); // ~56% of image
+  assert.ok(smallGrey > 0.08 && smallGrey < 0.25, `expected light dithered grey at 10% area, got ${smallGrey}`);
+  assert.ok(Math.abs(smallGrey - largeGrey) < 0.04, `expected cliff-free grey parity (${smallGrey} vs ${largeGrey})`);
+
+  // 4. Deduplicated image reads + early height abort + ceil mm reporting on 6001-dot overlong slip.
+  let reads = 0;
+  const tallBlock = await sharp(Buffer.alloc(544 * 2500, 255), { raw: { width: 544, height: 2500, channels: 1 } })
+    .png()
+    .toBuffer();
+  await assert.rejects(
+    () =>
+      renderPrintDocument(
+        {
+          version: 1,
+          theme: "message",
+          elements: [
+            { type: "image", mediaId: "00000000-0000-4000-8000-000000000041", alt: "A", rendering: "pixel" },
+            { type: "image", mediaId: "00000000-0000-4000-8000-000000000041", alt: "A2", rendering: "pixel" },
+            { type: "image", mediaId: "00000000-0000-4000-8000-000000000042", alt: "B", rendering: "pixel" },
+            { type: "image", mediaId: "00000000-0000-4000-8000-000000000043", alt: "C", rendering: "pixel" },
+          ],
+        },
+        undefined,
+        undefined,
+        async () => {
+          reads++;
+          return tallBlock;
+        },
+      ),
+    (error) => error instanceof PrintDocumentTooLongError && !/750 mm long/.test(error.message),
+  );
+  // Media 0041 read once (cached for A2), media 0042 read once and aborts before reading 0043!
+  assert.equal(reads, 2);
+
+  // 5. Canonical rendering propagation & idempotency checks.
+  const explicitAuto = canonicalizePrintDocument({
+    version: 1,
+    theme: "message",
+    elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000041", alt: "X", rendering: "auto" }],
+  });
+  assert.equal("rendering" in explicitAuto.elements[0], false);
+  const resolvedPixel = resolveUploadedDocument(
+    {
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", uploadIndex: 0, alt: "Chart", rendering: "pixel" }],
+    },
+    ["00000000-0000-4000-8000-000000000041"],
+  );
+  assert.equal(resolvedPixel.elements[0].type === "image" && resolvedPixel.elements[0].rendering, "pixel");
+  assert.equal(
+    sameUploadedSlipStructure(resolvedPixel, {
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", uploadIndex: 0, alt: "Chart", rendering: "line-art" }],
+    }),
+    false,
+  );
+  assert.deepEqual(
+    uploadNormalizationOptions(
+      { version: 1, theme: "message", frame: "solid", elements: [{ type: "image", uploadIndex: 0, alt: "P", rendering: "pixel" }] },
+      0,
+    ),
+    { strictPixel: { maxWidth: 516, maxHeight: 5940 } },
+  );
+});
+
+test("truncateToCodeUnits never splits emoji into lone surrogates and keeps digests printable", async () => {
+  const input = "a".repeat(278) + "🌻!";
+  const truncated = truncateToCodeUnits(input, 280);
+  assert.equal(truncated.isWellFormed(), true);
+  assert.ok(truncated.length <= 280);
+  assert.equal(await slipFontPrints(truncated), true);
+  const zwjInput = "a".repeat(275) + "👨‍👩‍👧‍👦!";
+  const zwjTruncated = truncateToCodeUnits(zwjInput, 280);
+  assert.equal(zwjTruncated.isWellFormed(), true);
+  assert.equal(await slipFontPrints(zwjTruncated), true);
 });

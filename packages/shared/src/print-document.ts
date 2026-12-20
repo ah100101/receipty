@@ -137,14 +137,14 @@ const listItem = z.union([
   printedText,
   z.strictObject({
     text: printedText,
-    done: z.boolean().describe("For a checkbox list: true prints [x], false prints [ ]."),
+    done: z.boolean().describe("For a checkbox list: true prints a checked box, false prints an empty box."),
   }),
 ]);
 
 const listElementSchema = z
   .strictObject({
     type: z.literal("list"),
-    style: z.enum(["bullet", "numbered", "checkbox"]).describe("bullet: • items. numbered: 1. 2. 3. checkbox: [ ] items to tick off."),
+    style: z.enum(["bullet", "numbered", "checkbox"]).describe("bullet: • items. numbered: 1. 2. 3. checkbox: square boxes to tick off."),
     items: z
       .array(listItem)
       .min(1)
@@ -287,6 +287,20 @@ const groupElementSchema = z
   })
   .describe("row: children side by side across the paper. stack: children grouped closely together, optionally framed as a card.");
 
+export const imageRenderingSchema = z
+  .enum(["auto", "line-art", "photo", "pixel"])
+  .optional()
+  .describe(
+    "auto (the default): crisp threshold for pure black-and-white art, continuous thermal dithering for shaded graphics. " +
+      "line-art: crisp 1-bit threshold. photo: thermal-calibrated photo pipeline. " +
+      "pixel: strict 1:1 native dot pass-through without resizing (at most 544 dots wide unframed or 516 framed).",
+  );
+export type ImageRendering = Exclude<z.infer<typeof imageRenderingSchema>, undefined>;
+
+export function canonicalImageRendering(rendering?: ImageRendering): Exclude<ImageRendering, "auto"> | undefined {
+  return rendering && rendering !== "auto" ? rendering : undefined;
+}
+
 const imageElementSchema = z
   .strictObject({
     type: z.literal("image"),
@@ -297,6 +311,7 @@ const imageElementSchema = z
       .min(1)
       .max(printDocumentLimits.maximumCharactersPerImageAlt)
       .describe("Short description of the image."),
+    rendering: imageRenderingSchema,
   })
   .describe("An image printed across the receipt in black and white.");
 
@@ -319,6 +334,7 @@ const agentImageElementSchema = z
       .min(1)
       .max(printDocumentLimits.maximumCharactersPerImageAlt)
       .describe("Short description of the image."),
+    rendering: imageRenderingSchema,
   })
   .describe(
     "An image printed across the receipt in black and white. Provide either path (a PNG, JPEG, or WebP file in /workspace) or mediaId.",
@@ -329,6 +345,7 @@ const uploadedImageElementSchema = z.strictObject({
   uploadIndex: z.number().int().min(0).optional(),
   mediaId: z.uuid().optional(),
   alt: z.string().trim().min(1).max(printDocumentLimits.maximumCharactersPerImageAlt),
+  rendering: imageRenderingSchema,
 });
 
 export const slipFrameSchema = z
@@ -481,3 +498,14 @@ export type PrintDocument = Omit<z.infer<typeof printDocumentSchema>, "elements"
   theme: "message" | "strip";
   elements: PrintElement[];
 };
+
+/** Normalizes default `image.rendering: "auto"` to omitted so JSONB equality and retries match consistently. */
+export function canonicalizePrintDocument(document: PrintDocument): PrintDocument {
+  let changed = false;
+  const elements = document.elements.map((element): PrintElement => {
+    if (element.type !== "image" || element.rendering !== "auto") return element;
+    changed = true;
+    return { type: "image", mediaId: element.mediaId, alt: element.alt };
+  });
+  return changed ? { ...document, elements } : document;
+}

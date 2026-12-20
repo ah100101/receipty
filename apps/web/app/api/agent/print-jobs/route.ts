@@ -2,11 +2,15 @@ import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { media } from "@/db/schema";
 import { actingMemberSchema, notAMember, readAgentServiceRequest } from "@/lib/agent/http";
-import { decodeSlipUploads, resolveUploadedDocument, sameUploadedSlipStructure } from "@/lib/agent/slip-uploads";
+import {
+  decodeSlipUploads,
+  normalizeSlipUploads,
+  resolveUploadedDocument,
+  sameUploadedSlipStructure,
+} from "@/lib/agent/slip-uploads";
 import { database } from "@/lib/database";
 import {
   deleteMediaFiles,
-  normalizeAgentImage,
   readMediaBytes,
   saveNormalizedAgentImage,
 } from "@/lib/media/media";
@@ -14,7 +18,7 @@ import { idempotencyKeySchema, uploadedPrintDocumentSchema } from "@receipty/sha
 import { renderProblem } from "@/lib/print/http";
 import { noStore, problem } from "@/lib/http";
 import { isCallerAuthorized, memberPrintCaller, serializeJobView } from "@/lib/print/jobs";
-import { assertPrintableMediaOwnedBy, PrintDocumentRenderError } from "@/lib/print/render";
+import { assertPrintableMediaOwnedBy } from "@/lib/print/render";
 import { findMemberPrintJobByKey, submitPrintJobAsMember, type SubmitPrintJobResult } from "@/lib/print/submit";
 
 const printRequestSchema = actingMemberSchema.extend({
@@ -41,6 +45,13 @@ export async function POST(request: Request) {
   const authorized = await isCallerAuthorized(database(), memberPrintCaller({ userId, ownershipPeriodId }));
   if (!authorized) return notAMember();
 
+  let decoded: Buffer[];
+  try {
+    decoded = decodeSlipUploads(document, uploads);
+  } catch (error) {
+    return renderProblem(error);
+  }
+
   // Check for an earlier submission with this idempotency key before storing any new image blobs.
   if (uploads.length > 0) {
     const earlier = await findMemberPrintJobByKey({ userId }, ownershipPeriodId, idempotencyKey);
@@ -59,15 +70,9 @@ export async function POST(request: Request) {
   const uploadedBytes = new Map<string, Buffer>();
   let canonicalDocument: ReturnType<typeof resolveUploadedDocument>;
   try {
-    const decoded = decodeSlipUploads(document, uploads);
     await assertPrintableMediaOwnedBy({ userId }, document);
     // Normalize every uploaded image once before persisting any of them to Blob storage.
-    const normalizedImages: { png: Buffer; width: number; height: number }[] = [];
-    for (const bytes of decoded) {
-      const normalized = await normalizeAgentImage(bytes);
-      if (!normalized.ok) throw new PrintDocumentRenderError(normalized.reason);
-      normalizedImages.push(normalized);
-    }
+    const normalizedImages = await normalizeSlipUploads(document, decoded);
     for (const normalized of normalizedImages) {
       const mediaId = await saveNormalizedAgentImage({ userId }, normalized);
       savedMediaIds.push(mediaId);

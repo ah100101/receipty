@@ -13,6 +13,7 @@ import {
 import { database, type DatabaseTransaction } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import type { PrintDocument, PrintElement } from "@receipty/shared/print-document";
+import { truncateToCodeUnits } from "@/lib/print/emoji";
 import { slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { queueSlips, renderLongestSlip } from "@/lib/print/submit";
 import { randomSecret, secretHash } from "@/lib/secrets";
@@ -201,13 +202,13 @@ function readReplies(executor: DatabaseTransaction | ReturnType<typeof database>
     .orderBy(asc(messageReply.createdAt), asc(householdUser.name));
 }
 
-const excerpt = (text: string) => (text.length > 280 ? text.slice(0, 279) + "…" : text);
+const excerpt = (text: string) => truncateToCodeUnits(text, 280);
 
 const replyLine = (reply: Reply) => `${reply.authorName} · ${reply.body}`;
 
 /**
  * Each reply as it prints. A reply or name saved before they were checked may hold characters the slip
- * font lacks, such as an emoji. That reply prints as a line saying so, and the digest page shows it.
+ * fonts lack. That reply prints as a line saying so, and the digest page shows it.
  */
 function printableReplyLines(replies: Reply[]): Promise<string[]> {
   return Promise.all(
@@ -219,6 +220,13 @@ function printableReplyLines(replies: Reply[]): Promise<string[]> {
 
 /** The group's name as it prints. A name saved before names were checked may not print. */
 const printableGroupName = async (groupName: string) => ((await slipFontPrints(groupName)) ? groupName : "your group");
+
+/** The original message excerpt as it prints, falling back safely if it holds unprintable characters. */
+async function printableOriginalExcerpt(original: string): Promise<string> {
+  if (!original.trim()) return "Photo";
+  const shortened = excerpt(original);
+  return (await slipFontPrints(shortened)) ? shortened : "Original receipt";
+}
 
 /**
  * The original and the first `printedCount` reply lines, each with its author's name, then a line
@@ -323,9 +331,13 @@ async function closeReplyWindow(messageId: string) {
   const count = `${replyCount(replies.length)} to your receipt`;
   const code: PrintElement = { type: "qr", href: `${serviceOrigin()}/digest/${messageId}#${digestSecret}`, label: "Open digest" };
   // This runs after every poll, so nothing here may fail on words saved before they were checked.
-  const [groupName, replyLines] = await Promise.all([printableGroupName(destination.groupName), printableReplyLines(replies)]);
+  const [groupName, replyLines, originalExcerpt] = await Promise.all([
+    printableGroupName(destination.groupName),
+    printableReplyLines(replies),
+    printableOriginalExcerpt(closed.body),
+  ]);
   const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
-    digestDocument(groupName, count, closed.body, replyLines, printedCount, [code]),
+    digestDocument(groupName, count, originalExcerpt, replyLines, printedCount, [code]),
   );
 
   // Step 3 (short tx): settle the digest slot once and queue the rendered slip atomically.
@@ -418,9 +430,13 @@ export async function shareReplyDigest(
   if (!group) return refused("You are no longer in this group.");
   if (!(await slipFontPrints(actor.name)))
     return refused("The printer can’t print some characters in your name. Change your name on the account page, then share again.");
-  const [groupName, replyLines] = await Promise.all([printableGroupName(group.name), printableReplyLines(replies)]);
+  const [groupName, replyLines, originalExcerpt] = await Promise.all([
+    printableGroupName(group.name),
+    printableReplyLines(replies),
+    printableOriginalExcerpt(found.body),
+  ]);
   const slip = await renderLongestSlip(replyLines.length, (printedCount) =>
-    digestDocument(groupName, `Shared by ${actor.name}`, found.body, replyLines, printedCount, []),
+    digestDocument(groupName, `Shared by ${actor.name}`, originalExcerpt, replyLines, printedCount, []),
   );
   // Sharing twice finds the shared message already saved, and neither prints nor notifies again.
   let newlyShared = false;

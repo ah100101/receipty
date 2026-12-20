@@ -5,7 +5,7 @@ import { actingMember, printServiceJson } from "../lib/receipty";
 
 export default defineTool({
   description:
-    "Creates a new note. A personal note is this person's alone. A shared note belongs to this printer, and everyone at it can read and edit it. Plain text only (no emoji).",
+    "Creates a new note. A personal note is this person's alone. A shared note belongs to this printer, and everyone at it can read and edit it. Plain text only (no Markdown).",
   inputSchema: z.object({
     title: noteTitleSchema,
     body: noteBodySchema.default("").describe("Plain text body of the note. Line breaks are kept."),

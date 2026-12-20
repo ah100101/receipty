@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import {
+  canonicalImageRendering,
   printDocumentLimits,
   type AgentPrintDocument,
   type UploadedPrintDocument,
@@ -73,7 +74,8 @@ export async function prepareAgentSlipForUpload(
       uploadIndexByPath.set(resolvedPath, uploadIndex);
       uploads.push(Buffer.from(bytes).toString("base64"));
     }
-    elements.push({ type: "image", uploadIndex, alt: element.alt });
+    const rendering = canonicalImageRendering(element.rendering);
+    elements.push({ type: "image", uploadIndex, alt: element.alt, ...(rendering ? { rendering } : {}) });
   }
 
   return {

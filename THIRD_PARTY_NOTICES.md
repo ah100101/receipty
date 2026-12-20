@@ -14,6 +14,7 @@ The checked-in firmware binaries are built from `firmware/` using PlatformIO (`e
 
 - **Google MediaPipe Face Landmarker** — Copyright (c) Google LLC, licensed under the **Apache License 2.0**. Full license text: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
-## Receipt Fonts (`apps/web/lib/print/fonts/IBMPlexMono-*.woff`)
+## Receipt Fonts (`apps/web/lib/print/fonts/`)
 
-- **IBM Plex Mono** — Copyright (c) 2017 IBM Corp., licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Full license text: [apps/web/lib/print/fonts/LICENSE.txt](apps/web/lib/print/fonts/LICENSE.txt).
+- **IBM Plex Mono** (`IBMPlexMono-Regular.woff`, `IBMPlexMono-SemiBold.woff`) — Copyright (c) 2017 IBM Corp., licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Full license text: [apps/web/lib/print/fonts/LICENSE.txt](apps/web/lib/print/fonts/LICENSE.txt).
+- **Noto Emoji** (`NotoEmoji-SemiBold.woff2`, static `wght=600` instance built from upstream Google Fonts `ofl/notoemoji/NotoEmoji[wght].ttf`) — Copyright (c) Google LLC, licensed under the **SIL Open Font License 1.1 (OFL-1.1)**. Full license text: [apps/web/lib/print/fonts/LICENSE-NotoEmoji.txt](apps/web/lib/print/fonts/LICENSE-NotoEmoji.txt).

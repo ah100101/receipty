@@ -24,6 +24,12 @@ export const maximumUploadBytes = 900_000;
 /** Pixel count cap on untrusted raster images (4096×4096) to prevent decompression bombs. */
 export const maximumImageInputPixels = 16_777_216;
 const maximumPhotoSide = 1280;
+/** Native thermal-width agent artwork (<= 576 dots wide) keeps full height up to one unframed slip. */
+export const maximumNativeAgentImageWidth = 576;
+export const maximumNativeAgentImageHeight = 5976;
+/** Caps normalized PNG output bytes so a compressed noisy JPEG cannot expand into a multi-ten-MB Blob. */
+export const maximumNormalizedAgentImageBytes = 4_000_000;
+export const maximumNormalizedAgentUploadTotalBytes = 6_000_000;
 /** A full-size original arrives in one request, under Vercel's 4.5 MB limit for a request body. */
 export const maximumOriginalBytes = 4_000_000;
 export const maximumOriginalSide = 4096;
@@ -101,11 +107,18 @@ export type NormalizedAgentImage =
   | { ok: true; png: Buffer; width: number; height: number }
   | { ok: false; reason: string };
 
+export type NormalizeAgentImageOptions = {
+  strictPixel?: { maxWidth: number; maxHeight: number };
+};
+
 /**
  * Validates and normalizes an image attached to an agent slip into a stripped, white-flattened PNG.
  * Accepts PNG, JPEG, and WebP only (rejects SVG and malformed or oversized images cleanly).
  */
-export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgentImage> {
+export async function normalizeAgentImage(
+  bytes: Buffer,
+  options?: NormalizeAgentImageOptions,
+): Promise<NormalizedAgentImage> {
   if (!bytes.length) return { ok: false, reason: "The image file is empty." };
   if (bytes.length > printDocumentLimits.maximumAgentImageBytes)
     return {
@@ -113,9 +126,14 @@ export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgen
       reason: `Each receipt image must be at most ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
     };
   let format: string | undefined;
+  let orientedWidth = 0;
+  let orientedHeight = 0;
   try {
     const metadata = await sharp(bytes, { limitInputPixels: maximumImageInputPixels }).metadata();
     format = metadata.format;
+    const transposed = (metadata.orientation ?? 1) >= 5 && (metadata.orientation ?? 1) <= 8;
+    orientedWidth = transposed ? (metadata.height ?? 0) : (metadata.width ?? 0);
+    orientedHeight = transposed ? (metadata.width ?? 0) : (metadata.height ?? 0);
   } catch {
     return { ok: false, reason: "The image could not be decoded. Save it as a valid PNG, JPEG, or WebP file." };
   }
@@ -123,13 +141,33 @@ export async function normalizeAgentImage(bytes: Buffer): Promise<NormalizedAgen
     return { ok: false, reason: "Receipt images must be PNG, JPEG, or WebP files, not SVG. Render it to a PNG file first." };
   if (!format || !allowedAgentImageFormats.has(format))
     return { ok: false, reason: `Unsupported image format (${format ?? "unknown"}). Save it as a PNG, JPEG, or WebP file.` };
+  if (options?.strictPixel && orientedWidth > 0 && orientedHeight > 0) {
+    if (orientedWidth > options.strictPixel.maxWidth || orientedHeight > options.strictPixel.maxHeight) {
+      return {
+        ok: false,
+        reason:
+          `Pixel-mode image is ${orientedWidth}×${orientedHeight} dots, which exceeds the ` +
+          `${options.strictPixel.maxWidth}×${options.strictPixel.maxHeight}-dot printable area. ` +
+          `Resize it to fit or use rendering: "line-art" or "auto".`,
+      };
+    }
+  }
+  const keepTallNative = orientedWidth > 0 && orientedWidth <= maximumNativeAgentImageWidth;
+  const maxWidth = keepTallNative ? maximumNativeAgentImageWidth : maximumPhotoSide;
+  const maxHeight = keepTallNative ? maximumNativeAgentImageHeight : maximumPhotoSide;
   try {
     const { data, info } = await sharp(bytes, { limitInputPixels: maximumImageInputPixels })
       .rotate()
       .flatten({ background: "#ffffff" })
-      .resize({ width: maximumPhotoSide, height: maximumPhotoSide, fit: "inside", withoutEnlargement: true })
+      .resize({ width: maxWidth, height: maxHeight, fit: "inside", withoutEnlargement: true })
       .png({ compressionLevel: 9 })
       .toBuffer({ resolveWithObject: true });
+    if (data.length > maximumNormalizedAgentImageBytes) {
+      return {
+        ok: false,
+        reason: "This receipt image is too large once decoded for printing. Shrink or simplify it, then try again.",
+      };
+    }
     return { ok: true, png: data, width: info.width, height: info.height };
   } catch {
     return { ok: false, reason: "The image could not be decoded. Save it as a valid PNG, JPEG, or WebP file." };

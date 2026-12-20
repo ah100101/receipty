@@ -1,7 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
-import { normalizeAgentImage, readMediaBytes } from "@/lib/media/media";
+import {
+  maximumNormalizedAgentUploadTotalBytes,
+  normalizeAgentImage,
+  readMediaBytes,
+  type NormalizeAgentImageOptions,
+} from "@/lib/media/media";
 import { assertPrintableMediaOwnedBy, PrintDocumentRenderError } from "@/lib/print/render";
 import {
+  canonicalImageRendering,
   printDocumentLimits,
   type PrintDocument,
   type PrintElement,
@@ -37,12 +43,47 @@ export function decodeSlipUploads(document: UploadedPrintDocument, uploads: read
   return decoded;
 }
 
+/** Computes strict pixel bounds for any upload referenced by a `rendering: "pixel"` element. */
+export function uploadNormalizationOptions(document: UploadedPrintDocument, uploadIndex: number): NormalizeAgentImageOptions | undefined {
+  const usesPixel = document.elements.some(
+    (element) => element.type === "image" && element.uploadIndex === uploadIndex && element.rendering === "pixel",
+  );
+  if (!usesPixel) return undefined;
+  const framed = (document.frame ?? "none") !== "none";
+  return {
+    strictPixel: {
+      maxWidth: framed ? 516 : 544,
+      maxHeight: framed ? 5940 : 5976,
+    },
+  };
+}
+
+/** Normalizes every decoded upload once while enforcing cumulative decoded byte budgets. */
+export async function normalizeSlipUploads(
+  document: UploadedPrintDocument,
+  decoded: readonly Buffer[],
+): Promise<{ png: Buffer; width: number; height: number }[]> {
+  const normalizedImages: { png: Buffer; width: number; height: number }[] = [];
+  let totalNormalizedBytes = 0;
+  for (let index = 0; index < decoded.length; index++) {
+    const normalized = await normalizeAgentImage(decoded[index], uploadNormalizationOptions(document, index));
+    if (!normalized.ok) throw new PrintDocumentRenderError(normalized.reason);
+    totalNormalizedBytes += normalized.png.length;
+    if (totalNormalizedBytes > maximumNormalizedAgentUploadTotalBytes) {
+      throw new PrintDocumentRenderError("The images on this receipt exceed the total decoded size limit.");
+    }
+    normalizedImages.push(normalized);
+  }
+  return normalizedImages;
+}
+
 /** Replaces `uploadIndex` image placeholders with concrete IDs. */
 export function resolveUploadedDocument(document: UploadedPrintDocument, resolvedIds: readonly string[]): PrintDocument {
   const elements: PrintElement[] = document.elements.map((element) => {
     if (element.type !== "image") return element;
     const mediaId = element.mediaId ?? resolvedIds[element.uploadIndex!];
-    return { type: "image", mediaId, alt: element.alt };
+    const rendering = canonicalImageRendering(element.rendering);
+    return { type: "image", mediaId, alt: element.alt, ...(rendering ? { rendering } : {}) };
   });
   return {
     version: document.version,
@@ -63,14 +104,13 @@ export async function resolvePreviewSlip(
 ): Promise<{ document: PrintDocument; readImageBytes: (mediaId: string) => Promise<Buffer> }> {
   const decoded = decodeSlipUploads(document, uploads);
   await assertPrintableMediaOwnedBy(actor, document);
+  const normalizedImages = await normalizeSlipUploads(document, decoded);
   const inlineBuffers = new Map<string, Buffer>();
   const inlineKeys: string[] = [];
-  for (let index = 0; index < decoded.length; index++) {
-    const normalized = await normalizeAgentImage(decoded[index]);
-    if (!normalized.ok) throw new PrintDocumentRenderError(normalized.reason);
+  for (let index = 0; index < normalizedImages.length; index++) {
     const key = `inline:${index}`;
     inlineKeys.push(key);
-    inlineBuffers.set(key, normalized.png);
+    inlineBuffers.set(key, normalizedImages[index].png);
   }
   return {
     document: resolveUploadedDocument(document, inlineKeys),
@@ -91,6 +131,7 @@ export function sameUploadedSlipStructure(existing: PrintDocument, incoming: Upl
     const existingEl = existing.elements[index];
     if (incomingEl.type === "image") {
       if (existingEl.type !== "image" || existingEl.alt !== incomingEl.alt) return false;
+      if (canonicalImageRendering(existingEl.rendering) !== canonicalImageRendering(incomingEl.rendering)) return false;
       return incomingEl.mediaId === undefined || existingEl.mediaId === incomingEl.mediaId;
     }
     return isDeepStrictEqual(JSON.parse(JSON.stringify(existingEl)), JSON.parse(JSON.stringify(incomingEl)));

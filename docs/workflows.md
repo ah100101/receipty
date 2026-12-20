@@ -118,12 +118,12 @@ The document format is published as JSON Schema at `/api/v1/print-document-schem
 - **Frames:** optional `frame` on the document (`none`, `solid`, `double`, `ticket`, or `corner-marks`).
 - **Text:** `heading` (plain, boxed, inverted, banner, underlined or ribbon; small, medium or large), `text` (plain, boxed, ruled, inverted, quote, dashed or double), `caption`, `tag` (outline, solid or dashed) and `emphasis` (one big word or number: medium, large or huge; plain, boxed or inverted).
 - **Structure:** `list` (bullet, numbered or checkbox), `table` (plain, ruled, boxed or dotted leader), `meter` (bar, blocks or stars), `spacer` (small, medium or large), `divider` (dashed, solid, double, thick, dotted, stars, wave or checker), and `row` and `stack` containers (plain, boxed, dashed, double or ruled).
-- **Marks & images:** `date` (stamp, inverted or plain), `icon` (26 pixel icons in small, medium or large), `image` (references an existing printable `mediaId` you own, rendered auto-thresholded or Floyd–Steinberg dithered; local image uploads are exclusive to the built-in agent sandbox), `qr`, and `hidden`.
+- **Marks & images:** `date` (stamp, inverted or plain), `icon` (26 pixel icons in small, medium or large), `image` (references an existing printable `mediaId` you own, with optional `rendering`: `auto`, `line-art`, `photo`, or strict 1:1 `pixel`; local image uploads are exclusive to the built-in agent sandbox), `qr`, and `hidden`.
 - Most elements take `align: "center"`.
 
 A `hidden` element prints a QR code and a label, never its message: the code opens `/s/{printJobId}`, which shows the message to the printer's members once they sign in. A photo from the app's camera prints a code to the same page, where its full-size original downloads for 30 days. For a group message, the people who may read it in the group can open the page too.
 
-A document that matches the schema prints, unless it is too long for the paper or holds characters the receipt font lacks. The font covers Latin and Cyrillic text, not emoji. Both are refused with what to change, such as `The printer can’t print “🌻” in elements[1] (text). Remove it, then try again.` Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field.
+A document that matches the schema prints, unless it is too long for the paper or holds characters the receipt fonts lack. The fonts cover Latin, Cyrillic, and standard monochrome emoji. Unsupported scripts or overlong slips are refused with what to change, such as `The printer can’t print “你” in elements[1] (text). Remove it, then try again.` Errors use `application/problem+json`. An invalid document returns `422` with one entry per bad field.
 
 For a deployment behind Vercel Deployment Protection, replace `curl` with `pnpm exec vercel curl`, which signs in as you. Revoke a token on the same page. It also stops working when you leave the printer.
 

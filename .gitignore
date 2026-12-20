@@ -8,6 +8,7 @@ next-env.d.ts
 /dist/
 .vercel/
 /apps/web/public/booth/runtime/
+/apps/web/.calibration/
 
 # eve build output
 /.eve/
