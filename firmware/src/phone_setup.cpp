@@ -169,13 +169,20 @@ static String renderPortalPage(const String &cardHtml, const String &extraHead =
     return page;
 }
 
-static String renderSetupFormPage(const std::vector<ScannedNetwork> &networks, bool failed) {
+static String renderSetupFormPage(const std::vector<ScannedNetwork> &networks, bool failed,
+                                  const char *unreachableSavedSsid) {
     String card;
     card.reserve(2560);
     card += "<section class=\"card\"><h1>Connect your printer</h1><p class=\"lede\">";
-    card += deviceServiceUrl.isEmpty()
-                ? "Choose your 2.4 GHz Wi-Fi network to connect your printer locally."
-                : "Choose your 2.4 GHz Wi-Fi network so your personal paper agent can get online.";
+    if (unreachableSavedSsid && unreachableSavedSsid[0]) {
+        card += "Could not reach <strong>";
+        card += htmlEscape(String(unreachableSavedSsid));
+        card += "</strong>. Choose a 2.4 GHz Wi-Fi network to reconnect your printer.";
+    } else {
+        card += deviceServiceUrl.isEmpty()
+                    ? "Choose your 2.4 GHz Wi-Fi network to connect your printer locally."
+                    : "Choose your 2.4 GHz Wi-Fi network so your personal paper agent can get online.";
+    }
     card += "</p>";
     if (failed) {
         card += "<div class=\"alert\" role=\"alert\"><strong>Could not join that network.</strong>"
@@ -246,8 +253,36 @@ static void beginConnection(const HomeNetwork &home) {
     WiFi.begin(home.ssid, home.password[0] ? home.password : nullptr);
 }
 
-static bool connected() {
+bool isHomeWifiConnected() {
     return WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0);
+}
+
+bool WifiDisconnectMonitor::poll(const std::function<void()> &onReconnectAttempt) {
+    constexpr uint32_t kWifiDisconnectRecoveryMs = 60000;
+    constexpr uint32_t kWifiReconnectIntervalMs = 15000;
+    if (isHomeWifiConnected()) {
+        disconnected_ = false;
+        return false;
+    }
+    uint32_t now = millis();
+    if (!disconnected_) {
+        disconnected_ = true;
+        disconnectedSince_ = now;
+        lastReconnectAt_ = now;
+        if (onReconnectAttempt) onReconnectAttempt();
+        WiFi.reconnect();
+        return false;
+    }
+    if (now - disconnectedSince_ >= kWifiDisconnectRecoveryMs) {
+        disconnected_ = false;
+        return true;
+    }
+    if (now - lastReconnectAt_ >= kWifiReconnectIntervalMs) {
+        lastReconnectAt_ = now;
+        if (onReconnectAttempt) onReconnectAttempt();
+        WiFi.reconnect();
+    }
+    return false;
 }
 
 static std::atomic<bool> wifiResetRequested{false};
@@ -306,67 +341,121 @@ void applyRequestedReset() {
     ESP.restart();
 }
 
-esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_err_t()> &printWelcome) {
+esp_err_t connectWithPhoneSetup(
+    bool &newlyConnected,
+    const std::function<bool()> &printerReady,
+    const std::function<esp_err_t(const char *unreachableSavedSsid,
+                                  bool &sentAnyBytes,
+                                  const std::function<void()> &onWait)> &printSetupSlip) {
+    constexpr uint32_t kInitialWifiAttemptTimeoutMs = 30000;
+    constexpr uint32_t kSavedWifiBootGraceMs = 90000;
+    constexpr uint32_t kPortalActivityGraceMs = 120000;
+    constexpr uint8_t kMaxPassiveActivityExtensions = 2;
+    constexpr uint32_t kFallbackRetryIntervalMs = 60000;
+    constexpr uint32_t kFallbackRetryTimeoutMs = 30000;
+    constexpr uint32_t kSlipRetryCooldownMs = 30000;
+
     newlyConnected = false;
     WiFi.persistent(false);
     if (!WiFi.mode(WIFI_STA)) return ESP_FAIL;
     nvs_handle_t storage;
     esp_err_t openResult = nvs_open("receipty", NVS_READWRITE, &storage);
     if (openResult != ESP_OK) return openResult;
-    HomeNetwork home = {};
-    size_t length = sizeof(home);
-    esp_err_t result = nvs_get_blob(storage, "home", &home, &length);
+    HomeNetwork savedHome = {};
+    bool hasSavedHome = false;
+    size_t length = sizeof(savedHome);
+    esp_err_t result = nvs_get_blob(storage, "home", &savedHome, &length);
     if (result == ESP_OK) {
-        if (length != sizeof(home) || !home.ssid[0] || home.ssid[32] || home.password[64]) {
+        if (length != sizeof(savedHome) || !savedHome.ssid[0] || savedHome.ssid[32] || savedHome.password[64]) {
             nvs_erase_key(storage, "home");
             nvs_commit(storage);
             Serial.println("Saved Wi-Fi record was corrupt; opening setup.");
         } else {
-            // Retry saved Wi-Fi indefinitely so a slow router boot after a power outage never strands
-            // the board in SoftAP setup. Holding BOOT for 5 seconds clears saved Wi-Fi on demand.
+            hasSavedHome = true;
+            // Give a rebooting router 90s to come back before opening the fallback setup hotspot.
+            // Saved Wi-Fi stays in NVS so background retries still auto-recover after long outages.
             Serial.println("Connecting with saved Wi-Fi.");
-            for (;;) {
+            uint32_t bootGraceStartedAt = millis();
+            while (millis() - bootGraceStartedAt < kSavedWifiBootGraceMs) {
                 WiFi.disconnect();
-                beginConnection(home);
-                uint32_t start = millis();
-                while (!connected() && millis() - start < 30000) {
+                beginConnection(savedHome);
+                uint32_t attemptStartedAt = millis();
+                while (!isHomeWifiConnected() &&
+                       millis() - attemptStartedAt < kInitialWifiAttemptTimeoutMs &&
+                       millis() - bootGraceStartedAt < kSavedWifiBootGraceMs) {
                     esp_task_wdt_reset();
                     applyRequestedReset();
+                    (void)printerReady();
                     delay(100);
                 }
-                if (connected()) {
+                if (isHomeWifiConnected()) {
                     nvs_close(storage);
                     Serial.println("Saved Wi-Fi reconnected.");
                     return ESP_OK;
                 }
-                Serial.println("Saved Wi-Fi not yet reachable; retrying (hold BOOT 5s to change Wi-Fi).");
+                Serial.println("Saved Wi-Fi not yet reachable; retrying.");
             }
+            Serial.println("Saved Wi-Fi unreachable; opening fallback setup hotspot while keeping saved Wi-Fi.");
         }
     } else if (result != ESP_ERR_NVS_NOT_FOUND) {
         nvs_close(storage);
         return result;
     }
+
+    WiFi.setAutoReconnect(false);
     WiFi.disconnect();
+    delay(100);
     std::vector<ScannedNetwork> nearbyNetworks = scanNearbyNetworks();
     const char *setupNetwork = hotspotName.c_str();
     const char *setupPassword = hotspotKey.c_str();
     if (!WiFi.mode(WIFI_AP_STA) || !WiFi.softAP(setupNetwork, setupPassword)) {
+        WiFi.setAutoReconnect(true);
         nvs_close(storage);
         return ESP_FAIL;
     }
     DNSServer dns;
     const IPAddress portalAddress = WiFi.softAPIP();
     if (!dns.start(53, "*", portalAddress)) {
+        WiFi.softAPdisconnect(true);
+        WiFi.setAutoReconnect(true);
         nvs_close(storage);
         return ESP_FAIL;
     }
     WebServer portal(80);
+    HomeNetwork submittedHome = {};
+    const char *unreachableSavedSsid = hasSavedHome ? savedHome.ssid : nullptr;
     bool joinPending = false;
     bool joining = false;
     bool failed = false;
+    bool retryingSaved = false;
+    bool slipPrinted = false;
+    bool slipBlockedUntilReconnect = false;
+    bool savedWifiRecovered = false;
+    uint8_t prevStations = 0;
+    uint8_t passiveActivityExtensions = 0;
     uint32_t joinSubmittedAt = 0;
-    uint32_t joinStarted = 0;
+    uint32_t joinStartedAt = 0;
+    uint32_t lastPortalActivityAt = millis();
+    uint32_t savedRetryPhaseAt = 0;
+    uint32_t nextSlipRetryAt = 0;
     String activeSsid;
+    // Bound passive pauses (station associations and GET / captive-portal probes) to two extensions
+    // per background-retry cycle so an idle phone re-probing or re-associating at 3 AM cannot starve
+    // recovery indefinitely; actual POST /join submissions always reset the budget.
+    auto recordPortalActivity = [&](bool isExplicitSubmission) {
+        if (isExplicitSubmission) {
+            passiveActivityExtensions = 0;
+        } else {
+            if (passiveActivityExtensions >= kMaxPassiveActivityExtensions) return;
+            ++passiveActivityExtensions;
+        }
+        lastPortalActivityAt = millis();
+        if (retryingSaved) {
+            WiFi.disconnect();
+            retryingSaved = false;
+            savedRetryPhaseAt = lastPortalActivityAt;
+        }
+    };
     auto onSetupNetwork = [&]() {
         if (portal.client().localIP() == portalAddress) return true;
         portal.send(403, "text/plain", "Join the printed setup network.");
@@ -376,15 +465,18 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
     portal.on("/apple-touch-icon.png", HTTP_GET, [&]() { portal.send(204); });
     portal.on("/", HTTP_GET, [&]() {
         if (!onSetupNetwork()) return;
+        recordPortalActivity(false);
         portal.sendHeader("Cache-Control", "no-store");
         if (joinPending || joining) {
             portal.send(200, "text/html; charset=utf-8", renderConnectingPage(activeSsid, 5));
             return;
         }
-        portal.send(200, "text/html; charset=utf-8", renderSetupFormPage(nearbyNetworks, failed));
+        portal.send(200, "text/html; charset=utf-8",
+                    renderSetupFormPage(nearbyNetworks, failed, unreachableSavedSsid));
     });
     portal.on("/join", HTTP_POST, [&]() {
         if (!onSetupNetwork()) return;
+        recordPortalActivity(true);
         portal.sendHeader("Cache-Control", "no-store");
         if (joinPending || joining) {
             portal.send(409, "text/html; charset=utf-8", renderConnectingPage(activeSsid, 5));
@@ -406,8 +498,9 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
                         renderValidationErrorPage("Wi-Fi password must be blank (for open networks) or 8 to 64 characters."));
             return;
         }
-        ssid.toCharArray(home.ssid, sizeof(home.ssid));
-        password.toCharArray(home.password, sizeof(home.password));
+        submittedHome = {};
+        ssid.toCharArray(submittedHome.ssid, sizeof(submittedHome.ssid));
+        password.toCharArray(submittedHome.password, sizeof(submittedHome.password));
         activeSsid = ssid;
         portal.sendHeader("Connection", "close");
         portal.send(200, "text/html; charset=utf-8", renderConnectingPage(activeSsid, 25));
@@ -423,49 +516,120 @@ esp_err_t connectWithPhoneSetup(bool &newlyConnected, const std::function<esp_er
         portal.send(302, "text/plain", "");
     });
     portal.begin();
-    result = printWelcome();
-    if (result == ESP_OK) {
-        Serial.printf("Setup hotspot ready: %s at %s (%u nearby networks)\n",
-                      setupNetwork, portalAddress.toString().c_str(), static_cast<unsigned>(nearbyNetworks.size()));
-        for (;;) {
-            esp_task_wdt_reset();
-            applyRequestedReset();
-            dns.processNextRequest();
-            portal.handleClient();
-            if (joinPending && millis() - joinSubmittedAt >= 500) {
-                joinPending = false;
-                joining = true;
-                joinStarted = millis();
-                WiFi.disconnect();
-                beginConnection(home);
-            }
-            if (joining && connected()) {
-                // Persist claim_due BEFORE saving home Wi-Fi so a power blip never strands an unclaimed board.
-                result = ESP_OK;
-                if (!deviceId.isEmpty()) {
-                    result = nvs_set_u8(storage, "claim_due", 1);
-                    if (result == ESP_OK) result = nvs_commit(storage);
-                }
-                if (result == ESP_OK) result = nvs_set_blob(storage, "home", &home, sizeof(home));
-                if (result == ESP_OK) result = nvs_commit(storage);
-                break;
-            }
-            if (joining && millis() - joinStarted > 20000) {
-                WiFi.disconnect();
-                failed = true;
-                joining = false;
-                Serial.println("Wi-Fi join timed out. Setup form available for retry.");
-            }
-            delay(2);
+    Serial.printf("Setup hotspot ready: %s at %s (%u nearby networks%s)\n",
+                  setupNetwork, portalAddress.toString().c_str(), static_cast<unsigned>(nearbyNetworks.size()),
+                  hasSavedHome ? ", fallback mode" : "");
+    result = ESP_FAIL;
+    for (;;) {
+        esp_task_wdt_reset();
+        applyRequestedReset();
+        dns.processNextRequest();
+        portal.handleClient();
+
+        if (joinPending && millis() - joinSubmittedAt >= 500) {
+            joinPending = false;
+            joining = true;
+            joinStartedAt = millis();
+            WiFi.disconnect();
+            beginConnection(submittedHome);
         }
+        if (joining && isHomeWifiConnected()) {
+            // Persist claim_due BEFORE saving home Wi-Fi so a power blip never strands an unclaimed board.
+            result = ESP_OK;
+            if (!deviceId.isEmpty()) {
+                result = nvs_set_u8(storage, "claim_due", 1);
+                if (result == ESP_OK) result = nvs_commit(storage);
+            }
+            if (result == ESP_OK) result = nvs_set_blob(storage, "home", &submittedHome, sizeof(submittedHome));
+            if (result == ESP_OK) result = nvs_commit(storage);
+            break;
+        }
+        if (joining && millis() - joinStartedAt > 20000) {
+            WiFi.disconnect();
+            failed = true;
+            joining = false;
+            lastPortalActivityAt = millis();
+            Serial.println("Wi-Fi join timed out. Setup form available for retry.");
+        }
+        if (retryingSaved && isHomeWifiConnected()) {
+            savedWifiRecovered = true;
+            result = ESP_OK;
+            break;
+        }
+
+        const uint8_t stations = WiFi.softAPgetStationNum();
+        if (stations > prevStations) {
+            bool wasRetrying = retryingSaved;
+            recordPortalActivity(false);
+            if (wasRetrying && !retryingSaved) {
+                Serial.println("Paused saved Wi-Fi retry for newly connected setup client.");
+            }
+        }
+        prevStations = stations;
+
+        bool printerConnected = printerReady();
+        if (!printerConnected) {
+            slipBlockedUntilReconnect = false;
+            nextSlipRetryAt = 0;
+        }
+        const bool slipCooldownElapsed =
+            nextSlipRetryAt == 0 || static_cast<int32_t>(millis() - nextSlipRetryAt) >= 0;
+        if (!slipPrinted && printerConnected && !slipBlockedUntilReconnect &&
+            !joinPending && !joining && !retryingSaved && slipCooldownElapsed) {
+            bool sentAnyBytes = false;
+            esp_err_t printErr = printSetupSlip(unreachableSavedSsid, sentAnyBytes, [&]() {
+                dns.processNextRequest();
+                portal.handleClient();
+            });
+            if (printErr == ESP_OK) {
+                slipPrinted = true;
+                nextSlipRetryAt = 0;
+                Serial.println(hasSavedHome ? "Printed fallback Wi-Fi setup slip." : "Printed Wi-Fi setup slip.");
+            } else if (sentAnyBytes) {
+                slipBlockedUntilReconnect = true;
+                Serial.printf("Setup slip stopped after partial send (%s); waiting for printer reconnect.\n",
+                              esp_err_to_name(printErr));
+            } else {
+                nextSlipRetryAt = millis() + kSlipRetryCooldownMs;
+                Serial.printf("Setup slip print deferred (%s).\n", esp_err_to_name(printErr));
+            }
+        }
+
+        // Evaluate portalActive AFTER printSetupSlip's onWait callbacks so fresh HTTP activity isn't stale.
+        const bool portalActive = joinPending || joining ||
+                                  (millis() - lastPortalActivityAt < kPortalActivityGraceMs);
+        if (hasSavedHome && !joinPending && !joining) {
+            if (retryingSaved) {
+                if (millis() - savedRetryPhaseAt >= kFallbackRetryTimeoutMs) {
+                    WiFi.disconnect();
+                    retryingSaved = false;
+                    savedRetryPhaseAt = millis();
+                    passiveActivityExtensions = 0;
+                }
+            } else if (!portalActive &&
+                       (savedRetryPhaseAt == 0 || millis() - savedRetryPhaseAt >= kFallbackRetryIntervalMs)) {
+                Serial.println("Retrying saved Wi-Fi in background.");
+                WiFi.disconnect();
+                beginConnection(savedHome);
+                retryingSaved = true;
+                savedRetryPhaseAt = millis();
+            }
+        }
+        delay(2);
     }
     portal.stop();
     dns.stop();
     WiFi.softAPdisconnect(true);
+    WiFi.setAutoReconnect(true);
     nvs_close(storage);
     if (result == ESP_OK) {
-        newlyConnected = true;
-        Serial.println("Home Wi-Fi saved. Setup hotspot closed.");
+        if (savedWifiRecovered) {
+            newlyConnected = false;
+            Serial.println("Saved Wi-Fi recovered. Fallback hotspot closed.");
+        } else {
+            newlyConnected = true;
+            Serial.println("Home Wi-Fi saved. Setup hotspot closed.");
+        }
     }
     return result;
 }

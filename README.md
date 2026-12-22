@@ -67,8 +67,8 @@ The firmware application is shared across devices. The installer reads the chip 
 1. Load paper, close the lid and power on the printer. Plug the printer cable into the bridge's **left / printer** port, then power its **right / power** port. A board without saved home Wi-Fi prints an instruction receipt.
 2. Scan the QR with the phone camera and join the printed network. If the form does not open automatically, stay on that network and open `http://192.168.4.1`. The receipt includes the setup network name and password for manual entry.
 3. Enter the home Wi-Fi name and password. After a wrong password, wait about 25 seconds for the form to return, then try again. On success, the board saves the network and prints **Connected to Wi-Fi** locally.
-4. Power-cycle the board. With home Wi-Fi available it reconnects quietly.
-5. **While the board is running**, hold **BOOT**, then release. After **5 seconds**, the board forgets the home Wi-Fi and keeps its household: use this for a new router or password. After **30 seconds**, it starts over: it forgets the Wi-Fi and its household, and a new claim receipt prints once it is back online. Either way it restarts and prints its setup receipt. Repeat from step 2. A short press does nothing.
+4. Power-cycle the board. With home Wi-Fi available it reconnects quietly. On `v0.6+` firmware, if saved Wi-Fi is unreachable for ~90 seconds on boot (or ~2.5–3 minutes after a disconnect while running in hosted mode), the board keeps the saved network, opens its setup hotspot, and prints a Wi-Fi setup slip automatically—while still auto-reconnecting if the original router was only restarting.
+5. **While the board is running**, hold **BOOT**, then release. After **5 seconds**, the board forgets the home Wi-Fi immediately and keeps its household (required on the shipped `v0.5` installer or when switching networks while the old Wi-Fi is still in range). After **30 seconds**, it starts over: it forgets the Wi-Fi and its household, and a new claim receipt prints once it is back online. Either way it restarts and prints its setup receipt. Repeat from step 2. A short press does nothing.
 
 ## Deploy your own
 

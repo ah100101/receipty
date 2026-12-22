@@ -14,7 +14,9 @@ export const firmwareSignaturePattern = /^[A-Za-z0-9_-]{10,120}$/;
  * Pinned ECDSA P-256 release-signing public keys (SPKI PEM or base64url SPKI DER).
  * Populated offline by `pnpm firmware init-key` in lockstep with `firmware/src/release_signing_keys.h`.
  */
-export const firmwareSigningPublicKeys: readonly string[] = [];
+export const firmwareSigningPublicKeys: readonly string[] = [
+  "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETGmWZFIxZqT7D3BW8OSITI1PmKsN\n01qDkfCITpF4r3puA7wjiUKcUitRwuwiBl2+Q6yvAFhzH5c/uDxfACEEYg==\n-----END PUBLIC KEY-----",
+];
 
 export type SignedFirmwareMetadata = {
   version: string;

@@ -11,11 +11,13 @@ Day-to-day maintenance for your printer, account access, resets, and monthly AI 
 
 ## Change Wi-Fi or reset a printer
 
-Use the **BOOT** button on the ESP32-S3 board while the board is powered on and running (see the board diagram in [Set up your printer](/docs/setup)). A short press does nothing.
+On boards running `v0.6+`, moving your printer to a new home or changing your Wi-Fi password happens automatically: plug the printer in and wait about **90 seconds** (or about **2.5–3 minutes** if Wi-Fi drops while a hosted printer is already running). When it cannot reach its saved Wi-Fi, it opens its setup network and prints a Wi-Fi setup slip so you can scan and pick the new network—while keeping your household, chats, groups, and data intact. (If your old router was just restarting, ignore the slip and it reconnects on its own.)
+
+On `v0.5` boards, to switch Wi-Fi immediately while the old network is still in range, or to wipe and give a printer away, use the **BOOT** button on the ESP32-S3 board while the board is powered on and running (see the board diagram in [Set up your printer](/docs/setup)). A short press does nothing.
 
 | Hold duration | What happens | When to use it |
 | --- | --- | --- |
-| **5 seconds**, then release | Forgets home Wi-Fi, restarts, and prints the Wi-Fi setup receipt. Keeps your household, chats, groups, and printer identity. | New router, moved to a different house, or changed Wi-Fi password. |
+| **5 seconds**, then release | Forgets home Wi-Fi, restarts, and prints the Wi-Fi setup receipt. Keeps your household, chats, groups, and printer identity. | Boards on `v0.5`, switching networks while the old Wi-Fi is still in range, or printing a fresh claim receipt on an unclaimed printer with an expired claim. |
 | **30 seconds**, then release | Forgets home Wi-Fi, queues an ownership reset on the board, restarts, and prints the Wi-Fi setup receipt. | Giving a printer away or starting over with a fresh household. |
 
 <DocCallout title="When a 30-second reset closes ownership">

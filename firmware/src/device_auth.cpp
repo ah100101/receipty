@@ -13,6 +13,7 @@
 #include <esp_http_client.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
+#include <esp_wifi.h>
 #include <mbedtls/base64.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
@@ -311,22 +312,22 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
     String token;
     bool reachable = false;
     bool firmwareReported = false;
+    WifiDisconnectMonitor wifiMonitor;
     uint32_t retryDelay = 1000;
-    uint32_t lastReconnectAt = 0;
-    uint32_t otaBackoffUntil = 0;
+    // Persist OTA retry cooldown across in-process Wi-Fi recovery re-entries so flapping Wi-Fi
+    // cannot trigger tight OTA download loops.
+    static uint32_t otaBackoffUntil = 0;
     for (;;) {
         esp_task_wdt_reset();
         applyRequestedReset();
         bool shouldBackOff = false;
-        if (WiFi.status() != WL_CONNECTED) {
-            if (lastReconnectAt == 0 || millis() - lastReconnectAt >= 15000) {
-                Serial.println("Wi-Fi disconnected; reconnecting.");
-                WiFi.reconnect();
-                lastReconnectAt = millis();
-            }
+        if (wifiMonitor.poll([]() { Serial.println("Wi-Fi disconnected; reconnecting."); })) {
+            Serial.println("Wi-Fi disconnected for 60s; entering Wi-Fi recovery.");
+            return ESP_ERR_WIFI_NOT_CONNECT;
+        }
+        if (!isHomeWifiConnected()) {
             shouldBackOff = true;
         } else {
-            lastReconnectAt = 0;
             if (!reachable) reachable = serviceRequest("/api/health", "") == 200;
             if (!reachable) {
                 shouldBackOff = true;
@@ -400,6 +401,7 @@ esp_err_t runDeviceAuth(const std::function<bool()> &printerReady, const PrintHt
                                 bool otaCoolingDown = otaBackoffUntil != 0 &&
                                                       static_cast<int32_t>(millis() - otaBackoffUntil) < 0;
                                 if (!otaCoolingDown) {
+                                    otaBackoffUntil = 0;
                                     OtaApplyOutcome outcome = otaApplyFromPollReply(
                                         reply, token, household, [&]() { (void)printerReady(); });
                                     if (outcome == OtaApplyOutcome::Unauthorized) {

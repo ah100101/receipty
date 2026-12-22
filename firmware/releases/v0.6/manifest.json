@@ -1,0 +1,17 @@
+{
+  "profile": "receipty-s3-8mb",
+  "version": "v0.6",
+  "build": 6,
+  "bytes": 1074368,
+  "deviceAuth": "p256-v1",
+  "otaV1": true,
+  "crtBundle": true,
+  "benchBypass": true,
+  "sha256": {
+    "bootloader.bin": "1776e4dd896a69d0a5c2e79957b0e2a88aa4129b1381d6478683515a1f6af343",
+    "partitions.bin": "80a4dea6513ff316d3feb608cf1af33e4211cf802fea5043de583a0acc5117eb",
+    "boot_app0.bin": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0",
+    "firmware.bin": "ddedf82d178c999e5a526567973cd8d31525bf2b3c38fa53ad8ff88ad611a385"
+  },
+  "signature": "MEYCIQDiZzFqDHl2zQUUSihVPhtBg-NB-3wVeZqaEedbiJH6MQIhAITBNWJHH9Xzv8C49MRweWIATcMdzdm48GSWtUn5Xcga"
+}

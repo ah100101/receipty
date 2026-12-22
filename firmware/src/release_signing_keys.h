@@ -20,6 +20,9 @@ static constexpr const char kFirmwareSentinel[] =
 // Pinned ECDSA P-256 release-signing public keys (SPKI PEM).
 // Populated offline by `pnpm firmware init-key` in lockstep with `packages/shared/src/firmware-ota.ts`.
 static constexpr const char *const kReleaseSigningKeysPem[] = {
-    nullptr,
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETGmWZFIxZqT7D3BW8OSITI1PmKsN\n"
+    "01qDkfCITpF4r3puA7wjiUKcUitRwuwiBl2+Q6yvAFhzH5c/uDxfACEEYg==\n"
+    "-----END PUBLIC KEY-----\n",
 };
-static constexpr size_t kReleaseSigningKeyCount = 0;
+static constexpr size_t kReleaseSigningKeyCount = 1;

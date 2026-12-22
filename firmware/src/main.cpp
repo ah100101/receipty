@@ -1,10 +1,12 @@
 #include <Arduino.h>
 #include <algorithm>
+#include <functional>
 // Two builds share this file. Without PROVISIONED_DEVICE it prints one test receipt over USB.
 // With it, the board joins Wi-Fi through phone setup and prints for the service as a signed device.
 #ifdef PROVISIONED_DEVICE
 #include <WiFi.h>
 #include <esp_task_wdt.h>
+#include <esp_wifi.h>
 #include <vector>
 #include "device_config.h"
 #include "device_auth.h"
@@ -29,6 +31,7 @@ static bool printerDisconnected;
 static bool updatePrinterConnection(TickType_t waitTicks);
 static bool transferFinished;
 static bool transferSucceeded;
+static usb_transfer_status_t lastTransferStatus;
 
 static void feedWatchdog() {
 #ifdef PROVISIONED_DEVICE
@@ -57,6 +60,7 @@ static void handleDeviceEvent(const usb_host_client_event_msg_t *event, void *) 
 }
 
 static void handleTransfer(usb_transfer_t *transfer) {
+    lastTransferStatus = transfer->status;
     transferSucceeded = transfer->status == USB_TRANSFER_STATUS_COMPLETED &&
                         transfer->actual_num_bytes == transfer->num_bytes;
     if (!transferSucceeded) {
@@ -66,11 +70,27 @@ static void handleTransfer(usb_transfer_t *transfer) {
     transferFinished = true;
 }
 
+static void recoverEndpointAfterError(usb_device_handle_t printer, const usb_ep_desc_t *endpoint) {
+    esp_err_t haltErr = usb_host_endpoint_halt(printer, endpoint->bEndpointAddress);
+    esp_err_t flushErr = usb_host_endpoint_flush(printer, endpoint->bEndpointAddress);
+    esp_err_t clearErr = usb_host_endpoint_clear(printer, endpoint->bEndpointAddress);
+    if ((haltErr != ESP_OK && haltErr != ESP_ERR_INVALID_STATE) ||
+        (flushErr != ESP_OK && flushErr != ESP_ERR_INVALID_STATE) ||
+        clearErr != ESP_OK) {
+        Serial.printf("USB endpoint recovery failed (halt=%s flush=%s clear=%s); closing printer.\n",
+                      esp_err_to_name(haltErr), esp_err_to_name(flushErr), esp_err_to_name(clearErr));
+        printerDisconnected = true;
+    }
+}
+
 template<typename ReadChunk>
 static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t *endpoint,
-                               size_t receiptSize, ReadChunk readChunk) {
+                               size_t receiptSize, ReadChunk readChunk,
+                               const std::function<void()> &onWait = nullptr,
+                               bool *submittedAnyOut = nullptr) {
     const size_t chunkSize = 1024;
     constexpr uint32_t chunkTimeoutMs = 15000;
+    if (submittedAnyOut) *submittedAnyOut = false;
     usb_transfer_t *transfer;
     esp_err_t result = usb_host_transfer_alloc(chunkSize, 0, &transfer);
     if (result != ESP_OK) return result;
@@ -80,6 +100,7 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
     transfer->timeout_ms = chunkTimeoutMs;
 
     size_t acceptedBytes = 0;
+    bool submittedAny = false;
     bool transferInFlight = false;
     while (acceptedBytes < receiptSize) {
         feedWatchdog();
@@ -91,8 +112,13 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
         }
         transfer->num_bytes = length;
         transferFinished = false;
+        lastTransferStatus = USB_TRANSFER_STATUS_ERROR;
         result = usb_host_transfer_submit(transfer);
-        if (result != ESP_OK) break;
+        if (result != ESP_OK) {
+            recoverEndpointAfterError(printer, endpoint);
+            break;
+        }
+        submittedAny = true;
         transferInFlight = true;
         uint32_t submittedAt = millis();
         while (!transferFinished) {
@@ -100,7 +126,8 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
 #ifdef PROVISIONED_DEVICE
             applyRequestedReset();
 #endif
-            esp_err_t eventErr = usb_host_client_handle_events(printerClient, pdMS_TO_TICKS(100));
+            if (onWait) onWait();
+            esp_err_t eventErr = usb_host_client_handle_events(printerClient, pdMS_TO_TICKS(50));
             if (eventErr != ESP_OK && eventErr != ESP_ERR_TIMEOUT) {
                 Serial.printf("USB transfer event error: %s.\n", esp_err_to_name(eventErr));
                 result = eventErr;
@@ -114,12 +141,11 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
         }
         // Never free an in-flight URB: halt, flush, clear and drain the cancel callback first.
         if (!transferFinished) {
-            usb_host_endpoint_halt(printer, endpoint->bEndpointAddress);
-            usb_host_endpoint_flush(printer, endpoint->bEndpointAddress);
-            usb_host_endpoint_clear(printer, endpoint->bEndpointAddress);
+            recoverEndpointAfterError(printer, endpoint);
             uint32_t drainStart = millis();
             while (!transferFinished && millis() - drainStart < 2000) {
                 feedWatchdog();
+                if (onWait) onWait();
                 usb_host_client_handle_events(printerClient, pdMS_TO_TICKS(50));
             }
             if (transferFinished) transferInFlight = false;
@@ -127,11 +153,18 @@ static esp_err_t streamReceipt(usb_device_handle_t printer, const usb_ep_desc_t 
         }
         transferInFlight = false;
         if (!transferSucceeded) {
+            recoverEndpointAfterError(printer, endpoint);
+            // Host-side pipe clear does not clear a device-side endpoint STALL; force a clean reconnect.
+            if (lastTransferStatus == USB_TRANSFER_STATUS_STALL) {
+                Serial.println("Printer endpoint stalled; closing printer for clean reconnect.");
+                printerDisconnected = true;
+            }
             result = ESP_FAIL;
             break;
         }
         acceptedBytes += length;
     }
+    if (submittedAnyOut) *submittedAnyOut = submittedAny;
     Serial.printf("USB accepted %u of %u bytes.\n",
                   static_cast<unsigned>(acceptedBytes), static_cast<unsigned>(receiptSize));
     if (!transferInFlight) {
@@ -171,88 +204,147 @@ static bool printHttpBody(usb_device_handle_t printer, const usb_ep_desc_t *endp
         }) == ESP_OK;
 }
 
+static bool isPrintableAscii(const char *text) {
+    if (!text || !text[0]) return false;
+    for (const auto *p = reinterpret_cast<const uint8_t *>(text); *p; ++p) {
+        if (*p < 0x20 || *p > 0x7e) return false;
+    }
+    return true;
+}
+
 static esp_err_t runProvisionedPrinter() {
-    bool newlyConnected = false;
-    esp_err_t result = connectWithPhoneSetup(newlyConnected, [&]() -> esp_err_t {
-        if (!updatePrinterConnection(0) || !activePrinter || !printerEndpoint) return ESP_ERR_INVALID_STATE;
-        // Load the setup receipt transiently only while SoftAP setup prints it, freeing 24 KiB RAM before TLS.
-        std::vector<uint8_t> setupReceipt;
-        if (!readSetupReceipt(setupReceipt)) return ESP_ERR_INVALID_SIZE;
-        return streamReceipt(activePrinter, printerEndpoint, setupReceipt.size(),
-            [&](uint8_t *destination, size_t offset, size_t length) {
-                memcpy(destination, setupReceipt.data() + offset, length);
-                return true;
-            });
-    });
-    if (result != ESP_OK) return result;
-    if (newlyConnected) {
-        static const uint8_t hostedConfirmation[] =
-            "\x1b@\n"
-            "  --------------------------------------------\n"
-            "                    Receipty\n"
-            "              Connected to Wi-Fi.\n"
-            "  --------------------------------------------\n\n"
-            "  Getting your claim slip ready. Wait a moment\n"
-            "  for it to print, then switch your phone back\n"
-            "  to your regular Wi-Fi and scan it.\n\n"
-            "  Already set up? You're back online and ready\n"
-            "  to print.\n\n"
-            "  ESP32-S3 BOOT button:\n"
-            "  Hold 5s to change Wi-Fi, 30s to reset.\n\n"
-            "  --------------------------------------------\n\n\n\n\n\x1dV\x00";
-        static const uint8_t localConfirmation[] =
-            "\x1b@\n"
-            "  --------------------------------------------\n"
-            "                    Receipty\n"
-            "              Connected to Wi-Fi.\n"
-            "  --------------------------------------------\n\n"
-            "  Local Wi-Fi setup complete.\n\n"
-            "  ESP32-S3 BOOT button:\n"
-            "  Hold 5s to change Wi-Fi, 30s to reset.\n\n"
-            "  --------------------------------------------\n\n\n\n\n\x1dV\x00";
-        const uint8_t *confirmation = deviceServiceUrl.isEmpty() ? localConfirmation : hostedConfirmation;
-        const size_t confirmationLength =
-            deviceServiceUrl.isEmpty() ? sizeof(localConfirmation) - 1 : sizeof(hostedConfirmation) - 1;
-        if (updatePrinterConnection(0) && activePrinter && printerEndpoint) {
-            result = streamReceipt(activePrinter, printerEndpoint, confirmationLength,
-                [&](uint8_t *destination, size_t offset, size_t length) {
-                    memcpy(destination, confirmation + offset, length);
-                    return true;
-                });
-            if (result != ESP_OK) return result;
-            Serial.println("Printed local Wi-Fi confirmation.");
-        }
-    }
-    if (deviceServiceUrl.isEmpty()) {
-        Serial.println("Local setup complete. No print service configured.");
-        return ESP_OK;
-    }
-    Serial.println("Wi-Fi connected. Synchronizing clock for TLS.");
-    uint32_t lastReconnectAt = 0;
     for (;;) {
-        configTime(0, 0, "time.apple.com", "pool.ntp.org");
-        uint32_t ntpStart = millis();
-        while (time(nullptr) < 1700000000 && millis() - ntpStart < 60000) {
-            feedWatchdog();
-            applyRequestedReset();
-            (void)updatePrinterConnection(0);
-            if (WiFi.status() != WL_CONNECTED) {
-                if (lastReconnectAt == 0 || millis() - lastReconnectAt >= 15000) {
-                    Serial.println("Wi-Fi dropped during clock sync; reconnecting.");
-                    WiFi.reconnect();
-                    lastReconnectAt = millis();
+        bool newlyConnected = false;
+        esp_err_t result = connectWithPhoneSetup(
+            newlyConnected,
+            []() { return updatePrinterConnection(0); },
+            [&](const char *unreachableSavedSsid,
+                bool &sentAnyBytes,
+                const std::function<void()> &onWait) -> esp_err_t {
+                sentAnyBytes = false;
+                if (!updatePrinterConnection(0) || !activePrinter || !printerEndpoint) return ESP_ERR_INVALID_STATE;
+                // Load and validate the setup receipt BEFORE streaming any banner bytes, then free 24 KiB RAM before TLS.
+                std::vector<uint8_t> setupReceipt;
+                if (!readSetupReceipt(setupReceipt)) return ESP_ERR_INVALID_SIZE;
+                String banner;
+                if (unreachableSavedSsid && unreachableSavedSsid[0]) {
+                    banner.reserve(576);
+                    banner += "\x1b@\n"
+                              "  --------------------------------------------\n"
+                              "           Could not reach saved Wi-Fi\n"
+                              "  --------------------------------------------\n\n";
+                    if (isPrintableAscii(unreachableSavedSsid)) {
+                        banner += "  Could not connect to:\n    ";
+                        banner += unreachableSavedSsid;
+                        banner += "\n\n";
+                    }
+                    banner += "  In a new home or changed your Wi-Fi password?\n"
+                              "  Scan the QR code below to join a new network.\n"
+                              "  Your agent, chats, and groups stay intact.\n\n"
+                              "  Already claimed? Skip step 3 below -- you'll\n"
+                              "  be right back online once Wi-Fi connects.\n\n"
+                              "  Router just restarting? Ignore this slip --\n"
+                              "  your printer will reconnect on its own.\n\n";
                 }
-            } else {
-                lastReconnectAt = 0;
+                const size_t bannerLength = banner.length();
+                const size_t totalSize = bannerLength + setupReceipt.size();
+                return streamReceipt(
+                    activePrinter, printerEndpoint, totalSize,
+                    [&](uint8_t *destination, size_t offset, size_t length) {
+                        size_t copied = 0;
+                        if (offset < bannerLength) {
+                            const size_t fromBanner = std::min(length, bannerLength - offset);
+                            memcpy(destination, banner.c_str() + offset, fromBanner);
+                            copied += fromBanner;
+                        }
+                        if (copied < length) {
+                            const size_t receiptOffset = offset + copied - bannerLength;
+                            memcpy(destination + copied, setupReceipt.data() + receiptOffset, length - copied);
+                        }
+                        return true;
+                    },
+                    onWait,
+                    &sentAnyBytes);
+            });
+        if (result != ESP_OK) return result;
+        if (newlyConnected) {
+            static const uint8_t hostedConfirmation[] =
+                "\x1b@\n"
+                "  --------------------------------------------\n"
+                "                    Receipty\n"
+                "              Connected to Wi-Fi.\n"
+                "  --------------------------------------------\n\n"
+                "  Getting your claim slip ready. Wait a moment\n"
+                "  for it to print, then switch your phone back\n"
+                "  to your regular Wi-Fi and scan it.\n\n"
+                "  Already set up? You're back online and ready\n"
+                "  to print.\n\n"
+                "  ESP32-S3 BOOT button:\n"
+                "  Hold 5s to change Wi-Fi, 30s to reset.\n\n"
+                "  --------------------------------------------\n\n\n\n\n\x1dV\x00";
+            static const uint8_t localConfirmation[] =
+                "\x1b@\n"
+                "  --------------------------------------------\n"
+                "                    Receipty\n"
+                "              Connected to Wi-Fi.\n"
+                "  --------------------------------------------\n\n"
+                "  Local Wi-Fi setup complete.\n\n"
+                "  ESP32-S3 BOOT button:\n"
+                "  Hold 5s to change Wi-Fi, 30s to reset.\n\n"
+                "  --------------------------------------------\n\n\n\n\n\x1dV\x00";
+            const uint8_t *confirmation = deviceServiceUrl.isEmpty() ? localConfirmation : hostedConfirmation;
+            const size_t confirmationLength =
+                deviceServiceUrl.isEmpty() ? sizeof(localConfirmation) - 1 : sizeof(hostedConfirmation) - 1;
+            if (updatePrinterConnection(0) && activePrinter && printerEndpoint) {
+                esp_err_t confirmErr = streamReceipt(activePrinter, printerEndpoint, confirmationLength,
+                    [&](uint8_t *destination, size_t offset, size_t length) {
+                        memcpy(destination, confirmation + offset, length);
+                        return true;
+                    });
+                if (confirmErr == ESP_OK) {
+                    Serial.println("Printed local Wi-Fi confirmation.");
+                } else {
+                    Serial.printf("Skipped local Wi-Fi confirmation (%s); continuing online.\n",
+                                  esp_err_to_name(confirmErr));
+                }
             }
-            delay(250);
         }
-        if (time(nullptr) >= 1700000000) break;
-        Serial.println("Clock sync timed out; retrying NTP.");
+        if (deviceServiceUrl.isEmpty()) {
+            Serial.println("Local setup complete. No print service configured.");
+            return ESP_OK;
+        }
+        Serial.println("Wi-Fi connected. Synchronizing clock for TLS.");
+        WifiDisconnectMonitor ntpWifiMonitor;
+        bool wifiLost = false;
+        for (;;) {
+            configTime(0, 0, "time.apple.com", "pool.ntp.org");
+            uint32_t ntpStart = millis();
+            while (time(nullptr) < 1700000000 && millis() - ntpStart < 60000) {
+                feedWatchdog();
+                applyRequestedReset();
+                (void)updatePrinterConnection(0);
+                if (ntpWifiMonitor.poll([]() { Serial.println("Wi-Fi dropped during clock sync; reconnecting."); })) {
+                    Serial.println("Wi-Fi disconnected for 60s during clock sync; entering Wi-Fi recovery.");
+                    wifiLost = true;
+                    break;
+                }
+                delay(250);
+            }
+            if (wifiLost || time(nullptr) >= 1700000000) break;
+            Serial.println("Clock sync timed out; retrying NTP.");
+        }
+        if (wifiLost) continue;
+
+        result = runDeviceAuth([] { return updatePrinterConnection(0); }, [](const ReadHttpBytes &readBytes, size_t length) {
+            return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, readBytes, length);
+        });
+        if (result == ESP_ERR_WIFI_NOT_CONNECT) {
+            // Recover in-process without rebooting so pending OTA images are never falsely rolled back.
+            Serial.println("Returning to Wi-Fi recovery without restarting.");
+            continue;
+        }
+        return result;
     }
-    return runDeviceAuth([] { return updatePrinterConnection(0); }, [](const ReadHttpBytes &readBytes, size_t length) {
-        return updatePrinterConnection(0) && printHttpBody(activePrinter, printerEndpoint, readBytes, length);
-    });
 }
 #endif
 
@@ -367,7 +459,11 @@ void setup() {
     closePrinter();
     if (result != ESP_OK) {
         Serial.printf("Printer loop stopped (%s). Restarting in 5 seconds.\n", esp_err_to_name(result));
-        delay(5000);
+        for (uint32_t elapsed = 0; elapsed < 5000; elapsed += 100) {
+            feedWatchdog();
+            applyRequestedReset();
+            delay(100);
+        }
         ESP.restart();
     }
 #else
