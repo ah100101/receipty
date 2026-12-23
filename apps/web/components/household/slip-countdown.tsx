@@ -5,24 +5,15 @@ import { Button } from "@/components/ui/button";
 import { useOperation } from "./use-operation";
 
 /**
- * Five seconds to stop a print. It prints on its own when the time runs out. A countdown that starts
- * puts focus on Pause, which reads the time left, so someone on a keyboard can stop the print in time.
+ * Five seconds to stop a Photo Booth print. It prints on its own when the time runs out. Focus
+ * starts on Pause, which reads the time left, so someone on a keyboard can stop the print in time.
  */
 export function SlipCountdown({
-  countsDown = true,
-  disabled = false,
-  printing = false,
   summary,
   preview,
   onPrint,
   onStop,
 }: {
-  /** False shows the same choice without a running clock. */
-  countsDown?: boolean;
-  /** Holds the clock and the buttons, such as while a chat reconnects. */
-  disabled?: boolean;
-  /** The print is still on its way after `onPrint` settled, such as while an agent carries it out. */
-  printing?: boolean;
   /** What is about to print, such as "2 slips · Friday Friends". */
   summary?: string;
   /** The paper about to print, shown with the summary beside it, such as the booth's contact sheet. */
@@ -39,14 +30,14 @@ export function SlipCountdown({
     preference.addEventListener("change", update);
     return () => preference.removeEventListener("change", update);
   }, []);
-  // "waiting" is for the person to choose: the clock was never started, or a print it started failed.
-  const [clock, setClock] = useState<"counting" | "paused" | "waiting">(countsDown ? "counting" : "waiting");
+  // "waiting" is for the person to choose after a print started by the clock fails.
+  const [clock, setClock] = useState<"counting" | "paused" | "waiting">("counting");
   const print = useOperation();
   const stop = useOperation();
   const pauseButton = useRef<HTMLButtonElement>(null);
   const printNowButton = useRef<HTMLButtonElement>(null);
   const statusId = useId();
-  const sending = print.pending || printing;
+  const sending = print.pending;
   const counting = clock === "counting" && !sending;
   const status = sending
     ? "Printing now"
@@ -70,13 +61,13 @@ export function SlipCountdown({
   }
   const finish = useEffectEvent(printNow);
   useEffect(() => {
-    if (clock !== "counting" || disabled || !seconds) return;
+    if (clock !== "counting" || !seconds) return;
     const timer = window.setTimeout(() => {
       setSeconds(seconds - 1);
       if (seconds === 1) finish();
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [clock, disabled, seconds]);
+  }, [clock, seconds]);
   return (
     <section className="countdown stack">
       {preview ? (
@@ -97,7 +88,6 @@ export function SlipCountdown({
             variant="ghost"
             autoFocus
             aria-describedby={statusId}
-            disabled={disabled}
             onClick={() => stopClock("paused")}
           >
             Pause
@@ -111,13 +101,13 @@ export function SlipCountdown({
       {/* Under reduced motion the progress bar stays static while the seconds still count down in text. */}
       <progress max="5" value={sending ? 5 : reducedMotion ? 0 : 5 - seconds} aria-label="Print countdown" />
       <div className="actions">
-        <Button ref={printNowButton} onClick={printNow} pending={sending} disabled={disabled || stop.pending}>
+        <Button ref={printNowButton} onClick={printNow} pending={sending} disabled={stop.pending}>
           Print now
         </Button>
         <Button
           variant="outline"
           pending={stop.pending}
-          disabled={disabled || sending}
+          disabled={sending}
           onClick={() => {
             stopClock("paused");
             stop.run(async () => onStop());

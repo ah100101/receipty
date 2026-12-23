@@ -211,6 +211,13 @@
       "when": 1797716919914,
       "tag": "0029_firmware_ota",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797991205370,
+      "tag": "0030_message-media",
+      "breakpoints": true
     }
   ]
 }

@@ -90,7 +90,7 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
       {entry.boothKeepsake?.deleted ? (
         <p className="text-meta">The photos on this strip were deleted.</p>
       ) : (
-        <PaperSlip document={entry.document} printer={entry.senderPrinter} />
+        <PaperSlip document={entry.document} printer={entry.senderPrinter} slipJobId={entry.slipJobId} />
       )}
       <div className="feed-caption">
         <p className="text-meta">
@@ -176,24 +176,27 @@ function Feed({
     at: event.joinedAt,
     entry: { kind: "event", id: "joined-" + event.printerId, text: `${event.printerName} joined ${groupName}` } satisfies FeedEntry,
   }));
-  const entries = [...slips, ...events].sort((first, second) => second.at.getTime() - first.at.getTime());
+  const entries = [...slips, ...events]
+    .sort((first, second) => second.at.getTime() - first.at.getTime())
+    .reverse();
   const earlierHref = page.hasEarlier ? `${path}?before=${page.messages.at(-1)!.id}` : null;
   return (
     <MessageFeed
-      paging={
-        (showsEarlier || earlierHref) && (
+      earlierPaging={
+        earlierHref && (
           <p className="feed-paging text-meta">
-            {showsEarlier && (
-              <Link className="text-link" href={path}>
-                Latest receipts
-              </Link>
-            )}
-            {showsEarlier && earlierHref && " · "}
-            {earlierHref && (
-              <Link className="text-link" href={earlierHref}>
-                Earlier receipts
-              </Link>
-            )}
+            <Link className="text-link" href={earlierHref}>
+              Earlier receipts
+            </Link>
+          </p>
+        )
+      }
+      latestPaging={
+        showsEarlier && (
+          <p className="feed-paging text-meta">
+            <Link className="text-link" href={path}>
+              Latest receipts
+            </Link>
           </p>
         )
       }

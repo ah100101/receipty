@@ -703,6 +703,23 @@ export const message = pgTable(
   ],
 );
 
+/** Images embedded in a rich group receipt. Keeps referenced media protected and readable by everyone who may read the message. */
+export const messageMedia = pgTable(
+  "message_media",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => media.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.mediaId] }),
+    index("message_media_media").on(table.mediaId),
+  ],
+);
+
 /** A person's one reply to a message, sent from the code on the slip before the deadline. */
 export const messageReply = pgTable(
   "message_reply",

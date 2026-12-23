@@ -7,6 +7,7 @@ import {
   keepsakeShot,
   media,
   message,
+  messageMedia,
   printerGroup,
   printerMember,
   printerOwnership,
@@ -91,6 +92,13 @@ export async function mayViewMedia(userId: string | null, mediaId: string, guest
           .select({ found: sql`1` })
           .from(message)
           .where(and(eq(message.photoMediaId, sql`coalesce(${media.clipOfMediaId}, ${media.id})`), messageReadableBy(userId))),
+      ),
+      exists(
+        database()
+          .select({ found: sql`1` })
+          .from(messageMedia)
+          .innerJoin(message, eq(message.id, messageMedia.messageId))
+          .where(and(eq(messageMedia.mediaId, media.id), messageReadableBy(userId))),
       ),
       and(eq(media.kind, "profile"), isTheirProfilePhoto, or(sharesAPrinter, sharesAGroup, sentAMessageTheyMayRead)),
       and(eq(media.kind, "group"), isTheirGroupsPhoto),

@@ -11,6 +11,46 @@ export type SandboxBinaryReader = {
   readBinaryFile(options: { path: string; signal?: AbortSignal }): PromiseLike<Uint8Array | null>;
 };
 
+async function readWorkspaceImageBytes(
+  sandbox: SandboxBinaryReader,
+  workspaceRoot: string,
+  path: string,
+  abortSignal?: AbortSignal,
+): Promise<{ resolvedPath: string; bytes: Uint8Array }> {
+  if (path.includes("\0")) {
+    throw new Error(`Invalid image path: ${path}`);
+  }
+  const resolvedPath = posix.resolve(workspaceRoot, path);
+  if (!resolvedPath.startsWith(workspaceRoot + "/")) {
+    throw new Error(`Image path must stay inside /workspace: ${path}`);
+  }
+  const bytes = await sandbox.readBinaryFile({ path: resolvedPath, signal: abortSignal });
+  if (bytes === null) {
+    throw new Error(`Image file not found in /workspace: ${path}`);
+  }
+  if (!bytes.byteLength) {
+    throw new Error(`Image file is empty: ${path}`);
+  }
+  if (bytes.byteLength > printDocumentLimits.maximumAgentImageBytes) {
+    throw new Error(
+      `Image file ${path} is too large (${Math.ceil(bytes.byteLength / 1024)} KB); maximum is ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
+    );
+  }
+  return { resolvedPath, bytes };
+}
+
+/** Reads one image file from `/workspace` with path-containment and byte-size checks, returning base64. */
+export async function readWorkspaceImageAsBase64(
+  path: string,
+  getSandbox: () => Promise<SandboxBinaryReader>,
+  abortSignal?: AbortSignal,
+): Promise<string> {
+  const sandbox = await getSandbox();
+  const workspaceRoot = posix.resolve(sandbox.resolvePath("."));
+  const { bytes } = await readWorkspaceImageBytes(sandbox, workspaceRoot, path, abortSignal);
+  return Buffer.from(bytes).toString("base64");
+}
+
 /**
  * Resolves any `{ type: "image", path }` elements on an agent slip by reading their bytes from
  * `/workspace` and encoding them as `uploads` for `/api/agent/print-jobs` or `print-previews`.
@@ -46,24 +86,13 @@ export async function prepareAgentSlipForUpload(
     if (element.path.includes("\0")) {
       throw new Error(`Invalid image path: ${element.path}`);
     }
-    const resolvedPath = posix.resolve(workspaceRoot, element.path);
-    if (!resolvedPath.startsWith(workspaceRoot + "/")) {
+    const candidatePath = posix.resolve(workspaceRoot, element.path);
+    if (!candidatePath.startsWith(workspaceRoot + "/")) {
       throw new Error(`Image path must stay inside /workspace: ${element.path}`);
     }
-    let uploadIndex = uploadIndexByPath.get(resolvedPath);
+    let uploadIndex = uploadIndexByPath.get(candidatePath);
     if (uploadIndex === undefined) {
-      const bytes = await sandbox.readBinaryFile({ path: resolvedPath, signal: abortSignal });
-      if (bytes === null) {
-        throw new Error(`Image file not found in /workspace: ${element.path}`);
-      }
-      if (!bytes.byteLength) {
-        throw new Error(`Image file is empty: ${element.path}`);
-      }
-      if (bytes.byteLength > printDocumentLimits.maximumAgentImageBytes) {
-        throw new Error(
-          `Image file ${element.path} is too large (${Math.ceil(bytes.byteLength / 1024)} KB); maximum is ${Math.round(printDocumentLimits.maximumAgentImageBytes / 1_000_000)} MB.`,
-        );
-      }
+      const { resolvedPath, bytes } = await readWorkspaceImageBytes(sandbox, workspaceRoot, element.path, abortSignal);
       totalBytes += bytes.byteLength;
       if (totalBytes > printDocumentLimits.maximumAgentUploadTotalBytes) {
         throw new Error(

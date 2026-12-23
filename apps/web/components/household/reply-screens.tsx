@@ -50,7 +50,7 @@ export async function ReplyContent({ address }: { address: MessageAddress }) {
             )}
           </p>
           <Disclosure title="Original receipt">
-            <PaperSlip document={state.document} printer={null} />
+            <PaperSlip document={state.document} printer={null} slipJobId={state.slipJobId} />
           </Disclosure>
         </>
       )}

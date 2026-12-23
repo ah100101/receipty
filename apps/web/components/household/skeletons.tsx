@@ -187,39 +187,43 @@ export function FeedSkeleton({ of }: { of: "group" | "person" }) {
       />
       <div className="feed-workspace" data-has-slips="true" inert>
         <section className="history-index">
-          <h2>Print history</h2>
-          <div>
-            {["8em", "11em", "9em"].map((width, index) => (
-              // The newest slip starts selected, so the first row looks selected.
-              <div className="history-row" key={width} data-selected={index === 0 || undefined}>
-                <IdentityPlaceholder kind="avatar" />
-                <span className="history-excerpt">
-                  <strong>
-                    <TextPlaceholder width="3.5em" />
-                  </strong>
-                  <span>
-                    <TextPlaceholder width={width} />
+          <div className="history-index-inner">
+            <h2>Print history</h2>
+            <div>
+              {["8em", "11em", "9em"].map((width, index) => (
+                // The newest slip sits at the bottom and starts selected.
+                <div className="history-row" key={width} data-selected={index === 2 || undefined}>
+                  <IdentityPlaceholder kind="avatar" />
+                  <span className="history-excerpt">
+                    <strong>
+                      <TextPlaceholder width="3.5em" />
+                    </strong>
+                    <span>
+                      <TextPlaceholder width={width} />
+                    </span>
                   </span>
-                </span>
-                <small>
-                  <TextPlaceholder width="3em" />
-                </small>
-              </div>
-            ))}
+                  <small>
+                    <TextPlaceholder width="3em" />
+                  </small>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
         <div className="content feed-history">
-          {[true, false].map((selected) => (
-            <article className="feed-item" data-selected={selected} key={String(selected)}>
-              <SlipBlock />
-              <div className="feed-caption">
-                <p className="text-meta">
-                  <TextPlaceholder width="13em" />
-                </p>
-                <DisclosureBlock className="delivery-details" title={<TextPlaceholder width="5em" />} />
-              </div>
-            </article>
-          ))}
+          <div className="feed-history-inner">
+            {[false, true].map((selected) => (
+              <article className="feed-item" data-selected={selected} key={String(selected)}>
+                <SlipBlock />
+                <div className="feed-caption">
+                  <p className="text-meta">
+                    <TextPlaceholder width="13em" />
+                  </p>
+                  <DisclosureBlock className="delivery-details" title={<TextPlaceholder width="5em" />} />
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </div>
       <ComposerBlock />

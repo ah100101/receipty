@@ -720,6 +720,11 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   flex-direction: column;
   text-align: center;
 }
+.paper-hidden-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .paper-tag {
   width: fit-content;
   max-width: 100%;
@@ -1237,7 +1242,14 @@ ol.paper-list {
   min-height: 0;
   overflow: auto;
   flex: 1;
+  flex-direction: column-reverse;
+  gap: 0;
+}
+.feed-history-inner {
+  display: flex;
+  flex-direction: column;
   gap: 32px;
+  margin-bottom: auto;
 }
 .feed-item {
   display: grid;
@@ -1329,7 +1341,7 @@ ol.paper-list {
   .feed-caption {
     padding: 0 4px;
   }
-  .feed-history {
+  .feed-history-inner {
     gap: 24px;
   }
   .composer-dock {
@@ -1741,13 +1753,29 @@ ol.paper-list {
 .print-tool [data-slot="trace-line"] {
   color: var(--ink);
 }
-.print-tool .countdown {
-  padding: 0;
-  width: min(100%, 340px);
-  gap: 8px;
-}
 .print-tool .slip {
   width: min(100%, 280px);
+}
+.group-disclosures {
+  width: min(100%, 340px);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.group-disclosure-item {
+  display: grid;
+  gap: 2px;
+}
+.group-disclosure-item p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.group-disclosure-link {
+  font-family: var(--paper-family), monospace;
+  font-size: 0.8125rem;
 }
 /* Earlier chats: the Chats list beside New chat, and an earlier chat with Continue in the composer's place. */
 .chats-sheet {
@@ -2864,10 +2892,16 @@ button.allowance-trigger[data-size] {
     scrollbar-width: thin;
   }
   .history-index {
-    display: block;
+    display: flex;
+    flex-direction: column-reverse;
     grid-column: 1;
     grid-row: 2;
     padding: 28px clamp(12px, 2vw, 36px);
+  }
+  .history-index-inner {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: auto;
   }
   .history-index h2 {
     font-size: 0.875rem;
@@ -2932,11 +2966,18 @@ button.allowance-trigger[data-size] {
     grid-column: 2;
     grid-row: 2 / 4;
     width: 100%;
+    flex-direction: column;
     align-items: center;
     padding: 28px clamp(20px, 2vw, 40px);
     gap: 18px;
     background: var(--workspace-paper);
     border-radius: 18px 0 0 0;
+  }
+  .feed-workspace[data-has-slips="true"] .feed-history-inner {
+    width: 100%;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 0;
   }
   .feed-history .feed-item,
   .feed-history .feed-paging {
@@ -2968,6 +3009,7 @@ button.allowance-trigger[data-size] {
   }
   .feed-workspace[data-has-slips="false"] .feed-history {
     width: 100%;
+    flex-direction: column;
   }
   .main-column:has(> .feed-workspace[data-has-slips="false"]) > .composer-dock {
     max-width: 850px;

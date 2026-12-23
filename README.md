@@ -30,7 +30,7 @@ A member creates a token on **Printer console** → **Manage connections** (unde
 
 ## Chat with the built-in agent
 
-In full mode each member has a private chat with their printer. The agent, Eve, answers, remembers what you tell it and prints after a five-second countdown you can stop. The operator sets the model and each printer's monthly allowance. [Setup](docs/workflows.md#chat-with-eve)
+In full mode each member has a private chat with their printer. The agent, Eve, answers, remembers what you tell it and prints immediately to your printer when you ask (and waits for your confirmation before sending to a group). The operator sets the model and each printer's monthly allowance. [Setup](docs/workflows.md#chat-with-eve)
 
 ## Print from your own agent
 

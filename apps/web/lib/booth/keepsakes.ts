@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, notExists, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { keepsake, keepsakeShot, media, message, printJob, printerMember, printerOwnership } from "@/db/schema";
+import { keepsake, keepsakeShot, media, message, messageMedia, printJob, printerMember, printerOwnership } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
 import { readAiAllowance, recordAiUsage } from "@/lib/agent/usage";
@@ -400,6 +400,7 @@ export async function deleteKeepsake(actor: { userId: string }, keepsakeId: stri
             inArray(media.id, photoIds),
             notExists(transaction.select({ found: sql`1` }).from(keepsakeShot).where(eq(keepsakeShot.photoMediaId, media.id))),
             notExists(transaction.select({ found: sql`1` }).from(message).where(eq(message.photoMediaId, media.id))),
+            notExists(transaction.select({ found: sql`1` }).from(messageMedia).where(eq(messageMedia.mediaId, media.id))),
             notExists(transaction.select({ found: sql`1` }).from(remainingClip).where(eq(remainingClip.clipOfMediaId, media.id))),
           ),
         )

@@ -160,13 +160,14 @@ export async function renderSlip(
   document: PrintDocument,
   printJobId?: string,
   photoRasterCache?: PhotoRasterCache,
+  readImageBytes?: (mediaId: string) => Promise<Buffer>,
 ): Promise<RenderedSlip> {
   const canonical = canonicalizePrintDocument(document);
   if (!printJobId && linksToItsPage(canonical.elements))
     throw new Error("A slip whose codes open its page is rendered with its print job ID.");
   return {
     document: canonical,
-    escposBytes: encodeEscpos(await renderPrintDocument(canonical, printJobId, photoRasterCache)),
+    escposBytes: encodeEscpos(await renderPrintDocument(canonical, printJobId, photoRasterCache, readImageBytes)),
     printJobId,
   };
 }

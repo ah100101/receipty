@@ -30,7 +30,7 @@ import { agentAccessTokenAction, printOwnWordsAction, restartAgentThreadAction }
 import type { SavedChatTurn } from "@/lib/agent/chats";
 import { ChatsSheet, SavedTurnMessages } from "./chat-history";
 import { PrintJobStatus } from "./chat-slips";
-import { AgentToolPart, isPrintSlipTool } from "./agent-chat-tools";
+import { AgentToolPart } from "./agent-chat-tools";
 
 export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
 export type InitialAgentAccessToken = { token: string; timeZone: string | null };
@@ -206,23 +206,6 @@ function Thread({
   const [startingNewChat, startNewChatTransition] = useTransition();
   const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
-
-  // Prints that were waiting when this page opened. They are not counted down, because the person may
-  // be coming back to them days later. They decide them by hand.
-  const [waitingAtOpen, setWaitingAtOpen] = useState<ReadonlySet<string> | null>(null);
-  if (!resuming && waitingAtOpen === null)
-    setWaitingAtOpen(
-      new Set(
-        agent.messages.flatMap((message) =>
-          message.parts
-            .filter(
-              (part): part is EveToolPart =>
-                part.type === "tool" && isPrintSlipTool(part.name) && part.interaction?.status === "open",
-            )
-            .map((part) => part.callId),
-        ),
-      ),
-    );
 
   function addFileAttachments(files: AgentFileAttachment[]) {
     setAttachments((current) => [...current, ...files]);
@@ -441,8 +424,6 @@ function Thread({
                                 call={part}
                                 printerId={printerId}
                                 resuming={resuming}
-                                steeringPending={steeringPending}
-                                waitingAtOpen={waitingAtOpen}
                                 onDecide={decide}
                               />
                             );

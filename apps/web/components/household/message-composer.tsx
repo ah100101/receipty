@@ -10,7 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "
 import { Textarea } from "@/components/ui/textarea";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@receipty/shared/message-audience";
-import { maximumMessageCharacters, replyWindowHours } from "@receipty/shared/message-limits";
+import { defaultReplyWindowHours, maximumMessageCharacters, replyWindowHours } from "@receipty/shared/message-limits";
 import { uploadPhoto } from "./photo-file";
 
 type ComposerPrinter = { id: string; name: string; icon: string; color: string; memberUserIds: string[] };
@@ -42,7 +42,7 @@ export function MessageComposer({
   const photoInput = useRef<HTMLInputElement>(null);
   const [recipients, setRecipients] = useState(fixedRecipient?.userId ?? "everyone");
   const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>([]);
-  const [replyHours, setReplyHours] = useState(0);
+  const [replyHours, setReplyHours] = useState<number>(defaultReplyWindowHours);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -63,10 +63,13 @@ export function MessageComposer({
       : { kind: "everyone" };
 
   const replyWindow = replyWindowHours.find((hours) => hours === replyHours);
-  const context = [
-    label !== defaultAudience ? "To " + (label || "no printers") : "",
-    replyWindow ? `Replies open for ${replyWindow} ${replyWindow === 1 ? "hour" : "hours"}` : "",
-  ].filter(Boolean);
+  const replyContext =
+    replyHours === defaultReplyWindowHours
+      ? ""
+      : replyWindow
+        ? `Replies open for ${replyWindow} ${replyWindow === 1 ? "hour" : "hours"}`
+        : "Replies off";
+  const context = [label !== defaultAudience ? "To " + (label || "no printers") : "", replyContext].filter(Boolean);
 
   async function send() {
     setSending(true);

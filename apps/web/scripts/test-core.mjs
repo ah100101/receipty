@@ -65,6 +65,11 @@ import {
   isDeclinedOAuthRedirect,
   requestedOAuthScopesFrom,
 } from "../lib/print/mcp-connection.ts";
+import {
+  composeGroupPrintDocument,
+  documentExcerpt,
+  extractDocumentDisclosures,
+} from "../lib/household/messages.ts";
 import { stripPaperReplyQr } from "../lib/household/replies.ts";
 import { safeNextPath, signInUrl } from "../lib/household/session.ts";
 import { resolveDevicePrefix } from "../../../scripts/lib/vercel-operator.mjs";
@@ -1665,33 +1670,49 @@ test("MCP OAuth redirect guards, scope checks, and token freshness prevent conse
   assert.equal(isMcpTokenFreshForGrant(1_700_000_100, grantCreatedAt), false);
 });
 
-test("stripPaperReplyQr removes paper reply secrets while keeping deadlines and non-reply QRs", () => {
-  const doc = {
-    version: 1,
-    theme: "message",
-    elements: [
-      { type: "heading", text: "From Alex" },
-      { type: "text", text: "Dinner at 7?" },
-      { type: "qr", href: "https://receipty.example/s/00000000-0000-4000-8000-000000000001", label: "Open photo" },
-      { type: "tag", text: "Replies until Mon 4:00 PM Chicago time" },
-      { type: "qr", href: "https://receipty.example/reply/00000000-0000-4000-8000-000000000002#supersecret", label: "Scan to reply" },
-      {
-        type: "stack",
-        children: [
-          { type: "qr", href: "https://receipty.example/reply/nested#secret", label: "Nested reply" },
-          { type: "caption", text: "Keep me" },
-        ],
-      },
-    ],
-  };
-  const stripped = stripPaperReplyQr(doc);
-  assert.equal(stripped.elements.length, 5);
-  assert.equal(stripped.elements.some((el) => el.type === "qr" && el.href.includes("/reply/")), false);
-  assert.equal(stripped.elements.some((el) => el.type === "qr" && el.href.includes("/s/")), true);
-  assert.equal(stripped.elements.some((el) => el.type === "tag" && el.text.startsWith("Replies until")), true);
-  const nestedStack = stripped.elements.find((el) => el.type === "stack");
-  assert.ok(nestedStack && nestedStack.type === "stack");
-  assert.equal(nestedStack.children.length, 1);
+test("stripPaperReplyQr removes same-origin paper reply secrets while keeping deadlines and third-party QRs", () => {
+  const previousOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  const origin = "https://receipty.example";
+  process.env.RECEIPTY_SERVICE_ORIGIN = origin;
+  try {
+    const doc = {
+      version: 1,
+      theme: "message",
+      elements: [
+        { type: "heading", text: "From Alex" },
+        { type: "text", text: "Dinner at 7?" },
+        { type: "qr", href: `${origin}/s/00000000-0000-4000-8000-000000000001`, label: "Open photo" },
+        { type: "qr", href: "https://forum.example/reply/thread-42", label: "External thread" },
+        { type: "tag", text: "Replies until Mon 4:00 PM Chicago time" },
+        { type: "qr", href: `${origin}/reply/00000000-0000-4000-8000-000000000002#supersecret`, label: "Scan to reply" },
+        {
+          type: "stack",
+          children: [
+            { type: "qr", href: `${origin}/reply/nested#secret`, label: "Nested reply" },
+            { type: "caption", text: "Keep me" },
+          ],
+        },
+      ],
+    };
+    const stripped = stripPaperReplyQr(doc);
+    assert.equal(stripped.elements.length, 6);
+    assert.equal(
+      stripped.elements.some((el) => el.type === "qr" && el.href.startsWith(`${origin}/reply/`)),
+      false,
+    );
+    assert.equal(
+      stripped.elements.some((el) => el.type === "qr" && el.href === "https://forum.example/reply/thread-42"),
+      true,
+    );
+    assert.equal(stripped.elements.some((el) => el.type === "qr" && el.href.includes("/s/")), true);
+    assert.equal(stripped.elements.some((el) => el.type === "tag" && el.text.startsWith("Replies until")), true);
+    const nestedStack = stripped.elements.find((el) => el.type === "stack");
+    assert.ok(nestedStack && nestedStack.type === "stack");
+    assert.equal(nestedStack.children.length, 1);
+  } finally {
+    if (previousOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = previousOrigin;
+  }
 });
 
 test("safeNextPath and signInUrl preserve safe app return paths and reject open redirects", () => {
@@ -2148,4 +2169,87 @@ test("truncateToCodeUnits never splits emoji into lone surrogates and keeps dige
   const zwjTruncated = truncateToCodeUnits(zwjInput, 280);
   assert.equal(zwjTruncated.isWellFormed(), true);
   assert.equal(await slipFontPrints(zwjTruncated), true);
+});
+
+test("composeGroupPrintDocument preserves frames, enforces attribution, and validates composed limits", () => {
+  const composed = composeGroupPrintDocument({
+    senderName: "Alex",
+    audienceLabel: "Morgan",
+    forOnePerson: true,
+    body: {
+      version: 1,
+      theme: "message",
+      frame: "ticket",
+      elements: [{ type: "heading", text: "Movie Night", style: "ribbon" }],
+    },
+    closing: [{ type: "tag", text: "Replies until Mon 5:00 PM Chicago time" }],
+  });
+  assert.equal(composed.frame, "ticket");
+  assert.deepEqual(composed.elements[0], { type: "heading", text: "For Morgan · From Alex" });
+  assert.deepEqual(composed.elements[1], { type: "caption", text: "To Morgan" });
+  assert.deepEqual(composed.elements[2], { type: "divider" });
+  assert.equal(composed.elements.length, 5);
+  assert.equal(printDocumentSchema.safeParse(composed).success, true);
+
+  const oversized = composeGroupPrintDocument({
+    senderName: "Alex",
+    audienceLabel: "Friday Friends",
+    forOnePerson: false,
+    body: {
+      version: 1,
+      theme: "message",
+      elements: Array.from({ length: 126 }, (_, index) => ({ type: "text", text: `Line ${index}` })),
+    },
+    closing: [],
+  });
+  assert.equal(printDocumentSchema.safeParse(oversized).success, false);
+});
+
+test("documentExcerpt excludes hidden payloads and falls back cleanly for image and icon slips", () => {
+  const riddleExcerpt = documentExcerpt({
+    version: 1,
+    theme: "message",
+    elements: [
+      { type: "heading", text: "Daily Riddle" },
+      { type: "hidden", label: "Scan for answer", message: "SUPER SECRET PUNCHLINE" },
+    ],
+  });
+  assert.equal(riddleExcerpt.includes("Daily Riddle"), true);
+  assert.equal(riddleExcerpt.includes("SUPER SECRET PUNCHLINE"), false);
+
+  assert.equal(
+    documentExcerpt({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "image", mediaId: "00000000-0000-4000-8000-000000000041", alt: "Pixel cat portrait" }],
+    }),
+    "Pixel cat portrait",
+  );
+
+  assert.equal(
+    documentExcerpt({
+      version: 1,
+      theme: "message",
+      elements: [{ type: "icon", icon: "star" }],
+    }),
+    "Receipt",
+  );
+});
+
+test("extractDocumentDisclosures collects top-level and nested hidden messages and QR links", () => {
+  const disclosures = extractDocumentDisclosures([
+    { type: "hidden", label: "Answer", message: "42" },
+    {
+      type: "stack",
+      children: [
+        { type: "qr", label: "Recipe", href: "https://example.com/pasta" },
+        { type: "hidden", label: "Hint", message: "Use kosher salt" },
+      ],
+    },
+  ]);
+  assert.deepEqual(disclosures.hiddenMessages, [
+    { label: "Answer", message: "42" },
+    { label: "Hint", message: "Use kosher salt" },
+  ]);
+  assert.deepEqual(disclosures.qrLinks, [{ label: "Recipe", href: "https://example.com/pasta" }]);
 });

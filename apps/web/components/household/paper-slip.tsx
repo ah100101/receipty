@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PrinterTile } from "./identity";
 import QRCode from "qrcode";
 import { slipIconPaths, stampedDate, type PrintDocument, type PrintElement } from "@receipty/shared/print-document";
@@ -26,7 +27,15 @@ function QrCodeGraphic({ value, size, marginSize }: { value: string; size: numbe
 // A print document drawn as paper on screen, for feeds. It follows the slip's content, not its
 // exact dots. The chat's preview pane shows the exact raster before a print.
 
-function Elements({ elements, strip }: { elements: readonly PrintElement[]; strip: boolean }) {
+function Elements({
+  elements,
+  strip,
+  slipJobId,
+}: {
+  elements: readonly PrintElement[];
+  strip: boolean;
+  slipJobId?: string;
+}) {
   return elements.map((element, index) => {
     switch (element.type) {
       case "divider":
@@ -153,7 +162,7 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
       case "stack":
         return (
           <div key={index} className={"paper-" + element.type} data-style={element.style ?? "plain"}>
-            <Elements elements={element.children} strip={strip} />
+            <Elements elements={element.children} strip={strip} slipJobId={slipJobId} />
           </div>
         );
       case "image":
@@ -194,8 +203,18 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
           </div>
         );
       case "hidden":
-        // Feeds show slips the app writes, which hide nothing. A hidden message opens only on its slip's page.
-        throw new Error("A slip with a hidden message cannot be shown in a feed");
+        // Never render hidden payload text inline; link to the slip's page, which checks access.
+        return (
+          <div key={index} className="paper-qr paper-hidden" data-align={element.align}>
+            {slipJobId ? (
+              <Link className="paper-hidden-link" href={`/s/${slipJobId}`}>
+                {element.label}
+              </Link>
+            ) : (
+              <span>{element.label}</span>
+            )}
+          </div>
+        );
       default: {
         const isDeadline = element.type === "tag" && element.text.startsWith("Replies until ");
         return (
@@ -218,9 +237,11 @@ function Elements({ elements, strip }: { elements: readonly PrintElement[]; stri
 export function PaperSlip({
   document,
   printer,
+  slipJobId,
 }: {
   document: PrintDocument;
   printer: { icon: string; color: string } | null;
+  slipJobId?: string;
 }) {
   const [first, ...rest] = document.elements;
   const named = first.type === "heading" && (!first.style || first.style === "plain") && !first.size && !first.align;
@@ -232,7 +253,7 @@ export function PaperSlip({
           {printer && <PrinterTile printer={printer} size={20} />}
         </header>
       )}
-      <Elements elements={named ? rest : document.elements} strip={document.theme === "strip"} />
+      <Elements elements={named ? rest : document.elements} strip={document.theme === "strip"} slipJobId={slipJobId} />
     </article>
   );
 }

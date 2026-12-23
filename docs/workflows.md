@@ -79,8 +79,8 @@ The claim lives for 30 minutes. A replacement invalidates the earlier receipt. T
 Eve is the built-in agent. In full mode each member has a private chat with each of their printers at `/printers/PRINTER_ID`, and the printer console links to it.
 
 1. Run `pnpm dev` and claim a virtual printer as above. Eve reaches AI Gateway with the Vercel OIDC token that `pnpm dev` pulls.
-2. Open the chat and ask for a receipt. The page shows a folded **Print a receipt** preview and counts down five seconds. **Stop** keeps it off the paper.
-3. Ask Eve to send a receipt to a group, or to add tasks to a list. A receipt for other people waits on a card until you press **Send to N printers**.
+2. Open the chat and ask for a receipt. Own-printer prints queue immediately with a folded **Print a receipt** preview.
+3. Ask Eve to send a receipt to a group, or to add tasks to a list. A receipt for other people shows its rendered preview, reply window, and any hidden messages or QR links, waiting until you press **Send to N printers**.
 
 Locally Eve's memory lives in the agent process and is gone when it stops. A deployment keeps it in private Vercel Blob storage — either in the project's main private Blob store under `{VERCEL_ENV}/eve/memory/file` automatically, or in a dedicated store created with `pnpm exec eve integration setup file-memory`.
 

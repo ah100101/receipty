@@ -22,14 +22,14 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import type { MessageAudience } from "@receipty/shared/message-audience";
-import { SlipCountdown } from "./slip-countdown";
+import { defaultReplyWindowHours, replyWindowHours } from "@receipty/shared/message-limits";
 import { useOperation } from "./use-operation";
 import { isRecord, PrintJobStatus, SlipPreview } from "./chat-slips";
 import { TextPlaceholder } from "./placeholders";
 
 type ApprovalOptionId = typeof APPROVE_OPTION_ID | typeof DENY_OPTION_ID;
 
-export function isPrintSlipTool(name: string): boolean {
+function isPrintSlipTool(name: string): boolean {
   return name === "print_on_my_printer";
 }
 
@@ -50,6 +50,7 @@ function activityIcon(name: string) {
   if (name.startsWith("schedule__tasks__")) return <CalendarClock />;
   if (
     name === "preview_document" ||
+    name === "save_slip_image" ||
     name === "list_print_jobs" ||
     name === "get_print_job" ||
     name === "get_printer_status" ||
@@ -99,6 +100,7 @@ const scheduleActivity = {
 /** Error-state copy for print tools whose running/completed labels come from Eve's tool definitions. */
 const failedPrintToolLabel: Readonly<Record<string, string>> = {
   preview_document: "Could not check a receipt",
+  save_slip_image: "Could not save a receipt image",
   list_print_jobs: "Could not check print jobs",
   get_print_job: "Could not check a print job",
   get_printer_status: "Could not check printer status",
@@ -142,15 +144,11 @@ export function AgentToolPart({
   call,
   printerId,
   resuming,
-  steeringPending,
-  waitingAtOpen,
   onDecide,
 }: {
   call: EveToolPart;
   printerId: string;
   resuming: boolean;
-  steeringPending: boolean;
-  waitingAtOpen: ReadonlySet<string> | null;
   onDecide: (call: EveToolPart, optionId: string) => Promise<void>;
 }) {
   if (call.name === "ask_question")
@@ -191,8 +189,7 @@ export function AgentToolPart({
       <PrintCallStatus
         call={call}
         printerId={printerId}
-        countsDown={!resuming && waitingAtOpen !== null && !waitingAtOpen.has(call.callId)}
-        disabled={resuming || steeringPending}
+        disabled={resuming}
         onDecide={(optionId) => onDecide(call, optionId)}
       />
     </Trace>
@@ -251,7 +248,28 @@ function QuestionCall({
   );
 }
 
-type GroupMessageDraft = { groupId: string; text: string; audience: MessageAudience };
+type GroupMessageDraft =
+  | {
+      kind: "document";
+      groupId: string;
+      document: Record<string, unknown>;
+      audience: MessageAudience;
+      replyWindowHours: number;
+    }
+  | { kind: "legacy"; groupId: string; text: string };
+
+type GroupDraftDestination = { groupName: string; audienceLabel: string; printerCount: number };
+type GroupDraftPreview = { pngDataUrl: string; widthDots: number; heightDots: number };
+type GroupDraftDisclosures = {
+  hiddenMessages: { label: string; message: string }[];
+  qrLinks: { label: string; href: string }[];
+};
+type GroupDraftPreviewState = {
+  destination: GroupDraftDestination | null;
+  preview?: GroupDraftPreview;
+  disclosures?: GroupDraftDisclosures;
+  refusal?: string;
+};
 
 function isMessageAudience(value: unknown): value is MessageAudience {
   if (!isRecord(value)) return false;
@@ -260,18 +278,77 @@ function isMessageAudience(value: unknown): value is MessageAudience {
   return value.kind === "printers" && Array.isArray(value.printerIds) && value.printerIds.every((id) => typeof id === "string");
 }
 
+function parseReplyWindowChoice(value: unknown): number {
+  if (value === 0) return 0;
+  if (typeof value === "number" && replyWindowHours.some((hours) => hours === value)) return value;
+  return defaultReplyWindowHours;
+}
+
 /** The slip a send_group_message call drafted, once its input has arrived whole. */
 function groupMessageDraft(call: EveToolPart): GroupMessageDraft | undefined {
   if (call.state === "streaming" || call.input === undefined) return undefined;
   const input = call.input;
-  if (!isRecord(input) || typeof input.groupId !== "string" || typeof input.text !== "string" || !isMessageAudience(input.audience))
-    return undefined;
-  return { groupId: input.groupId, text: input.text, audience: input.audience };
+  if (!isRecord(input) || typeof input.groupId !== "string") return undefined;
+  if (isRecord(input.document) && isMessageAudience(input.audience)) {
+    return {
+      kind: "document",
+      groupId: input.groupId,
+      document: input.document,
+      audience: input.audience,
+      replyWindowHours: parseReplyWindowChoice(input.replyWindowHours),
+    };
+  }
+  if (typeof input.text === "string") {
+    return { kind: "legacy", groupId: input.groupId, text: input.text };
+  }
+  return undefined;
+}
+
+function parseDisclosures(value: unknown): GroupDraftDisclosures | undefined {
+  if (!isRecord(value)) return undefined;
+  const hiddenMessages = Array.isArray(value.hiddenMessages)
+    ? value.hiddenMessages.filter(
+        (item): item is { label: string; message: string } =>
+          isRecord(item) && typeof item.label === "string" && typeof item.message === "string",
+      )
+    : [];
+  const qrLinks = Array.isArray(value.qrLinks)
+    ? value.qrLinks.filter(
+        (item): item is { label: string; href: string } =>
+          isRecord(item) && typeof item.label === "string" && typeof item.href === "string",
+      )
+    : [];
+  return { hiddenMessages, qrLinks };
+}
+
+function replyWindowLabel(hours: number): string {
+  if (hours === 0) return "Replies off";
+  return `Replies open for ${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
+function GroupDraftDisclosuresView({ disclosures }: { disclosures?: GroupDraftDisclosures }) {
+  if (!disclosures || (!disclosures.hiddenMessages.length && !disclosures.qrLinks.length)) return null;
+  return (
+    <div className="group-disclosures stack compact">
+      {disclosures.hiddenMessages.map((item, index) => (
+        <div key={`hidden-${index}`} className="group-disclosure-item">
+          <span className="text-meta">Hidden message · {item.label}</span>
+          <p>{item.message}</p>
+        </div>
+      ))}
+      {disclosures.qrLinks.map((item, index) => (
+        <div key={`qr-${index}`} className="group-disclosure-item">
+          <span className="text-meta">QR link · {item.label}</span>
+          <p className="group-disclosure-link">{item.href}</p>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /**
- * Eve's draft of a slip for other people. Nothing is sent until the person presses the button here.
- * It shows the exact words and where they go, read again from the app when the card opens.
+ * Eve's draft of a slip for other people. Nothing is sent until the person presses Send here.
+ * Renders the exact server-composed preview PNG, destination, reply window, and any hidden text or QR links.
  */
 function GroupMessageCall({
   call,
@@ -285,91 +362,206 @@ function GroupMessageCall({
   const draft = groupMessageDraft(call);
   const chosenOption = call.interaction?.answer?.optionId;
   const waiting = call.interaction?.status === "open" && !chosenOption;
+  const sendingApproved =
+    chosenOption === APPROVE_OPTION_ID && call.state !== "completed" && !isTerminalError(call.state);
+  const showDecisionCard = waiting || sendingApproved;
   const approval = useOperation();
   const denial = useOperation();
-  const approving = approval.pending || chosenOption === APPROVE_OPTION_ID;
-  // undefined while it loads, null when the draft can no longer go there or the check failed.
-  const [destination, setDestination] = useState<{ groupName: string; audienceLabel: string; printerCount: number } | null>();
-  const [destinationFailure, setDestinationFailure] = useState("");
-  // The draft is a new object on every render, so the check follows its value: the group, and the audience as text.
-  const groupId = draft?.groupId;
-  const audienceKey = draft && JSON.stringify(draft.audience);
+  const approving = approval.pending || sendingApproved;
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+  // undefined while loading; populated once preview-draft responds.
+  const [loaded, setLoaded] = useState<GroupDraftPreviewState>();
+  const [loadFailure, setLoadFailure] = useState("");
+
+  const isDocumentDraft = draft?.kind === "document";
+  const shouldFetchPreview = isDocumentDraft && (showDecisionCard || previewExpanded);
+  const groupId = isDocumentDraft ? draft.groupId : undefined;
+  const payloadKey = isDocumentDraft
+    ? JSON.stringify({
+        audience: draft.audience,
+        document: draft.document,
+        replyWindowHours: draft.replyWindowHours,
+      })
+    : undefined;
+
   useEffect(() => {
-    if (!groupId || !audienceKey) return;
+    if (!shouldFetchPreview || !groupId || !payloadKey) return;
     const request = new AbortController();
-    fetch(`/api/groups/${encodeURIComponent(groupId)}/describe-audience`, {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const body = JSON.stringify({ ...JSON.parse(payloadKey), timeZone });
+    fetch(`/api/groups/${encodeURIComponent(groupId)}/preview-draft`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: audienceKey,
+      body,
       signal: request.signal,
     })
       .then(async (response) => {
-        if (response.status === 401) throw new Error("Sign in again to check where this receipt goes.");
+        if (response.status === 401) throw new Error("Sign in again to check this receipt.");
         if (!response.ok && response.status !== 400 && response.status !== 422)
-          throw new Error("Where this receipt goes could not be checked. Reload to try again.");
-        const body: unknown = await response.json();
+          throw new Error("This receipt preview could not be loaded. Reload to try again.");
+        const data: unknown = await response.json();
         if (request.signal.aborted) return;
-        const described = isRecord(body) && isRecord(body.destination) ? body.destination : null;
-        if (
+        const described = isRecord(data) && isRecord(data.destination) ? data.destination : null;
+        const destination =
           described &&
           typeof described.groupName === "string" &&
           typeof described.audienceLabel === "string" &&
           typeof described.printerCount === "number"
-        ) {
-          setDestination({
-            groupName: described.groupName,
-            audienceLabel: described.audienceLabel,
-            printerCount: described.printerCount,
-          });
-        } else {
-          setDestination(null);
-        }
+            ? {
+                groupName: described.groupName,
+                audienceLabel: described.audienceLabel,
+                printerCount: described.printerCount,
+              }
+            : null;
+        const rawPreview = isRecord(data) && isRecord(data.preview) ? data.preview : null;
+        const preview =
+          rawPreview &&
+          typeof rawPreview.pngDataUrl === "string" &&
+          typeof rawPreview.widthDots === "number" &&
+          typeof rawPreview.heightDots === "number"
+            ? {
+                pngDataUrl: rawPreview.pngDataUrl,
+                widthDots: rawPreview.widthDots,
+                heightDots: rawPreview.heightDots,
+              }
+            : undefined;
+        const disclosures = isRecord(data) ? parseDisclosures(data.disclosures) : undefined;
+        const refusal = isRecord(data) && typeof data.refusal === "string" ? data.refusal : undefined;
+        setLoadFailure("");
+        setLoaded({ destination, preview, disclosures, refusal });
       })
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
-        setDestination(null);
-        setDestinationFailure(error instanceof Error ? error.message : "Where this receipt goes could not be checked. Reload to try again.");
+        setLoaded({ destination: null });
+        setLoadFailure(
+          error instanceof Error ? error.message : "This receipt preview could not be loaded. Reload to try again.",
+        );
       });
     return () => {
       request.abort();
     };
-  }, [groupId, audienceKey]);
-  const printers = destination ? `${destination.printerCount} ${destination.printerCount === 1 ? "printer" : "printers"}` : "";
+  }, [shouldFetchPreview, groupId, payloadKey]);
+
+  if (draft?.kind === "legacy") {
+    return (
+      <Trace>
+        <TraceLine>
+          <TraceIcon>
+            <Send />
+          </TraceIcon>
+          <TraceTitle>Receipt for a group</TraceTitle>
+        </TraceLine>
+        <article className="slip" data-draft={waiting}>
+          <p className="paper-text">{draft.text}</p>
+        </article>
+        {call.state === "completed" ? (
+          <span className="text-meta">Sent</span>
+        ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID ? (
+          <span className="text-meta">Not sent</span>
+        ) : call.state === "failed" ? (
+          <span className="error">{call.error?.message ?? "This receipt could not be sent."}</span>
+        ) : !call.interaction ? null : (
+          <div className="stack compact">
+            <p className="text-meta">This draft was created before an update. Dismiss it and ask again to send.</p>
+            <div className="actions">
+              <Button
+                variant="ghost"
+                pending={denial.pending}
+                disabled={disabled}
+                onClick={() => denial.run(() => onDecide(DENY_OPTION_ID))}
+              >
+                Don’t send
+              </Button>
+            </div>
+            {denial.feedback}
+          </div>
+        )}
+      </Trace>
+    );
+  }
+
+  const destination = loaded?.destination;
+  const printers = destination
+    ? `${destination.printerCount} ${destination.printerCount === 1 ? "printer" : "printers"}`
+    : "";
+  const title =
+    destination === null || (!shouldFetchPreview && !destination) ? (
+      "Receipt for a group"
+    ) : (
+      <>Receipt for {destination ? destination.groupName : <TextPlaceholder width="6em" />}</>
+    );
+
+  const previewBody = isDocumentDraft && (
+    <div className="stack compact">
+      {destination !== null && (
+        <p className="text-meta">
+          To {destination ? destination.audienceLabel : <TextPlaceholder width="6em" />} ·{" "}
+          {replyWindowLabel(draft.replyWindowHours)}
+        </p>
+      )}
+      {loaded?.preview ? (
+        <div className="slip slip-raster" data-draft={waiting || undefined}>
+          <img
+            src={loaded.preview.pngDataUrl}
+            width={loaded.preview.widthDots}
+            height={loaded.preview.heightDots}
+            alt="Receipt preview"
+          />
+        </div>
+      ) : loaded?.refusal ? (
+        <p className="error">{loaded.refusal}</p>
+      ) : destination === null ? null : (
+        <span className="placeholder slip-raster-placeholder" />
+      )}
+      <GroupDraftDisclosuresView disclosures={loaded?.disclosures} />
+    </div>
+  );
+
+  // Completed / terminal sends keep their preview folded until opened, matching print_on_my_printer.
+  if (!showDecisionCard) {
+    return (
+      <Trace className="print-tool">
+        <TraceCollapsible open={previewExpanded} onOpenChange={setPreviewExpanded}>
+          <TraceCollapsibleTrigger disabled={!isDocumentDraft}>
+            <TraceLine>
+              <TraceIcon>
+                <Send />
+              </TraceIcon>
+              <TraceTitle>{title}</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            {loadFailure ? <p className="error">{loadFailure}</p> : previewBody}
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+        {call.state === "completed" ? (
+          <span className="text-meta">Sent{destination ? ` to ${printers} in ${destination.groupName}` : ""}</span>
+        ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID ? (
+          <span className="text-meta">Not sent</span>
+        ) : call.state === "failed" ? (
+          <span className="error">{call.error?.message ?? "This receipt could not be sent."}</span>
+        ) : null}
+      </Trace>
+    );
+  }
+
+  const blockedReason =
+    destination === null
+      ? loadFailure || "This receipt can no longer go there."
+      : loaded?.refusal;
+
   return (
-    <Trace>
+    <Trace className="print-tool">
       <TraceLine>
         <TraceIcon>
           <Send />
         </TraceIcon>
-        <TraceTitle>
-          {destination === null ? (
-            "Receipt for a group"
-          ) : (
-            <>Receipt for {destination ? destination.groupName : <TextPlaceholder width="6em" />}</>
-          )}
-        </TraceTitle>
+        <TraceTitle>{title}</TraceTitle>
       </TraceLine>
-      {draft && (
-        <article className="slip" data-draft={waiting}>
-          {destination !== null && (
-            <p className="paper-caption">
-              To {destination ? destination.audienceLabel : <TextPlaceholder width="6em" />}
-            </p>
-          )}
-          <hr />
-          <p className="paper-text">{draft.text}</p>
-        </article>
-      )}
-      {call.state === "completed" ? (
-        <span className="text-meta">Sent{destination ? ` to ${printers} in ${destination.groupName}` : ""}</span>
-      ) : call.state === "rejected" || call.state === "cancelled" || chosenOption === DENY_OPTION_ID ? (
-        <span className="text-meta">Not sent</span>
-      ) : call.state === "failed" ? (
-        // The transcript is a log, which announces what is added to it.
-        <span className="error">{call.error?.message ?? "This receipt could not be sent."}</span>
-      ) : !call.interaction ? null : destination === null ? (
+      {previewBody}
+      {blockedReason ? (
         <div className="stack compact">
-          <p className="error">{destinationFailure || "This receipt can no longer go there."}</p>
+          {destination === null && <p className="error">{blockedReason}</p>}
           <Button
             variant="ghost"
             pending={denial.pending}
@@ -385,7 +577,7 @@ function GroupMessageCall({
           <div className="actions">
             <Button
               pending={approving}
-              disabled={disabled || !destination || denial.pending}
+              disabled={disabled || !destination || !loaded?.preview || denial.pending}
               onClick={() => approval.run(() => onDecide(APPROVE_OPTION_ID))}
             >
               {destination ? `Send to ${printers}` : "Send"}
@@ -469,21 +661,21 @@ function CancelPrintJobCall({
   );
 }
 
-/** Where one print call stands: counting down, on its way, printed, stopped or failed. */
+/** Where one own-printer print call stands: queued, printed, stopped or failed. */
 function PrintCallStatus({
   call,
   printerId,
-  countsDown,
   disabled,
   onDecide,
 }: {
   call: EveToolPart;
   printerId: string;
-  countsDown: boolean;
   disabled: boolean;
   onDecide: (optionId: ApprovalOptionId) => Promise<void>;
 }) {
   const chosenOption = call.interaction?.answer?.optionId;
+  const approval = useOperation();
+  const denial = useOperation();
   if (call.state === "completed") {
     const id = printJobId(call);
     return id ? <PrintJobStatus printerId={printerId} printJobId={id} /> : <span className="error">Print job ID missing.</span>;
@@ -492,15 +684,38 @@ function PrintCallStatus({
     return <span className="text-meta">Print stopped</span>;
   // The transcript is a log, which announces what is added to it.
   if (call.state === "failed") return <span className="error">{call.error?.message ?? "This receipt could not be printed."}</span>;
-  // The countdown appears once the slip is ready, and Print now spins until the print is queued.
-  if (!call.interaction) return null;
+  // Fallback for an open approval left behind by a pre-deploy resumed session.
+  if (call.interaction?.status === "open" && !chosenOption) {
+    const approving = approval.pending;
+    return (
+      <div className="stack compact">
+        <div className="actions">
+          <Button
+            size="sm"
+            pending={approving}
+            disabled={disabled || denial.pending}
+            onClick={() => approval.run(() => onDecide(APPROVE_OPTION_ID))}
+          >
+            Print now
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            pending={denial.pending}
+            disabled={disabled || approving}
+            onClick={() => denial.run(() => onDecide(DENY_OPTION_ID))}
+          >
+            Stop
+          </Button>
+        </div>
+        {approval.feedback}
+        {denial.feedback}
+      </div>
+    );
+  }
   return (
-    <SlipCountdown
-      countsDown={countsDown}
-      disabled={disabled}
-      printing={chosenOption === APPROVE_OPTION_ID}
-      onPrint={() => onDecide(APPROVE_OPTION_ID)}
-      onStop={() => onDecide(DENY_OPTION_ID)}
-    />
+    <span className="text-meta">
+      <TextPlaceholder width="8em" />
+    </span>
   );
 }

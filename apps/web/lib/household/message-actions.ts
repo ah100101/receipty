@@ -39,10 +39,9 @@ export async function sendMessageAction(
     member,
     groupId,
     messageId,
-    body,
+    { kind: "composer", body, photo },
     audience,
     replyWindow && { hours: replyWindow.hours, senderTimeZone: replyWindow.timeZone },
-    photo,
   );
   if (result.outcome === "sent") refresh();
   return result;

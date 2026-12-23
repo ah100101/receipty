@@ -52,7 +52,8 @@ function paperDeadline(deadline: Date, timeZone: string) {
 
 function isPaperReplyQr(element: PrintElement): boolean {
   if (element.type !== "qr" || !URL.canParse(element.href)) return false;
-  return new URL(element.href).pathname.startsWith("/reply/");
+  const parsed = new URL(element.href);
+  return parsed.origin === serviceOrigin() && parsed.pathname.startsWith("/reply/");
 }
 
 function stripReplyQrElements<T extends PrintElement>(elements: readonly T[]): T[] {
@@ -86,9 +87,9 @@ export type ReplySlip = {
   groupName: string;
   closesAt: Date;
   state:
-    | { kind: "open"; document: PrintDocument }
-    | { kind: "replied"; reply: string; document: PrintDocument }
-    | { kind: "closed"; document: PrintDocument }
+    | { kind: "open"; document: PrintDocument; slipJobId: string }
+    | { kind: "replied"; reply: string; document: PrintDocument; slipJobId: string }
+    | { kind: "closed"; document: PrintDocument; slipJobId: string }
     | { kind: "sent-by-reader" }
     | { kind: "for-someone-else"; addressedToName: string }
     | { kind: "not-at-a-destination" };
@@ -125,7 +126,7 @@ export async function readReplySlip(actor: { userId: string }, messageId: string
   }
   const [[copy], [reply]] = await Promise.all([
     database()
-      .select({ document: printJob.document })
+      .select({ id: printJob.id, document: printJob.document })
       .from(printJob)
       .innerJoin(printerMember, and(eq(printerMember.periodId, printJob.ownershipPeriodId), eq(printerMember.userId, actor.userId)))
       .innerJoin(printerOwnership, and(eq(printerOwnership.id, printJob.ownershipPeriodId), isNull(printerOwnership.closedAt)))
@@ -139,9 +140,9 @@ export async function readReplySlip(actor: { userId: string }, messageId: string
   if (!copy) return { ...slip, state: { kind: "not-at-a-destination" } };
   if (!copy.document) throw new Error(`A copy of message ${messageId} has no document.`);
   const screenDocument = stripPaperReplyQr(copy.document);
-  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body, document: screenDocument } };
-  if (!found.open) return { ...slip, state: { kind: "closed", document: screenDocument } };
-  return { ...slip, state: { kind: "open", document: screenDocument } };
+  if (reply) return { ...slip, state: { kind: "replied", reply: reply.body, document: screenDocument, slipJobId: copy.id } };
+  if (!found.open) return { ...slip, state: { kind: "closed", document: screenDocument, slipJobId: copy.id } };
+  return { ...slip, state: { kind: "open", document: screenDocument, slipJobId: copy.id } };
 }
 
 export type ReplyResult = { outcome: "sent" } | { outcome: "refused"; reason: string; terminal?: boolean };
