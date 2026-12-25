@@ -7,57 +7,36 @@ import { noStore } from "@/lib/http";
 import { isUuid } from "@/lib/uuid";
 import { isSupportedVoiceAudioBytes, maximumVoiceRecordingBytes, transcribeAgentVoice } from "@/lib/agent/transcribe";
 
-/**
- * Transcribes a short voice recording from a signed-in member's private agent chat.
- * Audio is processed ephemerally and never stored. Uses a route handler so recordings
- * over Next's 1 MB Server Action limit work cleanly and support AbortController cancellation.
- */
+const refused = (reason: string, status: number) =>
+  Response.json({ outcome: "refused", reason }, { status, headers: noStore });
+
 export async function POST(request: Request, { params }: RouteContext<"/api/printers/[printerId]/transcriptions">) {
   if (!fullModeEnabled()) return new Response(null, { status: 404, headers: noStore });
 
   const { printerId } = await params;
-  if (!isUuid(printerId)) {
-    return Response.json({ outcome: "refused", reason: "This printer address is not valid." }, { status: 400, headers: noStore });
-  }
+  if (!isUuid(printerId)) return refused("This printer address is not valid.", 400);
 
   const session = await householdSession();
-  if (!session) {
-    return Response.json({ outcome: "refused", reason: "Sign in again to use voice." }, { status: 401, headers: noStore });
-  }
+  if (!session) return refused("Sign in again to use voice.", 401);
 
   const [printer] = await memberPrinters(session.user.id, printerId);
-  if (!printer) {
-    return Response.json({ outcome: "refused", reason: "You no longer have access to this printer." }, { status: 403, headers: noStore });
-  }
+  if (!printer) return refused("You no longer have access to this printer.", 403);
 
   const requestId = request.headers.get("x-transcription-id");
-  if (!isUuid(requestId)) {
-    return Response.json({ outcome: "refused", reason: "This voice request is missing an identifier." }, { status: 400, headers: noStore });
-  }
+  if (!isUuid(requestId)) return refused("This voice request is missing an identifier.", 400);
 
   const contentLengthHeader = request.headers.get("content-length");
   if (contentLengthHeader !== null && Number(contentLengthHeader) > maximumVoiceRecordingBytes) {
-    return Response.json(
-      { outcome: "refused", reason: "That recording is too long. Keep voice messages under 2 minutes." },
-      { status: 413, headers: noStore },
-    );
+    return refused("That recording is too long. Keep voice messages under 2 minutes.", 413);
   }
 
   const audio = new Uint8Array(await request.arrayBuffer());
-  if (!audio.byteLength) {
-    return Response.json({ outcome: "refused", reason: "No audio was recorded. Try again." }, { status: 400, headers: noStore });
-  }
+  if (!audio.byteLength) return refused("No audio was recorded. Try again.", 400);
   if (audio.byteLength > maximumVoiceRecordingBytes) {
-    return Response.json(
-      { outcome: "refused", reason: "That recording is too long. Keep voice messages under 2 minutes." },
-      { status: 413, headers: noStore },
-    );
+    return refused("That recording is too long. Keep voice messages under 2 minutes.", 413);
   }
   if (!isSupportedVoiceAudioBytes(audio)) {
-    return Response.json(
-      { outcome: "refused", reason: "This browser's audio format is not supported. Try typing instead." },
-      { status: 422, headers: noStore },
-    );
+    return refused("This browser's audio format is not supported. Try typing instead.", 422);
   }
 
   try {
@@ -68,10 +47,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/prin
       abortSignal: request.signal,
     });
     if (result.outcome === "exhausted") {
-      return Response.json(
-        { outcome: "refused", reason: "This printer's AI allowance is used up for the month." },
-        { status: 429, headers: noStore },
-      );
+      return refused("This printer's AI allowance is used up for the month.", 429);
     }
     if (result.usageRecorded) {
       revalidateTag(aiAllowanceTag(printerId), { expire: 0 });
@@ -81,13 +57,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/prin
     }
     return Response.json({ outcome: "transcribed", text: result.text }, { headers: noStore });
   } catch (error) {
-    if (request.signal.aborted) {
-      return new Response(null, { status: 499, headers: noStore });
-    }
+    if (request.signal.aborted) return new Response(null, { status: 499, headers: noStore });
     console.error("Agent voice transcription failed", error);
-    return Response.json(
-      { outcome: "refused", reason: "Could not transcribe your voice. Try again." },
-      { status: 502, headers: noStore },
-    );
+    return refused("Could not transcribe your voice. Try again.", 502);
   }
 }

@@ -29,7 +29,11 @@ export function resolveTranscriptionCostUsd(
   const reportedCost =
     gatewayMeta && typeof gatewayMeta === "object" && "cost" in gatewayMeta ? Number(gatewayMeta.cost) : Number.NaN;
   if (Number.isFinite(reportedCost) && reportedCost >= 0) return reportedCost;
-  if (typeof result.durationInSeconds === "number" && Number.isFinite(result.durationInSeconds) && result.durationInSeconds >= 0) {
+  if (
+    typeof result.durationInSeconds === "number" &&
+    Number.isFinite(result.durationInSeconds) &&
+    result.durationInSeconds >= 0
+  ) {
     return (result.durationInSeconds / 3600) * openaiTranscribeHourlyCostUsd;
   }
   throw new Error("AI Gateway did not report transcription cost or audio duration.");
@@ -40,59 +44,35 @@ export type VoiceTranscriptionResult =
   | { outcome: "empty"; usageRecorded: boolean }
   | { outcome: "exhausted" };
 
-export type TranscribeAgentVoiceDependencies = {
-  readAllowance?: typeof readAiAllowance;
-  recordUsage?: typeof recordAiUsage;
-  runTranscribe?: (input: {
-    audio: Uint8Array;
-    abortSignal?: AbortSignal;
-  }) => Promise<Pick<TranscriptionResult, "text" | "providerMetadata" | "durationInSeconds">>;
-};
-
-async function runGatewayTranscribe({ audio, abortSignal }: { audio: Uint8Array; abortSignal?: AbortSignal }) {
-  return transcribe({
-    model: gateway.transcriptionModel(transcriptionModelId),
-    audio,
-    providerOptions: { openai: { language: "en" } },
-    abortSignal,
-  });
-}
-
-/**
- * Transcribes an ephemeral spoken prompt for a printer's private agent chat via Vercel AI Gateway
- * and meters the cost against the printer's monthly AI allowance.
- */
-export async function transcribeAgentVoice(
-  {
-    audio,
-    requestId,
-    ownershipPeriodId,
-    abortSignal,
-  }: {
-    audio: Uint8Array;
-    requestId: string;
-    ownershipPeriodId: string;
-    abortSignal?: AbortSignal;
-  },
-  dependencies: TranscribeAgentVoiceDependencies = {},
-): Promise<VoiceTranscriptionResult> {
-  const readAllowance = dependencies.readAllowance ?? readAiAllowance;
-  const recordUsage = dependencies.recordUsage ?? recordAiUsage;
-  const runTranscribe = dependencies.runTranscribe ?? runGatewayTranscribe;
-
-  const allowance = await readAllowance(ownershipPeriodId);
+export async function transcribeAgentVoice({
+  audio,
+  requestId,
+  ownershipPeriodId,
+  abortSignal,
+}: {
+  audio: Uint8Array;
+  requestId: string;
+  ownershipPeriodId: string;
+  abortSignal?: AbortSignal;
+}): Promise<VoiceTranscriptionResult> {
+  const allowance = await readAiAllowance(ownershipPeriodId);
   if (allowance.exhausted) return { outcome: "exhausted" };
 
-  let result: Pick<TranscriptionResult, "text" | "providerMetadata" | "durationInSeconds">;
+  let result: TranscriptionResult;
   try {
-    result = await runTranscribe({ audio, abortSignal });
+    result = await transcribe({
+      model: gateway.transcriptionModel(transcriptionModelId),
+      audio,
+      providerOptions: { openai: { language: "en" } },
+      abortSignal,
+    });
   } catch (error) {
     if (NoTranscriptGeneratedError.isInstance(error)) return { outcome: "empty", usageRecorded: false };
     throw error;
   }
 
   const costUsd = resolveTranscriptionCostUsd(result);
-  await recordUsage({
+  await recordAiUsage({
     eventIdempotencyKey: `voice:${requestId}`,
     ownershipPeriodId,
     costUsd,

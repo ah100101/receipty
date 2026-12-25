@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, X } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { AudioLines, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export type VoiceInputPhase = "idle" | "starting" | "recording" | "transcribing";
@@ -12,19 +12,11 @@ const maximumVoiceRecordingBytes = 3_000_000;
 const targetAudioBitsPerSecond = 48_000;
 const waveformSampleIntervalMilliseconds = 55;
 const maximumWaveformSamples = 160;
-
 const preferredAudioMimeTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"] as const;
 
 function selectSupportedAudioMimeType(): string | undefined {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return undefined;
   return preferredAudioMimeTypes.find((candidate) => MediaRecorder.isTypeSupported(candidate));
-}
-
-function createAudioContext(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  const AudioContextCtor =
-    window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  return AudioContextCtor ? new AudioContextCtor() : null;
 }
 
 function formatElapsedSeconds(totalSeconds: number): string {
@@ -48,60 +40,56 @@ function microphoneErrorMessage(error: unknown): string {
   return "Could not start the microphone. Try again.";
 }
 
-function measureNormalizedAmplitude(analyser: AnalyserNode, buffer: Uint8Array<ArrayBuffer>): number {
-  analyser.getByteTimeDomainData(buffer);
-  let sumSquares = 0;
-  for (let i = 0; i < buffer.length; i++) {
-    const centered = (buffer[i] - 128) / 128;
-    sumSquares += centered * centered;
+function measureNormalizedAmplitude(analyser: AnalyserNode, timeDomainSamples: Uint8Array<ArrayBuffer>): number {
+  analyser.getByteTimeDomainData(timeDomainSamples);
+  let sumOfSquares = 0;
+  for (let sampleIndex = 0; sampleIndex < timeDomainSamples.length; sampleIndex++) {
+    const centeredSample = (timeDomainSamples[sampleIndex] - 128) / 128;
+    sumOfSquares += centeredSample * centeredSample;
   }
-  const rms = Math.sqrt(sumSquares / buffer.length);
-  if (rms < 0.012) return 0.06;
-  return Math.min(0.95, Math.max(0.08, Math.pow(rms * 4.5, 0.72)));
+  const rootMeanSquare = Math.sqrt(sumOfSquares / timeDomainSamples.length);
+  if (rootMeanSquare < 0.012) return 0.06;
+  return Math.min(0.95, Math.max(0.08, Math.pow(rootMeanSquare * 4.5, 0.72)));
 }
 
-function readCssToken(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function readRequiredCssToken(tokenName: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(tokenName).trim();
+  if (!value) throw new Error(`Missing required Paper Route CSS token: ${tokenName}`);
+  return value;
 }
 
 function drawWaveformBars(canvas: HTMLCanvasElement, samples: readonly number[], muted: boolean): void {
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  const dpr = window.devicePixelRatio || 1;
-  const targetWidth = Math.round(rect.width * dpr);
-  const targetHeight = Math.round(rect.height * dpr);
-  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
+  const canvasBounds = canvas.getBoundingClientRect();
+  if (!canvasBounds.width || !canvasBounds.height) return;
+  const devicePixelRatio = window.devicePixelRatio || 1;
+  const backingWidth = Math.round(canvasBounds.width * devicePixelRatio);
+  const backingHeight = Math.round(canvasBounds.height * devicePixelRatio);
+  if (canvas.width !== backingWidth || canvas.height !== backingHeight) {
+    canvas.width = backingWidth;
+    canvas.height = backingHeight;
   }
   const context = canvas.getContext("2d");
   if (!context) return;
-  context.setTransform(dpr, 0, 0, dpr, 0, 0);
-  context.clearRect(0, 0, rect.width, rect.height);
+  context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  context.clearRect(0, 0, canvasBounds.width, canvasBounds.height);
 
   const barWidth = 2.5;
-  const gap = 3.5;
-  const step = barWidth + gap;
-  const barCount = Math.max(8, Math.floor(rect.width / step));
-  const midY = rect.height / 2;
-  const maxBarHeight = Math.max(4, rect.height - 4);
-  const activeColor = readCssToken(muted ? "--ink-muted" : "--ink") || "#1c1b18";
-  const quietColor = readCssToken("--line-strong") || "#b9b2a3";
+  const barGap = 3.5;
+  const barPitchPixels = barWidth + barGap;
+  const visibleBarCount = Math.max(8, Math.floor(canvasBounds.width / barPitchPixels));
+  const centerY = canvasBounds.height / 2;
+  const maximumBarHeight = Math.max(4, canvasBounds.height - 4);
+  const activeColor = readRequiredCssToken(muted ? "--ink-muted" : "--ink");
+  const quietColor = readRequiredCssToken("--line-strong");
 
-  const startX = rect.width - barCount * step + gap / 2;
-  for (let i = 0; i < barCount; i++) {
-    const sampleIndex = samples.length - barCount + i;
+  const startX = canvasBounds.width - visibleBarCount * barPitchPixels + barGap / 2;
+  for (let barIndex = 0; barIndex < visibleBarCount; barIndex++) {
+    const sampleIndex = samples.length - visibleBarCount + barIndex;
     const amplitude = sampleIndex >= 0 ? samples[sampleIndex] : 0;
-    const barHeight = Math.max(3, amplitude * maxBarHeight);
+    const barHeight = Math.max(3, amplitude * maximumBarHeight);
     context.fillStyle = amplitude > 0.14 ? activeColor : quietColor;
-    const x = startX + i * step;
-    const y = midY - barHeight / 2;
     context.beginPath();
-    if (typeof context.roundRect === "function") {
-      context.roundRect(x, y, barWidth, barHeight, 1.5);
-    } else {
-      context.rect(x, y, barWidth, barHeight);
-    }
+    context.roundRect(startX + barIndex * barPitchPixels, centerY - barHeight / 2, barWidth, barHeight, 1.5);
     context.fill();
   }
 }
@@ -129,6 +117,12 @@ function getReducedMotionSnapshot(): boolean {
     : false;
 }
 
+function closeAudioContextIfOpen(audioContext: AudioContext | null): void {
+  if (audioContext && audioContext.state !== "closed") {
+    void audioContext.close();
+  }
+}
+
 export function useAgentVoiceInput({
   printerId,
   onTranscript,
@@ -145,46 +139,28 @@ export function useAgentVoiceInput({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const phaseRef = useRef<VoiceInputPhase>("idle");
-  const attemptIdRef = useRef(0);
-  const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
+  const activeAttemptIdRef = useRef(0);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const samplesRef = useRef<number[]>([]);
-  const chunksRef = useRef<BlobPart[]>([]);
-  const startedAtRef = useRef(0);
-  const elapsedTimerRef = useRef<number | null>(null);
-  const maxDurationTimerRef = useRef<number | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const waveformSamplesRef = useRef<number[]>([]);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const recordingStartedAtRef = useRef(0);
+  const transcriptionAbortControllerRef = useRef<AbortController | null>(null);
+  const callbacksRef = useRef({ onTranscript, onError, onRestoreFocus });
 
-  const onTranscriptRef = useRef(onTranscript);
-  const onErrorRef = useRef(onError);
-  const onRestoreFocusRef = useRef(onRestoreFocus);
   useEffect(() => {
-    onTranscriptRef.current = onTranscript;
-    onErrorRef.current = onError;
-    onRestoreFocusRef.current = onRestoreFocus;
+    callbacksRef.current = { onTranscript, onError, onRestoreFocus };
   }, [onTranscript, onError, onRestoreFocus]);
 
-  const updatePhase = useCallback((next: VoiceInputPhase) => {
-    phaseRef.current = next;
-    setPhase(next);
+  const updatePhase = useCallback((nextPhase: VoiceInputPhase) => {
+    phaseRef.current = nextPhase;
+    setPhase(nextPhase);
   }, []);
 
-  const clearTimers = useCallback(() => {
-    if (elapsedTimerRef.current !== null) {
-      window.clearInterval(elapsedTimerRef.current);
-      elapsedTimerRef.current = null;
-    }
-    if (maxDurationTimerRef.current !== null) {
-      window.clearTimeout(maxDurationTimerRef.current);
-      maxDurationTimerRef.current = null;
-    }
-  }, []);
-
-  const releaseHardware = useCallback(() => {
-    clearTimers();
-    const recorder = recorderRef.current;
+  const releaseMicrophoneHardware = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
     if (recorder) {
       recorder.ondataavailable = null;
       recorder.onstop = null;
@@ -192,80 +168,70 @@ export function useAgentVoiceInput({
       if (recorder.state !== "inactive") {
         try {
           recorder.stop();
-        } catch {
-          // Recorder already stopped by browser or track teardown.
+        } catch (error) {
+          if (!(error instanceof DOMException)) throw error;
         }
       }
-      recorderRef.current = null;
+      mediaRecorderRef.current = null;
     }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
         track.onended = null;
         track.stop();
       }
-      streamRef.current = null;
+      mediaStreamRef.current = null;
     }
     analyserRef.current = null;
-    if (audioContextRef.current) {
-      void audioContextRef.current.close().catch(() => undefined);
-      audioContextRef.current = null;
-    }
-    chunksRef.current = [];
-  }, [clearTimers]);
+    closeAudioContextIfOpen(audioContextRef.current);
+    audioContextRef.current = null;
+    recordedChunksRef.current = [];
+  }, []);
 
   const cancel = useCallback(
     (restoreFocus = true) => {
-      attemptIdRef.current += 1;
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      releaseHardware();
-      samplesRef.current = [];
+      activeAttemptIdRef.current += 1;
+      transcriptionAbortControllerRef.current?.abort();
+      transcriptionAbortControllerRef.current = null;
+      releaseMicrophoneHardware();
+      waveformSamplesRef.current = [];
       setElapsedSeconds(0);
       updatePhase("idle");
-      if (restoreFocus) onRestoreFocusRef.current();
+      if (restoreFocus) callbacksRef.current.onRestoreFocus();
     },
-    [releaseHardware, updatePhase],
+    [releaseMicrophoneHardware, updatePhase],
   );
 
   useEffect(() => {
     return () => {
-      attemptIdRef.current += 1;
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      releaseHardware();
+      activeAttemptIdRef.current += 1;
+      transcriptionAbortControllerRef.current?.abort();
+      transcriptionAbortControllerRef.current = null;
+      releaseMicrophoneHardware();
     };
-  }, [releaseHardware]);
+  }, [releaseMicrophoneHardware]);
 
   const stopAndTranscribe = useCallback(() => {
     if (phaseRef.current !== "recording") return;
-    const attemptId = attemptIdRef.current;
-    const recorder = recorderRef.current;
+    const attemptId = activeAttemptIdRef.current;
+    const recorder = mediaRecorderRef.current;
     if (!recorder) {
       cancel(true);
       return;
     }
 
-    const durationMs = performance.now() - startedAtRef.current;
-    clearTimers();
-
-    // Close AudioContext right away; keep tracks alive only for the ~20 ms MediaRecorder flush.
+    const recordingDurationMilliseconds = performance.now() - recordingStartedAtRef.current;
     analyserRef.current = null;
-    if (audioContextRef.current) {
-      void audioContextRef.current.close().catch(() => undefined);
-      audioContextRef.current = null;
-    }
+    closeAudioContextIfOpen(audioContextRef.current);
+    audioContextRef.current = null;
 
-    const stopPromise = new Promise<Blob>((resolve, reject) => {
+    const finalizedAudioBlobPromise = new Promise<Blob>((resolve, reject) => {
       const mimeType = recorder.mimeType;
-      recorder.onstop = () => {
-        resolve(new Blob(chunksRef.current, mimeType ? { type: mimeType } : undefined));
-      };
-      recorder.onerror = () => {
-        reject(new Error("Could not finish recording. Try again."));
-      };
+      const buildAudioBlob = () => new Blob(recordedChunksRef.current, mimeType ? { type: mimeType } : undefined);
+      recorder.onstop = () => resolve(buildAudioBlob());
+      recorder.onerror = () => reject(new Error("Could not finish recording. Try again."));
       try {
         if (recorder.state !== "inactive") recorder.stop();
-        else resolve(new Blob(chunksRef.current, mimeType ? { type: mimeType } : undefined));
+        else resolve(buildAudioBlob());
       } catch (error) {
         reject(error);
       }
@@ -274,105 +240,129 @@ export function useAgentVoiceInput({
     updatePhase("transcribing");
 
     void (async () => {
-      let blob: Blob;
+      let audioBlob: Blob;
       try {
-        blob = await stopPromise;
+        audioBlob = await finalizedAudioBlobPromise;
       } catch {
-        releaseHardware();
-        if (attemptIdRef.current !== attemptId) return;
+        releaseMicrophoneHardware();
+        if (activeAttemptIdRef.current !== attemptId) return;
         updatePhase("idle");
-        onErrorRef.current("Could not finish recording. Try again.");
-        onRestoreFocusRef.current();
+        callbacksRef.current.onError("Could not finish recording. Try again.");
+        callbacksRef.current.onRestoreFocus();
         return;
       }
 
-      releaseHardware();
-      if (attemptIdRef.current !== attemptId) return;
+      releaseMicrophoneHardware();
+      if (activeAttemptIdRef.current !== attemptId) return;
 
-      if (durationMs < minimumVoiceRecordingMilliseconds || blob.size < 16) {
+      if (recordingDurationMilliseconds < minimumVoiceRecordingMilliseconds || audioBlob.size < 16) {
         updatePhase("idle");
-        onErrorRef.current("Hold on a moment longer before stopping.");
-        onRestoreFocusRef.current();
+        callbacksRef.current.onError("Hold on a moment longer before stopping.");
+        callbacksRef.current.onRestoreFocus();
         return;
       }
-      if (blob.size > maximumVoiceRecordingBytes) {
+      if (audioBlob.size > maximumVoiceRecordingBytes) {
         updatePhase("idle");
-        onErrorRef.current("That recording is too long. Keep voice messages under 2 minutes.");
-        onRestoreFocusRef.current();
+        callbacksRef.current.onError("That recording is too long. Keep voice messages under 2 minutes.");
+        callbacksRef.current.onRestoreFocus();
         return;
       }
 
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
+      const abortController = new AbortController();
+      transcriptionAbortControllerRef.current = abortController;
 
       try {
         const response = await fetch(`/api/printers/${printerId}/transcriptions`, {
           method: "POST",
           headers: {
-            "Content-Type": blob.type || "application/octet-stream",
+            "Content-Type": audioBlob.type || "application/octet-stream",
             "X-Transcription-Id": crypto.randomUUID(),
           },
-          body: blob,
-          signal: controller.signal,
+          body: audioBlob,
+          signal: abortController.signal,
         });
-        if (attemptIdRef.current !== attemptId) return;
+        if (activeAttemptIdRef.current !== attemptId) return;
 
-        let payload: { outcome?: string; text?: string; reason?: string } | null = null;
-        try {
-          payload = (await response.json()) as { outcome?: string; text?: string; reason?: string };
-        } catch {
-          payload = null;
-        }
-        if (attemptIdRef.current !== attemptId) return;
+        const isJsonResponse = response.headers.get("content-type")?.includes("application/json") ?? false;
+        const transcriptionResponse = isJsonResponse
+          ? ((await response.json()) as { outcome?: string; text?: string; reason?: string })
+          : null;
+        if (activeAttemptIdRef.current !== attemptId) return;
 
-        abortControllerRef.current = null;
-        samplesRef.current = [];
+        transcriptionAbortControllerRef.current = null;
+        waveformSamplesRef.current = [];
         setElapsedSeconds(0);
         updatePhase("idle");
 
-        if (response.ok && payload?.outcome === "transcribed" && typeof payload.text === "string" && payload.text.trim()) {
-          onTranscriptRef.current(payload.text.trim());
+        if (
+          response.ok &&
+          transcriptionResponse?.outcome === "transcribed" &&
+          typeof transcriptionResponse.text === "string" &&
+          transcriptionResponse.text.trim()
+        ) {
+          callbacksRef.current.onTranscript(transcriptionResponse.text.trim());
           return;
         }
-        if (response.ok && payload?.outcome === "empty") {
-          onErrorRef.current("No speech heard. Try again.");
-          onRestoreFocusRef.current();
+        if (response.ok && transcriptionResponse?.outcome === "empty") {
+          callbacksRef.current.onError("No speech heard. Try again.");
+          callbacksRef.current.onRestoreFocus();
           return;
         }
-        onErrorRef.current(payload?.reason || "Could not transcribe your voice. Try again.");
-        onRestoreFocusRef.current();
+        callbacksRef.current.onError(transcriptionResponse?.reason || "Could not transcribe your voice. Try again.");
+        callbacksRef.current.onRestoreFocus();
       } catch (error) {
-        if (attemptIdRef.current !== attemptId || controller.signal.aborted) return;
-        abortControllerRef.current = null;
-        samplesRef.current = [];
+        if (activeAttemptIdRef.current !== attemptId || abortController.signal.aborted) return;
+        transcriptionAbortControllerRef.current = null;
+        waveformSamplesRef.current = [];
         setElapsedSeconds(0);
         updatePhase("idle");
-        onErrorRef.current(error instanceof Error && error.name === "TypeError" ? "Could not reach the server. Check your connection and try again." : "Could not transcribe your voice. Try again.");
-        onRestoreFocusRef.current();
+        callbacksRef.current.onError(
+          error instanceof Error && error.name === "TypeError"
+            ? "Could not reach the server. Check your connection and try again."
+            : "Could not transcribe your voice. Try again.",
+        );
+        callbacksRef.current.onRestoreFocus();
       }
     })();
-  }, [cancel, clearTimers, printerId, releaseHardware, updatePhase]);
+  }, [cancel, printerId, releaseMicrophoneHardware, updatePhase]);
 
-  const stopAndTranscribeRef = useRef(stopAndTranscribe);
+  const handleRecordingDurationLimitReached = useEffectEvent(() => {
+    stopAndTranscribe();
+  });
+
   useEffect(() => {
-    stopAndTranscribeRef.current = stopAndTranscribe;
-  }, [stopAndTranscribe]);
+    if (phase !== "recording") return;
+    const elapsedIntervalId = window.setInterval(() => {
+      const nextElapsedSeconds = Math.min(
+        Math.floor(maximumVoiceRecordingMilliseconds / 1000),
+        Math.floor((performance.now() - recordingStartedAtRef.current) / 1000),
+      );
+      setElapsedSeconds(nextElapsedSeconds);
+    }, 250);
+    const maxDurationTimeoutId = window.setTimeout(
+      handleRecordingDurationLimitReached,
+      maximumVoiceRecordingMilliseconds,
+    );
+    return () => {
+      window.clearInterval(elapsedIntervalId);
+      window.clearTimeout(maxDurationTimeoutId);
+    };
+  }, [phase]);
 
-  /** Starts microphone capture directly inside the user click gesture (required on iOS Safari / PWA). */
   const startRecording = useCallback(() => {
     if (!supported || phaseRef.current !== "idle") return;
-    const attemptId = ++attemptIdRef.current;
-    onErrorRef.current("");
+    const attemptId = ++activeAttemptIdRef.current;
+    callbacksRef.current.onError("");
     updatePhase("starting");
 
-    // Instantiate AudioContext synchronously during the tap gesture so iOS Safari does not lock it suspended.
-    const audioContext = createAudioContext();
+    // Create AudioContext synchronously inside the tap gesture so iOS Safari keeps it unlockable.
+    const audioContext = typeof window !== "undefined" && window.AudioContext ? new window.AudioContext() : null;
     audioContextRef.current = audioContext;
 
     void (async () => {
-      let stream: MediaStream;
+      let mediaStream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
@@ -382,98 +372,84 @@ export function useAgentVoiceInput({
         });
       } catch (error) {
         if (audioContextRef.current === audioContext) {
-          void audioContext?.close().catch(() => undefined);
+          closeAudioContextIfOpen(audioContext);
           audioContextRef.current = null;
         }
-        if (attemptIdRef.current !== attemptId) return;
+        if (activeAttemptIdRef.current !== attemptId) return;
         updatePhase("idle");
-        onErrorRef.current(microphoneErrorMessage(error));
+        callbacksRef.current.onError(microphoneErrorMessage(error));
         return;
       }
 
-      if (attemptIdRef.current !== attemptId) {
-        for (const track of stream.getTracks()) track.stop();
-        void audioContext?.close().catch(() => undefined);
+      if (activeAttemptIdRef.current !== attemptId) {
+        for (const track of mediaStream.getTracks()) track.stop();
+        closeAudioContextIfOpen(audioContext);
         return;
       }
 
-      streamRef.current = stream;
+      mediaStreamRef.current = mediaStream;
 
       try {
         if (audioContext) {
-          if (audioContext.state === "suspended") await audioContext.resume().catch(() => undefined);
-          const source = audioContext.createMediaStreamSource(stream);
-          const analyser = audioContext.createAnalyser();
-          analyser.fftSize = 1024;
-          analyser.smoothingTimeConstant = 0.35;
-          source.connect(analyser);
-          analyserRef.current = analyser;
+          if (audioContext.state === "suspended") await audioContext.resume();
+          const sourceNode = audioContext.createMediaStreamSource(mediaStream);
+          const analyserNode = audioContext.createAnalyser();
+          analyserNode.fftSize = 1024;
+          analyserNode.smoothingTimeConstant = 0.35;
+          sourceNode.connect(analyserNode);
+          analyserRef.current = analyserNode;
         }
 
         const mimeType = selectSupportedAudioMimeType();
-        const options: MediaRecorderOptions = {
+        const recorderOptions: MediaRecorderOptions = {
           ...(mimeType ? { mimeType } : {}),
           audioBitsPerSecond: targetAudioBitsPerSecond,
         };
         let recorder: MediaRecorder;
         try {
-          recorder = new MediaRecorder(stream, options);
-        } catch {
-          recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+          recorder = new MediaRecorder(mediaStream, recorderOptions);
+        } catch (error) {
+          if (!(error instanceof DOMException)) throw error;
+          recorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
         }
 
-        chunksRef.current = [];
+        recordedChunksRef.current = [];
         recorder.ondataavailable = (event) => {
-          if (event.data.size > 0) chunksRef.current.push(event.data);
+          if (event.data.size > 0) recordedChunksRef.current.push(event.data);
         };
         recorder.onerror = () => {
-          if (attemptIdRef.current !== attemptId) return;
-          releaseHardware();
+          if (activeAttemptIdRef.current !== attemptId) return;
+          releaseMicrophoneHardware();
           updatePhase("idle");
-          onErrorRef.current("Recording stopped unexpectedly. Try again.");
-          onRestoreFocusRef.current();
+          callbacksRef.current.onError("Recording stopped unexpectedly. Try again.");
+          callbacksRef.current.onRestoreFocus();
         };
 
-        const audioTrack = stream.getAudioTracks()[0];
-        if (audioTrack) {
-          audioTrack.onended = () => {
-            if (attemptIdRef.current !== attemptId || phaseRef.current !== "recording") return;
-            releaseHardware();
+        const primaryAudioTrack = mediaStream.getAudioTracks()[0];
+        if (primaryAudioTrack) {
+          primaryAudioTrack.onended = () => {
+            if (activeAttemptIdRef.current !== attemptId || phaseRef.current !== "recording") return;
+            releaseMicrophoneHardware();
             updatePhase("idle");
-            onErrorRef.current("Microphone disconnected. Try again.");
-            onRestoreFocusRef.current();
+            callbacksRef.current.onError("Microphone disconnected. Try again.");
+            callbacksRef.current.onRestoreFocus();
           };
         }
 
-        recorderRef.current = recorder;
-        samplesRef.current = [];
-        startedAtRef.current = performance.now();
+        mediaRecorderRef.current = recorder;
+        waveformSamplesRef.current = [];
+        recordingStartedAtRef.current = performance.now();
         setElapsedSeconds(0);
         recorder.start();
         updatePhase("recording");
-
-        elapsedTimerRef.current = window.setInterval(() => {
-          if (attemptIdRef.current !== attemptId) return;
-          const seconds = Math.min(
-            Math.floor(maximumVoiceRecordingMilliseconds / 1000),
-            Math.floor((performance.now() - startedAtRef.current) / 1000),
-          );
-          setElapsedSeconds(seconds);
-        }, 250);
-
-        maxDurationTimerRef.current = window.setTimeout(() => {
-          if (attemptIdRef.current === attemptId && phaseRef.current === "recording") {
-            stopAndTranscribeRef.current();
-          }
-        }, maximumVoiceRecordingMilliseconds);
       } catch (error) {
-        releaseHardware();
-        if (attemptIdRef.current !== attemptId) return;
+        releaseMicrophoneHardware();
+        if (activeAttemptIdRef.current !== attemptId) return;
         updatePhase("idle");
-        onErrorRef.current(microphoneErrorMessage(error));
+        callbacksRef.current.onError(microphoneErrorMessage(error));
       }
     })();
-  }, [releaseHardware, supported, updatePhase]);
+  }, [releaseMicrophoneHardware, supported, updatePhase]);
 
   return {
     supported,
@@ -482,7 +458,7 @@ export function useAgentVoiceInput({
     starting: phase === "starting",
     elapsedSeconds,
     analyserRef,
-    samplesRef,
+    waveformSamplesRef,
     startRecording,
     stopAndTranscribe,
     cancel,
@@ -493,14 +469,14 @@ export function AgentVoiceComposer({
   phase,
   elapsedSeconds,
   analyserRef,
-  samplesRef,
+  waveformSamplesRef,
   onCancel,
   onConfirm,
 }: {
   phase: "recording" | "transcribing";
   elapsedSeconds: number;
   analyserRef: React.RefObject<AnalyserNode | null>;
-  samplesRef: React.RefObject<number[]>;
+  waveformSamplesRef: React.RefObject<number[]>;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -513,7 +489,7 @@ export function AgentVoiceComposer({
   }, [phase]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         onCancel();
@@ -528,8 +504,8 @@ export function AgentVoiceComposer({
         onConfirm();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onCancel, onConfirm, phase]);
 
   useEffect(() => {
@@ -538,7 +514,7 @@ export function AgentVoiceComposer({
     if (!canvas) return;
     const muted = phase === "transcribing";
 
-    const redraw = () => drawWaveformBars(canvas, samplesRef.current, muted);
+    const redraw = () => drawWaveformBars(canvas, waveformSamplesRef.current, muted);
     redraw();
 
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(redraw) : null;
@@ -549,36 +525,36 @@ export function AgentVoiceComposer({
     }
 
     let animationFrameId = 0;
-    let lastSampleAt = 0;
-    let sampleBuffer: Uint8Array<ArrayBuffer> | null = null;
+    let lastSampledAt = 0;
+    let timeDomainSamples: Uint8Array<ArrayBuffer> | null = null;
 
-    const tick = (now: number) => {
-      animationFrameId = window.requestAnimationFrame(tick);
-      if (now - lastSampleAt < waveformSampleIntervalMilliseconds) return;
-      lastSampleAt = now;
+    const sampleAndRenderFrame = (timestamp: number) => {
+      animationFrameId = window.requestAnimationFrame(sampleAndRenderFrame);
+      if (timestamp - lastSampledAt < waveformSampleIntervalMilliseconds) return;
+      lastSampledAt = timestamp;
       const analyser = analyserRef.current;
       let amplitude = 0.06;
       if (analyser) {
-        if (!sampleBuffer || sampleBuffer.length !== analyser.fftSize) {
-          sampleBuffer = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+        if (!timeDomainSamples || timeDomainSamples.length !== analyser.fftSize) {
+          timeDomainSamples = new Uint8Array(new ArrayBuffer(analyser.fftSize));
         }
-        amplitude = measureNormalizedAmplitude(analyser, sampleBuffer);
+        amplitude = measureNormalizedAmplitude(analyser, timeDomainSamples);
       }
-      const history = samplesRef.current;
-      history.push(amplitude);
-      if (history.length > maximumWaveformSamples) history.shift();
-      drawWaveformBars(canvas, history, false);
+      const sampleHistory = waveformSamplesRef.current;
+      sampleHistory.push(amplitude);
+      if (sampleHistory.length > maximumWaveformSamples) sampleHistory.shift();
+      drawWaveformBars(canvas, sampleHistory, false);
     };
 
-    animationFrameId = window.requestAnimationFrame(tick);
+    animationFrameId = window.requestAnimationFrame(sampleAndRenderFrame);
     return () => {
       window.cancelAnimationFrame(animationFrameId);
       resizeObserver?.disconnect();
     };
-  }, [analyserRef, phase, reducedMotion, samplesRef]);
+  }, [analyserRef, phase, reducedMotion, waveformSamplesRef]);
 
   const transcribing = phase === "transcribing";
-  const nearLimit = elapsedSeconds >= deadlineWarningSeconds;
+  const nearRecordingLimit = elapsedSeconds >= deadlineWarningSeconds;
 
   return (
     <>
@@ -587,18 +563,14 @@ export function AgentVoiceComposer({
       </span>
       <div className="agent-voice-track">
         {reducedMotion ? (
-          <div className="agent-voice-reduced">
-            <span className="agent-voice-bar-static" aria-hidden="true">
-              <span style={{ height: 6 }} />
-              <span style={{ height: 14 }} />
-              <span style={{ height: 10 }} />
-            </span>
+          <div className="agent-voice-reduced text-body">
+            <AudioLines size={16} className="text-ink-muted" aria-hidden="true" />
             <span>{transcribing ? "Transcribing…" : "Listening"}</span>
           </div>
         ) : (
           <canvas ref={canvasRef} className="agent-voice-canvas" aria-hidden="true" />
         )}
-        <span className="agent-voice-timer" data-deadline={nearLimit || undefined}>
+        <span className="agent-voice-timer text-meta" data-deadline={nearRecordingLimit || undefined}>
           {formatElapsedSeconds(elapsedSeconds)}
         </span>
       </div>

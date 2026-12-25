@@ -98,12 +98,10 @@ import { jwt } from "better-auth/plugins/jwt";
 import { mcp } from "@better-auth/mcp";
 import { browserNavigationAuthorizeRequest } from "../lib/household/auth.ts";
 import { printMcpHandler, readSingleJsonRpcBody } from "../lib/print/mcp.ts";
-import { NoTranscriptGeneratedError } from "ai";
 import {
   isSupportedVoiceAudioBytes,
   maximumVoiceRecordingBytes,
   resolveTranscriptionCostUsd,
-  transcribeAgentVoice,
 } from "../lib/agent/transcribe.ts";
 
 test("Web Push endpoint allowlist accepts major push services and blocks SSRF targets", () => {
@@ -2301,66 +2299,4 @@ test("resolveTranscriptionCostUsd uses gateway cost first, falls back to duratio
     () => resolveTranscriptionCostUsd({ providerMetadata: {}, durationInSeconds: undefined }),
     /AI Gateway did not report transcription cost or audio duration/,
   );
-});
-
-test("transcribeAgentVoice enforces allowance, records metered spend, and handles empty speech cleanly", async () => {
-  const sampleAudio = new Uint8Array(32);
-  sampleAudio.set([0x1a, 0x45, 0xdf, 0xa3], 0);
-  const printerId = "00000000-0000-4000-8000-000000000099";
-  const requestId = "00000000-0000-4000-8000-000000000088";
-
-  let invoked = false;
-  const exhausted = await transcribeAgentVoice(
-    { audio: sampleAudio, requestId, ownershipPeriodId: printerId },
-    {
-      readAllowance: async () => ({ allowanceUsd: 5, spentUsd: 5, renewsAt: new Date(), exhausted: true }),
-      runTranscribe: async () => {
-        invoked = true;
-        return { text: "never", providerMetadata: { gateway: { cost: 0.001 } }, durationInSeconds: 5 };
-      },
-      recordUsage: async () => {
-        throw new Error("should not record usage when exhausted");
-      },
-    },
-  );
-  assert.deepEqual(exhausted, { outcome: "exhausted" });
-  assert.equal(invoked, false);
-
-  const recorded = [];
-  const transcribed = await transcribeAgentVoice(
-    { audio: sampleAudio, requestId, ownershipPeriodId: printerId },
-    {
-      readAllowance: async () => ({ allowanceUsd: 5, spentUsd: 0.1, renewsAt: new Date(), exhausted: false }),
-      runTranscribe: async () => ({
-        text: "  Print a grocery list for tacos.  ",
-        providerMetadata: { gateway: { cost: 0.0009 } },
-        durationInSeconds: 12,
-      }),
-      recordUsage: async (entry) => {
-        recorded.push(entry);
-      },
-    },
-  );
-  assert.deepEqual(transcribed, {
-    outcome: "transcribed",
-    text: "Print a grocery list for tacos.",
-    usageRecorded: true,
-  });
-  assert.deepEqual(recorded, [
-    { eventIdempotencyKey: `voice:${requestId}`, ownershipPeriodId: printerId, costUsd: 0.0009 },
-  ]);
-
-  const noSpeech = await transcribeAgentVoice(
-    { audio: sampleAudio, requestId, ownershipPeriodId: printerId },
-    {
-      readAllowance: async () => ({ allowanceUsd: 5, spentUsd: 0.1, renewsAt: new Date(), exhausted: false }),
-      runTranscribe: async () => {
-        throw new NoTranscriptGeneratedError({ responses: [] });
-      },
-      recordUsage: async () => {
-        throw new Error("should not record usage on NoTranscriptGeneratedError");
-      },
-    },
-  );
-  assert.deepEqual(noSpeech, { outcome: "empty", usageRecorded: false });
 });

@@ -210,10 +210,10 @@ function Thread({
 
   const focusPromptAtEnd = useCallback(() => {
     window.requestAnimationFrame(() => {
-      const field = promptField.current;
-      if (!field) return;
-      field.focus();
-      field.setSelectionRange(field.value.length, field.value.length);
+      const promptTextarea = promptField.current;
+      if (!promptTextarea) return;
+      promptTextarea.focus();
+      promptTextarea.setSelectionRange(promptTextarea.value.length, promptTextarea.value.length);
     });
   }, []);
 
@@ -551,7 +551,7 @@ function Thread({
                 phase={voice.phase}
                 elapsedSeconds={voice.elapsedSeconds}
                 analyserRef={voice.analyserRef}
-                samplesRef={voice.samplesRef}
+                waveformSamplesRef={voice.waveformSamplesRef}
                 onCancel={() => voice.cancel(true)}
                 onConfirm={voice.stopAndTranscribe}
               />
