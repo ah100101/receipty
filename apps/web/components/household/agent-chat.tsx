@@ -5,7 +5,7 @@ import { ClientError, SessionNotActiveError, TurnFailedError, type EveMessagePar
 import { openInteractions, showsActivity } from "eve/events";
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { Streamdown } from "streamdown";
-import { ArrowDown, ArrowUp, Paperclip, Printer as PrinterIcon, SquarePen } from "lucide-react";
+import { ArrowDown, ArrowUp, Mic, Paperclip, Printer as PrinterIcon, SquarePen } from "lucide-react";
 import { Avatar, PrinterName, PrinterTile } from "./identity";
 import { ChatTranscriptSkeleton } from "./placeholders";
 import {
@@ -31,6 +31,7 @@ import type { SavedChatTurn } from "@/lib/agent/chats";
 import { ChatsSheet, SavedTurnMessages } from "./chat-history";
 import { PrintJobStatus } from "./chat-slips";
 import { AgentToolPart } from "./agent-chat-tools";
+import { AgentVoiceComposer, useAgentVoiceInput } from "./agent-voice-recorder";
 
 export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
 export type InitialAgentAccessToken = { token: string; timeZone: string | null };
@@ -206,6 +207,32 @@ function Thread({
   const [startingNewChat, startNewChatTransition] = useTransition();
   const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
+
+  const focusPromptAtEnd = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      const promptTextarea = promptField.current;
+      if (!promptTextarea) return;
+      promptTextarea.focus();
+      promptTextarea.setSelectionRange(promptTextarea.value.length, promptTextarea.value.length);
+    });
+  }, []);
+
+  const handleVoiceTranscript = useCallback(
+    (transcript: string) => {
+      setFailure("");
+      setPrompt(transcript);
+      focusPromptAtEnd();
+    },
+    [focusPromptAtEnd],
+  );
+
+  const voice = useAgentVoiceInput({
+    printerId,
+    onTranscript: handleVoiceTranscript,
+    onError: setFailure,
+    onRestoreFocus: focusPromptAtEnd,
+  });
+  const showVoiceTrigger = voice.supported && !allowanceExhausted && !prompt.trim() && attachments.length === 0;
 
   function addFileAttachments(files: AgentFileAttachment[]) {
     setAttachments((current) => [...current, ...files]);
@@ -510,51 +537,83 @@ function Thread({
           className="agent-composer"
           onSubmit={(event) => {
             event.preventDefault();
+            if (voice.active) return;
             submit();
           }}
         >
-          <InputGroup className="agent-input">
-            {!allowanceExhausted && (
-              <AgentAttachmentStrip attachments={attachments} disabled={resuming} onRemove={removeAttachment} />
-            )}
-            <InputGroupTextarea
-              ref={promptField}
-              rows={1}
-              aria-label={"Message " + printerName}
-              name="prompt"
-              value={prompt}
-              disabled={resuming}
-              placeholder={allowanceExhausted ? "Write a receipt…" : "Message " + printerName + "…"}
-              onChange={(event) => setPrompt(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-            />
-            <div className="agent-input-actions">
-              {!allowanceExhausted ? (
-                <AgentAttachmentMenu
-                  attachments={attachments}
+          <InputGroup
+            className="agent-input"
+            data-voice-active={voice.active || undefined}
+            data-voice-state={voice.active ? voice.phase : undefined}
+          >
+            {voice.phase === "recording" || voice.phase === "transcribing" ? (
+              <AgentVoiceComposer
+                phase={voice.phase}
+                elapsedSeconds={voice.elapsedSeconds}
+                analyserRef={voice.analyserRef}
+                waveformSamplesRef={voice.waveformSamplesRef}
+                onCancel={() => voice.cancel(true)}
+                onConfirm={voice.stopAndTranscribe}
+              />
+            ) : (
+              <>
+                {!allowanceExhausted && (
+                  <AgentAttachmentStrip attachments={attachments} disabled={resuming} onRemove={removeAttachment} />
+                )}
+                <InputGroupTextarea
+                  ref={promptField}
+                  rows={1}
+                  aria-label={"Message " + printerName}
+                  name="prompt"
+                  value={prompt}
                   disabled={resuming}
-                  onAddFiles={addFileAttachments}
-                  onToggleContext={toggleContextAttachment}
-                  onError={setFailure}
+                  placeholder={allowanceExhausted ? "Write a receipt…" : "Message " + printerName + "…"}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
                 />
-              ) : (
-                <span />
-              )}
-              <Button
-                size="icon"
-                type="submit"
-                aria-label={allowanceExhausted ? "Print my words" : "Send"}
-                pending={printingOwnWords}
-                disabled={resuming}
-              >
-                {allowanceExhausted ? <PrinterIcon aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
-              </Button>
-            </div>
+                <div className="agent-input-actions">
+                  {!allowanceExhausted ? (
+                    <AgentAttachmentMenu
+                      attachments={attachments}
+                      disabled={resuming || voice.starting}
+                      onAddFiles={addFileAttachments}
+                      onToggleContext={toggleContextAttachment}
+                      onError={setFailure}
+                    />
+                  ) : (
+                    <span />
+                  )}
+                  {showVoiceTrigger ? (
+                    <Button
+                      size="icon"
+                      type="button"
+                      aria-label="Voice input"
+                      title="Voice input"
+                      pending={voice.starting}
+                      disabled={resuming}
+                      onClick={voice.startRecording}
+                    >
+                      <Mic aria-hidden="true" />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="icon"
+                      type="submit"
+                      aria-label={allowanceExhausted ? "Print my words" : "Send"}
+                      pending={printingOwnWords}
+                      disabled={resuming}
+                    >
+                      {allowanceExhausted ? <PrinterIcon aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
           </InputGroup>
         </form>
       </div>

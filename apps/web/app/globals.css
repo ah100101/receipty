@@ -1615,8 +1615,62 @@ ol.paper-list {
   align-items: center;
   gap: 4px;
 }
-.agent-input-actions button[data-size="icon"] {
+.agent-input-actions button[data-size="icon"],
+.agent-voice-actions button[data-size="icon"] {
   border-radius: 100%;
+}
+.agent-input[data-voice-active="true"] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.agent-voice-actions {
+  display: contents;
+}
+.agent-voice-cancel {
+  order: 1;
+}
+.agent-voice-track {
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 6px;
+}
+.agent-voice-confirm {
+  order: 3;
+}
+.agent-voice-canvas {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  display: block;
+}
+.agent-voice-timer {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: right;
+}
+.agent-voice-timer[data-deadline="true"] {
+  color: var(--deadline);
+  font-weight: 600;
+}
+.agent-voice-reduced {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline-start: 4px;
+}
+.agent-input[data-voice-state="transcribing"] .agent-voice-canvas {
+  opacity: 0.45;
+}
+.agent-input[data-voice-state="transcribing"] .agent-voice-timer {
+  opacity: 0.65;
 }
 .agent-attachment-strip {
   grid-column: 1 / -1;
@@ -2872,6 +2926,28 @@ button.allowance-trigger[data-size] {
   }
   .agent-input-actions {
     justify-content: space-between;
+  }
+  .agent-input[data-voice-active="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 2px;
+  }
+  .agent-input[data-voice-active="true"] .agent-voice-track {
+    grid-column: 1;
+    grid-row: 1;
+    order: initial;
+    padding: 8px 10px;
+  }
+  .agent-input[data-voice-active="true"] .agent-voice-actions {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .agent-input[data-voice-active="true"] .agent-voice-cancel,
+  .agent-input[data-voice-active="true"] .agent-voice-confirm {
+    order: initial;
   }
 
   /* The same receipts form the continuous phone feed and the desktop reading pane. */
