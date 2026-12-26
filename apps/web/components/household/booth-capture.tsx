@@ -55,7 +55,7 @@ export function BoothCapture({
   returnPath?: string | null;
 }) {
   const router = useRouter();
-  const [tone, setTone] = useState<CaptionTone>("Roast");
+  const [tone, setTone] = useState<CaptionTone>("Compliment");
   const [selectedDestination, setSelectedDestination] = useState(() =>
     place.kind === "standalone"
       ? place.printers[0]

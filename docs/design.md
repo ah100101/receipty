@@ -240,7 +240,7 @@ Use the 5-second countdown only for Photo Booth right after its three poses fini
 
 Keep the shared back link and menu around the booth. Inside, use the app's own tokens, type roles and controls, with no decoration of its own:
 
-- Roast / Compliment and Nice / Silly are pill-shaped pairs just above the viewfinder. The chosen option fills with the printer color.
+- Compliment / Roast and Silly / Nice are pill-shaped pairs just above the viewfinder. The chosen option fills with the printer color.
 - The choices, the viewfinder and the camera's bar stay together as one group, centred in the space under the header. Spare height goes above and below the group, never between its parts.
 - The viewfinder is a square with the card radius on the page background.
 - Under it sits the camera's bar: the switch to the other camera, the camera's round shutter at thumb height, and the same Print options button and dialog as the camera.

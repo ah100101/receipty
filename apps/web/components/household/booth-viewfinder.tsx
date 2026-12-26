@@ -20,10 +20,6 @@ export function CaptionMood({
     <fieldset className={styles.segment}>
       <legend className="sr-only">Caption mood</legend>
       <div className={styles.segmentTrack}>
-        <button type="button" aria-pressed={tone === "Roast"} onClick={() => onChange("Roast")}>
-          <Flame aria-hidden="true" />
-          Roast
-        </button>
         <button
           type="button"
           aria-pressed={tone === "Compliment"}
@@ -31,6 +27,10 @@ export function CaptionMood({
         >
           <Heart aria-hidden="true" />
           Compliment
+        </button>
+        <button type="button" aria-pressed={tone === "Roast"} onClick={() => onChange("Roast")}>
+          <Flame aria-hidden="true" />
+          Roast
         </button>
       </div>
     </fieldset>
@@ -72,7 +72,7 @@ export function BoothViewfinder({
   );
   const [facing, setFacing] = useState<"user" | "environment">(initial?.facing ?? "user");
   const [otherCamera, setOtherCamera] = useState<string>();
-  const [silly, setSilly] = useState(initial?.silly ?? false);
+  const [silly, setSilly] = useState(initial?.silly ?? true);
   const [propsReady, setPropsReady] = useState(false);
   const [pose, setPose] = useState(0);
   const [tick, setTick] = useState<number | null>(null);
@@ -292,16 +292,6 @@ export function BoothViewfinder({
           <div className={styles.segmentTrack}>
             <button
               type="button"
-              aria-pressed={!silly}
-              onClick={() => {
-                setSilly(false);
-                setError("");
-              }}
-            >
-              Nice
-            </button>
-            <button
-              type="button"
               aria-pressed={silly}
               onClick={() => {
                 setSilly(true);
@@ -311,6 +301,16 @@ export function BoothViewfinder({
             >
               {loadingProps && <LoaderCircle className="pending-spinner" aria-hidden="true" />}
               Silly
+            </button>
+            <button
+              type="button"
+              aria-pressed={!silly}
+              onClick={() => {
+                setSilly(false);
+                setError("");
+              }}
+            >
+              Nice
             </button>
           </div>
         </fieldset>

@@ -815,12 +815,12 @@ export function BoothSkeleton() {
             <legend className="sr-only">Caption mood</legend>
             <div className={boothStyles.segmentTrack}>
               <button type="button" disabled>
-                <Flame aria-hidden="true" />
-                Roast
-              </button>
-              <button type="button" disabled>
                 <Heart aria-hidden="true" />
                 Compliment
+              </button>
+              <button type="button" disabled>
+                <Flame aria-hidden="true" />
+                Roast
               </button>
             </div>
           </fieldset>
@@ -828,10 +828,10 @@ export function BoothSkeleton() {
             <legend className="sr-only">Photo style</legend>
             <div className={boothStyles.segmentTrack}>
               <button type="button" disabled>
-                Nice
+                Silly
               </button>
               <button type="button" disabled>
-                Silly
+                Nice
               </button>
             </div>
           </fieldset>
