@@ -12,7 +12,6 @@
   --slip: #fffdf8;
   --slip-draft: #e7e2d7;
   --slip-ink: #1c1b18;
-  --slip-deadline: #b3311b;
   --ink: #1c1b18;
   --ink-inverse: #fffdf8;
   --ink-muted: #5f5b52;
@@ -698,13 +697,9 @@ body:has(nav[data-signed-out]) .header-actions button.drawer-trigger {
   font-size: 1rem;
   line-height: 1.55;
 }
-.error,
-.deadline {
+.error {
   color: var(--deadline);
   font-weight: 600;
-}
-.slip .deadline {
-  color: var(--slip-deadline);
 }
 .paper-caption,
 .paper-qr,
@@ -2395,15 +2390,10 @@ button.allowance-trigger[data-size] {
 :is(.print-settings-fields, .form-dialog) [data-slot="native-select-wrapper"] {
   width: 100%;
 }
-.print-settings-fields .field > span,
-.fixed-recipient > span {
+.print-settings-fields .field > span {
   font-weight: 600;
   font-size: 0.8125rem;
   color: var(--ink);
-}
-.fixed-recipient {
-  display: grid;
-  gap: 6px;
 }
 .printer-checklist {
   margin-block-start: 6px;

@@ -6,7 +6,6 @@ import {
   extractDocumentDisclosures,
   resolveAudience,
 } from "@/lib/household/messages";
-import { replyElements } from "@/lib/household/replies";
 import { householdSession } from "@/lib/household/session";
 import { noStore } from "@/lib/http";
 import {
@@ -16,26 +15,20 @@ import {
   renderPrintDocument,
 } from "@/lib/print/render";
 import { isUuid } from "@/lib/uuid";
-import { messageAudienceSchema, replyWindowHoursChoiceSchema } from "@receipty/shared/message-audience";
-import { defaultReplyWindowHours } from "@receipty/shared/message-limits";
+import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { printDocumentSchema } from "@receipty/shared/print-document";
-import { validTimeZone } from "@receipty/shared/printer-identity";
 
 const previewDraftRequestSchema = z.object({
   audience: messageAudienceSchema,
   document: printDocumentSchema,
-  replyWindowHours: replyWindowHoursChoiceSchema.default(defaultReplyWindowHours),
-  timeZone: z.string().min(1).max(100).optional(),
 });
 
-// Deterministic placeholders of the exact length of a real UUID and randomSecret() so the preview QR
-// has the same module count and paper height as the real printed slip without minting a secret.
-const previewReplyMessageId = "00000000-0000-4000-8000-000000000000";
-const previewReplySecret = "0".repeat(43);
+// Deterministic hex-letter UUID placeholder so QR byte-mode encoding matches real UUIDs identically in paper height.
+const previewReplyMessageId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 /**
  * Resolves where an Eve group-receipt draft will go, renders its exact thermal preview PNG (with
- * server-prepended attribution and optional reply QR), and extracts hidden text / QR URL disclosures.
+ * server-prepended attribution and reply QR), and extracts hidden text / QR URL disclosures.
  * Nothing is stored or printed.
  */
 export async function POST(request: Request, { params }: RouteContext<"/api/groups/[groupId]/preview-draft">) {
@@ -59,7 +52,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/grou
     );
   }
 
-  const { audience, document, replyWindowHours, timeZone } = parsed.data;
+  const { audience, document } = parsed.data;
   const actor = { userId: session.user.id };
   const group = await readGroup(actor, groupId);
   if (!group) return Response.json({ destination: null }, { headers: noStore });
@@ -75,28 +68,12 @@ export async function POST(request: Request, { params }: RouteContext<"/api/grou
   };
   const disclosures = extractDocumentDisclosures(document.elements);
 
-  const senderPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === session.user.id));
-  const previewTimeZone =
-    (timeZone && validTimeZone(timeZone) ? timeZone : null) ??
-    destinations[0]?.timeZone ??
-    senderPrinter?.timeZone ??
-    "UTC";
-  const closing =
-    replyWindowHours > 0
-      ? replyElements(
-          previewReplyMessageId,
-          previewReplySecret,
-          new Date(Date.now() + replyWindowHours * 3_600_000),
-          previewTimeZone,
-        )
-      : [];
-
   const composed = composeGroupPrintDocument({
+    messageId: previewReplyMessageId,
     senderName: session.user.name,
     audienceLabel,
     forOnePerson: Boolean(addressedTo),
     body: document,
-    closing,
   });
   const checked = printDocumentSchema.safeParse(composed);
   if (!checked.success) {

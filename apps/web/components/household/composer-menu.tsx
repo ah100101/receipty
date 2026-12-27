@@ -16,6 +16,7 @@ import {
 export function ComposerMenu({
   captureBase,
   captureQuery = "",
+  captureDisabled = false,
   onAttachPhoto,
   onDictateCaption,
   photoUploading = false,
@@ -24,6 +25,7 @@ export function ComposerMenu({
 }: {
   captureBase: string;
   captureQuery?: string;
+  captureDisabled?: boolean;
   onAttachPhoto?: () => void;
   onDictateCaption?: () => void;
   photoUploading?: boolean;
@@ -60,11 +62,11 @@ export function ComposerMenu({
             Dictate caption
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem render={<Link href={captureBase + "/booth" + captureQuery} />}>
+        <DropdownMenuItem disabled={captureDisabled} render={<Link href={captureBase + "/booth" + captureQuery} />}>
           <Images aria-hidden="true" />
           Photo Booth
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link href={captureBase + "/camera" + captureQuery} />}>
+        <DropdownMenuItem disabled={captureDisabled} render={<Link href={captureBase + "/camera" + captureQuery} />}>
           <Camera aria-hidden="true" />
           Camera
         </DropdownMenuItem>

@@ -159,6 +159,13 @@ function svgImage(svg: string, width: number, height: number): ReactElement {
   return { type: "img", key: null, props: { src: source, width, height } };
 }
 
+const replyPathPattern = /^\/reply\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isReplyQrUrl(href: string): boolean {
+  if (!URL.canParse(href)) return false;
+  return replyPathPattern.test(new URL(href).pathname);
+}
+
 function createQrModules(href: string, byteMode: boolean) {
   if (!href.isWellFormed()) throw new PrintDocumentRenderError("A QR link contains invalid text.");
   try {
@@ -523,7 +530,7 @@ function isCompactInlineElement(element: DrawnElement): boolean {
 
 function minimumRowChildWidthDots(child: DrawnElement, slipId: string, defaultBasisDots: number, innerWidthDots: number): number {
   if (child.type === "qr") {
-    return Math.min(innerWidthDots, Math.max(defaultBasisDots, minimumQrWidthDots(child.href, false)));
+    return Math.min(innerWidthDots, Math.max(defaultBasisDots, minimumQrWidthDots(child.href, isReplyQrUrl(child.href))));
   }
   if (child.type === "hidden") {
     return Math.min(innerWidthDots, Math.max(defaultBasisDots, minimumQrWidthDots(slipPageUrl(slipId), true)));
@@ -682,7 +689,7 @@ function elementBox(element: DrawnElement, slipId: string, availableWidthDots: n
     case "qr":
     case "hidden":
     case "internal-qr": {
-      const byteMode = element.type !== "qr";
+      const byteMode = element.type !== "qr" || isReplyQrUrl(element.href);
       const href = element.type === "hidden" ? slipPageUrl(slipId) : element.href;
       const code = qrCode(href, availableWidthDots, byteMode);
       const centered = element.align === "center";

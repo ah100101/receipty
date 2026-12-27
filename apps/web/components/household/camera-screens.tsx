@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { cachedMemberPrinters } from "@/lib/cached-reads";
-import { readGroup, readMemberGroups, otherPeopleInGroup } from "@/lib/household/groups";
+import { readGroup, readMemberGroups, otherPeopleInGroup, type GroupPrinter } from "@/lib/household/groups";
 import { requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/uuid";
 import { listOwnPhotos, type OwnPhoto } from "@/lib/media/media";
@@ -9,22 +9,52 @@ import { CameraCapture } from "./camera-capture";
 import { ClockTime } from "./clock-time";
 import type { BackLinkTarget } from "./page-frame";
 
-// The Camera takes one photo at a time for a group, someone in it, or standalone to any of the person's printers or groups.
+// The Camera takes one photo at a time for a group, chosen printers, someone in it, or standalone.
 
-export const groupCapturePlace = cache(
-  async (address: Promise<{ groupId: string }>, search: Promise<{ to?: string | string[] }>) => {
-    const [{ groupId }, { to }] = await Promise.all([address, search]);
-    const person = await requireFullModePerson();
-    const group = isUuid(groupId) ? await readGroup(person, groupId) : null;
-    if (!group) notFound();
-    const people = otherPeopleInGroup(group, person.userId);
-    const initialPerson = people.find((member) => member.userId === to) ?? null;
-    const back: BackLinkTarget = initialPerson
-      ? { href: `/groups/${groupId}/people/${initialPerson.userId}`, parent: initialPerson.name }
-      : { href: `/groups/${groupId}`, parent: group.name };
-    return { person, group, people, initialPersonId: initialPerson?.userId ?? null, back };
-  },
-);
+type CaptureSearch = Promise<{ to?: string | string[]; toPrinter?: string | string[] }>;
+
+const capturePrinters = (printers: GroupPrinter[]) =>
+  printers.map(({ id, name, icon, color, members }) => ({
+    id,
+    name,
+    icon,
+    color,
+    memberUserIds: members.map((member) => member.userId),
+  }));
+
+export const groupCapturePlace = cache(async (address: Promise<{ groupId: string }>, search: CaptureSearch) => {
+  const [{ groupId }, { to, toPrinter }] = await Promise.all([address, search]);
+  const person = await requireFullModePerson();
+  const group = isUuid(groupId) ? await readGroup(person, groupId) : null;
+  if (!group) notFound();
+  const people = otherPeopleInGroup(group, person.userId);
+
+  if (to !== undefined && toPrinter !== undefined) notFound();
+
+  let initialPersonId: string | null = null;
+  let initialPrinterIds: string[] = [];
+  let back: BackLinkTarget = { href: `/groups/${groupId}`, parent: group.name };
+
+  if (to !== undefined) {
+    if (typeof to !== "string") notFound();
+    const initialPerson = people.find((member) => member.userId === to);
+    if (!initialPerson) notFound();
+    initialPersonId = initialPerson.userId;
+    back = { href: `/groups/${groupId}/people/${initialPerson.userId}`, parent: initialPerson.name };
+  } else if (toPrinter !== undefined) {
+    const rawIds = Array.isArray(toPrinter) ? toPrinter : [toPrinter];
+    if (!rawIds.length || rawIds.some((id) => !isUuid(id))) notFound();
+    const uniqueIds = [...new Set(rawIds)];
+    const activePrinterIds = new Set(group.printers.map((printer) => printer.id));
+    if (uniqueIds.some((id) => !activePrinterIds.has(id))) notFound();
+    initialPrinterIds = uniqueIds;
+    const params = new URLSearchParams();
+    for (const id of uniqueIds) params.append("toPrinter", id);
+    back = { href: `/groups/${groupId}?${params.toString()}`, parent: group.name };
+  }
+
+  return { person, group, people, initialPersonId, initialPrinterIds, back };
+});
 
 /** The signed-in person's photos. They need only the session, so they are read beside the place. */
 const signedInPersonPhotos = async () => listOwnPhotos(await requireFullModePerson());
@@ -56,9 +86,9 @@ export async function GroupCameraContent({
   search,
 }: {
   address: Promise<{ groupId: string }>;
-  search: Promise<{ to?: string | string[] }>;
+  search: CaptureSearch;
 }) {
-  const [{ group, people, initialPersonId, back }, photos] = await Promise.all([
+  const [{ group, people, initialPersonId, initialPrinterIds, back }, photos] = await Promise.all([
     groupCapturePlace(address, search),
     signedInPersonPhotos(),
   ]);
@@ -70,9 +100,10 @@ export async function GroupCameraContent({
           kind: "group",
           groupId: group.id,
           groupName: group.name,
-          printers: group.printers.map((printer) => ({ id: printer.id, memberUserIds: printer.members.map((member) => member.userId) })),
+          printers: capturePrinters(group.printers),
           people,
           initialPersonId,
+          initialPrinterIds,
         }}
         ownPhotos={<OwnPhotos photos={photos} />}
       />
@@ -96,10 +127,7 @@ export async function StandaloneCameraContent() {
           groups: groups.map((group) => ({
             id: group.id,
             name: group.name,
-            printers: group.printers.map((printer) => ({
-              id: printer.id,
-              memberUserIds: printer.members.map((member) => member.userId),
-            })),
+            printers: capturePrinters(group.printers),
             people: otherPeopleInGroup(group, person.userId),
           })),
         }}

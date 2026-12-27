@@ -1,6 +1,6 @@
 # Receipty design language: Paper Route
 
-This is the source of truth for how the Receipty web app looks, reads and behaves. It covers the full-mode conversation app, the QR reply screens and the printer console. Paper output follows its own rules in the [receipt section](#receipt).
+This is the source of truth for how the Receipty web app looks, reads and behaves. It covers the full-mode conversation app, QR reply routing and the printer console. Paper output follows its own rules in the [receipt section](#receipt).
 
 ## The idea in one paragraph
 
@@ -31,7 +31,6 @@ The web app supports light and dark modes (defaulting to the device's `prefers-c
 | `--surface` | `#FFFDF8` | `#23211E` | Composer, inputs, dialogs and sheets |
 | `--slip` | `#FFFDF8` | `#FFFDF8` | Printable thermal receipts (always real paper) |
 | `--slip-ink` | `#1C1B18` | `#1C1B18` | Text and rules inside thermal receipts |
-| `--slip-deadline` | `#B3311B` | `#B3311B` | Deadline copy inside thermal receipts |
 | `--ink` | `#1C1B18` | `#EFECE5` | Body text and selected navigation |
 | `--ring` | `rgb(28 27 24 / 0.55)` | `rgb(239 236 229 / 0.45)` | Keyboard focus rings |
 | `--ink-inverse` | `#FFFDF8` | `#151412` | Text and icons on `--ink` fills |
@@ -40,7 +39,7 @@ The web app supports light and dark modes (defaulting to the device's `prefers-c
 | `--rule-slip` | `#B9B2A3` | `#B9B2A3` | Dashed rules inside receipts |
 | `--line` | `#D6CFC0` | `#36332D` | Borders on pills, inputs and cards |
 | `--line-strong` | `#B9B2A3` | `#4D483F` | Secondary button borders and link underlines |
-| `--deadline` | `#B3311B` | `#EE6E57` | Reply deadlines, errors and invalid borders (`#C43820` destructive fill in dark) |
+| `--deadline` | `#B3311B` | `#EE6E57` | Errors, invalid borders, and voice recording cap warning (`#C43820` destructive fill in dark) |
 
 ### Printer colors
 
@@ -60,7 +59,7 @@ Each printer gets one color when it is claimed. The owner can change it in print
 Rules:
 
 - A printer's color fills its **tile**, which holds its white pixel icon. People inherit the color of their printer for their round avatar. A person with two printers uses their first.
-- **Your printer's color is your action color.** The primary button on every screen ("Print", "Send reply", "Create group") uses the signed-in person's printer color. Alex and Morgan on Pip see blue. Jo and Sam on Biscuit see amber. Store it in `--accent` per session.
+- **Your printer's color is your action color.** The primary button on every screen ("Print", "Create group") uses the signed-in person's printer color. Alex and Morgan on Pip see blue. Jo and Sam on Biscuit see amber. Store it in `--accent` per session.
 - Never color text with a printer color. Printer names are always ink or muted ink.
 - A group's image defaults to a 2 by 2 mosaic of its first four printers' colors until someone uploads an image.
 - Never use green for "online". Status is words, not traffic lights.
@@ -143,7 +142,7 @@ The core component. A `--slip` rectangle with a torn bottom edge made by a CSS m
 - Line 1 is 600 weight and names the receipt ("From Jane", "Photo Booth", "Saturday market"). The sender printer's tile sits on the right.
 - Line 2 is the audience or mode ("To Friday Friends", "Roast mode").
 - Sections are separated by dashed `--rule-slip` rules.
-- A reply deadline is the last line, in deadline red, 600 weight: "Replies until 4:00 PM". A QR follows when the receipt accepts replies.
+- Printed group and DM receipts end with a **Scan to reply** QR code on paper (stripped from on-screen feeds so feeds stay uncluttered).
 - Feed receipts use up to 290 px on desktop and 280 px on phones.
 - On paper, the tile prints as the black pixel icon. Color exists only on screen.
 - Checklists use `[ ]` and `[x]` in compact feed previews and drawn square checkboxes on printed paper. Do not use interactive checkbox widgets inside a feed receipt; editable lists on screen use real checkboxes.
@@ -176,9 +175,9 @@ On **Printer console**, append a board's confirmed firmware version to the muted
 
 Keep the additions menu, text field and primary send or print action on one line. Let the field grow as the author writes. The primary action has an accessible name that describes the outcome, such as “Print 4 receipts”.
 
-The `+` menu contains media actions, each with a labelled Lucide icon. Group authors use the sliders button for recipients, the reply window and the receipt preview. To-do opens from navigation. Camera and Photo Booth inherit the current destination. Show a short summary when a choice changes the audience or reply deadline.
+The `+` menu contains media actions, each with a labelled Lucide icon. Group authors use the sliders button to choose recipients (omitted on DM pages, where the recipient is fixed). To-do opens from navigation. Camera and Photo Booth inherit the current destination (Everyone, selected printers, or one person). Always show the short destination summary ("To everyone in Friday Friends", "To Pip") above the group composer and in its skeleton so the target stays clear with zero layout shift.
 
-The mobile print-settings sheet aligns its two native selectors to the same edges. Reveal individual printer checkboxes when a sender chooses a subset. A direct message retains its recipient. Show one focus indicator for keyboard navigation.
+The mobile print-settings sheet aligns its native selector to the dialog edges and reveals individual printer checkboxes when a sender chooses a subset. Show one focus indicator for keyboard navigation.
 
 In private agent chats, groups and DMs, when the text field and attachments are both empty and the printer's monthly allowance has room, the primary action swaps to a microphone button. In groups and DMs with a photo already attached and an empty text field, **Dictate caption** appears in the `+` menu so photo-only receipts still print in one tap. Tapping voice transforms the composer in place with zero height shift: flat vertical waveform bars and a tabular-nums timer (shifting to `--deadline` in the final 15 seconds of the 2-minute cap in agent chats or 90-second cap in groups and DMs), with Cancel (`X`) and Confirm (`Check`) in the composer's action slots. Stopping releases the microphone immediately, spins the Confirm button while transcribing, and drops the text into the focused field to review, edit or send. When a printer's monthly token allowance is exhausted, agent features and voice input pause and composers fall back to text and photo printing, with a one-time top toast (flat `--surface` card, `1px solid var(--line-strong)`, fade-only) noting when tokens renew. Under `prefers-reduced-motion`, the scrolling waveform yields to a static listening label and timer.
 
@@ -251,13 +250,13 @@ Show the three photographs together during the print countdown. Reveal captions 
 ## Voice and copy
 
 - Address people by name and printers by their printer name. "Pip printed it", not "Your device received the job".
-- Say what will happen on paper and when: "Prints at 6:00 PM", "Prints everyone's answers at 4:00 PM".
+- Say what will happen on paper and when: "Prints at 6:00 PM", "Napping, prints at 6:00 PM".
 - Quiet hours are "napping" in status lines and "Quiet hours" in settings.
-- Replies happen on paper. The hub never shows a reply button. It says "People reply from the paper receipt."
-- Errors give the cause, then the fix: "This receipt's replies closed at 4:00 PM." "This message is for Morgan. Only Morgan can reply."
+- Scanning a printed receipt's QR code routes directly to the DM thread or the group composer pre-targeted to the sender's printer.
+- Errors give the cause, then the fix: "This receipt is for Morgan." "You are no longer in this group."
 - No exclamation marks in interface text, except the welcome receipt, which the product scope specifies.
 - Do not use em dashes in interface copy. Use a full stop or the middle dot `·` to separate meta fields.
-- Show times in the viewer's own locale and time zone. A feed time is the time within 12 hours, then the weekday, then the date after a week. A reply deadline 12 hours or more away adds the weekday, or the date after 6 days.
+- Show times in the viewer's own locale and time zone. A feed time is the time within 12 hours, then the weekday, then the date after a week. A keepsake guest deadline 12 hours or more away adds the weekday, or the date after 6 days.
 
 ## Loading
 

@@ -22,7 +22,6 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import type { MessageAudience } from "@receipty/shared/message-audience";
-import { defaultReplyWindowHours, replyWindowHours } from "@receipty/shared/message-limits";
 import { useOperation } from "./use-operation";
 import { isRecord, PrintJobStatus, SlipPreview } from "./chat-slips";
 import { TextPlaceholder } from "./placeholders";
@@ -254,7 +253,6 @@ type GroupMessageDraft =
       groupId: string;
       document: Record<string, unknown>;
       audience: MessageAudience;
-      replyWindowHours: number;
     }
   | { kind: "legacy"; groupId: string; text: string };
 
@@ -278,12 +276,6 @@ function isMessageAudience(value: unknown): value is MessageAudience {
   return value.kind === "printers" && Array.isArray(value.printerIds) && value.printerIds.every((id) => typeof id === "string");
 }
 
-function parseReplyWindowChoice(value: unknown): number {
-  if (value === 0) return 0;
-  if (typeof value === "number" && replyWindowHours.some((hours) => hours === value)) return value;
-  return defaultReplyWindowHours;
-}
-
 /** The slip a send_group_message call drafted, once its input has arrived whole. */
 function groupMessageDraft(call: EveToolPart): GroupMessageDraft | undefined {
   if (call.state === "streaming" || call.input === undefined) return undefined;
@@ -295,7 +287,6 @@ function groupMessageDraft(call: EveToolPart): GroupMessageDraft | undefined {
       groupId: input.groupId,
       document: input.document,
       audience: input.audience,
-      replyWindowHours: parseReplyWindowChoice(input.replyWindowHours),
     };
   }
   if (typeof input.text === "string") {
@@ -321,11 +312,6 @@ function parseDisclosures(value: unknown): GroupDraftDisclosures | undefined {
   return { hiddenMessages, qrLinks };
 }
 
-function replyWindowLabel(hours: number): string {
-  if (hours === 0) return "Replies off";
-  return `Replies open for ${hours} ${hours === 1 ? "hour" : "hours"}`;
-}
-
 function GroupDraftDisclosuresView({ disclosures }: { disclosures?: GroupDraftDisclosures }) {
   if (!disclosures || (!disclosures.hiddenMessages.length && !disclosures.qrLinks.length)) return null;
   return (
@@ -348,7 +334,7 @@ function GroupDraftDisclosuresView({ disclosures }: { disclosures?: GroupDraftDi
 
 /**
  * Eve's draft of a slip for other people. Nothing is sent until the person presses Send here.
- * Renders the exact server-composed preview PNG, destination, reply window, and any hidden text or QR links.
+ * Renders the exact server-composed preview PNG, destination, and any hidden text or QR links.
  */
 function GroupMessageCall({
   call,
@@ -380,19 +366,16 @@ function GroupMessageCall({
     ? JSON.stringify({
         audience: draft.audience,
         document: draft.document,
-        replyWindowHours: draft.replyWindowHours,
       })
     : undefined;
 
   useEffect(() => {
     if (!shouldFetchPreview || !groupId || !payloadKey) return;
     const request = new AbortController();
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const body = JSON.stringify({ ...JSON.parse(payloadKey), timeZone });
     fetch(`/api/groups/${encodeURIComponent(groupId)}/preview-draft`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body,
+      body: payloadKey,
       signal: request.signal,
     })
       .then(async (response) => {
@@ -495,8 +478,7 @@ function GroupMessageCall({
     <div className="stack compact">
       {destination !== null && (
         <p className="text-meta">
-          To {destination ? destination.audienceLabel : <TextPlaceholder width="6em" />} ·{" "}
-          {replyWindowLabel(draft.replyWindowHours)}
+          To {destination ? destination.audienceLabel : <TextPlaceholder width="6em" />}
         </p>
       )}
       {loaded?.preview ? (

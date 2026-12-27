@@ -8,12 +8,12 @@ import {
   keepsake,
   message,
   messageMedia,
-  messageReply,
   printJob,
   printerMember,
   printerOwnership,
 } from "@/db/schema";
 import { database } from "@/lib/database";
+import { serviceOrigin } from "@/lib/environment";
 import {
   linksToItsPage,
   printDocumentSchema,
@@ -26,42 +26,72 @@ import { truncateToCodeUnits } from "@/lib/print/emoji";
 import { assertPrintableMediaOwnedBy, PrintDocumentRenderError, type PhotoRasterCache } from "@/lib/print/render";
 import { queueSlips, renderSlip, type RenderedSlip } from "@/lib/print/submit";
 import { ownUnexpiredPhoto, photoElement, readMediaBytes, type PhotoChoice } from "@/lib/media/media";
-import { randomSecret, secretHash } from "@/lib/secrets";
 import { readGroup, type GroupWithPrinters } from "./groups";
 import type { MessageAudience } from "@receipty/shared/message-audience";
-import { maximumMessageCharacters, type replyWindowHours } from "@receipty/shared/message-limits";
-import { validTimeZone } from "@receipty/shared/printer-identity";
+import { maximumMessageCharacters } from "./message-limits";
 import { notifySlipRecipients } from "./push-notifications";
-import { replyElements, replyWindowOpen, stripPaperReplyQr } from "./replies";
 
 // Messages. A person sends words, a photo, or a rich PrintDocument to a group, to some of its
 // printers, or to one person in it. One message is one row, and each destination printer gets one
-// print job in the same transaction.
+// print job in the same transaction. Messages sent here end with a QR code back to the composer
+// (Photo Booth strips bypass sendMessage and print their keepsake QR instead).
 
 const feedPageSize = 30;
 const renderConcurrency = 4;
-
-/** A reply window the sender chose, and an optional fallback time zone for printers that have none. */
-export type ReplyWindow = { hours: (typeof replyWindowHours)[number]; senderTimeZone?: string };
 
 /** What a group message carries: composer text/photo, or a rich PrintDocument authored by Eve. */
 export type MessageContent =
   | { kind: "composer"; body: string; photo: PhotoChoice | null }
   | { kind: "document"; document: PrintDocument };
 
-/** Wraps a message body with server-enforced sender/audience attribution and optional closing elements. */
+/** The paper QR appended to every group and DM receipt so a scan opens the right composer. */
+function replyQrElement(messageId: string): PrintElement {
+  return { type: "qr", href: `${serviceOrigin()}/reply/${messageId}`, label: "Scan to reply" };
+}
+
+function isPaperReplyQr(element: PrintElement): boolean {
+  if (element.type !== "qr" || !URL.canParse(element.href)) return false;
+  const parsed = new URL(element.href);
+  return parsed.origin === serviceOrigin() && parsed.pathname.startsWith("/reply/");
+}
+
+function isLegacyReplyDeadlineTag(element: PrintElement): boolean {
+  return element.type === "tag" && element.text.startsWith("Replies until ");
+}
+
+function stripReplyQrElements<T extends PrintElement>(elements: readonly T[]): T[] {
+  const cleaned: T[] = [];
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (isPaperReplyQr(element)) continue;
+    if (isLegacyReplyDeadlineTag(element) && index + 1 < elements.length && isPaperReplyQr(elements[index + 1])) continue;
+    if (element.type === "row" || element.type === "stack") {
+      cleaned.push({ ...element, children: stripReplyQrElements(element.children) } as T);
+    } else {
+      cleaned.push(element);
+    }
+  }
+  return cleaned;
+}
+
+/** Removes paper-only reply QR codes before rendering a slip on screen, keeping the printed paper copy intact. */
+export function stripPaperReplyQr(document: PrintDocument): PrintDocument {
+  return { ...document, elements: stripReplyQrElements(document.elements) };
+}
+
+/** Wraps a message body with server-enforced sender/audience attribution and the paper reply QR. */
 export function composeGroupPrintDocument({
+  messageId,
   senderName,
   audienceLabel,
   forOnePerson,
   body,
-  closing,
 }: {
+  messageId: string;
   senderName: string;
   audienceLabel: string;
   forOnePerson: boolean;
   body: PrintDocument;
-  closing: PrintElement[];
 }): PrintDocument {
   return {
     version: 1,
@@ -72,12 +102,12 @@ export function composeGroupPrintDocument({
       { type: "caption", text: `To ${audienceLabel}` },
       { type: "divider" },
       ...body.elements,
-      ...closing,
+      replyQrElement(messageId),
     ],
   };
 }
 
-/** Plain-text excerpt for feed history rows and reply digests. Never reads hidden message payloads. */
+/** Plain-text excerpt for feed history rows. Never reads hidden message payloads. */
 export function documentExcerpt(document: PrintDocument): string {
   const snippets: string[] = [];
   let length = 0;
@@ -165,9 +195,7 @@ export function resolveAudience(group: GroupWithPrinters, audience: MessageAudie
 /**
  * Sends a message. `messageId` comes from the sender's browser or Eve tool call, so sending again
  * with the same ID returns success without re-printing or re-notifying. The message, its embedded
- * media links, and one job per destination printer are saved together. With a reply window, each
- * slip ends with its deadline and a code to reply, and the replies print as a digest on the
- * sender's printer in the group.
+ * media links, and one job per destination printer are saved together.
  */
 export async function sendMessage(
   actor: { userId: string; name: string },
@@ -175,7 +203,6 @@ export async function sendMessage(
   messageId: string,
   content: MessageContent,
   audience: MessageAudience,
-  replyWindow: ReplyWindow | null,
 ): Promise<SendMessageResult> {
   // Check idempotency before group/media checks so a retried send succeeds even if membership or media later changed.
   const [alreadySent] = await database()
@@ -223,65 +250,18 @@ export async function sendMessage(
   if (audience.kind === "person" && !addressedTo)
     return { outcome: "refused", reason: "That person is no longer in this group." };
   if (!destinations.length) return { outcome: "refused", reason: "Choose at least one printer in this group." };
-  const senderPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === actor.userId));
-  if (!senderPrinter) throw new Error(`${actor.userId} reads group ${groupId} without a printer in it.`);
 
-  const fallbackTimeZone =
-    (replyWindow?.senderTimeZone && validTimeZone(replyWindow.senderTimeZone) ? replyWindow.senderTimeZone : null) ??
-    senderPrinter.timeZone ??
-    "UTC";
-  const replies = replyWindow && {
-    deadline: new Date(Date.now() + replyWindow.hours * 3_600_000),
-    secret: randomSecret(),
-    fallbackTimeZone,
-  };
-
-  // A deadline prints in each printer's own time zone, so printers in different zones get different slips.
-  // A hidden message or full-size photo opens its own slip's page, so each printer's copy needs its own job ID.
-  const ownPagePerCopy = linksToItsPage(bodyDocument.elements);
-  const composeForTimeZone = (timeZone: string) => {
-    const closing = replies ? replyElements(messageId, replies.secret, replies.deadline, timeZone) : [];
-    return composeGroupPrintDocument({
-      senderName: actor.name,
-      audienceLabel,
-      forOnePerson: Boolean(addressedTo),
-      body: bodyDocument,
-      closing,
-    });
-  };
-
-  type RenderTask = { key: string; document: PrintDocument; printJobId?: string };
-  const tasks: RenderTask[] = [];
-  const taskByTimeZone = new Map<string, RenderTask>();
-  const destinationTaskKeys: { ownershipPeriodId: string; taskKey: string }[] = [];
-
-  for (const printer of destinations) {
-    const timeZone = replies ? (printer.timeZone ?? replies.fallbackTimeZone) : "";
-    if (ownPagePerCopy) {
-      const printJobId = randomUUID();
-      const composed = composeForTimeZone(timeZone);
-      if (content.kind === "document") {
-        const checked = printDocumentSchema.safeParse(composed);
-        if (!checked.success)
-          return { outcome: "refused", reason: checked.error.issues[0]?.message ?? "This receipt exceeds the document limits." };
-      }
-      tasks.push({ key: printJobId, document: composed, printJobId });
-      destinationTaskKeys.push({ ownershipPeriodId: printer.id, taskKey: printJobId });
-    } else {
-      let task = taskByTimeZone.get(timeZone);
-      if (!task) {
-        const composed = composeForTimeZone(timeZone);
-        if (content.kind === "document") {
-          const checked = printDocumentSchema.safeParse(composed);
-          if (!checked.success)
-            return { outcome: "refused", reason: checked.error.issues[0]?.message ?? "This receipt exceeds the document limits." };
-        }
-        task = { key: timeZone, document: composed };
-        taskByTimeZone.set(timeZone, task);
-        tasks.push(task);
-      }
-      destinationTaskKeys.push({ ownershipPeriodId: printer.id, taskKey: task.key });
-    }
+  const composed = composeGroupPrintDocument({
+    messageId,
+    senderName: actor.name,
+    audienceLabel,
+    forOnePerson: Boolean(addressedTo),
+    body: bodyDocument,
+  });
+  if (content.kind === "document") {
+    const checked = printDocumentSchema.safeParse(composed);
+    if (!checked.success)
+      return { outcome: "refused", reason: checked.error.issues[0]?.message ?? "This receipt exceeds the document limits." };
   }
 
   const photoRasterCache: PhotoRasterCache = new Map();
@@ -295,22 +275,23 @@ export async function sendMessage(
     return pending;
   };
 
-  let renderedByKey: Map<string, RenderedSlip>;
+  // A hidden message or full-size photo opens its own slip's page, so each printer's copy needs its own job ID.
+  const ownPagePerCopy = linksToItsPage(bodyDocument.elements);
+  let deliveries: { ownershipPeriodId: string; slip: RenderedSlip }[];
   try {
-    const rendered = await mapWithConcurrency(tasks, renderConcurrency, async (task) => ({
-      key: task.key,
-      slip: await renderSlip(task.document, task.printJobId, photoRasterCache, cachedReadImageBytes),
-    }));
-    renderedByKey = new Map(rendered.map(({ key, slip }) => [key, slip]));
+    if (ownPagePerCopy) {
+      deliveries = await mapWithConcurrency(destinations, renderConcurrency, async (printer) => ({
+        ownershipPeriodId: printer.id,
+        slip: await renderSlip(composed, randomUUID(), photoRasterCache, cachedReadImageBytes),
+      }));
+    } else {
+      const sharedSlip = await renderSlip(composed, undefined, photoRasterCache, cachedReadImageBytes);
+      deliveries = destinations.map((printer) => ({ ownershipPeriodId: printer.id, slip: sharedSlip }));
+    }
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError)) throw error;
     return { outcome: "refused", reason: error.message };
   }
-
-  const deliveries = destinationTaskKeys.map(({ ownershipPeriodId, taskKey }) => ({
-    ownershipPeriodId,
-    slip: renderedByKey.get(taskKey)!,
-  }));
 
   // A retried send finds its message already saved, and neither prints nor notifies again.
   let newlySent = false;
@@ -325,9 +306,6 @@ export async function sendMessage(
         addressedToUserId: addressedTo?.userId,
         body: words,
         photoMediaId,
-        replyDeadline: replies ? replies.deadline : null,
-        replySecretHash: replies ? secretHash(replies.secret) : null,
-        digestOwnershipPeriodId: replies ? senderPrinter.id : null,
       })
       .onConflictDoNothing({ target: message.id })
       .returning({ id: message.id });
@@ -378,10 +356,6 @@ export type FeedMessage = {
   createdAt: Date;
   document: PrintDocument;
   deliveries: FeedDelivery[];
-  /** Set when the slip takes replies. */
-  replyWindow: { closesAt: Date; open: boolean; replyCount: number } | null;
-  /** True for a message that shares another message's reply digest. */
-  sharesDigest: boolean;
   /** Set for a Photo Booth strip. Its photos are gone once its owner deletes them. */
   boothKeepsake: { id: string; deleted: boolean } | null;
 };
@@ -466,10 +440,6 @@ export async function listFeed(
       addressedToUserId: message.addressedToUserId,
       body: message.body,
       createdAt: message.createdAt,
-      replyDeadline: message.replyDeadline,
-      replyWindowOpen,
-      replyCount: sql<number>`(SELECT count(*) FROM ${messageReply} WHERE ${messageReply.messageId} = ${message.id})`.mapWith(Number),
-      sharesDigestOfMessageId: message.sharesDigestOfMessageId,
       keepsakeId: keepsake.id,
       keepsakeDeleted: sql<boolean>`${keepsake.deletedAt} IS NOT NULL`,
     })
@@ -550,10 +520,6 @@ export async function listFeed(
       body: entry.body,
       createdAt: entry.createdAt,
       document: stripPaperReplyQr(primaryJob.document),
-      replyWindow: entry.replyDeadline
-        ? { closesAt: entry.replyDeadline, open: entry.replyWindowOpen, replyCount: entry.replyCount }
-        : null,
-      sharesDigest: entry.sharesDigestOfMessageId !== null,
       boothKeepsake: entry.keepsakeId ? { id: entry.keepsakeId, deleted: entry.keepsakeDeleted } : null,
       deliveries: ownJobs.map((job) => ({
         printer: { id: job.printerId, name: job.printerName, icon: job.icon, color: job.color },

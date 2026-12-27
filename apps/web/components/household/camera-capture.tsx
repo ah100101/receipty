@@ -3,6 +3,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Camera as CameraIcon, ImagePlus, SlidersHorizontal, SwitchCamera } from "lucide-react";
 import { Choice, StatusLine } from "./common";
+import {
+  GroupRecipientFields,
+  resolveGroupRecipientSelection,
+  type GroupRecipientPerson,
+  type GroupRecipientPrinter,
+} from "./group-recipient-fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { sendMessageAction } from "@/lib/household/message-actions";
@@ -15,22 +21,24 @@ import { useOperation } from "./use-operation";
 export type CameraGroupOption = {
   id: string;
   name: string;
-  printers: { id: string; memberUserIds: string[] }[];
+  printers: GroupRecipientPrinter[];
   /** The other people in the group. */
-  people: { userId: string; name: string }[];
+  people: GroupRecipientPerson[];
 };
 
-/** Where a photo from the camera goes: a fixed group (or person in it), or a standalone destination picker. */
+/** Where a photo from the camera goes: a fixed group (or printers/person in it), or a standalone destination picker. */
 export type CameraDestination =
   | {
       kind: "group";
       groupId: string;
       groupName: string;
-      printers: { id: string; memberUserIds: string[] }[];
+      printers: GroupRecipientPrinter[];
       /** The other people in the group. */
-      people: { userId: string; name: string }[];
+      people: GroupRecipientPerson[];
       /** Someone to send to from the start, when the camera opened from their page. */
       initialPersonId: string | null;
+      /** Printers to send to from the start, when the camera opened from a printer-targeted composer. */
+      initialPrinterIds: string[];
     }
   | {
       kind: "standalone";
@@ -106,7 +114,14 @@ export function CameraCapture({
           : ""
       : "",
   );
-  const [personId, setPersonId] = useState(destination.kind === "group" ? (destination.initialPersonId ?? "") : "");
+  const [recipients, setRecipients] = useState(() =>
+    destination.kind === "group"
+      ? (destination.initialPersonId ?? (destination.initialPrinterIds.length ? "printers" : "everyone"))
+      : "everyone",
+  );
+  const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>(() =>
+    destination.kind === "group" ? destination.initialPrinterIds : [],
+  );
   // The stored photo, once it has been stored, so printing after keeping stores it once.
   const saved = useRef<Promise<PhotoChoice> | null>(null);
 
@@ -221,15 +236,23 @@ export function CameraCapture({
       ? (destination.printers.find((printer) => printer.id === selectedDestination.slice("printer:".length)) ?? null)
       : null;
 
-  const person = activeGroup ? activeGroup.people.find((candidate) => candidate.userId === personId) : undefined;
-  const audience: MessageAudience = person ? { kind: "person", userId: person.userId } : { kind: "everyone" };
-  const slipCount = activePrinter
-    ? 1
-    : activeGroup
-      ? activeGroup.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId)).length
-      : 0;
+  const groupSelection = activeGroup
+    ? resolveGroupRecipientSelection({
+        groupName: activeGroup.name,
+        printers: activeGroup.printers,
+        people: activeGroup.people,
+        recipients,
+        chosenPrinterIds,
+      })
+    : null;
+  const audience: MessageAudience = groupSelection?.audience ?? { kind: "everyone" };
+  const slipCount = activePrinter ? 1 : (groupSelection?.selectedPrinters.length ?? 0);
   const printLabel = `Print ${slipCount} ${slipCount === 1 ? "receipt" : "receipts"}`;
-  const destinationName = activePrinter ? activePrinter.name : activeGroup ? (person?.name ?? activeGroup.name) : "";
+  const destinationName = activePrinter
+    ? activePrinter.name
+    : groupSelection
+      ? groupSelection.label || "no printers"
+      : "";
 
   /** A print that fails stays in the countdown with its reason, for the person to try again or stop. */
   async function print() {
@@ -237,7 +260,7 @@ export function CameraCapture({
     const result = activePrinter
       ? await printPhotoAction(activePrinter.id, photo, crypto.randomUUID())
       : activeGroup
-        ? await sendMessageAction(activeGroup.id, crypto.randomUUID(), "", audience, null, photo)
+        ? await sendMessageAction(activeGroup.id, crypto.randomUUID(), "", audience, photo)
         : { outcome: "refused" as const, reason: "Choose a printer or group first." };
     if (result.outcome === "refused") throw new Error(result.reason);
     if (returnPath) {
@@ -252,7 +275,7 @@ export function CameraCapture({
 
   const hasPrintOptions =
     destination.kind === "group"
-      ? destination.people.length > 0
+      ? destination.people.length > 0 || destination.printers.length > 1
       : destination.printers.length > 1 || destination.groups.length > 0;
 
   const printOptions = hasPrintOptions && (
@@ -269,7 +292,8 @@ export function CameraCapture({
               value={selectedDestination}
               onChange={(nextDestination) => {
                 setSelectedDestination(nextDestination);
-                setPersonId("");
+                setRecipients("everyone");
+                setChosenPrinterIds([]);
               }}
             >
               {destination.printers.length > 0 && (
@@ -292,18 +316,20 @@ export function CameraCapture({
               )}
             </Choice>
           )}
-          {activeGroup && activeGroup.people.length > 0 && (
-            <Choice label="Recipients" value={personId} onChange={setPersonId}>
-              <option value="">Everyone in {activeGroup.name}</option>
-              {activeGroup.people.map((candidate) => (
-                <option key={candidate.userId} value={candidate.userId}>
-                  {candidate.name}
-                </option>
-              ))}
-            </Choice>
+          {activeGroup && groupSelection && (activeGroup.people.length > 0 || activeGroup.printers.length > 1) && (
+            <GroupRecipientFields
+              groupName={activeGroup.name}
+              printers={activeGroup.printers}
+              people={activeGroup.people}
+              recipients={recipients}
+              chosenPrinterIds={chosenPrinterIds}
+              personUnavailable={groupSelection.personUnavailable}
+              onRecipientsChange={setRecipients}
+              onChosenPrinterIdsChange={setChosenPrinterIds}
+            />
           )}
         </div>
-        <DialogClose render={<Button />}>Done</DialogClose>
+        <DialogClose render={<Button disabled={Boolean(activeGroup) && !slipCount} />}>Done</DialogClose>
       </DialogContent>
     </Dialog>
   );

@@ -13,7 +13,6 @@
     "./deployment": "./src/deployment.ts",
     "./firmware-ota": "./src/firmware-ota.ts",
     "./message-audience": "./src/message-audience.ts",
-    "./message-limits": "./src/message-limits.ts",
     "./note-limits": "./src/note-limits.ts",
     "./note-schemas": "./src/note-schemas.ts",
     "./print-document": "./src/print-document.ts",

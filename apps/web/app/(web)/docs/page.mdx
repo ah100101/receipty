@@ -17,7 +17,7 @@ Receipty turns an 80 mm thermal receipt printer into a physical paper agent for 
 - **Receipty network:** Your hosted Receipty deployment on Vercel (the web app, API, Eve agent, and database). Only boards flashed for this network can connect to it.
 - **Printer:** One physical receipt printer and its ESP32-S3 bridge, with its own name, color, pixel icon, voice, quiet hours, and print queue.
 - **Members:** People who share a physical printer (such as roommates or family in one home). Members share that printer's history, groups, household memory, and shared notes and lists, while keeping private agent chats, personal memory, and MCP or script connections separate.
-- **Groups** *(full mode)*: Collections of printers across different homes or desks linked through printed group invites so people can send receipts and paper replies to one another.
+- **Groups** *(full mode)*: Collections of printers across different homes or desks linked through printed group invites so people can send receipts and reply by scanning a receipt's QR code.
 
 ## Your personal paper agent
 
@@ -37,7 +37,7 @@ For how these capabilities are wired in code — and how to add your own [Eve to
 
 - **Notes and To-do lists:** Keep personal lists and notes or share them with everyone at the same printer. Print any list or note with a QR code linking back to the live screen version, or let your agent read, update, and check off items for you.
 - **Camera and Photo Booth:** Snap a single photo with Camera to print a dithered thermal copy with a QR code to the full-size color original, or shoot a 3-frame Photo Booth strip with AI captions and a shareable color keepsake page.
-- **Groups and paper replies:** Link printers with friends and family through printed invite codes. Send receipts to a whole group, selected printers, or one person, with optional reply windows so recipients can scan the printed QR code and reply back into a printed digest.
+- **Groups and QR replies:** Link printers with friends and family through printed invite codes. Send receipts to a whole group, selected printers, or one person; group and DM message receipts print a **Scan to reply** QR code that opens the composer back to that person or sending printer (Photo Booth strips keep their keepsake QR instead).
 - **Quiet hours and notifications:** Set overnight quiet hours in **Printer settings** so receipts wait quietly until morning, and install Receipty to your phone's Home Screen for Web Push alerts.
 - **External agents and scripts:** Connect Claude, Claude Code, ChatGPT, or another MCP client from **Printer console** → **Manage connections**, or trigger prints from your own scripts and webhooks with the REST API.
 
