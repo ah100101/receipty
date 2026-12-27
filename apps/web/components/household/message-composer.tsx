@@ -1,13 +1,16 @@
 "use client";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
+import { Mic, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
 import { Choice } from "./common";
 import { ComposerMenu } from "./composer-menu";
 import { PrinterName, PrinterTile } from "./identity";
+import { useNotifyAllowanceExhausted } from "./monthly-allowance";
+import { VoiceComposer, groupMessageMaximumVoiceRecordingMilliseconds, useVoiceInput } from "./voice-recorder";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import type { AllowanceSnapshot } from "@/lib/agent/usage";
 import { sendMessageAction } from "@/lib/household/message-actions";
 import type { MessageAudience } from "@receipty/shared/message-audience";
 import { defaultReplyWindowHours, maximumMessageCharacters, replyWindowHours } from "@receipty/shared/message-limits";
@@ -15,6 +18,12 @@ import { uploadPhoto } from "./photo-file";
 
 type ComposerPrinter = { id: string; name: string; icon: string; color: string; memberUserIds: string[] };
 type ComposerPerson = { userId: string; name: string };
+type ComposerVoiceFunding = {
+  userId: string;
+  printerId: string;
+  printerName: string;
+  allowance: AllowanceSnapshot;
+};
 
 export function MessageComposer({
   groupId,
@@ -23,6 +32,7 @@ export function MessageComposer({
   people,
   fixedRecipient,
   latestSlipsPath,
+  voice,
 }: {
   groupId: string;
   groupName: string;
@@ -33,9 +43,12 @@ export function MessageComposer({
   people: ComposerPerson[];
   /** On a person's page every slip goes to that person. */
   fixedRecipient?: ComposerPerson;
+  /** The sender's initiating printer in this group, which funds voice transcription. */
+  voice: ComposerVoiceFunding;
 }) {
   const router = useRouter();
   const settingsPanel = useRef<HTMLDivElement>(null);
+  const bodyField = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState("");
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -46,6 +59,63 @@ export function MessageComposer({
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const allowanceBaseKey = `${voice.allowance.spentUsd}:${voice.allowance.exhausted}:${voice.allowance.renewsAt}`;
+  const [overrideAllowance, setOverrideAllowance] = useState<{
+    baseKey: string;
+    allowance: AllowanceSnapshot;
+  } | null>(null);
+  const liveAllowance = overrideAllowance?.baseKey === allowanceBaseKey ? overrideAllowance.allowance : voice.allowance;
+
+  useNotifyAllowanceExhausted({
+    userId: voice.userId,
+    printerId: voice.printerId,
+    printerName: voice.printerName,
+    exhausted: liveAllowance.exhausted,
+    renewsAt: liveAllowance.renewsAt,
+  });
+
+  const handleAllowanceUpdate = useCallback(
+    (nextAllowance: AllowanceSnapshot | null) => {
+      const resolvedAllowance = nextAllowance ?? {
+        ...liveAllowance,
+        spentUsd: Math.max(liveAllowance.spentUsd, liveAllowance.allowanceUsd),
+        exhausted: true,
+      };
+      setOverrideAllowance({ baseKey: allowanceBaseKey, allowance: resolvedAllowance });
+      if (!liveAllowance.exhausted && resolvedAllowance.exhausted) {
+        router.refresh();
+      }
+    },
+    [allowanceBaseKey, liveAllowance, router],
+  );
+
+  const focusBodyAtEnd = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      const messageTextarea = bodyField.current;
+      if (!messageTextarea) return;
+      messageTextarea.focus();
+      messageTextarea.setSelectionRange(messageTextarea.value.length, messageTextarea.value.length);
+    });
+  }, []);
+
+  const handleVoiceTranscript = useCallback(
+    (transcript: string) => {
+      setNotice("");
+      setBody(transcript);
+      focusBodyAtEnd();
+    },
+    [focusBodyAtEnd],
+  );
+
+  const voiceInput = useVoiceInput({
+    printerId: voice.printerId,
+    maximumRecordingMilliseconds: groupMessageMaximumVoiceRecordingMilliseconds,
+    onTranscript: handleVoiceTranscript,
+    onError: setNotice,
+    onAllowanceUpdate: handleAllowanceUpdate,
+    onRestoreFocus: focusBodyAtEnd,
+  });
 
   const person = fixedRecipient ?? people.find((candidate) => candidate.userId === recipients);
   const selected = person
@@ -70,6 +140,16 @@ export function MessageComposer({
         ? `Replies open for ${replyWindow} ${replyWindow === 1 ? "hour" : "hours"}`
         : "Replies off";
   const context = [label !== defaultAudience ? "To " + (label || "no printers") : "", replyContext].filter(Boolean);
+
+  const trimmedBodyLength = body.trim().length;
+  const overCharacterLimit = Math.max(0, trimmedBodyLength - maximumMessageCharacters);
+  const canUseVoice = voiceInput.supported && !liveAllowance.exhausted;
+  const showVoiceTrigger = canUseVoice && !trimmedBodyLength && !photoMediaId && !uploading && !sending;
+  const showDictateCaption = canUseVoice && !trimmedBodyLength && Boolean(photoMediaId) && !uploading && !sending;
+  const statusNotice =
+    overCharacterLimit > 0
+      ? `${overCharacterLimit} ${overCharacterLimit === 1 ? "character" : "characters"} over the limit. Shorten your receipt to print.`
+      : notice;
 
   async function send() {
     setSending(true);
@@ -130,49 +210,105 @@ export function MessageComposer({
               ) : (
                 <span className="placeholder attachment-placeholder" />
               )}
-              <Button variant="ghost" disabled={uploading || sending} onClick={() => setPhotoMediaId(null)}>
+              <Button variant="ghost" disabled={uploading || sending || voiceInput.busy} onClick={() => setPhotoMediaId(null)}>
                 Remove photo
               </Button>
             </div>
           )}
           <form
             className="composer"
+            noValidate
+            data-voice-active={voiceInput.active || undefined}
+            data-voice-state={voiceInput.active ? voiceInput.phase : undefined}
             onSubmit={(event) => {
               event.preventDefault();
+              if (voiceInput.busy) return;
               setNotice("");
               if (!selected.length) setSettingsOpen(true);
+              else if (overCharacterLimit > 0) bodyField.current?.focus();
               else if (!body.trim() && !photoMediaId) setNotice("Write a receipt or attach a photo.");
               else void send();
             }}
           >
-            <ComposerMenu
-              captureBase={`/groups/${groupId}`}
-              captureQuery={fixedRecipient ? `?to=${fixedRecipient.userId}` : ""}
-              onAttachPhoto={() => photoInput.current?.click()}
-              photoUploading={uploading}
-            />
-            <Textarea
-              rows={1}
-              name="message"
-              aria-label="Receipt text"
-              maxLength={maximumMessageCharacters}
-              value={body}
-              disabled={sending}
-              onChange={(event) => setBody(event.target.value)}
-              placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a receipt…"}
-            />
-            <DialogTrigger
-              render={<Button type="button" variant="ghost" size="icon" disabled={sending} aria-label="Print settings" title="Print settings" />}
-            >
-              <SlidersHorizontal aria-hidden="true" />
-            </DialogTrigger>
-            <Button size="icon" type="submit" aria-label={copy} title={copy} pending={sending} disabled={uploading}>
-              <PrinterIcon aria-hidden="true" />
-            </Button>
+            {voiceInput.phase === "recording" || voiceInput.phase === "transcribing" ? (
+              <VoiceComposer
+                phase={voiceInput.phase}
+                elapsedSeconds={voiceInput.elapsedSeconds}
+                deadlineWarningSeconds={voiceInput.deadlineWarningSeconds}
+                analyserRef={voiceInput.analyserRef}
+                waveformSamplesRef={voiceInput.waveformSamplesRef}
+                onCancel={() => voiceInput.cancel(true)}
+                onConfirm={voiceInput.stopAndTranscribe}
+              />
+            ) : (
+              <>
+                <ComposerMenu
+                  captureBase={`/groups/${groupId}`}
+                  captureQuery={fixedRecipient ? `?to=${fixedRecipient.userId}` : ""}
+                  onAttachPhoto={() => photoInput.current?.click()}
+                  onDictateCaption={showDictateCaption ? voiceInput.startRecording : undefined}
+                  photoUploading={uploading}
+                  pending={voiceInput.starting && Boolean(photoMediaId)}
+                  disabled={sending || voiceInput.starting}
+                />
+                <Textarea
+                  ref={bodyField}
+                  rows={1}
+                  name="message"
+                  aria-label="Receipt text"
+                  aria-invalid={overCharacterLimit > 0 || undefined}
+                  maxLength={maximumMessageCharacters}
+                  value={body}
+                  disabled={sending || voiceInput.starting}
+                  onChange={(event) => {
+                    if (notice) setNotice("");
+                    setBody(event.target.value);
+                  }}
+                  placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a receipt…"}
+                />
+                <DialogTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={sending || voiceInput.starting}
+                      aria-label="Print settings"
+                      title="Print settings"
+                    />
+                  }
+                >
+                  <SlidersHorizontal aria-hidden="true" />
+                </DialogTrigger>
+                {showVoiceTrigger ? (
+                  <Button
+                    size="icon"
+                    type="button"
+                    aria-label="Voice input"
+                    title="Voice input"
+                    pending={voiceInput.starting}
+                    onClick={voiceInput.startRecording}
+                  >
+                    <Mic aria-hidden="true" />
+                  </Button>
+                ) : (
+                  <Button
+                    size="icon"
+                    type="submit"
+                    aria-label={copy}
+                    title={copy}
+                    pending={sending}
+                    disabled={uploading || voiceInput.starting || overCharacterLimit > 0}
+                  >
+                    <PrinterIcon aria-hidden="true" />
+                  </Button>
+                )}
+              </>
+            )}
           </form>
-          {notice && (
+          {statusNotice && (
             <p className="error" role="alert">
-              {notice}
+              {statusNotice}
             </p>
           )}
         </div>

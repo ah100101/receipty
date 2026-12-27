@@ -180,7 +180,7 @@ The `+` menu contains media actions, each with a labelled Lucide icon. Group aut
 
 The mobile print-settings sheet aligns its two native selectors to the same edges. Reveal individual printer checkboxes when a sender chooses a subset. A direct message retains its recipient. Show one focus indicator for keyboard navigation.
 
-In private agent chats, when the text field and attachments are both empty and the monthly allowance has room, the primary action swaps to a microphone button. Tapping it transforms the composer in place with zero height shift: flat vertical waveform bars and a tabular-nums timer (shifting to `--deadline` in the final 15 seconds of the 2-minute cap), with Cancel (`X`) and Confirm (`Check`) in the composer's action slots. Stopping releases the microphone immediately, spins the Confirm button while transcribing, and drops the text into the focused field to review or send. Under `prefers-reduced-motion`, the scrolling waveform yields to a static listening label and timer.
+In private agent chats, groups and DMs, when the text field and attachments are both empty and the printer's monthly allowance has room, the primary action swaps to a microphone button. In groups and DMs with a photo already attached and an empty text field, **Dictate caption** appears in the `+` menu so photo-only receipts still print in one tap. Tapping voice transforms the composer in place with zero height shift: flat vertical waveform bars and a tabular-nums timer (shifting to `--deadline` in the final 15 seconds of the 2-minute cap in agent chats or 90-second cap in groups and DMs), with Cancel (`X`) and Confirm (`Check`) in the composer's action slots. Stopping releases the microphone immediately, spins the Confirm button while transcribing, and drops the text into the focused field to review, edit or send. When a printer's monthly token allowance is exhausted, agent features and voice input pause and composers fall back to text and photo printing, with a one-time top toast (flat `--surface` card, `1px solid var(--line-strong)`, fade-only) noting when tokens renew. Under `prefers-reduced-motion`, the scrolling waveform yields to a static listening label and timer.
 
 ### To-do
 
@@ -275,7 +275,7 @@ Default to stillness. Allowed motion:
 - A delivery state changes by cross-fading its text over 150 ms.
 - Photo Booth may use its own capture motion, because the product scope specifies it.
 - A pending button's spinner turns until its work finishes.
-- While recording voice input in an agent chat, flat ink waveform bars scroll in response to live microphone levels; under `prefers-reduced-motion`, they stop and show a static listening label beside the elapsed timer.
+- While recording voice input, flat ink waveform bars scroll in response to live microphone levels; under `prefers-reduced-motion`, they stop and show a static listening label beside the elapsed timer.
 - The signed-out homepage's printer loops four example receipts, seven seconds each: a receipt feeds out of the slot in steps, sways a little while it hangs to be read, tears off with a small tug and falls out of view. With reduced motion, one receipt hangs still.
 
 Apart from that spinner, the homepage's printer, and Eve's subtle thinking indicator while a chat turn is active, nothing pulses, bounces, loops or uses parallax. Respect `prefers-reduced-motion` by removing movement and keeping only the fades. The spinner still turns, slowly, because it is the only sign that the work goes on.

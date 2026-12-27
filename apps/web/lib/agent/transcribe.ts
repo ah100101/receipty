@@ -1,5 +1,5 @@
 import { gateway, NoTranscriptGeneratedError, transcribe, type TranscriptionResult } from "ai";
-import { readAiAllowance, recordAiUsage } from "./usage";
+import { readAiAllowance, recordAiUsage, type AiAllowance } from "./usage";
 
 export const transcriptionModelId = "openai/gpt-transcribe";
 export const maximumVoiceRecordingBytes = 3_000_000;
@@ -40,11 +40,11 @@ export function resolveTranscriptionCostUsd(
 }
 
 export type VoiceTranscriptionResult =
-  | { outcome: "transcribed"; text: string; usageRecorded: boolean }
-  | { outcome: "empty"; usageRecorded: boolean }
-  | { outcome: "exhausted" };
+  | { outcome: "transcribed"; text: string; usageRecorded: boolean; allowance: AiAllowance }
+  | { outcome: "empty"; usageRecorded: boolean; allowance: AiAllowance }
+  | { outcome: "exhausted"; allowance: AiAllowance };
 
-export async function transcribeAgentVoice({
+export async function transcribeVoice({
   audio,
   requestId,
   ownershipPeriodId,
@@ -55,8 +55,8 @@ export async function transcribeAgentVoice({
   ownershipPeriodId: string;
   abortSignal?: AbortSignal;
 }): Promise<VoiceTranscriptionResult> {
-  const allowance = await readAiAllowance(ownershipPeriodId);
-  if (allowance.exhausted) return { outcome: "exhausted" };
+  const initialAllowance = await readAiAllowance(ownershipPeriodId);
+  if (initialAllowance.exhausted) return { outcome: "exhausted", allowance: initialAllowance };
 
   let result: TranscriptionResult;
   try {
@@ -67,7 +67,9 @@ export async function transcribeAgentVoice({
       abortSignal,
     });
   } catch (error) {
-    if (NoTranscriptGeneratedError.isInstance(error)) return { outcome: "empty", usageRecorded: false };
+    if (NoTranscriptGeneratedError.isInstance(error)) {
+      return { outcome: "empty", usageRecorded: false, allowance: initialAllowance };
+    }
     throw error;
   }
 
@@ -77,8 +79,9 @@ export async function transcribeAgentVoice({
     ownershipPeriodId,
     costUsd,
   });
+  const updatedAllowance = await readAiAllowance(ownershipPeriodId);
 
   const text = result.text.trim();
-  if (!text) return { outcome: "empty", usageRecorded: true };
-  return { outcome: "transcribed", text, usageRecorded: true };
+  if (!text) return { outcome: "empty", usageRecorded: true, allowance: updatedAllowance };
+  return { outcome: "transcribed", text, usageRecorded: true, allowance: updatedAllowance };
 }

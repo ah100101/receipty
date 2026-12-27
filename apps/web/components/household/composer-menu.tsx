@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Camera, ImagePlus, Images, Plus } from "lucide-react";
+import { Camera, ImagePlus, Images, Mic, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,24 +10,40 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 /**
- * The group composer's + menu: attaching a photo or opening Camera / Photo Booth addressed to that
- * group or person.
+ * The group composer's + menu: attaching a photo, dictating a caption when a photo is attached, or
+ * opening Camera / Photo Booth addressed to that group or person.
  */
 export function ComposerMenu({
   captureBase,
   captureQuery = "",
   onAttachPhoto,
+  onDictateCaption,
   photoUploading = false,
+  pending = false,
+  disabled = false,
 }: {
   captureBase: string;
   captureQuery?: string;
   onAttachPhoto?: () => void;
+  onDictateCaption?: () => void;
   photoUploading?: boolean;
+  pending?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" type="button" aria-label="Add media" title="Add media" />}
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            pending={pending}
+            disabled={disabled}
+            aria-label="Add media"
+            title="Add media"
+          />
+        }
       >
         <Plus aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -36,6 +52,12 @@ export function ComposerMenu({
           <DropdownMenuItem disabled={photoUploading} onClick={onAttachPhoto}>
             <ImagePlus aria-hidden="true" />
             Attach photo
+          </DropdownMenuItem>
+        )}
+        {onDictateCaption && (
+          <DropdownMenuItem onClick={onDictateCaption}>
+            <Mic aria-hidden="true" />
+            Dictate caption
           </DropdownMenuItem>
         )}
         <DropdownMenuItem render={<Link href={captureBase + "/booth" + captureQuery} />}>

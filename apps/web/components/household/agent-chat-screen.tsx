@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { validTimeZone } from "@receipty/shared/printer-identity";
 import { openAgentThread, signSessionAccessToken } from "@/lib/agent/threads";
+import { serializeAiAllowance } from "@/lib/agent/usage";
 import { cachedAiAllowance, cachedEarlierTurnsOfOpenChat, cachedMemberPrinter } from "@/lib/cached-reads";
 import { fullModeEnabled } from "@/lib/environment";
 import { timeZoneCookie } from "@/lib/household/shell-preferences";
@@ -41,12 +42,7 @@ export async function AgentChatShell({ address, children }: { address: PrinterAd
     <AgentChatHeaderFrame
       printerId={id}
       printer={{ name: printer.name, icon: printer.icon, color: printer.color }}
-      allowance={{
-        allowanceUsd: allowance.allowanceUsd,
-        spentUsd: allowance.spentUsd,
-        renewsAt: allowance.renewsAt.toISOString(),
-        exhausted: allowance.exhausted,
-      }}
+      allowance={serializeAiAllowance(allowance)}
     >
       {children}
     </AgentChatHeaderFrame>
@@ -74,13 +70,14 @@ export async function AgentChatBody({ address }: { address: PrinterAddress }) {
   ]);
   return (
     <AgentChat
+      userId={session.user.id}
       printerId={id}
       printer={{ name: thread.printer.name, icon: thread.printer.icon, color: thread.printer.color }}
       person={{ name: session.user.name, photoMediaId: session.user.image ?? null }}
       eveSessionId={thread.eveSessionId}
       initialAccessToken={{ token: initialToken, timeZone: rememberedTimeZone ?? null }}
       earlierTurns={earlierTurns}
-      allowanceExhausted={allowance.exhausted}
+      allowance={serializeAiAllowance(allowance)}
     />
   );
 }

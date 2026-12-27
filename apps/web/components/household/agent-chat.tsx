@@ -1,5 +1,6 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useEveAgent } from "eve/react";
 import { ClientError, SessionNotActiveError, TurnFailedError, type EveMessagePart, type EveToolPart } from "eve/client";
 import { openInteractions, showsActivity } from "eve/events";
@@ -19,7 +20,7 @@ import {
   type AgentNoteAttachment,
   type AgentTodoAttachment,
 } from "./agent-attachments";
-import { MonthlyAllowance } from "./monthly-allowance";
+import { MonthlyAllowance, useNotifyAllowanceExhausted } from "./monthly-allowance";
 import { PageHeader } from "./page-frame";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -28,12 +29,12 @@ import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
 import { Message, MessageContent } from "@/components/ui/message";
 import { agentAccessTokenAction, printOwnWordsAction, restartAgentThreadAction } from "@/lib/agent/actions";
 import type { SavedChatTurn } from "@/lib/agent/chats";
+import type { AllowanceSnapshot } from "@/lib/agent/usage";
 import { ChatsSheet, SavedTurnMessages } from "./chat-history";
 import { PrintJobStatus } from "./chat-slips";
 import { AgentToolPart } from "./agent-chat-tools";
-import { AgentVoiceComposer, useAgentVoiceInput } from "./agent-voice-recorder";
+import { VoiceComposer, useVoiceInput } from "./voice-recorder";
 
-export type AgentChatAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: string; exhausted: boolean };
 export type InitialAgentAccessToken = { token: string; timeZone: string | null };
 
 type AgentChatHeaderControls = {
@@ -43,11 +44,21 @@ type AgentChatHeaderControls = {
   onStartNewChat: () => void;
 };
 
-const AgentChatHeaderContext = createContext<((controls: AgentChatHeaderControls | null) => void) | null>(null);
+type AgentChatHeaderAllowance = {
+  printerId: string;
+  allowance: AllowanceSnapshot;
+};
+
+type AgentChatHeaderBridge = {
+  setControls: (controls: AgentChatHeaderControls | null) => void;
+  setAllowance: (allowance: AgentChatHeaderAllowance | null) => void;
+};
+
+const AgentChatHeaderContext = createContext<AgentChatHeaderBridge | null>(null);
 
 /**
  * Renders the printer's chat header immediately from cached printer/allowance metadata while the
- * live chat body streams in below. The mounted thread registers its Chats and New chat controls.
+ * live chat body streams in below. The mounted thread registers its Chats, New chat and live balance.
  */
 export function AgentChatHeaderFrame({
   printerId,
@@ -57,19 +68,26 @@ export function AgentChatHeaderFrame({
 }: {
   printerId: string;
   printer: { name: string; icon: string; color: string };
-  allowance: AgentChatAllowance;
+  allowance: AllowanceSnapshot;
   children: ReactNode;
 }) {
   const [controls, setControls] = useState<AgentChatHeaderControls | null>(null);
+  const [liveAllowance, setLiveAllowance] = useState<AgentChatHeaderAllowance | null>(null);
+  const bridge = useMemo(() => ({ setControls, setAllowance: setLiveAllowance }), []);
   const resuming = controls?.resuming ?? true;
+  const displayedAllowance = liveAllowance?.printerId === printerId ? liveAllowance.allowance : allowance;
   return (
-    <AgentChatHeaderContext value={setControls}>
+    <AgentChatHeaderContext value={bridge}>
       <PageHeader
         icon={<PrinterTile printer={printer} size={40} />}
         title={<PrinterName name={printer.name} />}
         action={
           <>
-            <MonthlyAllowance allowanceUsd={allowance.allowanceUsd} spentUsd={allowance.spentUsd} renewsAt={allowance.renewsAt} />
+            <MonthlyAllowance
+              allowanceUsd={displayedAllowance.allowanceUsd}
+              spentUsd={displayedAllowance.spentUsd}
+              renewsAt={displayedAllowance.renewsAt}
+            />
             <ChatsSheet printerId={printerId} disabled={resuming} />
             <Button
               variant="ghost"
@@ -95,21 +113,23 @@ export function AgentChatHeaderFrame({
  * A chat continued from an earlier one shows that chat's saved turns above its own.
  */
 export function AgentChat({
+  userId,
   printerId,
   printer,
   person,
   eveSessionId,
   initialAccessToken,
   earlierTurns,
-  allowanceExhausted,
+  allowance,
 }: {
+  userId: string;
   printerId: string;
   printer: { name: string; icon: string; color: string };
   person: { name: string; photoMediaId: string | null };
   eveSessionId: string;
   initialAccessToken: InitialAgentAccessToken;
   earlierTurns: SavedChatTurn[];
-  allowanceExhausted: boolean;
+  allowance: AllowanceSnapshot;
 }) {
   // New chat replaces the session the page opened with. Next keeps this page alive while the person
   // is elsewhere, so a different session from the server, such as a continued chat, takes over.
@@ -118,13 +138,14 @@ export function AgentChat({
   return (
     <Thread
       key={sessionId}
+      userId={userId}
       printerId={printerId}
       printer={printer}
       person={person}
       sessionId={sessionId}
       initialAccessToken={sessionId === eveSessionId ? initialAccessToken : null}
       earlierTurns={sessionId === eveSessionId ? earlierTurns : []}
-      allowanceExhausted={allowanceExhausted}
+      allowance={allowance}
       onStartOver={async () => {
         const replacement = await restartAgentThreadAction(printerId);
         if (!replacement) throw new Error("Sign in again to start a new chat.");
@@ -139,25 +160,44 @@ function isVisibleToolPart(part: EveMessagePart): part is EveToolPart {
 }
 
 function Thread({
+  userId,
   printerId,
   printer,
   person,
   sessionId,
   initialAccessToken,
   earlierTurns,
-  allowanceExhausted,
+  allowance,
   onStartOver,
 }: {
+  userId: string;
   printerId: string;
   printer: { name: string; icon: string; color: string };
   person: { name: string; photoMediaId: string | null };
   sessionId: string;
   initialAccessToken: InitialAgentAccessToken | null;
   earlierTurns: SavedChatTurn[];
-  allowanceExhausted: boolean;
+  allowance: AllowanceSnapshot;
   onStartOver: () => Promise<void>;
 }) {
+  const router = useRouter();
   const printerName = printer.name;
+  const allowanceBaseKey = `${allowance.spentUsd}:${allowance.exhausted}:${allowance.renewsAt}`;
+  const [overrideAllowance, setOverrideAllowance] = useState<{
+    baseKey: string;
+    allowance: AllowanceSnapshot;
+  } | null>(null);
+  const liveAllowance = overrideAllowance?.baseKey === allowanceBaseKey ? overrideAllowance.allowance : allowance;
+  const allowanceExhausted = liveAllowance.exhausted;
+
+  useNotifyAllowanceExhausted({
+    userId,
+    printerId,
+    printerName,
+    exhausted: allowanceExhausted,
+    renewsAt: liveAllowance.renewsAt,
+  });
+
   // The agent service accepts a short-lived token that this app signs. eve asks for it before every request.
   const initialToken = useRef<InitialAgentAccessToken | null>(initialAccessToken);
   const accessToken = useRef<{ token: string; refreshAfter: number } | null>(null);
@@ -182,7 +222,12 @@ function Thread({
       return accessToken.current.token;
     },
   }));
-  const agent = useEveAgent({ initialSession: { sessionId, streamIndex: 0 }, resume: true, auth });
+  const agent = useEveAgent({
+    initialSession: { sessionId, streamIndex: 0 },
+    resume: true,
+    auth,
+    onFinish: () => router.refresh(),
+  });
   const resuming = agent.status === "resuming";
   // A continued chat's session holds the earlier turns as imported text. earlierTurns shows them
   // as they were, with their slips.
@@ -194,8 +239,13 @@ function Thread({
   );
 
   const [prompt, setPrompt] = useState("");
+  const promptRef = useRef("");
+  const [draftPendingPrintConfirmation, setDraftPendingPrintConfirmation] = useState(false);
   const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
   const attachmentsRef = useRef<AgentAttachment[]>([]);
+  useEffect(() => {
+    promptRef.current = prompt;
+  }, [prompt]);
   useEffect(() => {
     attachmentsRef.current = attachments;
   }, [attachments]);
@@ -208,6 +258,24 @@ function Thread({
   const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
 
+  const handleAllowanceUpdate = useCallback(
+    (nextAllowance: AllowanceSnapshot | null, hasExistingDraft = false) => {
+      const resolvedAllowance = nextAllowance ?? {
+        ...liveAllowance,
+        spentUsd: Math.max(liveAllowance.spentUsd, liveAllowance.allowanceUsd),
+        exhausted: true,
+      };
+      setOverrideAllowance({ baseKey: allowanceBaseKey, allowance: resolvedAllowance });
+      if (!allowanceExhausted && resolvedAllowance.exhausted) {
+        if (hasExistingDraft || promptRef.current.trim().length > 0 || attachmentsRef.current.length > 0) {
+          setDraftPendingPrintConfirmation(true);
+        }
+        router.refresh();
+      }
+    },
+    [allowanceBaseKey, allowanceExhausted, liveAllowance, router],
+  );
+
   const focusPromptAtEnd = useCallback(() => {
     window.requestAnimationFrame(() => {
       const promptTextarea = promptField.current;
@@ -219,6 +287,7 @@ function Thread({
 
   const handleVoiceTranscript = useCallback(
     (transcript: string) => {
+      promptRef.current = transcript;
       setFailure("");
       setPrompt(transcript);
       focusPromptAtEnd();
@@ -226,10 +295,11 @@ function Thread({
     [focusPromptAtEnd],
   );
 
-  const voice = useAgentVoiceInput({
+  const voice = useVoiceInput({
     printerId,
     onTranscript: handleVoiceTranscript,
     onError: setFailure,
+    onAllowanceUpdate: handleAllowanceUpdate,
     onRestoreFocus: focusPromptAtEnd,
   });
   const showVoiceTrigger = voice.supported && !allowanceExhausted && !prompt.trim() && attachments.length === 0;
@@ -261,8 +331,12 @@ function Thread({
       promptField.current?.focus();
       return;
     }
+    setDraftPendingPrintConfirmation(false);
     setPrompt("");
-    if (attached.length) setAttachments([]);
+    if (attachments.length) {
+      if (allowanceExhausted) revokeAttachmentPreviews(attachments);
+      setAttachments([]);
+    }
     send(text, attached);
   }
 
@@ -282,7 +356,11 @@ function Thread({
         .catch((error: unknown) => {
           setPrompt((current) => current || text);
           if (attached.length) setAttachments((current) => (current.length ? current : attached));
-          // useEveAgent already surfaces ClientError (such as 429 allowance exhaustion) via agent.error.
+          if (ClientError.is(error) && error.status === 429) {
+            handleAllowanceUpdate(null, true);
+            return;
+          }
+          // useEveAgent already surfaces ClientError via agent.error.
           if (!ClientError.is(error)) setFailure(error instanceof Error ? error.message : "Could not send. Try again.");
         });
       return;
@@ -346,22 +424,27 @@ function Thread({
   const empty =
     !resuming && !steeringPending && !earlierTurns.length && !visibleMessages.length && !ownWordsPrints.length;
 
-  const setHeaderControls = useContext(AgentChatHeaderContext);
+  const headerBridge = useContext(AgentChatHeaderContext);
   const startNewChatActionRef = useRef(() => {});
   useEffect(() => {
     startNewChatActionRef.current = () => startNewChatTransition(() => startNewChat().catch(reportFailure));
   });
   const triggerStartNewChat = useCallback(() => startNewChatActionRef.current(), []);
   useEffect(() => {
-    if (!setHeaderControls) return;
-    setHeaderControls({
+    if (!headerBridge) return;
+    headerBridge.setControls({
       resuming,
       canStartNewChat: !empty,
       startingNewChat,
       onStartNewChat: triggerStartNewChat,
     });
-    return () => setHeaderControls(null);
-  }, [setHeaderControls, resuming, empty, startingNewChat, triggerStartNewChat]);
+    return () => headerBridge.setControls(null);
+  }, [headerBridge, resuming, empty, startingNewChat, triggerStartNewChat]);
+  useEffect(() => {
+    if (!headerBridge) return;
+    headerBridge.setAllowance({ printerId, allowance: liveAllowance });
+    return () => headerBridge.setAllowance(null);
+  }, [headerBridge, liveAllowance, printerId]);
 
   return (
     <div className="agent-workspace">
@@ -547,9 +630,10 @@ function Thread({
             data-voice-state={voice.active ? voice.phase : undefined}
           >
             {voice.phase === "recording" || voice.phase === "transcribing" ? (
-              <AgentVoiceComposer
+              <VoiceComposer
                 phase={voice.phase}
                 elapsedSeconds={voice.elapsedSeconds}
+                deadlineWarningSeconds={voice.deadlineWarningSeconds}
                 analyserRef={voice.analyserRef}
                 waveformSamplesRef={voice.waveformSamplesRef}
                 onCancel={() => voice.cancel(true)}
@@ -557,8 +641,8 @@ function Thread({
               />
             ) : (
               <>
-                {!allowanceExhausted && (
-                  <AgentAttachmentStrip attachments={attachments} disabled={resuming} onRemove={removeAttachment} />
+                {(!allowanceExhausted || attachments.length > 0) && (
+                  <AgentAttachmentStrip attachments={attachments} disabled={resuming || voice.busy} onRemove={removeAttachment} />
                 )}
                 <InputGroupTextarea
                   ref={promptField}
@@ -566,12 +650,22 @@ function Thread({
                   aria-label={"Message " + printerName}
                   name="prompt"
                   value={prompt}
-                  disabled={resuming}
+                  disabled={resuming || voice.starting}
                   placeholder={allowanceExhausted ? "Write a receipt…" : "Message " + printerName + "…"}
-                  onChange={(event) => setPrompt(event.target.value)}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    setPrompt(nextValue);
+                    if (!nextValue.trim()) setDraftPendingPrintConfirmation(false);
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
+                      if (allowanceExhausted && draftPendingPrintConfirmation) {
+                        setFailure(
+                          "Your monthly token limit was reached. Clear this draft or press Print to print your words.",
+                        );
+                        return;
+                      }
                       event.currentTarget.form?.requestSubmit();
                     }
                   }}
