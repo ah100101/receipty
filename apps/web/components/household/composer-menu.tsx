@@ -19,6 +19,7 @@ export function ComposerMenu({
   onAttachPhoto,
   onDictateCaption,
   photoUploading = false,
+  pending = false,
   disabled = false,
 }: {
   captureBase: string;
@@ -26,6 +27,7 @@ export function ComposerMenu({
   onAttachPhoto?: () => void;
   onDictateCaption?: () => void;
   photoUploading?: boolean;
+  pending?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -36,6 +38,7 @@ export function ComposerMenu({
             variant="ghost"
             size="icon"
             type="button"
+            pending={pending}
             disabled={disabled}
             aria-label="Add media"
             title="Add media"

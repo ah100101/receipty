@@ -26,7 +26,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
             toast={toast}
             swipeDirection="up"
             data-slot="toast-root"
-            className="pointer-events-auto rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3 text-body text-ink shadow-none outline-none transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-ending-style:opacity-0 data-limited:opacity-0 data-starting-style:opacity-0"
+            className="pointer-events-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-surface px-4 py-3 text-body text-ink shadow-none outline-none transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-ending-style:opacity-0 data-limited:opacity-0 data-starting-style:opacity-0"
           >
             <ToastPrimitive.Content
               data-slot="toast-content"

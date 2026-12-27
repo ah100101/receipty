@@ -1286,6 +1286,9 @@ ol.paper-list {
 .composer:focus-within {
   border-color: var(--ink-muted);
 }
+.composer:has([aria-invalid="true"]) {
+  border-color: var(--deadline);
+}
 .composer:has([data-slot="textarea"]:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: -1px;

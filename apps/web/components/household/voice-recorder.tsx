@@ -149,16 +149,14 @@ export function useVoiceInput({
   maximumRecordingMilliseconds = defaultMaximumVoiceRecordingMilliseconds,
   onTranscript,
   onError,
-  onAllowanceChange,
-  onExhausted,
+  onAllowanceUpdate,
   onRestoreFocus,
 }: {
   printerId: string;
   maximumRecordingMilliseconds?: number;
   onTranscript: (text: string) => void;
   onError: (message: string) => void;
-  onAllowanceChange?: (allowance: AllowanceSnapshot) => void;
-  onExhausted?: (allowance?: AllowanceSnapshot) => void;
+  onAllowanceUpdate?: (allowance: AllowanceSnapshot | null) => void;
   onRestoreFocus: () => void;
 }) {
   const supported = useSyncExternalStore(noopSubscribe, getVoiceCaptureSupportedSnapshot, () => false);
@@ -175,11 +173,11 @@ export function useVoiceInput({
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const recordingStartedAtRef = useRef(0);
   const transcriptionAbortControllerRef = useRef<AbortController | null>(null);
-  const callbacksRef = useRef({ onTranscript, onError, onAllowanceChange, onExhausted, onRestoreFocus });
+  const callbacksRef = useRef({ onTranscript, onError, onAllowanceUpdate, onRestoreFocus });
 
   useEffect(() => {
-    callbacksRef.current = { onTranscript, onError, onAllowanceChange, onExhausted, onRestoreFocus };
-  }, [onAllowanceChange, onError, onExhausted, onRestoreFocus, onTranscript]);
+    callbacksRef.current = { onTranscript, onError, onAllowanceUpdate, onRestoreFocus };
+  }, [onAllowanceUpdate, onError, onRestoreFocus, onTranscript]);
 
   const updatePhase = useCallback((nextPhase: VoiceInputPhase) => {
     phaseRef.current = nextPhase;
@@ -334,18 +332,17 @@ export function useVoiceInput({
           transcriptionResponse.text.trim()
         ) {
           callbacksRef.current.onTranscript(transcriptionResponse.text.trim());
-          if (updatedAllowance) callbacksRef.current.onAllowanceChange?.(updatedAllowance);
+          if (updatedAllowance) callbacksRef.current.onAllowanceUpdate?.(updatedAllowance);
           return;
         }
         if (response.ok && transcriptionResponse?.outcome === "empty") {
-          if (updatedAllowance) callbacksRef.current.onAllowanceChange?.(updatedAllowance);
+          if (updatedAllowance) callbacksRef.current.onAllowanceUpdate?.(updatedAllowance);
           callbacksRef.current.onError("No speech heard. Try again.");
           callbacksRef.current.onRestoreFocus();
           return;
         }
         if (response.status === 429 || transcriptionResponse?.outcome === "exhausted") {
-          if (updatedAllowance) callbacksRef.current.onAllowanceChange?.(updatedAllowance);
-          callbacksRef.current.onExhausted?.(updatedAllowance);
+          callbacksRef.current.onAllowanceUpdate?.(updatedAllowance ?? null);
           callbacksRef.current.onError(
             transcriptionResponse?.reason || "This printer's AI allowance is used up for the month.",
           );

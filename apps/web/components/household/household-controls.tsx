@@ -430,7 +430,7 @@ export function SignOutButton() {
   );
 }
 
-/** Copies a command or token. It says so in place, since the app shows no toasts. */
+/** Copies a command or token, showing confirmation in place. */
 export function CopyButton({ value }: { value: string }) {
   const [outcome, setOutcome] = useState<"copied" | "blocked" | null>(null);
   useEffect(() => {

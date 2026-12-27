@@ -75,27 +75,19 @@ export function MessageComposer({
     renewsAt: liveAllowance.renewsAt,
   });
 
-  const applyLiveAllowance = useCallback(
-    (nextAllowance: AllowanceSnapshot) => {
-      setOverrideAllowance({ baseKey: allowanceBaseKey, allowance: nextAllowance });
-      if (!liveAllowance.exhausted && nextAllowance.exhausted) {
+  const handleAllowanceUpdate = useCallback(
+    (nextAllowance: AllowanceSnapshot | null) => {
+      const resolvedAllowance = nextAllowance ?? {
+        ...liveAllowance,
+        spentUsd: Math.max(liveAllowance.spentUsd, liveAllowance.allowanceUsd),
+        exhausted: true,
+      };
+      setOverrideAllowance({ baseKey: allowanceBaseKey, allowance: resolvedAllowance });
+      if (!liveAllowance.exhausted && resolvedAllowance.exhausted) {
         router.refresh();
       }
     },
-    [allowanceBaseKey, liveAllowance.exhausted, router],
-  );
-
-  const markAllowanceExhausted = useCallback(
-    (nextAllowance?: AllowanceSnapshot) => {
-      applyLiveAllowance(
-        nextAllowance ?? {
-          ...liveAllowance,
-          spentUsd: Math.max(liveAllowance.spentUsd, liveAllowance.allowanceUsd),
-          exhausted: true,
-        },
-      );
-    },
-    [applyLiveAllowance, liveAllowance],
+    [allowanceBaseKey, liveAllowance, router],
   );
 
   const focusBodyAtEnd = useCallback(() => {
@@ -121,8 +113,7 @@ export function MessageComposer({
     maximumRecordingMilliseconds: groupMessageMaximumVoiceRecordingMilliseconds,
     onTranscript: handleVoiceTranscript,
     onError: setNotice,
-    onAllowanceChange: applyLiveAllowance,
-    onExhausted: markAllowanceExhausted,
+    onAllowanceUpdate: handleAllowanceUpdate,
     onRestoreFocus: focusBodyAtEnd,
   });
 
@@ -257,6 +248,7 @@ export function MessageComposer({
                   onAttachPhoto={() => photoInput.current?.click()}
                   onDictateCaption={showDictateCaption ? voiceInput.startRecording : undefined}
                   photoUploading={uploading}
+                  pending={voiceInput.starting && Boolean(photoMediaId)}
                   disabled={sending || voiceInput.starting}
                 />
                 <Textarea
@@ -268,7 +260,10 @@ export function MessageComposer({
                   maxLength={maximumMessageCharacters}
                   value={body}
                   disabled={sending || voiceInput.starting}
-                  onChange={(event) => setBody(event.target.value)}
+                  onChange={(event) => {
+                    if (notice) setNotice("");
+                    setBody(event.target.value);
+                  }}
                   placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a receipt…"}
                 />
                 <DialogTrigger

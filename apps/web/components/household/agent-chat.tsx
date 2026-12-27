@@ -258,29 +258,22 @@ function Thread({
   const [printingOwnWords, startOwnWordsPrint] = useTransition();
   const [ownWordsPrints, setOwnWordsPrints] = useState<{ words: string; printJobId: string }[]>([]);
 
-  const applyLiveAllowance = useCallback(
-    (nextAllowance: AllowanceSnapshot, hasExistingDraft = false) => {
-      setOverrideAllowance({ baseKey: allowanceBaseKey, allowance: nextAllowance });
-      if (!allowanceExhausted && nextAllowance.exhausted) {
+  const handleAllowanceUpdate = useCallback(
+    (nextAllowance: AllowanceSnapshot | null, hasExistingDraft = false) => {
+      const resolvedAllowance = nextAllowance ?? {
+        ...liveAllowance,
+        spentUsd: Math.max(liveAllowance.spentUsd, liveAllowance.allowanceUsd),
+        exhausted: true,
+      };
+      setOverrideAllowance({ baseKey: allowanceBaseKey, allowance: resolvedAllowance });
+      if (!allowanceExhausted && resolvedAllowance.exhausted) {
         if (hasExistingDraft || promptRef.current.trim().length > 0 || attachmentsRef.current.length > 0) {
           setDraftPendingPrintConfirmation(true);
         }
         router.refresh();
       }
     },
-    [allowanceBaseKey, allowanceExhausted, router],
-  );
-
-  const markAllowanceExhausted = useCallback(
-    (nextAllowance?: AllowanceSnapshot, hasExistingDraft = false) => {
-      const exhaustedSnapshot = nextAllowance ?? {
-        ...liveAllowance,
-        spentUsd: Math.max(liveAllowance.spentUsd, liveAllowance.allowanceUsd),
-        exhausted: true,
-      };
-      applyLiveAllowance(exhaustedSnapshot, hasExistingDraft);
-    },
-    [applyLiveAllowance, liveAllowance],
+    [allowanceBaseKey, allowanceExhausted, liveAllowance, router],
   );
 
   const focusPromptAtEnd = useCallback(() => {
@@ -306,8 +299,7 @@ function Thread({
     printerId,
     onTranscript: handleVoiceTranscript,
     onError: setFailure,
-    onAllowanceChange: (nextAllowance) => applyLiveAllowance(nextAllowance),
-    onExhausted: (nextAllowance) => markAllowanceExhausted(nextAllowance),
+    onAllowanceUpdate: handleAllowanceUpdate,
     onRestoreFocus: focusPromptAtEnd,
   });
   const showVoiceTrigger = voice.supported && !allowanceExhausted && !prompt.trim() && attachments.length === 0;
@@ -341,7 +333,10 @@ function Thread({
     }
     setDraftPendingPrintConfirmation(false);
     setPrompt("");
-    if (attached.length) setAttachments([]);
+    if (attachments.length) {
+      if (allowanceExhausted) revokeAttachmentPreviews(attachments);
+      setAttachments([]);
+    }
     send(text, attached);
   }
 
@@ -362,7 +357,7 @@ function Thread({
           setPrompt((current) => current || text);
           if (attached.length) setAttachments((current) => (current.length ? current : attached));
           if (ClientError.is(error) && error.status === 429) {
-            markAllowanceExhausted(undefined, true);
+            handleAllowanceUpdate(null, true);
             return;
           }
           // useEveAgent already surfaces ClientError via agent.error.
@@ -667,7 +662,7 @@ function Thread({
                       event.preventDefault();
                       if (allowanceExhausted && draftPendingPrintConfirmation) {
                         setFailure(
-                          "Your monthly token limit was reached. Clear this draft or click Print to print your words.",
+                          "Your monthly token limit was reached. Clear this draft or press Print to print your words.",
                         );
                         return;
                       }
