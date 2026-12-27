@@ -25,6 +25,23 @@ export async function recordAiUsage(usage: {
 
 export type AiAllowance = { allowanceUsd: number; spentUsd: number; renewsAt: Date; exhausted: boolean };
 
+export type AllowanceSnapshot = {
+  allowanceUsd: number;
+  spentUsd: number;
+  /** ISO time of the first moment of next month, UTC. */
+  renewsAt: string;
+  exhausted: boolean;
+};
+
+export function serializeAiAllowance(allowance: AiAllowance): AllowanceSnapshot {
+  return {
+    allowanceUsd: allowance.allowanceUsd,
+    spentUsd: allowance.spentUsd,
+    renewsAt: allowance.renewsAt.toISOString(),
+    exhausted: allowance.exhausted,
+  };
+}
+
 /** What a printer has spent this month against its allowance. Enforcement paths call this directly. */
 export async function readAiAllowance(ownershipPeriodId: string): Promise<AiAllowance> {
   const allowanceUsd = monthlyAiAllowanceUsd();

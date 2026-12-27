@@ -1,3 +1,5 @@
+"use client";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -6,12 +8,80 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useToastManager } from "@/components/ui/toast";
+import { PrinterName } from "./identity";
 
 // Amounts render on the server and again in the browser, so they use one fixed locale and always match.
 const tokenUnits = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 });
+
+const acknowledgedAllowanceNoticesInMemory = new Set<string>();
+
+function allowanceNoticeStorageKey(userId: string, printerId: string): string {
+  return `receipty:allowance-notice:${userId}:${printerId}`;
+}
+
+function hasAcknowledgedAllowanceNotice(userId: string, printerId: string, renewsAt: string): boolean {
+  if (acknowledgedAllowanceNoticesInMemory.has(`${userId}:${printerId}:${renewsAt}`)) return true;
+  try {
+    return window.localStorage.getItem(allowanceNoticeStorageKey(userId, printerId)) === renewsAt;
+  } catch {
+    return false;
+  }
+}
+
+function markAllowanceNoticeAcknowledged(userId: string, printerId: string, renewsAt: string): void {
+  acknowledgedAllowanceNoticesInMemory.add(`${userId}:${printerId}:${renewsAt}`);
+  try {
+    window.localStorage.setItem(allowanceNoticeStorageKey(userId, printerId), renewsAt);
+  } catch {
+    // Storage can be blocked in private browsing; the in-memory set still prevents repeats this session.
+  }
+}
+
+function formatAllowanceRenewalDate(renewsAt: string): string {
+  return new Date(renewsAt).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+/**
+ * Shows a one-time notice per printer and monthly reset cycle when the printer's AI allowance is
+ * exhausted, whether the person arrived already exhausted or crossed the cap mid-session.
+ */
+export function useNotifyAllowanceExhausted({
+  userId,
+  printerId,
+  printerName,
+  exhausted,
+  renewsAt,
+}: {
+  userId: string;
+  printerId: string;
+  printerName: string;
+  exhausted: boolean;
+  renewsAt: string;
+}) {
+  const toastManager = useToastManager();
+
+  useEffect(() => {
+    if (!exhausted || !renewsAt) return;
+    if (hasAcknowledgedAllowanceNotice(userId, printerId, renewsAt)) return;
+    markAllowanceNoticeAcknowledged(userId, printerId, renewsAt);
+    const renewalDate = formatAllowanceRenewalDate(renewsAt);
+    toastManager.add({
+      id: `allowance-exhausted:${printerId}:${renewsAt}`,
+      priority: "low",
+      title: "Monthly token limit reached",
+      description: (
+        <>
+          <PrinterName name={printerName} />’s agent and voice input are paused until {renewalDate}. You can still
+          print text and photos.
+        </>
+      ),
+    });
+  }, [exhausted, printerId, printerName, renewsAt, toastManager, userId]);
+}
 
 function TokenAmount({ amount }: { amount: string }) {
   return (
@@ -79,7 +149,7 @@ export function MonthlyAllowance({
           Renews{" "}
           <time dateTime={renewsAt}>
             {/* The dialog only opens in the browser, so the date takes the viewer's own locale. The allowance renews at midnight UTC. */}
-            {new Date(renewsAt).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" })}
+            {formatAllowanceRenewalDate(renewsAt)}
           </time>
         </p>
       </DialogContent>

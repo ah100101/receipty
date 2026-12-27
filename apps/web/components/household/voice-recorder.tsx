@@ -2,17 +2,38 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { AudioLines, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { AllowanceSnapshot } from "@/lib/agent/usage";
 
 export type VoiceInputPhase = "idle" | "starting" | "recording" | "transcribing";
 
-const maximumVoiceRecordingMilliseconds = 120_000;
-const deadlineWarningSeconds = 105;
+export const defaultMaximumVoiceRecordingMilliseconds = 120_000;
+export const groupMessageMaximumVoiceRecordingMilliseconds = 90_000;
+
+const deadlineWarningLeadMilliseconds = 15_000;
 const minimumVoiceRecordingMilliseconds = 350;
 const maximumVoiceRecordingBytes = 3_000_000;
 const targetAudioBitsPerSecond = 48_000;
 const waveformSampleIntervalMilliseconds = 55;
 const maximumWaveformSamples = 160;
 const preferredAudioMimeTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"] as const;
+
+type TranscriptionApiResponse = {
+  outcome?: string;
+  text?: string;
+  reason?: string;
+  allowance?: AllowanceSnapshot;
+};
+
+function isAllowanceSnapshot(value: unknown): value is AllowanceSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.allowanceUsd === "number" &&
+    typeof candidate.spentUsd === "number" &&
+    typeof candidate.renewsAt === "string" &&
+    typeof candidate.exhausted === "boolean"
+  );
+}
 
 function selectSupportedAudioMimeType(): string | undefined {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return undefined;
@@ -123,15 +144,21 @@ function closeAudioContextIfOpen(audioContext: AudioContext | null): void {
   }
 }
 
-export function useAgentVoiceInput({
+export function useVoiceInput({
   printerId,
+  maximumRecordingMilliseconds = defaultMaximumVoiceRecordingMilliseconds,
   onTranscript,
   onError,
+  onAllowanceChange,
+  onExhausted,
   onRestoreFocus,
 }: {
   printerId: string;
+  maximumRecordingMilliseconds?: number;
   onTranscript: (text: string) => void;
   onError: (message: string) => void;
+  onAllowanceChange?: (allowance: AllowanceSnapshot) => void;
+  onExhausted?: (allowance?: AllowanceSnapshot) => void;
   onRestoreFocus: () => void;
 }) {
   const supported = useSyncExternalStore(noopSubscribe, getVoiceCaptureSupportedSnapshot, () => false);
@@ -148,11 +175,11 @@ export function useAgentVoiceInput({
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const recordingStartedAtRef = useRef(0);
   const transcriptionAbortControllerRef = useRef<AbortController | null>(null);
-  const callbacksRef = useRef({ onTranscript, onError, onRestoreFocus });
+  const callbacksRef = useRef({ onTranscript, onError, onAllowanceChange, onExhausted, onRestoreFocus });
 
   useEffect(() => {
-    callbacksRef.current = { onTranscript, onError, onRestoreFocus };
-  }, [onTranscript, onError, onRestoreFocus]);
+    callbacksRef.current = { onTranscript, onError, onAllowanceChange, onExhausted, onRestoreFocus };
+  }, [onAllowanceChange, onError, onExhausted, onRestoreFocus, onTranscript]);
 
   const updatePhase = useCallback((nextPhase: VoiceInputPhase) => {
     phaseRef.current = nextPhase;
@@ -207,6 +234,10 @@ export function useAgentVoiceInput({
       transcriptionAbortControllerRef.current?.abort();
       transcriptionAbortControllerRef.current = null;
       releaseMicrophoneHardware();
+      waveformSamplesRef.current = [];
+      phaseRef.current = "idle";
+      setElapsedSeconds(0);
+      setPhase("idle");
     };
   }, [releaseMicrophoneHardware]);
 
@@ -263,7 +294,7 @@ export function useAgentVoiceInput({
       }
       if (audioBlob.size > maximumVoiceRecordingBytes) {
         updatePhase("idle");
-        callbacksRef.current.onError("That recording is too long. Keep voice messages under 2 minutes.");
+        callbacksRef.current.onError("That recording is too long. Try a shorter voice message.");
         callbacksRef.current.onRestoreFocus();
         return;
       }
@@ -284,15 +315,17 @@ export function useAgentVoiceInput({
         if (activeAttemptIdRef.current !== attemptId) return;
 
         const isJsonResponse = response.headers.get("content-type")?.includes("application/json") ?? false;
-        const transcriptionResponse = isJsonResponse
-          ? ((await response.json()) as { outcome?: string; text?: string; reason?: string })
-          : null;
+        const transcriptionResponse = isJsonResponse ? ((await response.json()) as TranscriptionApiResponse) : null;
         if (activeAttemptIdRef.current !== attemptId) return;
 
         transcriptionAbortControllerRef.current = null;
         waveformSamplesRef.current = [];
         setElapsedSeconds(0);
         updatePhase("idle");
+
+        const updatedAllowance = isAllowanceSnapshot(transcriptionResponse?.allowance)
+          ? transcriptionResponse.allowance
+          : undefined;
 
         if (
           response.ok &&
@@ -301,10 +334,21 @@ export function useAgentVoiceInput({
           transcriptionResponse.text.trim()
         ) {
           callbacksRef.current.onTranscript(transcriptionResponse.text.trim());
+          if (updatedAllowance) callbacksRef.current.onAllowanceChange?.(updatedAllowance);
           return;
         }
         if (response.ok && transcriptionResponse?.outcome === "empty") {
+          if (updatedAllowance) callbacksRef.current.onAllowanceChange?.(updatedAllowance);
           callbacksRef.current.onError("No speech heard. Try again.");
+          callbacksRef.current.onRestoreFocus();
+          return;
+        }
+        if (response.status === 429 || transcriptionResponse?.outcome === "exhausted") {
+          if (updatedAllowance) callbacksRef.current.onAllowanceChange?.(updatedAllowance);
+          callbacksRef.current.onExhausted?.(updatedAllowance);
+          callbacksRef.current.onError(
+            transcriptionResponse?.reason || "This printer's AI allowance is used up for the month.",
+          );
           callbacksRef.current.onRestoreFocus();
           return;
         }
@@ -334,20 +378,17 @@ export function useAgentVoiceInput({
     if (phase !== "recording") return;
     const elapsedIntervalId = window.setInterval(() => {
       const nextElapsedSeconds = Math.min(
-        Math.floor(maximumVoiceRecordingMilliseconds / 1000),
+        Math.floor(maximumRecordingMilliseconds / 1000),
         Math.floor((performance.now() - recordingStartedAtRef.current) / 1000),
       );
       setElapsedSeconds(nextElapsedSeconds);
     }, 250);
-    const maxDurationTimeoutId = window.setTimeout(
-      handleRecordingDurationLimitReached,
-      maximumVoiceRecordingMilliseconds,
-    );
+    const maxDurationTimeoutId = window.setTimeout(handleRecordingDurationLimitReached, maximumRecordingMilliseconds);
     return () => {
       window.clearInterval(elapsedIntervalId);
       window.clearTimeout(maxDurationTimeoutId);
     };
-  }, [phase]);
+  }, [maximumRecordingMilliseconds, phase]);
 
   const startRecording = useCallback(() => {
     if (!supported || phaseRef.current !== "idle") return;
@@ -451,12 +492,19 @@ export function useAgentVoiceInput({
     })();
   }, [releaseMicrophoneHardware, supported, updatePhase]);
 
+  const deadlineWarningSeconds = Math.max(
+    0,
+    Math.floor((maximumRecordingMilliseconds - deadlineWarningLeadMilliseconds) / 1000),
+  );
+
   return {
     supported,
     phase,
     active: phase === "recording" || phase === "transcribing",
+    busy: phase !== "idle",
     starting: phase === "starting",
     elapsedSeconds,
+    deadlineWarningSeconds,
     analyserRef,
     waveformSamplesRef,
     startRecording,
@@ -465,9 +513,10 @@ export function useAgentVoiceInput({
   };
 }
 
-export function AgentVoiceComposer({
+export function VoiceComposer({
   phase,
   elapsedSeconds,
+  deadlineWarningSeconds,
   analyserRef,
   waveformSamplesRef,
   onCancel,
@@ -475,6 +524,7 @@ export function AgentVoiceComposer({
 }: {
   phase: "recording" | "transcribing";
   elapsedSeconds: number;
+  deadlineWarningSeconds: number;
   analyserRef: React.RefObject<AnalyserNode | null>;
   waveformSamplesRef: React.RefObject<number[]>;
   onCancel: () => void;
@@ -559,27 +609,31 @@ export function AgentVoiceComposer({
   return (
     <>
       <span className="sr-only" role="status" aria-live="polite">
-        {transcribing ? "Transcribing voice recording" : "Recording voice message"}
+        {transcribing
+          ? "Transcribing voice recording"
+          : nearRecordingLimit
+            ? "15 seconds remaining in voice recording"
+            : "Recording voice message"}
       </span>
-      <div className="agent-voice-track">
+      <div className="voice-track">
         {reducedMotion ? (
-          <div className="agent-voice-reduced text-body">
+          <div className="voice-reduced text-body">
             <AudioLines size={16} className="text-ink-muted" aria-hidden="true" />
             <span>{transcribing ? "Transcribing…" : "Listening"}</span>
           </div>
         ) : (
-          <canvas ref={canvasRef} className="agent-voice-canvas" aria-hidden="true" />
+          <canvas ref={canvasRef} className="voice-canvas" aria-hidden="true" />
         )}
-        <span className="agent-voice-timer text-meta" data-deadline={nearRecordingLimit || undefined}>
+        <span className="voice-timer text-meta" data-deadline={nearRecordingLimit || undefined}>
           {formatElapsedSeconds(elapsedSeconds)}
         </span>
       </div>
-      <div className="agent-voice-actions">
+      <div className="voice-actions">
         <Button
           variant="ghost"
           size="icon"
           type="button"
-          className="agent-voice-cancel"
+          className="voice-cancel"
           aria-label={transcribing ? "Cancel transcription" : "Cancel voice recording"}
           title="Cancel"
           onClick={onCancel}
@@ -590,7 +644,7 @@ export function AgentVoiceComposer({
           ref={confirmButtonRef}
           size="icon"
           type="button"
-          className="agent-voice-confirm"
+          className="voice-confirm"
           pending={transcribing}
           aria-label={transcribing ? "Transcribing" : "Stop and transcribe"}
           title={transcribing ? "Transcribing" : "Stop and transcribe"}

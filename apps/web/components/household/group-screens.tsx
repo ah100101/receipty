@@ -13,9 +13,11 @@ import {
   readGroupInvite,
   readJoinCandidates,
   type GroupPrinter,
+  type GroupWithPrinters,
 } from "@/lib/household/groups";
 import { groupInviteLifetimeDays } from "@/lib/household/group-limits";
-import { cachedMemberPrinters } from "@/lib/cached-reads";
+import { serializeAiAllowance } from "@/lib/agent/usage";
+import { cachedAiAllowance, cachedMemberPrinters } from "@/lib/cached-reads";
 import { listFeed, type FeedMessage, type FeedPage } from "@/lib/household/messages";
 import { householdSession, requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/uuid";
@@ -217,12 +219,22 @@ const messageIdFrom = (before: SearchParameter) =>
 const composerPrinters = (printers: GroupPrinter[]) =>
   printers.map(({ id, name, icon, color, members }) => ({ id, name, icon, color, memberUserIds: members.map((member) => member.userId) }));
 
+function senderPrinterOf(group: GroupWithPrinters, userId: string): GroupPrinter {
+  const senderPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === userId));
+  if (!senderPrinter) throw new Error(`${userId} reads group ${group.id} without a printer in it.`);
+  return senderPrinter;
+}
+
 /** A group's feed and composer. Everyone at a printer in the group can read and write here. */
 export async function GroupScreen({ address, before }: { address: GroupAddress; before: SearchParameter }) {
   const { person, group } = await memberGroup(address);
   const id = group.id;
   const beforeMessageId = messageIdFrom(before);
-  const page = await listFeed(person, group, { beforeMessageId });
+  const senderPrinter = senderPrinterOf(group, person.userId);
+  const [page, allowance] = await Promise.all([
+    listFeed(person, group, { beforeMessageId }),
+    cachedAiAllowance(senderPrinter.id),
+  ]);
   const path = `/groups/${id}`;
   const otherPeople = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
     .filter((member) => member.userId !== person.userId)
@@ -251,6 +263,12 @@ export async function GroupScreen({ address, before }: { address: GroupAddress; 
         latestSlipsPath={beforeMessageId && path}
         printers={composerPrinters(group.printers)}
         people={otherPeople}
+        voice={{
+          userId: person.userId,
+          printerId: senderPrinter.id,
+          printerName: senderPrinter.name,
+          allowance: serializeAiAllowance(allowance),
+        }}
       />
     </>
   );
@@ -274,7 +292,11 @@ export async function GroupPersonScreen({
   const other = otherPrinter?.members.find((member) => member.userId === personId);
   if (!otherPrinter || !other || other.userId === person.userId) notFound();
   const beforeMessageId = messageIdFrom(before);
-  const page = await listFeed(person, group, { withUserId: other.userId, beforeMessageId });
+  const senderPrinter = senderPrinterOf(group, person.userId);
+  const [page, allowance] = await Promise.all([
+    listFeed(person, group, { withUserId: other.userId, beforeMessageId }),
+    cachedAiAllowance(senderPrinter.id),
+  ]);
   const path = `/groups/${groupId}/people/${other.userId}`;
   return (
     <>
@@ -287,6 +309,12 @@ export async function GroupPersonScreen({
         printers={composerPrinters(group.printers)}
         people={[]}
         fixedRecipient={other}
+        voice={{
+          userId: person.userId,
+          printerId: senderPrinter.id,
+          printerName: senderPrinter.name,
+          allowance: serializeAiAllowance(allowance),
+        }}
       />
     </>
   );
