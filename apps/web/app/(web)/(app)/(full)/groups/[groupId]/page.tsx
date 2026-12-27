@@ -18,5 +18,6 @@ export default function Page(route: Route) {
 }
 
 async function Content({ params, searchParams }: Route) {
-  return <GroupScreen address={params} before={(await searchParams).before} />;
+  const query = await searchParams;
+  return <GroupScreen address={params} before={query.before} toPrinter={query.toPrinter} />;
 }

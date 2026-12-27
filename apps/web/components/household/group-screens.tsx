@@ -9,6 +9,7 @@ import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
 import {
   groupInviteDocument,
   groupInviteExpiry,
+  otherPeopleInGroup,
   readGroup,
   readGroupInvite,
   readJoinCandidates,
@@ -97,7 +98,7 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
       <div className="feed-caption">
         <p className="text-meta">
           <strong>{entry.senderName}</strong>{" "}
-          {entry.boothKeepsake ? "printed a booth strip" : entry.sharesDigest ? "shared a reply digest" : "sent a receipt"}
+          {entry.boothKeepsake ? "printed a booth strip" : "sent a receipt"}
           {entry.addressedToName ? " to " + entry.addressedToName : ""} ·{" "}
           <ClockTime instant={entry.createdAt} form="feed" />
         </p>
@@ -106,21 +107,6 @@ function FeedSlip({ entry }: { entry: FeedMessage }) {
             <Link className="text-link" href={`/keepsake/${entry.boothKeepsake.id}`}>
               Open the keepsake
             </Link>
-          </p>
-        )}
-        {entry.replyWindow && (
-          <p className="text-meta">
-            {/* A time, not a countdown, stays true while the page stays open: docs/design.md, "Slip". */}
-            {entry.replyWindow.open ? (
-              <>
-                <span className="deadline">
-                  Replies until <ClockTime instant={entry.replyWindow.closesAt} form="deadline" />
-                </span>
-                . People reply from the paper receipt.
-              </>
-            ) : (
-              `Replies closed · ${entry.replyWindow.replyCount} ${entry.replyWindow.replyCount === 1 ? "reply" : "replies"}`
-            )}
           </p>
         )}
         <Disclosure
@@ -181,7 +167,9 @@ function Feed({
   const entries = [...slips, ...events]
     .sort((first, second) => second.at.getTime() - first.at.getTime())
     .reverse();
-  const earlierHref = page.hasEarlier ? `${path}?before=${page.messages.at(-1)!.id}` : null;
+  const earlierHref = page.hasEarlier
+    ? `${path}${path.includes("?") ? "&" : "?"}before=${page.messages.at(-1)!.id}`
+    : null;
   return (
     <MessageFeed
       earlierPaging={
@@ -212,6 +200,33 @@ function Feed({
 
 type SearchParameter = string | string[] | undefined;
 
+type ParsedPrinterTarget = {
+  /** Validated UUIDs when every requested `toPrinter` value was a valid UUID; empty otherwise. */
+  requestedIds: string[];
+  /** Preserved raw query string (e.g. `?toPrinter=...`), keeping invalid/empty targets from widening to Everyone. */
+  queryString: string;
+  /** Stable URL-derived key so client navigation resets recipients without reacting to printer-list refreshes. */
+  key: string;
+};
+
+function parsePrinterTarget(parameter: SearchParameter): ParsedPrinterTarget | null {
+  if (parameter === undefined) return null;
+  const rawValues = (Array.isArray(parameter) ? parameter : [parameter]).map((value) => value.trim());
+  const allValid = rawValues.length > 0 && rawValues.every((value) => isUuid(value));
+  const requestedIds = allValid ? [...new Set(rawValues)] : [];
+  const params = new URLSearchParams();
+  if (requestedIds.length) {
+    for (const id of requestedIds) params.append("toPrinter", id);
+  } else {
+    params.append("toPrinter", rawValues[0] ?? "");
+  }
+  return {
+    requestedIds,
+    queryString: `?${params.toString()}`,
+    key: `printers:${requestedIds.join(",")}:${rawValues.join(",")}`,
+  };
+}
+
 /** The `before` address parameter, when it names a message. */
 const messageIdFrom = (before: SearchParameter) =>
   isUuid(before) ? before : undefined;
@@ -226,8 +241,21 @@ function senderPrinterOf(group: GroupWithPrinters, userId: string): GroupPrinter
 }
 
 /** A group's feed and composer. Everyone at a printer in the group can read and write here. */
-export async function GroupScreen({ address, before }: { address: GroupAddress; before: SearchParameter }) {
-  const { person, group } = await memberGroup(address);
+export async function GroupScreen({
+  address,
+  before,
+  toPrinter,
+}: {
+  address: GroupAddress;
+  before: SearchParameter;
+  toPrinter?: SearchParameter;
+}) {
+  const printerTarget = parsePrinterTarget(toPrinter);
+  const { groupId: requestedGroupId } = await address;
+  const nextPath = isUuid(requestedGroupId)
+    ? `/groups/${requestedGroupId}${printerTarget?.queryString ?? ""}`
+    : undefined;
+  const { person, group } = await memberGroup(address, nextPath);
   const id = group.id;
   const beforeMessageId = messageIdFrom(before);
   const senderPrinter = senderPrinterOf(group, person.userId);
@@ -235,10 +263,8 @@ export async function GroupScreen({ address, before }: { address: GroupAddress; 
     listFeed(person, group, { beforeMessageId }),
     cachedAiAllowance(senderPrinter.id),
   ]);
-  const path = `/groups/${id}`;
-  const otherPeople = [...new Map(group.printers.flatMap((printer) => printer.members).map((member) => [member.userId, member])).values()]
-    .filter((member) => member.userId !== person.userId)
-    .sort((first, second) => first.name.localeCompare(second.name));
+  const path = `/groups/${id}${printerTarget?.queryString ?? ""}`;
+  const otherPeople = otherPeopleInGroup(group, person.userId);
   return (
     <>
       <PageHeader
@@ -260,9 +286,10 @@ export async function GroupScreen({ address, before }: { address: GroupAddress; 
       <MessageComposer
         groupId={id}
         groupName={group.name}
-        latestSlipsPath={beforeMessageId && path}
+        latestSlipsPath={beforeMessageId ? path : undefined}
         printers={composerPrinters(group.printers)}
         people={otherPeople}
+        initialPrinterTarget={printerTarget ? { key: printerTarget.key, printerIds: printerTarget.requestedIds } : undefined}
         voice={{
           userId: person.userId,
           printerId: senderPrinter.id,

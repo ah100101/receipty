@@ -69,8 +69,9 @@ import {
   composeGroupPrintDocument,
   documentExcerpt,
   extractDocumentDisclosures,
+  stripPaperReplyQr,
 } from "../lib/household/messages.ts";
-import { stripPaperReplyQr } from "../lib/household/replies.ts";
+import { decideReplyTarget } from "../lib/household/replies.ts";
 import { safeNextPath, signInUrl } from "../lib/household/session.ts";
 import { resolveDevicePrefix } from "../../../scripts/lib/vercel-operator.mjs";
 import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
@@ -1675,7 +1676,7 @@ test("MCP OAuth redirect guards, scope checks, and token freshness prevent conse
   assert.equal(isMcpTokenFreshForGrant(1_700_000_100, grantCreatedAt), false);
 });
 
-test("stripPaperReplyQr removes same-origin paper reply secrets while keeping deadlines and third-party QRs", () => {
+test("stripPaperReplyQr removes same-origin paper reply QRs and paired legacy deadlines while keeping third-party QRs and user tags", () => {
   const previousOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
   const origin = "https://receipty.example";
   process.env.RECEIPTY_SERVICE_ORIGIN = origin;
@@ -1686,14 +1687,16 @@ test("stripPaperReplyQr removes same-origin paper reply secrets while keeping de
       elements: [
         { type: "heading", text: "From Alex" },
         { type: "text", text: "Dinner at 7?" },
+        { type: "tag", text: "Replies until tomorrow are fine" },
         { type: "qr", href: `${origin}/s/00000000-0000-4000-8000-000000000001`, label: "Open photo" },
         { type: "qr", href: "https://forum.example/reply/thread-42", label: "External thread" },
         { type: "tag", text: "Replies until Mon 4:00 PM Chicago time" },
-        { type: "qr", href: `${origin}/reply/00000000-0000-4000-8000-000000000002#supersecret`, label: "Scan to reply" },
+        { type: "qr", href: `${origin}/reply/00000000-0000-4000-8000-000000000003#legacysecret`, label: "Scan to reply" },
+        { type: "qr", href: `${origin}/reply/00000000-0000-4000-8000-000000000002`, label: "Scan to reply" },
         {
           type: "stack",
           children: [
-            { type: "qr", href: `${origin}/reply/nested#secret`, label: "Nested reply" },
+            { type: "qr", href: `${origin}/reply/nested`, label: "Nested reply" },
             { type: "caption", text: "Keep me" },
           ],
         },
@@ -1706,11 +1709,18 @@ test("stripPaperReplyQr removes same-origin paper reply secrets while keeping de
       false,
     );
     assert.equal(
+      stripped.elements.some((el) => el.type === "tag" && el.text === "Replies until Mon 4:00 PM Chicago time"),
+      false,
+    );
+    assert.equal(
+      stripped.elements.some((el) => el.type === "tag" && el.text === "Replies until tomorrow are fine"),
+      true,
+    );
+    assert.equal(
       stripped.elements.some((el) => el.type === "qr" && el.href === "https://forum.example/reply/thread-42"),
       true,
     );
     assert.equal(stripped.elements.some((el) => el.type === "qr" && el.href.includes("/s/")), true);
-    assert.equal(stripped.elements.some((el) => el.type === "tag" && el.text.startsWith("Replies until")), true);
     const nestedStack = stripped.elements.find((el) => el.type === "stack");
     assert.ok(nestedStack && nestedStack.type === "stack");
     assert.equal(nestedStack.children.length, 1);
@@ -1718,6 +1728,165 @@ test("stripPaperReplyQr removes same-origin paper reply secrets while keeping de
     if (previousOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
     else process.env.RECEIPTY_SERVICE_ORIGIN = previousOrigin;
   }
+});
+
+test("decideReplyTarget routes DMs and printer replies without widening audience, guessing households, or leaking names", () => {
+  const kitchen = { id: "00000000-0000-4000-8000-000000000011", name: "kitchen", memberUserIds: ["alex", "morgan"] };
+  const studio = { id: "00000000-0000-4000-8000-000000000022", name: "studio", memberUserIds: ["sam"] };
+  const office = { id: "00000000-0000-4000-8000-000000000033", name: "office", memberUserIds: ["alex"] };
+  const baseGroup = {
+    groupId: "00000000-0000-4000-8000-000000000099",
+    groupName: "Friday Friends",
+    senderUserId: "alex",
+    senderName: "Alex",
+    addressedToUserId: null,
+    addressedToName: null,
+    viewerCanReadMessage: true,
+    viewerAtDestinationPrinter: true,
+    viewerInGroup: true,
+    groupPrinters: [kitchen, studio],
+  };
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "morgan",
+      addressedToUserId: "morgan",
+      addressedToName: "Morgan",
+    }),
+    { kind: "redirect", href: `/groups/${baseGroup.groupId}/people/alex` },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "alex",
+      addressedToUserId: "morgan",
+      addressedToName: "Morgan",
+    }),
+    { kind: "redirect", href: `/groups/${baseGroup.groupId}/people/morgan` },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "alex",
+      addressedToUserId: "alex",
+      addressedToName: "Alex",
+    }),
+    { kind: "self-message", groupId: baseGroup.groupId, groupName: "Friday Friends" },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "sam",
+      addressedToUserId: "morgan",
+      addressedToName: "Morgan",
+      viewerCanReadMessage: false,
+      viewerAtDestinationPrinter: true,
+    }),
+    { kind: "for-someone-else", addressedToName: "Morgan" },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "outsider",
+      addressedToUserId: "morgan",
+      addressedToName: "Morgan",
+      viewerCanReadMessage: false,
+      viewerAtDestinationPrinter: false,
+      viewerInGroup: false,
+      groupPrinters: [],
+    }),
+    { kind: "no-access" },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "morgan",
+      addressedToUserId: "morgan",
+      addressedToName: "Morgan",
+      viewerInGroup: false,
+      groupPrinters: [],
+    }),
+    { kind: "not-in-group" },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "person",
+      viewerUserId: "morgan",
+      addressedToUserId: "morgan",
+      addressedToName: "Morgan",
+      groupPrinters: [{ id: kitchen.id, name: "kitchen", memberUserIds: ["morgan"] }],
+    }),
+    { kind: "sender-left-group", departedName: "Alex", groupId: baseGroup.groupId, groupName: "Friday Friends", isDirectMessage: true },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({ ...baseGroup, audience: "everyone", viewerUserId: "sam" }),
+    { kind: "redirect", href: `/groups/${baseGroup.groupId}?toPrinter=${kitchen.id}` },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({ ...baseGroup, audience: "everyone", viewerUserId: "morgan" }),
+    { kind: "from-own-printer", groupId: baseGroup.groupId, groupName: "Friday Friends" },
+  );
+
+  // Multi-printer sender: a housemate sharing one printer is never redirected to the sender's other household.
+  assert.deepEqual(
+    decideReplyTarget({ ...baseGroup, audience: "everyone", viewerUserId: "morgan", groupPrinters: [kitchen, office, studio] }),
+    { kind: "from-own-printer", groupId: baseGroup.groupId, groupName: "Friday Friends" },
+  );
+
+  // Multi-printer sender: another household chooses explicitly instead of guessing alphabetically.
+  assert.deepEqual(
+    decideReplyTarget({ ...baseGroup, audience: "everyone", viewerUserId: "sam", groupPrinters: [kitchen, office, studio] }),
+    {
+      kind: "choose-printer",
+      senderName: "Alex",
+      groupId: baseGroup.groupId,
+      groupName: "Friday Friends",
+      printers: [
+        { id: kitchen.id, name: "kitchen" },
+        { id: office.id, name: "office" },
+      ],
+    },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({ ...baseGroup, audience: "everyone", viewerUserId: "sam", groupPrinters: [studio] }),
+    { kind: "sender-left-group", departedName: "Alex", groupId: baseGroup.groupId, groupName: "Friday Friends", isDirectMessage: false },
+  );
+
+  // Departed household scanning a group receipt that printed on their printer sees not-in-group, not no-access.
+  assert.deepEqual(
+    decideReplyTarget({
+      ...baseGroup,
+      audience: "everyone",
+      viewerUserId: "sam",
+      viewerCanReadMessage: false,
+      viewerAtDestinationPrinter: true,
+      viewerInGroup: false,
+      groupPrinters: [],
+    }),
+    { kind: "not-in-group" },
+  );
+
+  assert.deepEqual(
+    decideReplyTarget({ ...baseGroup, audience: "printers", viewerUserId: "sam", viewerCanReadMessage: false }),
+    { kind: "no-access" },
+  );
 });
 
 test("safeNextPath and signInUrl preserve safe app return paths and reject open redirects", () => {
@@ -2164,7 +2333,7 @@ test("Artwork normalization preserves tall 544px graphics, enforces pixel strict
   );
 });
 
-test("truncateToCodeUnits never splits emoji into lone surrogates and keeps digests printable", async () => {
+test("truncateToCodeUnits never splits emoji into lone surrogates and keeps excerpts printable", async () => {
   const input = "a".repeat(278) + "🌻!";
   const truncated = truncateToCodeUnits(input, 280);
   assert.equal(truncated.isWellFormed(), true);
@@ -2176,38 +2345,74 @@ test("truncateToCodeUnits never splits emoji into lone surrogates and keeps dige
   assert.equal(await slipFontPrints(zwjTruncated), true);
 });
 
-test("composeGroupPrintDocument preserves frames, enforces attribution, and validates composed limits", () => {
-  const composed = composeGroupPrintDocument({
-    senderName: "Alex",
-    audienceLabel: "Morgan",
-    forOnePerson: true,
-    body: {
-      version: 1,
-      theme: "message",
-      frame: "ticket",
-      elements: [{ type: "heading", text: "Movie Night", style: "ribbon" }],
-    },
-    closing: [{ type: "tag", text: "Replies until Mon 5:00 PM Chicago time" }],
-  });
-  assert.equal(composed.frame, "ticket");
-  assert.deepEqual(composed.elements[0], { type: "heading", text: "For Morgan · From Alex" });
-  assert.deepEqual(composed.elements[1], { type: "caption", text: "To Morgan" });
-  assert.deepEqual(composed.elements[2], { type: "divider" });
-  assert.equal(composed.elements.length, 5);
-  assert.equal(printDocumentSchema.safeParse(composed).success, true);
+test("composeGroupPrintDocument preserves frames, enforces attribution, appends reply QR, and renders deterministic QR height", async () => {
+  const previousOrigin = process.env.RECEIPTY_SERVICE_ORIGIN;
+  const origin = "https://receipty.example";
+  process.env.RECEIPTY_SERVICE_ORIGIN = origin;
+  try {
+    const previewMessageId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const numericHeavyMessageId = "00000000-0000-4000-8000-000000000000";
+    const realMessageId = "f9e8d7c6-b5a4-4f3e-9d2c-1b0a9f8e7d6c";
+    const composed = composeGroupPrintDocument({
+      messageId: previewMessageId,
+      senderName: "Alex",
+      audienceLabel: "Morgan",
+      forOnePerson: true,
+      body: {
+        version: 1,
+        theme: "message",
+        frame: "ticket",
+        elements: [{ type: "heading", text: "Movie Night", style: "ribbon" }],
+      },
+    });
+    assert.equal(composed.frame, "ticket");
+    assert.deepEqual(composed.elements[0], { type: "heading", text: "For Morgan · From Alex" });
+    assert.deepEqual(composed.elements[1], { type: "caption", text: "To Morgan" });
+    assert.deepEqual(composed.elements[2], { type: "divider" });
+    assert.deepEqual(composed.elements[4], { type: "qr", href: `${origin}/reply/${previewMessageId}`, label: "Scan to reply" });
+    assert.equal(composed.elements.length, 5);
+    assert.equal(printDocumentSchema.safeParse(composed).success, true);
 
-  const oversized = composeGroupPrintDocument({
-    senderName: "Alex",
-    audienceLabel: "Friday Friends",
-    forOnePerson: false,
-    body: {
-      version: 1,
-      theme: "message",
-      elements: Array.from({ length: 126 }, (_, index) => ({ type: "text", text: `Line ${index}` })),
-    },
-    closing: [],
-  });
-  assert.equal(printDocumentSchema.safeParse(oversized).success, false);
+    const [previewRaster, numericRaster, realRaster] = await Promise.all([
+      renderPrintDocument(composed),
+      renderPrintDocument(
+        composeGroupPrintDocument({
+          messageId: numericHeavyMessageId,
+          senderName: "Alex",
+          audienceLabel: "Morgan",
+          forOnePerson: true,
+          body: { version: 1, theme: "message", frame: "ticket", elements: [{ type: "heading", text: "Movie Night", style: "ribbon" }] },
+        }),
+      ),
+      renderPrintDocument(
+        composeGroupPrintDocument({
+          messageId: realMessageId,
+          senderName: "Alex",
+          audienceLabel: "Morgan",
+          forOnePerson: true,
+          body: { version: 1, theme: "message", frame: "ticket", elements: [{ type: "heading", text: "Movie Night", style: "ribbon" }] },
+        }),
+      ),
+    ]);
+    assert.equal(previewRaster.heightDots, numericRaster.heightDots);
+    assert.equal(previewRaster.heightDots, realRaster.heightDots);
+
+    const oversized = composeGroupPrintDocument({
+      messageId: previewMessageId,
+      senderName: "Alex",
+      audienceLabel: "Friday Friends",
+      forOnePerson: false,
+      body: {
+        version: 1,
+        theme: "message",
+        elements: Array.from({ length: 125 }, (_, index) => ({ type: "text", text: `Line ${index}` })),
+      },
+    });
+    assert.equal(printDocumentSchema.safeParse(oversized).success, false);
+  } finally {
+    if (previousOrigin === undefined) delete process.env.RECEIPTY_SERVICE_ORIGIN;
+    else process.env.RECEIPTY_SERVICE_ORIGIN = previousOrigin;
+  }
 });
 
 test("documentExcerpt excludes hidden payloads and falls back cleanly for image and icon slips", () => {

@@ -75,7 +75,7 @@ export type SentSlip = {
   printerIds: string[];
   /** Set when the slip is for one person. Only they hear about it. */
   addressedToUserId: string | null;
-  /** How the notification names it: "a slip", "a photo strip" or "the replies". */
+  /** How the notification names it: "a receipt", "a photo", or "a photo strip". */
   what: string;
 };
 

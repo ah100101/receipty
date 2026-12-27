@@ -85,18 +85,25 @@ function PhotoPickerBlock({ label, photo }: { label: string; photo: ReactNode })
 }
 
 /** The message composer's dock, as the group feed and a person's slips show it. */
-function ComposerBlock() {
+function ComposerBlock({ showOptions }: { showOptions: boolean }) {
   return (
     <div className="composer-dock" inert>
       <div>
+        {showOptions && (
+          <p className="compose-context">
+            To <TextPlaceholder width="7em" />
+          </p>
+        )}
         <div className="composer">
           <Button variant="ghost" size="icon" disabled aria-label="Add">
             <Plus aria-hidden="true" />
           </Button>
           <Textarea rows={1} disabled placeholder="Write a receipt…" />
-          <Button variant="ghost" size="icon" disabled aria-label="Receipt options">
-            <SlidersHorizontal aria-hidden="true" />
-          </Button>
+          {showOptions && (
+            <Button variant="ghost" size="icon" disabled aria-label="Print settings">
+              <SlidersHorizontal aria-hidden="true" />
+            </Button>
+          )}
           <Button size="icon" disabled aria-label="Print">
             <PrinterIcon aria-hidden="true" />
           </Button>
@@ -226,7 +233,7 @@ export function FeedSkeleton({ of }: { of: "group" | "person" }) {
           </div>
         </div>
       </div>
-      <ComposerBlock />
+      <ComposerBlock showOptions={of === "group"} />
     </>
   );
 }
@@ -911,44 +918,6 @@ export function SlipPageSkeleton() {
           <TextPlaceholder width="14em" />
         </p>
       </section>
-    </div>
-  );
-}
-
-export function ReplySkeleton() {
-  return (
-    <div className="content stack" inert>
-      <p className="text-meta">
-        From <TextPlaceholder width="4em" /> · Replies until <TextPlaceholder width="4em" />
-      </p>
-      <DisclosureBlock title="Original receipt" />
-      <div className="stack">
-        <label className="field">
-          Your reply
-          <Textarea disabled />
-        </label>
-        <p className="text-meta">
-          You can reply once. Your reply prints with your name on <TextPlaceholder width="4em" />’s printer when
-          replies close, and <TextPlaceholder width="4em" /> may share it with <TextPlaceholder width="6em" />.
-        </p>
-        <Button disabled>Send reply</Button>
-      </div>
-    </div>
-  );
-}
-
-export function DigestSkeleton() {
-  return (
-    <div className="content stack" inert>
-      <SlipBlock />
-      <div className="stack">
-        <p className="text-meta">
-          Sharing prints one copy at each printer in <TextPlaceholder width="6em" />.
-        </p>
-        <Button disabled>
-          Share with <TextPlaceholder width="6em" />
-        </Button>
-      </div>
     </div>
   );
 }

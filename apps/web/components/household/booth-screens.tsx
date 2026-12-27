@@ -22,9 +22,9 @@ export async function GroupBoothContent({
   search,
 }: {
   address: Promise<{ groupId: string }>;
-  search: Promise<{ to?: string | string[] }>;
+  search: Promise<{ to?: string | string[]; toPrinter?: string | string[] }>;
 }) {
-  const { person, group, people, initialPersonId, back } = await groupCapturePlace(address, search);
+  const { person, group, people, initialPersonId, initialPrinterIds, back } = await groupCapturePlace(address, search);
   const ownPrinter = group.printers.find((printer) => printer.members.some((member) => member.userId === person.userId));
   if (!ownPrinter) throw new Error(`${person.userId} reads group ${group.id} without a printer in it.`);
   return (
@@ -39,10 +39,13 @@ export async function GroupBoothContent({
           printers: group.printers.map((printer) => ({
             id: printer.id,
             name: printer.name,
+            icon: printer.icon,
+            color: printer.color,
             memberUserIds: printer.members.map((member) => member.userId),
           })),
           people,
           initialPersonId,
+          initialPrinterIds,
         }}
       />
     </div>
@@ -80,6 +83,8 @@ export async function StandaloneBoothContent() {
                 printers: group.printers.map((printer) => ({
                   id: printer.id,
                   name: printer.name,
+                  icon: printer.icon,
+                  color: printer.color,
                   memberUserIds: printer.members.map((member) => member.userId),
                 })),
                 people: otherPeopleInGroup(group, person.userId),

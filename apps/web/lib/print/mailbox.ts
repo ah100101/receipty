@@ -6,7 +6,6 @@ import { authenticatedDeviceId } from "@/lib/device-auth";
 import { findEligibleOtaUpdate } from "@/lib/firmware-ota";
 import { recordCheckIn } from "./check-in";
 import { heldByQuietHours } from "./quiet-hours";
-import { queueDueReplyDigests } from "@/lib/household/replies";
 import { uuidPattern } from "@/lib/uuid";
 import { randomSecretPattern } from "@/lib/random-secret-shape";
 import { randomSecret, secretHash } from "@/lib/secrets";
@@ -49,9 +48,6 @@ async function readBodyField(request: Request, field: string, pattern: RegExp): 
 export async function poll(request: Request) {
   const deviceId = await authenticatedDeviceId(request);
   if (!deviceId) return empty(401);
-  // A reply window closes when the sender's printer first asks for paper after the deadline. The
-  // digest it queues goes out on a later poll, so this poll answers without waiting for it.
-  after(() => queueDueReplyDigests(deviceId));
   // The console's online status and the offline delivery state read this.
   after(() => recordCheckIn(deviceId));
   const [nextJob] = await database()

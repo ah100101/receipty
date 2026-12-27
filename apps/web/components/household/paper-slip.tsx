@@ -215,12 +215,11 @@ function Elements({
             )}
           </div>
         );
-      default: {
-        const isDeadline = element.type === "tag" && element.text.startsWith("Replies until ");
+      default:
         return (
           <p
             key={index}
-            className={isDeadline ? "paper-tag deadline" : "paper-" + element.type}
+            className={"paper-" + element.type}
             data-style={"style" in element ? element.style : undefined}
             data-size={"size" in element ? element.size : undefined}
             data-align={element.align}
@@ -228,7 +227,6 @@ function Elements({
             {element.text}
           </p>
         );
-      }
     }
   });
 }

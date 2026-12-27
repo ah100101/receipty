@@ -4,6 +4,12 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { Choice, StatusLine } from "./common";
+import {
+  GroupRecipientFields,
+  resolveGroupRecipientSelection,
+  type GroupRecipientPerson,
+  type GroupRecipientPrinter,
+} from "./group-recipient-fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { BoothFrame } from "@/lib/booth/film";
@@ -19,22 +25,23 @@ export type BoothGroupOption = {
   id: string;
   name: string;
   captionsAvailable: boolean;
-  printers: { id: string; name: string; memberUserIds: string[] }[];
+  printers: GroupRecipientPrinter[];
   /** The other people in the group. */
-  people: { userId: string; name: string }[];
+  people: GroupRecipientPerson[];
 };
 
-/** Where a booth strip goes: a fixed group (or someone in it), or a standalone destination picker. */
+/** Where a booth strip goes: a fixed group (or printers/someone in it), or a standalone destination picker. */
 export type BoothPlace =
   | {
       kind: "group";
       groupId: string;
       groupName: string;
       captionsAvailable: boolean;
-      printers: { id: string; name: string; memberUserIds: string[] }[];
+      printers: GroupRecipientPrinter[];
       /** The other people in the group. */
-      people: { userId: string; name: string }[];
+      people: GroupRecipientPerson[];
       initialPersonId: string | null;
+      initialPrinterIds: string[];
     }
   | {
       kind: "standalone";
@@ -65,7 +72,14 @@ export function BoothCapture({
           : ""
       : "",
   );
-  const [personId, setPersonId] = useState(place.kind === "group" ? (place.initialPersonId ?? "") : "");
+  const [recipients, setRecipients] = useState(() =>
+    place.kind === "group"
+      ? (place.initialPersonId ?? (place.initialPrinterIds.length ? "printers" : "everyone"))
+      : "everyone",
+  );
+  const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>(() =>
+    place.kind === "group" ? place.initialPrinterIds : [],
+  );
   const [partyPrinterId, setPartyPrinterId] = useState("");
   const [frames, setFrames] = useState<BoothFrame[] | null>(null);
   // Stop leaves the photos on the contact sheet, to print or retake: docs/design.md, "Print countdown".
@@ -95,15 +109,25 @@ export function BoothCapture({
       : null;
 
   const captionsAvailable = activePrinter ? activePrinter.captionsAvailable : (activeGroup?.captionsAvailable ?? false);
-  const person = activeGroup ? activeGroup.people.find((candidate) => candidate.userId === personId) : undefined;
+  const groupSelection = activeGroup
+    ? resolveGroupRecipientSelection({
+        groupName: activeGroup.name,
+        printers: activeGroup.printers,
+        people: activeGroup.people,
+        recipients,
+        chosenPrinterIds,
+      })
+    : null;
   const printers = activePrinter
     ? [{ id: activePrinter.id, name: activePrinter.name }]
-    : activeGroup
-      ? activeGroup.printers.filter((printer) => !person || printer.memberUserIds.includes(person.userId))
-      : [];
+    : (groupSelection?.selectedPrinters ?? []);
   const partyPrinter = printers.find((printer) => printer.id === partyPrinterId);
   const otherStrips = printers.length - (partyPrinter ? 1 : 0);
-  const destinationLabel = activePrinter ? activePrinter.name : activeGroup ? (person?.name ?? activeGroup.name) : "";
+  const destinationLabel = activePrinter
+    ? activePrinter.name
+    : groupSelection
+      ? groupSelection.label || "no printers"
+      : "";
   const summary = [
     otherStrips ? `${otherStrips} ${otherStrips === 1 ? "strip" : "strips"}` : "",
     partyPrinter ? `one strip for each person at ${partyPrinter.name}` : "",
@@ -113,8 +137,8 @@ export function BoothCapture({
     .join(" · ");
   const destination: BoothDestination | null = activePrinter
     ? { kind: "printer", printerId: activePrinter.id }
-    : activeGroup
-      ? { kind: "group", groupId: activeGroup.id, audience: person ? { kind: "person", userId: person.userId } : { kind: "everyone" } }
+    : activeGroup && groupSelection && printers.length > 0
+      ? { kind: "group", groupId: activeGroup.id, audience: groupSelection.audience }
       : null;
 
   /** A print that fails stays in the countdown with its reason, for the person to try again or stop. */
@@ -159,7 +183,8 @@ export function BoothCapture({
               value={selectedDestination}
               onChange={(nextDestination) => {
                 setSelectedDestination(nextDestination);
-                setPersonId("");
+                setRecipients("everyone");
+                setChosenPrinterIds([]);
                 setPartyPrinterId("");
               }}
             >
@@ -183,15 +208,17 @@ export function BoothCapture({
               )}
             </Choice>
           )}
-          {activeGroup && activeGroup.people.length > 0 && (
-            <Choice label="Recipients" value={personId} onChange={setPersonId}>
-              <option value="">Everyone in {activeGroup.name}</option>
-              {activeGroup.people.map((candidate) => (
-                <option key={candidate.userId} value={candidate.userId}>
-                  {candidate.name}
-                </option>
-              ))}
-            </Choice>
+          {activeGroup && groupSelection && (activeGroup.people.length > 0 || activeGroup.printers.length > 1) && (
+            <GroupRecipientFields
+              groupName={activeGroup.name}
+              printers={activeGroup.printers}
+              people={activeGroup.people}
+              recipients={recipients}
+              chosenPrinterIds={chosenPrinterIds}
+              personUnavailable={groupSelection.personUnavailable}
+              onRecipientsChange={setRecipients}
+              onChosenPrinterIdsChange={setChosenPrinterIds}
+            />
           )}
           <Choice label="We’re at this printer" value={partyPrinter ? partyPrinterId : ""} onChange={setPartyPrinterId}>
             <option value="">No party printer</option>
@@ -203,7 +230,7 @@ export function BoothCapture({
           </Choice>
           <p className="text-meta">{summary}</p>
         </div>
-        <DialogClose render={<Button />}>Done</DialogClose>
+        <DialogClose render={<Button disabled={Boolean(activeGroup) && !printers.length} />}>Done</DialogClose>
       </DialogContent>
     </Dialog>
   );

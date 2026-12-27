@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { actingMemberSchema, withAgentMember } from "@/lib/agent/http";
-import { messageAudienceSchema, replyWindowHoursChoiceSchema } from "@receipty/shared/message-audience";
-import { defaultReplyWindowHours } from "@receipty/shared/message-limits";
+import { messageAudienceSchema } from "@receipty/shared/message-audience";
 import { idempotencyKeySchema, printDocumentSchema } from "@receipty/shared/print-document";
 import { sendMessage } from "@/lib/household/messages";
 import { noStore, problem } from "@/lib/http";
@@ -11,8 +10,6 @@ const groupMessageRequestSchema = actingMemberSchema.extend({
   groupId: z.uuid(),
   document: printDocumentSchema,
   audience: messageAudienceSchema,
-  replyWindowHours: replyWindowHoursChoiceSchema.default(defaultReplyWindowHours),
-  senderTimeZone: z.string().min(1).max(100).optional(),
   idempotencyKey: idempotencyKeySchema,
 });
 
@@ -28,10 +25,9 @@ export async function POST(request: Request) {
   return withAgentMember(
     request,
     groupMessageRequestSchema,
-    async ({ groupId, document, audience, replyWindowHours, senderTimeZone, idempotencyKey }, person) => {
+    async ({ groupId, document, audience, idempotencyKey }, person) => {
       const messageId = messageIdFor(person.userId, idempotencyKey);
-      const replyWindow = replyWindowHours !== 0 ? { hours: replyWindowHours, senderTimeZone } : null;
-      const result = await sendMessage(person, groupId, messageId, { kind: "document", document }, audience, replyWindow);
+      const result = await sendMessage(person, groupId, messageId, { kind: "document", document }, audience);
       if (result.outcome === "refused") return problem(422, "Unprocessable Content", { detail: result.reason });
       return Response.json({ groupId, sent: true, messageId }, { headers: noStore });
     },

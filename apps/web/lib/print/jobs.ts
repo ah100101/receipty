@@ -97,7 +97,7 @@ export async function isCallerAuthorized(
   return rows.length === 1;
 }
 
-/** Strips any URL fragment (such as keepsake, reply, or digest bearer secrets) from a QR link. */
+/** Strips any URL fragment (such as keepsake bearer secrets) from a QR link. */
 function stripUrlFragment(href: string): string {
   const hashIndex = href.indexOf("#");
   return hashIndex === -1 ? href : href.slice(0, hashIndex);
@@ -126,7 +126,7 @@ function sanitizeElement(element: PrintElement, canRevealHidden: boolean): Recor
 
 /**
  * Prepares a stored slip document to be read back by a tool or MCP client: removes bearer `#secret`
- * URL fragments from QR links (Photo Booth keepsakes, reply links, digest links) and redacts
+ * URL fragments from QR links (Photo Booth keepsakes and historical slips) and redacts
  * `hidden` payloads when the reader is not the person who submitted the slip.
  */
 export function sanitizePrintDocumentForRead(

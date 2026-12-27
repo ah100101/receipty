@@ -2,9 +2,13 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mic, Printer as PrinterIcon, SlidersHorizontal } from "lucide-react";
-import { Choice } from "./common";
 import { ComposerMenu } from "./composer-menu";
-import { PrinterName, PrinterTile } from "./identity";
+import {
+  GroupRecipientFields,
+  resolveGroupRecipientSelection,
+  type GroupRecipientPerson,
+  type GroupRecipientPrinter,
+} from "./group-recipient-fields";
 import { useNotifyAllowanceExhausted } from "./monthly-allowance";
 import { VoiceComposer, groupMessageMaximumVoiceRecordingMilliseconds, useVoiceInput } from "./voice-recorder";
 import { Button } from "@/components/ui/button";
@@ -12,12 +16,9 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "
 import { Textarea } from "@/components/ui/textarea";
 import type { AllowanceSnapshot } from "@/lib/agent/usage";
 import { sendMessageAction } from "@/lib/household/message-actions";
-import type { MessageAudience } from "@receipty/shared/message-audience";
-import { defaultReplyWindowHours, maximumMessageCharacters, replyWindowHours } from "@receipty/shared/message-limits";
+import { maximumMessageCharacters } from "@/lib/household/message-limits";
 import { uploadPhoto } from "./photo-file";
 
-type ComposerPrinter = { id: string; name: string; icon: string; color: string; memberUserIds: string[] };
-type ComposerPerson = { userId: string; name: string };
 type ComposerVoiceFunding = {
   userId: string;
   printerId: string;
@@ -31,6 +32,7 @@ export function MessageComposer({
   printers,
   people,
   fixedRecipient,
+  initialPrinterTarget,
   latestSlipsPath,
   voice,
 }: {
@@ -38,11 +40,13 @@ export function MessageComposer({
   groupName: string;
   /** Set while the page shows earlier slips. A send goes there, so the sender sees the new slip. */
   latestSlipsPath?: string;
-  printers: ComposerPrinter[];
+  printers: GroupRecipientPrinter[];
   /** The other people in the group, who can be addressed by name. */
-  people: ComposerPerson[];
+  people: GroupRecipientPerson[];
   /** On a person's page every slip goes to that person. */
-  fixedRecipient?: ComposerPerson;
+  fixedRecipient?: GroupRecipientPerson;
+  /** Set when opened from a reply QR (`?toPrinter=`). Keeps printer targeting even if a printer later leaves. */
+  initialPrinterTarget?: { key: string; printerIds: string[] };
   /** The sender's initiating printer in this group, which funds voice transcription. */
   voice: ComposerVoiceFunding;
 }) {
@@ -53,9 +57,21 @@ export function MessageComposer({
   const [photoMediaId, setPhotoMediaId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
-  const [recipients, setRecipients] = useState(fixedRecipient?.userId ?? "everyone");
-  const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>([]);
-  const [replyHours, setReplyHours] = useState<number>(defaultReplyWindowHours);
+  const targetKey = fixedRecipient ? `person:${fixedRecipient.userId}` : (initialPrinterTarget?.key ?? "everyone");
+  const [syncedTargetKey, setSyncedTargetKey] = useState(targetKey);
+  const [recipients, setRecipients] = useState(
+    fixedRecipient?.userId ?? (initialPrinterTarget ? "printers" : "everyone"),
+  );
+  const [chosenPrinterIds, setChosenPrinterIds] = useState<string[]>(() =>
+    initialPrinterTarget ? initialPrinterTarget.printerIds : [],
+  );
+  // Sync recipient selection only when the URL target itself changes (e.g. sidebar click or new QR scan),
+  // preserving draft text, attachments, and selection during 5-second feed refreshes.
+  if (syncedTargetKey !== targetKey) {
+    setSyncedTargetKey(targetKey);
+    setRecipients(fixedRecipient?.userId ?? (initialPrinterTarget ? "printers" : "everyone"));
+    setChosenPrinterIds(initialPrinterTarget ? initialPrinterTarget.printerIds : []);
+  }
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -117,29 +133,30 @@ export function MessageComposer({
     onRestoreFocus: focusBodyAtEnd,
   });
 
-  const person = fixedRecipient ?? people.find((candidate) => candidate.userId === recipients);
-  const selected = person
-    ? printers.filter((printer) => printer.memberUserIds.includes(person.userId))
-    : recipients === "printers"
-      ? printers.filter((printer) => chosenPrinterIds.includes(printer.id))
-      : printers;
-  const label = person ? person.name : recipients === "printers" ? selected.map((printer) => printer.name).join(", ") : groupName;
-  const defaultAudience = fixedRecipient?.name ?? groupName;
+  const { isEveryone, isPrinters, person, personUnavailable, selectedPrinters: selected, label, audience } =
+    resolveGroupRecipientSelection({
+      groupName,
+      printers,
+      people,
+      recipients,
+      chosenPrinterIds,
+      fixedRecipient,
+    });
   const copy = "Print " + selected.length + (selected.length === 1 ? " receipt" : " receipts");
-  const audience: MessageAudience = person
-    ? { kind: "person", userId: person.userId }
-    : recipients === "printers"
-      ? { kind: "printers", printerIds: chosenPrinterIds }
-      : { kind: "everyone" };
 
-  const replyWindow = replyWindowHours.find((hours) => hours === replyHours);
-  const replyContext =
-    replyHours === defaultReplyWindowHours
-      ? ""
-      : replyWindow
-        ? `Replies open for ${replyWindow} ${replyWindow === 1 ? "hour" : "hours"}`
-        : "Replies off";
-  const context = [label !== defaultAudience ? "To " + (label || "no printers") : "", replyContext].filter(Boolean);
+  const audienceContext = fixedRecipient
+    ? ""
+    : personUnavailable
+      ? "Recipient is no longer in this group"
+      : isEveryone
+        ? `To everyone in ${groupName}`
+        : `To ${label || "no printers"}`;
+
+  const captureQuery = person
+    ? `?to=${encodeURIComponent(person.userId)}`
+    : isPrinters && selected.length > 0
+      ? `?${selected.map((printer) => `toPrinter=${encodeURIComponent(printer.id)}`).join("&")}`
+      : "";
 
   const trimmedBodyLength = body.trim().length;
   const overCharacterLimit = Math.max(0, trimmedBodyLength - maximumMessageCharacters);
@@ -159,7 +176,6 @@ export function MessageComposer({
         crypto.randomUUID(),
         body,
         audience,
-        replyWindow ? { hours: replyWindow, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
         photoMediaId ? { mediaId: photoMediaId, clipMediaId: null } : null,
       );
       if (result.outcome === "refused") {
@@ -176,96 +192,97 @@ export function MessageComposer({
     }
   }
 
-  return (
-    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-      <div className="composer-dock">
-        <div>
-          {context.length > 0 && <p className="compose-context">{context.join(" · ")}</p>}
-          <input
-            ref={photoInput}
-            className="sr-only"
-            tabIndex={-1}
-            type="file"
-            accept="image/*"
-            aria-label="Photo to attach"
-            onChange={async (event) => {
-              const picked = event.target.files?.[0];
-              event.target.value = "";
-              if (!picked) return;
-              setNotice("");
-              setUploading(true);
-              try {
-                setPhotoMediaId(await uploadPhoto(picked, "photo"));
-              } catch (error) {
-                setNotice(error instanceof Error ? error.message : "This photo could not be attached.");
-              } finally {
-                setUploading(false);
-              }
-            }}
-          />
-          {(photoMediaId || uploading) && (
-            <div className="attachment row" aria-busy={uploading || undefined}>
-              {photoMediaId && !uploading ? (
-                <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
-              ) : (
-                <span className="placeholder attachment-placeholder" />
-              )}
-              <Button variant="ghost" disabled={uploading || sending || voiceInput.busy} onClick={() => setPhotoMediaId(null)}>
-                Remove photo
-              </Button>
-            </div>
-          )}
-          <form
-            className="composer"
-            noValidate
-            data-voice-active={voiceInput.active || undefined}
-            data-voice-state={voiceInput.active ? voiceInput.phase : undefined}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (voiceInput.busy) return;
-              setNotice("");
-              if (!selected.length) setSettingsOpen(true);
-              else if (overCharacterLimit > 0) bodyField.current?.focus();
-              else if (!body.trim() && !photoMediaId) setNotice("Write a receipt or attach a photo.");
-              else void send();
-            }}
-          >
-            {voiceInput.phase === "recording" || voiceInput.phase === "transcribing" ? (
-              <VoiceComposer
-                phase={voiceInput.phase}
-                elapsedSeconds={voiceInput.elapsedSeconds}
-                deadlineWarningSeconds={voiceInput.deadlineWarningSeconds}
-                analyserRef={voiceInput.analyserRef}
-                waveformSamplesRef={voiceInput.waveformSamplesRef}
-                onCancel={() => voiceInput.cancel(true)}
-                onConfirm={voiceInput.stopAndTranscribe}
-              />
+  const dock = (
+    <div className="composer-dock">
+      <div>
+        {audienceContext && <p className="compose-context">{audienceContext}</p>}
+        <input
+          ref={photoInput}
+          className="sr-only"
+          tabIndex={-1}
+          type="file"
+          accept="image/*"
+          aria-label="Photo to attach"
+          onChange={async (event) => {
+            const picked = event.target.files?.[0];
+            event.target.value = "";
+            if (!picked) return;
+            setNotice("");
+            setUploading(true);
+            try {
+              setPhotoMediaId(await uploadPhoto(picked, "photo"));
+            } catch (error) {
+              setNotice(error instanceof Error ? error.message : "This photo could not be attached.");
+            } finally {
+              setUploading(false);
+            }
+          }}
+        />
+        {(photoMediaId || uploading) && (
+          <div className="attachment row" aria-busy={uploading || undefined}>
+            {photoMediaId && !uploading ? (
+              <img src={`/media/${photoMediaId}`} width="44" height="44" alt="Attached photo" />
             ) : (
-              <>
-                <ComposerMenu
-                  captureBase={`/groups/${groupId}`}
-                  captureQuery={fixedRecipient ? `?to=${fixedRecipient.userId}` : ""}
-                  onAttachPhoto={() => photoInput.current?.click()}
-                  onDictateCaption={showDictateCaption ? voiceInput.startRecording : undefined}
-                  photoUploading={uploading}
-                  pending={voiceInput.starting && Boolean(photoMediaId)}
-                  disabled={sending || voiceInput.starting}
-                />
-                <Textarea
-                  ref={bodyField}
-                  rows={1}
-                  name="message"
-                  aria-label="Receipt text"
-                  aria-invalid={overCharacterLimit > 0 || undefined}
-                  maxLength={maximumMessageCharacters}
-                  value={body}
-                  disabled={sending || voiceInput.starting}
-                  onChange={(event) => {
-                    if (notice) setNotice("");
-                    setBody(event.target.value);
-                  }}
-                  placeholder={label === defaultAudience ? "Write to " + label + "…" : "Write a receipt…"}
-                />
+              <span className="placeholder attachment-placeholder" />
+            )}
+            <Button variant="ghost" disabled={uploading || sending || voiceInput.busy} onClick={() => setPhotoMediaId(null)}>
+              Remove photo
+            </Button>
+          </div>
+        )}
+        <form
+          className="composer"
+          noValidate
+          data-voice-active={voiceInput.active || undefined}
+          data-voice-state={voiceInput.active ? voiceInput.phase : undefined}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (voiceInput.busy) return;
+            setNotice("");
+            if (!fixedRecipient && !selected.length) setSettingsOpen(true);
+            else if (overCharacterLimit > 0) bodyField.current?.focus();
+            else if (!body.trim() && !photoMediaId) setNotice("Write a receipt or attach a photo.");
+            else void send();
+          }}
+        >
+          {voiceInput.phase === "recording" || voiceInput.phase === "transcribing" ? (
+            <VoiceComposer
+              phase={voiceInput.phase}
+              elapsedSeconds={voiceInput.elapsedSeconds}
+              deadlineWarningSeconds={voiceInput.deadlineWarningSeconds}
+              analyserRef={voiceInput.analyserRef}
+              waveformSamplesRef={voiceInput.waveformSamplesRef}
+              onCancel={() => voiceInput.cancel(true)}
+              onConfirm={voiceInput.stopAndTranscribe}
+            />
+          ) : (
+            <>
+              <ComposerMenu
+                captureBase={`/groups/${groupId}`}
+                captureQuery={captureQuery}
+                captureDisabled={selected.length === 0}
+                onAttachPhoto={() => photoInput.current?.click()}
+                onDictateCaption={showDictateCaption ? voiceInput.startRecording : undefined}
+                photoUploading={uploading}
+                pending={voiceInput.starting && Boolean(photoMediaId)}
+                disabled={sending || voiceInput.starting}
+              />
+              <Textarea
+                ref={bodyField}
+                rows={1}
+                name="message"
+                aria-label="Receipt text"
+                aria-invalid={overCharacterLimit > 0 || undefined}
+                maxLength={maximumMessageCharacters}
+                value={body}
+                disabled={sending || voiceInput.starting}
+                onChange={(event) => {
+                  if (notice) setNotice("");
+                  setBody(event.target.value);
+                }}
+                placeholder={fixedRecipient ? "Write to " + fixedRecipient.name + "…" : "Write a receipt…"}
+              />
+              {!fixedRecipient && (
                 <DialogTrigger
                   render={
                     <Button
@@ -280,38 +297,40 @@ export function MessageComposer({
                 >
                   <SlidersHorizontal aria-hidden="true" />
                 </DialogTrigger>
-                {showVoiceTrigger ? (
-                  <Button
-                    size="icon"
-                    type="button"
-                    aria-label="Voice input"
-                    title="Voice input"
-                    pending={voiceInput.starting}
-                    onClick={voiceInput.startRecording}
-                  >
-                    <Mic aria-hidden="true" />
-                  </Button>
-                ) : (
-                  <Button
-                    size="icon"
-                    type="submit"
-                    aria-label={copy}
-                    title={copy}
-                    pending={sending}
-                    disabled={uploading || voiceInput.starting || overCharacterLimit > 0}
-                  >
-                    <PrinterIcon aria-hidden="true" />
-                  </Button>
-                )}
-              </>
-            )}
-          </form>
-          {statusNotice && (
-            <p className="error" role="alert">
-              {statusNotice}
-            </p>
+              )}
+              {showVoiceTrigger ? (
+                <Button
+                  size="icon"
+                  type="button"
+                  aria-label="Voice input"
+                  title="Voice input"
+                  pending={voiceInput.starting}
+                  onClick={voiceInput.startRecording}
+                >
+                  <Mic aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon"
+                  type="submit"
+                  aria-label={copy}
+                  title={copy}
+                  pending={sending}
+                  disabled={uploading || voiceInput.starting || overCharacterLimit > 0}
+                >
+                  <PrinterIcon aria-hidden="true" />
+                </Button>
+              )}
+            </>
           )}
-        </div>
+        </form>
+        {statusNotice && (
+          <p className="error" role="alert">
+            {statusNotice}
+          </p>
+        )}
+      </div>
+      {!fixedRecipient && (
         <DialogContent
           ref={settingsPanel}
           // Opened by touch or mouse, the panel takes focus rather than its first field, and its fields
@@ -328,63 +347,27 @@ export function MessageComposer({
         >
           <DialogTitle>Print settings</DialogTitle>
           <div className="print-settings-fields">
-            {fixedRecipient ? (
-              <p className="fixed-recipient">
-                <span>Recipient</span>
-                {fixedRecipient.name}
-              </p>
-            ) : (
-              <div>
-                <Choice label="Recipients" value={recipients} onChange={setRecipients}>
-                  <option value="everyone">Everyone in {groupName}</option>
-                  <option value="printers">Choose printers…</option>
-                  {people.length > 0 && (
-                    <optgroup label="People">
-                      {people.map((candidate) => (
-                        <option key={candidate.userId} value={candidate.userId}>
-                          {candidate.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </Choice>
-                {recipients === "printers" && (
-                  <fieldset className="printer-checklist">
-                    <legend className="sr-only">Choose printers</legend>
-                    {printers.map((printer) => (
-                      <label key={printer.id}>
-                        <PrinterTile printer={printer} />
-                        <span>
-                          <PrinterName name={printer.name} />
-                        </span>
-                        <input
-                          type="checkbox"
-                          aria-label={printer.name}
-                          checked={chosenPrinterIds.includes(printer.id)}
-                          onChange={(event) =>
-                            setChosenPrinterIds((current) =>
-                              event.target.checked ? [...current, printer.id] : current.filter((id) => id !== printer.id),
-                            )
-                          }
-                        />
-                      </label>
-                    ))}
-                  </fieldset>
-                )}
-              </div>
-            )}
-            <Choice label="Reply window" value={String(replyHours)} onChange={(value) => setReplyHours(Number(value))}>
-              <option value="0">Off</option>
-              {replyWindowHours.map((hours) => (
-                <option key={hours} value={hours}>
-                  {hours} {hours === 1 ? "hour" : "hours"}
-                </option>
-              ))}
-            </Choice>
+            <GroupRecipientFields
+              groupName={groupName}
+              printers={printers}
+              people={people}
+              recipients={recipients}
+              chosenPrinterIds={chosenPrinterIds}
+              personUnavailable={personUnavailable}
+              onRecipientsChange={setRecipients}
+              onChosenPrinterIdsChange={setChosenPrinterIds}
+            />
           </div>
           <DialogClose render={<Button disabled={!selected.length} />}>Done</DialogClose>
         </DialogContent>
-      </div>
+      )}
+    </div>
+  );
+
+  if (fixedRecipient) return dock;
+  return (
+    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+      {dock}
     </Dialog>
   );
 }
