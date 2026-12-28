@@ -66,7 +66,7 @@ The household routes use Better Auth's passkey plugin. Passkeys and each board's
 
 ## Full-mode experience
 
-The navigation drawer selects **private chats, To-do, Notes, Camera, Photo Booth, groups or people**. The composer carries the destination into its `+` actions. Eve runs as its own service beside the Next.js app, at `/eve/v1` on the same origin. The same receipt card can appear as an Eve tool result or a feed item and resolves current status from its job.
+The navigation drawer selects **private chats, To-do, Notes, Camera, Photo Booth, groups or people**. The composer carries the destination into its `+` actions, and supports English voice dictation across private chats, groups, and direct messages via `POST /api/printers/[printerId]/transcriptions` (ephemeral audio sent through Vercel AI Gateway to OpenAI, metered against the printer's monthly AI allowance, and paused cleanly when the allowance is exhausted). Eve runs as its own service beside the Next.js app, at `/eve/v1` on the same origin. The same receipt card can appear as an Eve tool result or a feed item and resolves current status from its job.
 
 | Destination | Behavior |
 | --- | --- |
@@ -78,4 +78,4 @@ See the [product scope](product-scope.md) for invitations, retention, themes and
 
 ## Where things stand
 
-The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, printer settings with quiet hours, groups with printed invites, messages to a group or a person, QR reply shortcuts, Notes, to-do lists, Eve's tools for groups, notes and lists, photos in messages, the Camera, the Photo Booth with its keepsakes, Web Push notifications, and ownership transfer are built. The checked-in `v0.5` firmware bundle ships the signed device protocol, embedded Mozilla TLS root bundle, Paper Route Wi-Fi captive portal, and 30-second ownership reset, and local virtual printers exercise the same device routes. [Virtual printers](virtual-printers.md)
+The signed device protocol, the Postgres print mailbox, claims, passkeys, member invitations, the REST print API, the MCP server, private chats with Eve, voice input transcription, printer settings with quiet hours, groups with printed invites, messages to a group or a person, QR reply shortcuts, Notes, to-do lists, Eve's tools for groups, notes and lists, photos in messages, the Camera, the Photo Booth with its keepsakes, Web Push notifications, and ownership transfer are built. The checked-in `v0.5` firmware bundle ships the signed device protocol, embedded Mozilla TLS root bundle, Paper Route Wi-Fi captive portal, and 30-second ownership reset, and local virtual printers exercise the same device routes. [Virtual printers](virtual-printers.md)
