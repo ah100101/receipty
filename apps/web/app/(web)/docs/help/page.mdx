@@ -38,10 +38,10 @@ Receipty uses passkeys instead of passwords. Adding a second device or a synced 
 
 In full mode, each printer has a monthly AI allowance set by the host. The remaining balance appears beside the token symbol in chat; tap it to see usage and the next renewal date.
 
-- **What counts toward the allowance:** agent replies, `web_search` lookups ($0.005 per search), sandbox `bash` runs ($0.002 per run), scheduled task runs, and Photo Booth AI captions and titles.
+- **What counts toward the allowance:** agent replies, English voice transcription (up to 2 minutes in agent chat, 90 seconds in groups and direct messages), `web_search` lookups ($0.005 per search), sandbox `bash` runs ($0.002 per run), scheduled task runs, and Photo Booth AI captions and titles.
 - **When it renews:** Automatically on the **1st of each month (UTC)**. Unused balance does not roll over.
-- **What happens when it runs out:** Scheduled tasks skip cleanly until renewal, Photo Booth continues printing strips without AI captions, and chat prints your own words directly on paper.
-- **Always unlimited:** Direct printing, Notes, To-do lists, Camera photos, Group receipts, connected MCP agents, and REST script printing never use the AI allowance.
+- **What happens when it runs out:** Voice input pauses (with a one-time notice showing when tokens renew), scheduled tasks skip cleanly until renewal, Photo Booth continues printing strips without AI captions, agent chat prints your typed words directly on paper (without attachments), and typed and photo receipts in groups and direct messages keep working.
+- **Always unlimited:** Direct printing, Notes, To-do lists, Camera photos, typed and photo group and direct receipts, connected MCP agents, and REST script printing never use the AI allowance.
 
 ## Troubleshooting
 

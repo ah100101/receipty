@@ -89,7 +89,7 @@ These settings shape Eve:
 | Setting | What it does |
 | --- | --- |
 | `RECEIPTY_MODE=service` | Turns the chat and the social app off. Leave it unset for full mode. |
-| `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer has used it, the chat prints the person's own words until the first of the next month, UTC. |
+| `RECEIPTY_MONTHLY_AI_ALLOWANCE_USD` | Each printer's monthly AI allowance in dollars. Required in full mode. When a printer reaches its allowance, voice input pauses, scheduled tasks skip, Photo Booth prints without captions, and chat prints typed words directly until the first of the next month, UTC. |
 | `RECEIPTY_AGENT_MODEL` | An AI Gateway model ID. Defaults to `anthropic/claude-sonnet-5.5`. |
 | `BLOB_STORE_ID` | Written by Vercel when a photo store connects with OIDC. Production has its own store. Previews and development share one, each in its own folder. |
 | `EVE_MEMORY_BLOB_STORE_ID` / `EVE_MEMORY_BLOB_READ_WRITE_TOKEN` | Optional dedicated private Blob store for Eve's personal and household memory files. When unset, Eve falls back to the main private Blob store under `{VERCEL_ENV}/eve/memory/file`. |
