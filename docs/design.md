@@ -183,9 +183,9 @@ In private agent chats, groups and DMs, when the browser supports audio capture,
 
 ### To-do
 
-The list index separates personal and shared lists. Each row shows upcoming tasks and remaining work. Capture multiple tasks by pasting one per line, optionally ending each with a tag. Keep completed tasks behind a single disclosure and offer Undo when checking off or deleting a task.
+The list index separates personal and shared lists. Each row shows upcoming tasks and remaining work. Capture multiple tasks by pasting one per line, optionally ending each with a `#tag` (with inline tag autocomplete from existing list tags, and clickable tag suggestions in the edit dialog). Sort tasks locally by Date created, A–Z, or Category; Category groups open tasks under solid-rule `#tag` headers (with Uncategorized last), while Date created and A–Z stay ungrouped with quiet `#tag` metadata under each row. Keep completed tasks flat behind a single disclosure and offer Undo when checking off or deleting a task.
 
-Print the tasks visible under the current tag and completion filter. The paper QR opens the original live list.
+Print the tasks visible under the current sort, tag filter and completion disclosure so paper mirrors the screen: grouped with boxed `#tag` labels when sorted by Category without a single-tag filter, and flat with inline `· #tag` otherwise. The paper QR opens the original live list.
 
 Multi-line capture draws on Todoist’s paste-to-add interaction, and shared completion follows the behaviour of Apple Reminders. [Todoist bulk entry](https://www.todoist.com/help/todoist/features/add-or-manage-multiple-tasks-in-todoist-PcPoskdUp) · [Reminders shared lists](https://support.apple.com/en-ca/guide/iphone/iph2a8f9121e/ios)
 

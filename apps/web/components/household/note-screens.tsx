@@ -5,6 +5,7 @@ import { listNotes, readNote, type NoteSummary } from "@/lib/household/notes";
 import { requireFullModePerson } from "@/lib/household/session";
 import { isUuid } from "@/lib/uuid";
 import { ClockTime } from "./clock-time";
+import { ViewRefresher } from "./household-controls";
 import { PrinterName, PrinterTile } from "./identity";
 import { NewNoteDialog, NoteEditor } from "./note-controls";
 import { TitledContent } from "./page-frame";
@@ -46,6 +47,7 @@ export async function NotesIndexContent() {
   ];
   return (
     <div className="content note-content list-index">
+      <ViewRefresher renderKey={crypto.randomUUID()} />
       {sections.map(
         (section) =>
           section.notes.length > 0 && (
@@ -76,5 +78,10 @@ export async function NoteScreen({ address }: { address: Promise<{ noteId: strin
         </Link>
       </TitledContent>
     );
-  return <NoteEditor key={found.id} note={found} />;
+  return (
+    <>
+      <ViewRefresher renderKey={crypto.randomUUID()} />
+      <NoteEditor key={found.id} note={found} />
+    </>
+  );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { ViewRefresher } from "./household-controls";
 import { PrinterName, PrinterTile } from "./identity";
 import { cachedMemberPrinters } from "@/lib/cached-reads";
 import { requireFullModePerson } from "@/lib/household/session";
@@ -68,6 +69,7 @@ export async function TodoIndexContent() {
   ];
   return (
     <div className="content todo-content list-index">
+      <ViewRefresher renderKey={crypto.randomUUID()} />
       {sections.map(
         (section) =>
           section.lists.length > 0 && (
@@ -98,5 +100,10 @@ export async function TodoListScreen({ address }: { address: Promise<{ listId: s
         </Link>
       </TitledContent>
     );
-  return <TodoListEditor key={list.id} list={list} />;
+  return (
+    <>
+      <ViewRefresher renderKey={crypto.randomUUID()} />
+      <TodoListEditor key={list.id} list={list} />
+    </>
+  );
 }

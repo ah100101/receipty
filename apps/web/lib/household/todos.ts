@@ -2,11 +2,17 @@ import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { printerMember, printerOwnership, todoList, todoTask } from "@/db/schema";
 import { database } from "@/lib/database";
 import { serviceOrigin } from "@/lib/environment";
-import { printDocumentLimits, type PrintDocument } from "@receipty/shared/print-document";
+import { printDocumentSchema, type PrintDocument, type PrintElement } from "@receipty/shared/print-document";
 import { PrintDocumentRenderError, PrintDocumentTooLongError, slipFontPrints, unprintableTextRefusal } from "@/lib/print/render";
 import { submitPrintJobAsMember, renderLongestSlip, type RenderedSlip, type SubmitPrintJobResult } from "@/lib/print/submit";
 import { memberPrinters } from "./membership";
 import { maximumListNameCharacters, maximumTagCharacters, maximumTaskCharacters, tagPattern } from "@receipty/shared/todo-limits";
+import {
+  groupTodoTasksByCategory,
+  shouldGroupTodoTasks,
+  sortTodoTasks,
+  type TodoSortOrder,
+} from "./todo-order";
 
 // To-do lists. A personal list belongs to one person and stays theirs when they leave a printer.
 // A shared list belongs to a printer, and whoever is at that printer now can read and change it.
@@ -233,18 +239,25 @@ export async function addTodoTasks(
   return true;
 }
 
-/** Changes a task's words and tag. True when changed. False as for addTodoTasks, or a refusal when the printer cannot print it. */
+/** Changes a task's words and tag. True when changed. False when not openable, or a refusal when invalid or unprintable. */
 export async function updateTodoTask(
   actor: { userId: string },
   taskId: string,
   task: { text: string; tag: string },
 ): Promise<boolean | { reason: string }> {
-  if (!validTask(task)) return false;
-  const refusal = await unprintableTaskRefusal([task]);
+  const trimmedText = task.text.trim();
+  if (!trimmedText) return { reason: "Write a task." };
+  if (trimmedText.length > maximumTaskCharacters)
+    return { reason: `Keep the task to ${maximumTaskCharacters} characters.` };
+  if (task.tag.length > maximumTagCharacters)
+    return { reason: `Keep the tag to ${maximumTagCharacters} characters.` };
+  if (task.tag !== "" && !tagPattern.test(task.tag))
+    return { reason: "Tags can use letters, numbers, - and _ with no spaces." };
+  const refusal = await unprintableTaskRefusal([{ text: trimmedText, tag: task.tag }]);
   if (refusal) return refusal;
   const updated = await database()
     .update(todoTask)
-    .set({ text: task.text.trim(), tag: task.tag })
+    .set({ text: trimmedText, tag: task.tag })
     .where(taskOnAnOpenableList(actor.userId, taskId))
     .returning({ id: todoTask.id });
   return updated.length === 1;
@@ -299,32 +312,105 @@ export async function restoreTodoTask(actor: { userId: string }, listId: string,
   return true;
 }
 
-/** The list as a checklist, with a code that opens it live for whoever may. */
-function listDocument(list: TodoListDetail, tasks: TodoTask[], printedCount: number, tag: string): PrintDocument {
-  const scope = list.printer ? `Shared list · ${list.printer.name}` : "Personal list";
-  const omitted = tasks.length - printedCount;
+export type TodoPrintSelection = {
+  tag: string;
+  includeCompleted: boolean;
+  sort: TodoSortOrder;
+};
+
+function flatChecklistElement(tasks: readonly TodoTask[], filterTag: string): PrintElement {
   return {
-    version: 1,
-    theme: "message",
-    elements: [
-      { type: "heading", text: list.name },
-      { type: "caption", text: tag ? `${scope} · #${tag}` : scope },
-      { type: "divider" },
-      ...(printedCount
-        ? [
+    type: "list",
+    style: "checkbox",
+    items: tasks.map((task) => ({
+      text: task.text + (!filterTag && task.tag ? ` · #${task.tag}` : ""),
+      done: task.completed,
+    })),
+  };
+}
+
+/**
+ * The list as a checklist matching how it is displayed (sorted, grouped by category when sorted by
+ * category without a single-tag filter, and with Completed in a trailing flat section when shown).
+ */
+export function listDocument(
+  list: { id: string; name: string; printer: { name: string } | null },
+  tasks: readonly TodoTask[],
+  printedCount: number,
+  selection: TodoPrintSelection,
+  origin = serviceOrigin(),
+): PrintDocument {
+  const scope = list.printer ? `Shared list · ${list.printer.name}` : "Personal list";
+  const openTasks = sortTodoTasks(
+    tasks.filter((task) => !task.completed),
+    selection.sort,
+  );
+  const completedTasks = selection.includeCompleted
+    ? sortTodoTasks(
+        tasks.filter((task) => task.completed),
+        selection.sort,
+      )
+    : [];
+  const totalTasks = openTasks.length + completedTasks.length;
+  const clampedCount = Math.max(0, Math.min(printedCount, totalTasks));
+  const printedOpen = openTasks.slice(0, clampedCount);
+  const printedCompleted = completedTasks.slice(0, Math.max(0, clampedCount - printedOpen.length));
+  const omitted = totalTasks - printedOpen.length - printedCompleted.length;
+
+  const elements: PrintElement[] = [
+    { type: "heading", text: list.name },
+    { type: "caption", text: selection.tag ? `${scope} · #${selection.tag}` : scope },
+    { type: "divider" },
+  ];
+
+  if (printedOpen.length > 0) {
+    if (shouldGroupTodoTasks(printedOpen, selection.sort, selection.tag)) {
+      for (const group of groupTodoTasksByCategory(printedOpen)) {
+        elements.push({
+          type: "stack",
+          style: "plain",
+          children: [
+            { type: "tag", style: "outline", text: group.label },
             {
               type: "list",
               style: "checkbox",
-              items: tasks
-                .slice(0, printedCount)
-                .map((task) => ({ text: task.text + (task.tag ? " · " + task.tag : ""), done: task.completed })),
-            } as const,
-          ]
-        : []),
-      ...(omitted ? [{ type: "caption", text: `And ${omitted} more.` } as const] : []),
-      { type: "qr", href: `${serviceOrigin()}/todo/${list.id}`, label: "Open live list" },
-    ],
-  };
+              items: group.tasks.map((task) => ({ text: task.text, done: task.completed })),
+            },
+          ],
+        });
+      }
+    } else {
+      elements.push(flatChecklistElement(printedOpen, selection.tag));
+    }
+  }
+
+  if (printedCompleted.length > 0) {
+    if (printedOpen.length > 0) elements.push({ type: "divider" });
+    elements.push({ type: "heading", size: "small", text: "Completed" });
+    elements.push(flatChecklistElement(printedCompleted, selection.tag));
+  }
+
+  if (omitted > 0) elements.push({ type: "caption", text: `And ${omitted} more.` });
+  elements.push({ type: "qr", href: `${origin}/todo/${list.id}`, label: "Open live list" });
+
+  return { version: 1, theme: "message", elements };
+}
+
+/** Largest prefix of `tasks` whose rendered document stays within `printDocumentSchema` limits. */
+export function maximumPrintableTodoTaskCount(
+  list: { id: string; name: string; printer: { name: string } | null },
+  tasks: readonly TodoTask[],
+  selection: TodoPrintSelection,
+  origin = serviceOrigin(),
+): number {
+  let low = 0;
+  let high = tasks.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (printDocumentSchema.safeParse(listDocument(list, tasks, mid, selection, origin)).success) low = mid;
+    else high = mid - 1;
+  }
+  return low;
 }
 
 export type PrintTodoListResult = { outcome: "printed"; taskCount: number } | { outcome: "refused"; reason: string };
@@ -345,14 +431,14 @@ async function unprintableListReason(list: TodoListDetail, tasks: TodoTask[]): P
 }
 
 /**
- * Prints the list's open tasks, or every task, optionally only those with one tag, on one of the
- * person's printers. The tasks come from the database at the moment of printing.
+ * Prints the list's open tasks, or every task, optionally only those with one tag, matching the
+ * active display sort and category grouping. The tasks come from the database at the moment of printing.
  */
 export async function printTodoList(
   actor: { userId: string },
   listId: string,
   ownershipPeriodId: string,
-  selection: { tag: string; includeCompleted: boolean },
+  selection: TodoPrintSelection,
   idempotencyKey: string,
 ): Promise<PrintTodoListResult> {
   const list = await readTodoList(actor, listId);
@@ -363,8 +449,8 @@ export async function printTodoList(
   if (!tasks.length) return { outcome: "refused", reason: "There are no tasks to print." };
   let slip: RenderedSlip;
   try {
-    const listedCount = Math.min(tasks.length, printDocumentLimits.maximumItemsPerList);
-    slip = await renderLongestSlip(listedCount, (count) => listDocument(list, tasks, count, selection.tag));
+    const listedCount = maximumPrintableTodoTaskCount(list, tasks, selection);
+    slip = await renderLongestSlip(listedCount, (count) => listDocument(list, tasks, count, selection));
   } catch (error) {
     if (!(error instanceof PrintDocumentRenderError) || error instanceof PrintDocumentTooLongError) throw error;
     const reason = await unprintableListReason(list, tasks);

@@ -76,6 +76,8 @@ import { safeNextPath, signInUrl } from "../lib/household/session.ts";
 import { resolveDevicePrefix } from "../../../scripts/lib/vercel-operator.mjs";
 import { normalizedPrinterName, validQuietHours } from "@receipty/shared/printer-identity";
 import { parseTaskLine } from "@receipty/shared/todo-limits";
+import { activeTagTokenAtCursor, replaceActiveTagToken } from "../components/household/todo-tag-cursor.ts";
+import { listDocument, maximumPrintableTodoTaskCount } from "../lib/household/todos.ts";
 import {
   chatTitleSourceFromTurnText,
   formatContextAttachmentsText,
@@ -971,6 +973,160 @@ test("noteDocument renders shared and empty-body notes cleanly with live QR", as
   );
   const emptySlip = await renderPrintDocument(personalEmptyDoc);
   assert.equal(emptySlip.widthDots, paperWidthDots);
+});
+
+test("todo composer #tag cursor parsing stays aligned with parseTaskLine", () => {
+  assert.deepEqual(activeTagTokenAtCursor("Buy milk #gr", 12, 12), { query: "gr", tokenStart: 9, tokenEnd: 12 });
+  assert.deepEqual(activeTagTokenAtCursor("Buy milk #gr   \nEggs", 12, 12), { query: "gr", tokenStart: 9, tokenEnd: 12 });
+  assert.equal(activeTagTokenAtCursor(" #gr", 4, 4), null);
+  assert.equal(activeTagTokenAtCursor("#gr", 3, 3), null);
+  assert.equal(activeTagTokenAtCursor("Buy #gr milk", 7, 7), null);
+  assert.equal(activeTagTokenAtCursor("Buy milk #gr", 9, 12), null);
+  assert.deepEqual(
+    replaceActiveTagToken("Buy milk #gr\nEggs", { query: "gr", tokenStart: 9, tokenEnd: 12 }, "groceries"),
+    { value: "Buy milk #groceries\nEggs", cursor: 19 },
+  );
+});
+
+test("listDocument prints grouped, filtered, completed-only, and schema-capped lists cleanly", async () => {
+  const sampleTasks = [
+    { id: "a", text: "10 apples", tag: "groceries", completed: false, createdAt: "2026-12-29T09:01:00.000000Z" },
+    { id: "b", text: "Wood glue", tag: "hardware", completed: false, createdAt: "2026-12-29T09:02:00.000000Z" },
+    { id: "c", text: "2 apples", tag: "groceries", completed: false, createdAt: "2026-12-29T09:03:00.000000Z" },
+    { id: "d", text: "Call dentist", tag: "", completed: false, createdAt: "2026-12-29T09:04:00.000000Z" },
+    { id: "e", text: "Milk", tag: "Groceries", completed: false, createdAt: "2026-12-29T09:05:00.000000Z" },
+    { id: "f", text: "Coffee beans", tag: "errands", completed: true, createdAt: "2026-12-29T08:00:00.000000Z" },
+  ];
+  const openOnly = sampleTasks.filter((task) => !task.completed);
+  const listMeta = {
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Saturday errands",
+    printer: { name: "pip" },
+  };
+  const origin = "https://print.example.org";
+
+  // Category sort groups open tasks under boxed #tag badges without repeating inline tags, and keeps Completed flat.
+  const groupedDoc = listDocument(
+    listMeta,
+    sampleTasks,
+    sampleTasks.length,
+    { tag: "", includeCompleted: true, sort: "category" },
+    origin,
+  );
+  assert.equal(printDocumentSchema.safeParse(groupedDoc).success, true);
+  const groupedStacks = groupedDoc.elements.filter((element) => element.type === "stack");
+  assert.equal(groupedStacks.length, 4);
+  assert.deepEqual(groupedStacks[0].children[0], { type: "tag", style: "outline", text: "#groceries" });
+  assert.deepEqual(groupedStacks[0].children[1], {
+    type: "list",
+    style: "checkbox",
+    items: [
+      { text: "10 apples", done: false },
+      { text: "2 apples", done: false },
+    ],
+  });
+  const completedHeadingIndex = groupedDoc.elements.findIndex(
+    (element) => element.type === "heading" && element.text === "Completed",
+  );
+  assert.ok(completedHeadingIndex > 0);
+  assert.equal(groupedDoc.elements[completedHeadingIndex - 1].type, "divider");
+  const groupedSlip = await renderPrintDocument(groupedDoc);
+  assert.equal(groupedSlip.widthDots, paperWidthDots);
+
+  // Completed-only prints must not emit two consecutive dividers.
+  const completedOnlyDoc = listDocument(
+    listMeta,
+    [sampleTasks[5]],
+    1,
+    { tag: "", includeCompleted: true, sort: "category" },
+    origin,
+  );
+  assert.equal(printDocumentSchema.safeParse(completedOnlyDoc).success, true);
+  assert.equal(completedOnlyDoc.elements.filter((element) => element.type === "divider").length, 1);
+
+  // Filtered category print omits redundant group headers and repeated inline tags.
+  const filteredTasks = openOnly.filter((task) => task.tag === "groceries");
+  const filteredDoc = listDocument(
+    listMeta,
+    filteredTasks,
+    filteredTasks.length,
+    { tag: "groceries", includeCompleted: false, sort: "category" },
+    origin,
+  );
+  assert.equal(printDocumentSchema.safeParse(filteredDoc).success, true);
+  assert.equal(filteredDoc.elements.some((element) => element.type === "stack"), false);
+  assert.deepEqual(filteredDoc.elements[3], {
+    type: "list",
+    style: "checkbox",
+    items: [
+      { text: "10 apples", done: false },
+      { text: "2 apples", done: false },
+    ],
+  });
+
+  // Flat alphabetical print keeps inline #tag and count=0 stays schema-valid for renderLongestSlip halving.
+  const alphaDoc = listDocument(
+    listMeta,
+    openOnly,
+    openOnly.length,
+    { tag: "", includeCompleted: false, sort: "alphabetical" },
+    origin,
+  );
+  assert.equal(printDocumentSchema.safeParse(alphaDoc).success, true);
+  assert.equal(alphaDoc.elements[3].type, "list");
+  assert.deepEqual(alphaDoc.elements[3].items[0], { text: "2 apples · #groceries", done: false });
+  assert.deepEqual(alphaDoc.elements[3].items[2], { text: "Call dentist", done: false });
+
+  const zeroDoc = listDocument(listMeta, openOnly, 0, { tag: "", includeCompleted: false, sort: "category" }, origin);
+  assert.equal(printDocumentSchema.safeParse(zeroDoc).success, true);
+  assert.equal(zeroDoc.elements.some((element) => element.type === "list" || element.type === "stack"), false);
+
+  // Schema caps: 50 distinct categories (>128 elements) and 40 max-length tasks (>8000 chars) clamp cleanly.
+  const fiftyCategories = Array.from({ length: 50 }, (_, index) => ({
+    id: `cat-${index}`,
+    text: `Task ${index}`,
+    tag: `cat${String(index).padStart(2, "0")}`,
+    completed: false,
+    createdAt: `2026-12-29T10:00:00.${String(index).padStart(6, "0")}Z`,
+  }));
+  const maxGroupedCount = maximumPrintableTodoTaskCount(
+    listMeta,
+    fiftyCategories,
+    { tag: "", includeCompleted: false, sort: "category" },
+    origin,
+  );
+  assert.ok(maxGroupedCount > 0 && maxGroupedCount < 50);
+  const clampedGroupedDoc = listDocument(
+    listMeta,
+    fiftyCategories,
+    maxGroupedCount,
+    { tag: "", includeCompleted: false, sort: "category" },
+    origin,
+  );
+  assert.equal(printDocumentSchema.safeParse(clampedGroupedDoc).success, true);
+
+  const fortyLongTasks = Array.from({ length: 40 }, (_, index) => ({
+    id: `long-${index}`,
+    text: "x".repeat(200),
+    tag: "groceries",
+    completed: false,
+    createdAt: `2026-12-29T10:00:00.${String(index).padStart(6, "0")}Z`,
+  }));
+  const maxLongCount = maximumPrintableTodoTaskCount(
+    listMeta,
+    fortyLongTasks,
+    { tag: "", includeCompleted: false, sort: "created" },
+    origin,
+  );
+  assert.ok(maxLongCount > 0 && maxLongCount < 40);
+  const clampedLongDoc = listDocument(
+    listMeta,
+    fortyLongTasks,
+    maxLongCount,
+    { tag: "", includeCompleted: false, sort: "created" },
+    origin,
+  );
+  assert.equal(printDocumentSchema.safeParse(clampedLongDoc).success, true);
 });
 
 test("attached context blocks round-trip titles with special characters, closing tags, and chat titles", () => {

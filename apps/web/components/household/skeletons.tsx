@@ -298,10 +298,23 @@ export function TodoListSkeleton() {
           </Button>
         </div>
         <section>
-          <div className="task-summary">
-            <h2>
-              <TextPlaceholder width="3.5em" />
-            </h2>
+          <div className="task-controls">
+            <div className="task-summary">
+              <h2>
+                <TextPlaceholder width="3.5em" />
+              </h2>
+            </div>
+            <div className="sort-control" data-disabled="">
+              <button type="button" className="sort-option" data-checked="" disabled>
+                Date created
+              </button>
+              <button type="button" className="sort-option" disabled>
+                A–Z
+              </button>
+              <button type="button" className="sort-option" disabled>
+                Category
+              </button>
+            </div>
           </div>
           <ul className="task-list">
             {["10em", "7em", "12em"].map((width) => (
@@ -326,7 +339,7 @@ export function TodoListSkeleton() {
             <ArrowUp aria-hidden="true" />
           </Button>
         </div>
-        <p className="capture-hint">One task per line · #tag optional</p>
+        <p className="capture-hint">One task per line · end with #tag</p>
       </div>
     </>
   );
