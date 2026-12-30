@@ -395,6 +395,44 @@ export function ConsoleRefresher({ unsettled }: { unsettled: boolean }) {
   return null;
 }
 
+/** Keeps dynamic lists and editors fresh when revealed from Next.js <Activity> / BFCache or when returning to the tab. */
+export function ViewRefresher({ renderKey }: { renderKey: string }) {
+  const router = useRouter();
+  const wasHidden = useRef(false);
+  const lastRenderKey = useRef(renderKey);
+  useEffect(() => {
+    let pendingFrame = 0;
+    const scheduleRefresh = () => {
+      if (pendingFrame !== 0) return;
+      pendingFrame = window.requestAnimationFrame(() => {
+        pendingFrame = 0;
+        router.refresh();
+      });
+    };
+    const isFreshServerRender = renderKey !== lastRenderKey.current;
+    lastRenderKey.current = renderKey;
+    if (wasHidden.current) {
+      wasHidden.current = false;
+      if (!isFreshServerRender) scheduleRefresh();
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") scheduleRefresh();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) scheduleRefresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      wasHidden.current = true;
+      window.cancelAnimationFrame(pendingFrame);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [renderKey, router]);
+  return null;
+}
+
 export function SignOutButton() {
   const { pending, run, feedback } = useOperation();
   return (

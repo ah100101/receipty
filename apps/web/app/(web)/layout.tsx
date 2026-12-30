@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Figtree, IBM_Plex_Mono, Silkscreen } from "next/font/google";
 import type { ReactNode } from "react";
 import { fullModeEnabled, serviceOrigin } from "@/lib/environment";
@@ -62,6 +62,13 @@ export const metadata: Metadata = {
   },
   appleWebApp: { title: "Receipty" },
 };
+
+// Keep theme-color and color-scheme managed by shellPreferencesScript (test-core.mjs covers this).
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The head script adds the remembered accent, sidebar state and theme to <html> before React hydrates.

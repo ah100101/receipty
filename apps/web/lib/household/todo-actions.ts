@@ -14,8 +14,10 @@ import {
   setTodoTaskCompleted,
   updateTodoTask,
   type PrintTodoListResult,
+  type TodoPrintSelection,
   type TodoTask,
 } from "./todos";
+import { isTodoSortOrder } from "./todo-order";
 
 // To-dos are part of full mode. Every action acts as the signed-in person, and each change
 // refreshes the page it came from.
@@ -96,11 +98,16 @@ export async function restoreTodoTaskAction(listId: string, task: TodoTask) {
 export async function printTodoListAction(
   listId: string,
   printerId: string,
-  selection: { tag: string; includeCompleted: boolean },
+  selection: TodoPrintSelection,
   idempotencyKey: string,
 ): Promise<PrintTodoListResult> {
   if (!isUuid(listId) || !isUuid(printerId) || !isUuid(idempotencyKey)) return notAllowed;
-  if (!isText(selection?.tag, 100) || typeof selection.includeCompleted !== "boolean") return notAllowed;
+  if (
+    !isText(selection?.tag, 100) ||
+    typeof selection.includeCompleted !== "boolean" ||
+    !isTodoSortOrder(selection.sort)
+  )
+    return notAllowed;
   const member = await fullModeMember();
   if (!member) return refused("Sign in again to print.");
   return printTodoList(member, listId, printerId, selection, idempotencyKey);

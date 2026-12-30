@@ -53,12 +53,25 @@ function toggleSidebar() {
   showSidebarCollapsed(collapsed);
 }
 
+/** Locks document root scrolling while the app shell is visible, releasing it when Activity hides the app for public pages. */
+export function AppShellScrollLock() {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.appShell = "";
+    return () => {
+      delete root.dataset.appShell;
+    };
+  }, []);
+  return null;
+}
+
 /** The desktop sidebar's frame, shown at once. Its navigation streams in once the session is read. */
 export function DesktopSidebar({ children }: { children: ReactNode }) {
   // React's development remount clears what the head script put on <html>, so put it back. Production never needs this.
   useLayoutEffect(() => {
     if (sidebarRemembersCollapsed() !== sidebarIsCollapsed()) showSidebarCollapsed(sidebarRemembersCollapsed());
   }, []);
+
   return <Sidebar>{children}</Sidebar>;
 }
 

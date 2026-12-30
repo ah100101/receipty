@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { HomePathProvider } from "@/components/household/header-home";
-import { DesktopSidebar, NavigationDrawer, NavigationSkeleton } from "@/components/household/navigation";
+import { AppShellScrollLock, DesktopSidebar, NavigationDrawer, NavigationSkeleton } from "@/components/household/navigation";
 import { WorkspaceNavigation } from "@/components/household/workspace-navigation";
 import { fullModeEnabled } from "@/lib/environment";
 import { printerAppIconVariant } from "@/lib/household/installed-app";
@@ -36,6 +36,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <HomePathProvider homePath={homePath}>
       <div className="app-shell">
+        <AppShellScrollLock />
         <a className="skip" href="#main">
           Skip to content
         </a>

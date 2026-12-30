@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Ellipsis, LockKeyhole, Plus, Printer as PrintIcon, Trash2, Users } from "lucide-react";
 import { maximumNoteBodyCharacters, maximumNoteTitleCharacters } from "@receipty/shared/note-limits";
 import { Button } from "@/components/ui/button";
@@ -133,6 +134,7 @@ function NoteMenu({ note, title }: { note: NoteDetail; title: string }) {
 type SaveState = "saved" | "unsaved" | "saving" | "error";
 
 export function NoteEditor({ note }: { note: NoteDetail }) {
+  const router = useRouter();
   const [title, setTitle] = useState(note.title);
   const [body, setBody] = useState(note.body);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -141,16 +143,12 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
   const [selectedPrinterId, setSelectedPrinterId] = useState(note.printers[0]?.id ?? "");
   const [printingNote, setPrintingNote] = useState(false);
 
+  const isActiveRef = useRef(true);
   const savedSnapshotRef = useRef({ title: note.title.trim(), body: note.body });
   const latestDraftRef = useRef({ title: note.title, body: note.body });
+  const latestKnownUpdatedAtMsRef = useRef(note.updatedAt.getTime());
   const debounceTimerRef = useRef<number | null>(null);
   const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
-    };
-  }, []);
 
   const selectedPrinter = note.printers.find((candidate) => candidate.id === selectedPrinterId);
   const hasUnsavedChanges = () =>
@@ -171,6 +169,7 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
     }
 
     const savePromise = (async (): Promise<boolean> => {
+      let savedAny = false;
       while (hasUnsavedChanges()) {
         const snapshot = { title: latestDraftRef.current.title.trim(), body: latestDraftRef.current.body };
         if (!snapshot.title) {
@@ -188,6 +187,11 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
             return false;
           }
           savedSnapshotRef.current = snapshot;
+          latestKnownUpdatedAtMsRef.current = Math.max(
+            latestKnownUpdatedAtMsRef.current,
+            Date.parse(result.updatedAt),
+          );
+          savedAny = true;
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : "This note was not saved. Try again.");
           setSaveState("error");
@@ -195,6 +199,7 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
         }
       }
       setSaveState("saved");
+      if (savedAny && !isActiveRef.current) router.refresh();
       return true;
     })().finally(() => {
       inFlightSaveRef.current = null;
@@ -203,6 +208,46 @@ export function NoteEditor({ note }: { note: NoteDetail }) {
     inFlightSaveRef.current = savePromise;
     return savePromise;
   }
+
+  const flushPendingDraft = useEffectEvent(() => {
+    if (hasUnsavedChanges()) void flushSave();
+  });
+
+  useEffect(() => {
+    const incomingUpdatedAtMs = note.updatedAt.getTime();
+    if (incomingUpdatedAtMs <= latestKnownUpdatedAtMsRef.current) return;
+    if (hasUnsavedChanges() || inFlightSaveRef.current) return;
+    latestKnownUpdatedAtMsRef.current = incomingUpdatedAtMs;
+    savedSnapshotRef.current = { title: note.title.trim(), body: note.body };
+    latestDraftRef.current = { title: note.title, body: note.body };
+    setTitle(note.title);
+    setBody(note.body);
+    setSaveState("saved");
+  }, [note.body, note.title, note.updatedAt]);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushPendingDraft();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges() || inFlightSaveRef.current) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      isActiveRef.current = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      flushPendingDraft();
+    };
+  }, []);
 
   function scheduleSave() {
     if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
